@@ -1,10 +1,10 @@
 # Approved completion acceptance checklist
 
-## Premium experience — locally verified, not deployed (2026-12-02)
+## Premium experience — verified and deployed (2026-12-02)
 
 Dark Shell + Light Workspace, Overview decision visuals, six-step explicit-save scenario guide, six-page executive report and complete management pack are implemented. Required credential-free lint/typecheck/format/schema/build and 48 units pass. Full desktop regression plus corrective reruns provide passing evidence for all 24 active cases; six authentication cases remain deliberately skipped. Workload editing/capture, all 14 routes at 1280, 1440/1920 layouts, guide save failure/refresh recovery and shared-record isolation pass. Integrated finance/isolated restore and exchange passed in the full run. The full suite was not rerun after the final print-only adjustment.
 
-Executive PDF: exactly six landscape pages, bounded content/every footer, five long priorities and resource stress records; every rendered page inspected. Management PDF: 87 text-bearing pages, pages 1/44/87 rendered/inspected. Original data/calculations, management/CSV details and captured-cycle boundaries remain authoritative. No schema, migration, dependency, authentication, infrastructure or production-data changes; no commit/deploy. PROJECT_STATUS holds the detailed verification ledger and remaining operational limits.
+Executive PDF: exactly six landscape pages, bounded content/every footer, five long priorities and resource stress records; every rendered page inspected. Management PDF: 87 text-bearing pages, pages 1/44/87 rendered/inspected. Original data/calculations, management/CSV details and captured-cycle boundaries remain authoritative. No schema, migration, dependency, authentication, infrastructure or organizational input changes. At Aaron’s request application `4b62834` was pushed to main and reached READY in production as `dpl_3pvqksZQcN7Nub5pwmCB5zmPSrNe`. Live read-only verification passed all 14 desktop routes, six executive sections and guided-plan entry, with zero page errors and zero API writes. PROJECT_STATUS holds the detailed verification ledger and remaining operational limits.
 
 Owner approved all eight milestones on 2026-11-24. Desktop1280+ only; authentication remains disabled until explicit restoration. Preserve original30 capabilities/60 KPIs, existing accounts/data and GitHub/Vercel/Neon infrastructure. Enterprise GRC/audit/evidence/AI integrations remain excluded.
 
