@@ -1,5 +1,13 @@
 # Decision log
 
+## 2026-12-03 — Publish the revised assessment as Acme
+
+Owner explicitly requested push to main and visibility of an assessment named Acme. This supersedes the December 2 deployment exclusion. Extend the existing native build-preparation exception with the reviewed, source-checksum-idempotent workforce import; local/CI builds still never access a database. Resolve the original import via provenance history, preserve edited inputs and custom titles, and permit only the exact legacy default-title rename to Acme. Include the two supplied source artifacts unchanged. No global captured cycle, fictional incumbent, destructive restore or change to existing financial/assessment records is needed. Verify the exact deployment commit and live Workforce assessment after the native main release.
+
+## 2026-12-02 — Revised workforce assessment
+
+Owner supplied replacement Markdown authority/JSON seed and requested a new assessment and implementation without deployment. Preserve the app, data, navigation and SOF pillars. Store reconstructed role-group planning separately from verified occupancy. Preferred 17 FTE is evidence-dependent; 24 is a conditional sensitivity ceiling. Reserve editable leadership/enterprise-architecture strategy shares, keep conditional roles unscheduled, require justification and exclude illustrative examples from default demand. Extend existing workforce/capture/report/interchange boundaries with strict persisted inputs, Decimal costs and one three-/five-year plan. Preserve itemized finance scenarios and disclose scope reconciliation rather than adding a full baseline budget twice. Source import is explicit/idempotent, never automatic in builds. See WORKFORCE_ASSESSMENT_2026-12-02 and PROJECT_STATUS.
+
 ## 2026-12-02 — Requirement dropdowns and team ownership (owner requested)
 
 Use dropdowns for independent requirement current/target maturity and the eight owner teams listed in ARCHITECTURE. Aaron explicitly clarified AI and Data is one combined option, then requested push to main after implementation. Keep existing person assignments separate and intact; team ownership requires a nullable assessment field rather than fabricated Person records. Include ownership in history, captured cycles, CSV/report presentation and matching-schema relational interchange. This supports accountable requirement-driven planning without changing maturity/coverage calculations or expanding into compliance workflows. Release verification is recorded in PROJECT_STATUS.

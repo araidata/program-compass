@@ -1,5 +1,9 @@
 # Testing
 
+## Revised workforce assessment verification — 2026-12-02
+
+After migration, explicitly run `npm run db:seed:workforce` against Development to import the supplied plan files; builds never import them. Reimport must preserve existing edits/identity. `tests/unit/workforce-assessment.test.ts` reconciles source/Decimal totals, phase isolation, productivity, leadership/strategy reserves, unknown costs, shared/provider validation, conditional gates and report provenance/justifications. `tests/workforce-assessment.spec.ts` creates an isolated clone, edits/reloads salary and shared work, rejects stale/invalid saves, preserves source/roster, freezes captures, reconciles report/API and checks 1280 px screen/print. It removes its own exact identities. Include existing capacity/workforce/finance (migration replay/relational restore) and all-route desktop tests. PROJECT_STATUS records actual results, including locator corrections, rather than implying the entire suite ran.
+
 ## Premium experience verification — 2026-12-02
 
 `tests/unit/report-presentation.test.ts` reconciles chart categories and totals to existing financial selectors, keeps unknown maturity out of observed cohorts, checks frozen legacy captures, exact large decimals, priority order and readable dates. `tests/premium-experience.spec.ts` checks all 14 desktop routes and 1280/1440/1920 layouts, guided step persistence and failed-save retention, shared-record isolation, captured read-only behavior, and exactly six executive PDF pages with five lengthy priority records. The existing full business/restore suite remains required for shared UI regressions.

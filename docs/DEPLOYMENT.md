@@ -1,5 +1,9 @@
 # Deployment and operator setup
 
+## Acme assessment release — authorized 2026-12-03
+
+The owner requested publication to main under the name Acme. Native Vercel preparation applies the additive workforce-assessment migration and runs the reviewed `seed-workforce.mts --name=Acme --rename-legacy-title` after catalogue seeding. The two supplied `plan/Program_Compass_Workforce_*` files are release inputs and must be committed unchanged. Repeated builds preserve assessment edits and custom titles, resolve source identity from the original import event, and rename only the exact obsolete default title. No duplicate source assessment is created. Local/CI builds still need no database and never import; no environment changes. Validate Production read-only at `/workforce?view=assessment` after READY: Acme must exist once, with baseline/immediate/preferred/conditional separation intact. Do not run production synthetic mutation fixtures.
+
 Existing private GitHub repository: https://github.com/araidata/program-compass. Vercel project: https://vercel.com/araidatas-projects/program-compass (prj_iPiolnA0tpGsLKIswoR4sqCKuz10). Native Git integration uses main for production and branch previews. Node 24.x, npm ci, npm run build. Local and CI builds never access the database. Under the owner-approved C-06/C-07 exception, Vercel Preview and Production builds apply committed migrations and idempotent seeds before compiling.
 
 ## Configured Neon resources

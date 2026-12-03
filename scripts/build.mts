@@ -40,6 +40,11 @@ if (target === "preview" || target === "production") {
   run("tsx", ["scripts/seed.mts"], env);
   run(
     "tsx",
+    ["scripts/seed-workforce.mts", "--name=Acme", "--rename-legacy-title"],
+    env,
+  );
+  run(
+    "tsx",
     [
       "scripts/seed-synthetic.mts",
       "--if-empty",

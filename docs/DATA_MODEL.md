@@ -1,5 +1,7 @@
 # Implemented relational data model
 
+Additive `WorkforceAssessment` (2026-12-02) stores strict version-2 structured organization/role/scenario/phase/workload/evidence inputs, immutable verbatim source/checksum, active/archive state and timestamps. Role groups do not create Person/Position occupancy. `WorkforceData.assessments` freezes them in captures; matching-schema relational interchange carries them with domain/reference validation. See WORKFORCE_ASSESSMENT_2026-12-02 for mappings and calculation boundaries.
+
 RequirementAssessment also stores nullable `ownerGroup` for the eight owner-authorized teams (including combined AI and Data), independently of the preserved Person `ownerId` relation. SQL and domain validation constrain the team values. Full captures and matching-schema relational exports include the field; legacy captures without it remain valid. Maturity remains nullable integer 1–5 despite the new dropdown presentation. See ARCHITECTURE for the owner-team decision and migrations 202612020001/002.
 
 Reconciled 2026-12-02. This is a map of the implemented Prisma/PostgreSQL model, not a proposal. `prisma/schema.prisma` and committed migration SQL define concrete fields/keys/checks; ARCHITECTURE defines technical requirements. All eight planning workflows have recorded acceptance in COMPLETION_CHECKLIST. Preliminary names/cardinalities and partial checkpoints are preserved in [history/DATA_MODEL.md](history/DATA_MODEL.md).

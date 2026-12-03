@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { WorkforceAssessment } from "./workforce-assessment";
 
 const id = z.string().min(1).max(100);
 export const personInput = z
@@ -53,6 +54,7 @@ export type PositionView = z.infer<typeof positionInput> & {
   revision: string;
 };
 export type WorkforceData = {
+  assessments?: WorkforceAssessment[];
   people: PersonView[];
   positions: PositionView[];
   pillars: { id: string; key: string; name: string }[];

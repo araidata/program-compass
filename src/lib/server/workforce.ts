@@ -1,4 +1,5 @@
 import "server-only";
+import { assessmentValues } from "@/lib/domain/workforce-assessment";
 import { allocationExceeded } from "@/lib/domain/capacity";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
@@ -14,16 +15,29 @@ export async function loadWorkforce(
   client: Prisma.TransactionClient = db(),
 ): Promise<WorkforceData | null> {
   try {
-    const [people, positions, pillars, capabilities] = await Promise.all([
-      client.person.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }] }),
-      client.position.findMany({ orderBy: [{ title: "asc" }, { id: "asc" }] }),
-      client.pillar.findMany({ orderBy: { sortOrder: "asc" } }),
-      client.capability.findMany({
-        include: { pillars: { include: { pillar: true } } },
-        orderBy: { sortOrder: "asc" },
-      }),
-    ]);
+    const [people, positions, pillars, capabilities, assessments] =
+      await Promise.all([
+        client.person.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }] }),
+        client.position.findMany({
+          orderBy: [{ title: "asc" }, { id: "asc" }],
+        }),
+        client.pillar.findMany({ orderBy: { sortOrder: "asc" } }),
+        client.capability.findMany({
+          include: { pillars: { include: { pillar: true } } },
+          orderBy: { sortOrder: "asc" },
+        }),
+        client.workforceAssessment.findMany({
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        }),
+      ]);
     return {
+      assessments: assessments.map((a) => ({
+        ...a,
+        values: assessmentValues.parse(a.values),
+        revision: a.updatedAt.toISOString(),
+        createdAt: undefined,
+        updatedAt: undefined,
+      })),
       people: people.map((p) => ({
         id: p.id,
         name: p.name,

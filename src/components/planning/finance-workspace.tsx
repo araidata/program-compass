@@ -207,6 +207,21 @@ export function FinanceWorkspace({
     );
   return (
     <fieldset disabled={!hydrated} className="min-w-0 space-y-4">
+      {(workforce.assessments?.length ?? 0) > 0 && (
+        <p className="rounded border bg-card p-3 text-sm">
+          Revised workforce staffing alternatives and the editable
+          three-/five-year hiring plan are available in{" "}
+          <Link
+            className="text-link underline"
+            href={link("/workforce?view=assessment")}
+          >
+            Workforce planning assessments
+          </Link>
+          . Their baseline budget and incremental staffing costs are alternative
+          forecasts; reconcile their scope before adding them to shared
+          investment costs. Management reports retain both with separate totals.
+        </p>
+      )}
       <p role="status" aria-live="polite">
         {status}
       </p>

@@ -1,0 +1,642 @@
+{
+  "schema_version": 2,
+  "organization": {
+    "name": "Acme County",
+    "status": "reported_unverified",
+    "population": 2600000,
+    "users_min": 7000,
+    "users_max": 7500,
+    "users_planning": 7500,
+    "endpoints": 9000,
+    "servers": 800,
+    "departments_min": 40,
+    "it_staff_estimate": 130,
+    "annual_tax_revenue": 1500000000
+  },
+  "budget": {
+    "fiscal_year": 2027,
+    "it_total": 97460316,
+    "security_total": 7956274,
+    "security_salary": 2076956,
+    "incremental_benefits_rate": 0.3,
+    "status": "reported_unverified"
+  },
+  "capacity": {
+    "gross_hours": 2080,
+    "holidays": 96,
+    "vacation": 120,
+    "sick": 64,
+    "training": 80,
+    "administration": 220,
+    "productive_hours": 1500,
+    "status": "illustrative"
+  },
+  "roles": [
+    {
+      "id": "ciso",
+      "pillar": "Leadership",
+      "title": "CISO / AI Risk Officer",
+      "target_title": "CISO / AI Risk Officer",
+      "current_fte": 1,
+      "additional_fte": 0,
+      "target_fte": 1,
+      "incremental_annual_salary": null,
+      "hiring_year": null,
+      "justification": "Enterprise strategy, risk, executive leadership and incident command",
+      "status": "reconstructed_baseline",
+      "conditional_fte": 0
+    },
+    {
+      "id": "deputy",
+      "pillar": "Leadership",
+      "title": "Deputy CISO",
+      "target_title": "Deputy CISO",
+      "current_fte": 0,
+      "additional_fte": 1,
+      "target_fte": 1,
+      "incremental_annual_salary": 185000,
+      "hiring_year": 2027,
+      "justification": "Program execution, delegation, continuity and strategic capacity; initially provides SAE management oversight, with Principal Architect as technical lead.",
+      "status": "proposed_not_approved",
+      "conditional_fte": 0
+    },
+    {
+      "id": "ops-manager",
+      "pillar": "SecOps",
+      "title": "Security Operations Manager",
+      "target_title": "Security Operations Manager",
+      "current_fte": 1,
+      "additional_fte": 0,
+      "target_fte": 1,
+      "incremental_annual_salary": null,
+      "hiring_year": null,
+      "justification": "Operational readiness, MDR oversight and response leadership",
+      "status": "reconstructed_baseline",
+      "conditional_fte": 0
+    },
+    {
+      "id": "senior-analyst",
+      "pillar": "SecOps",
+      "title": "Senior Security Analyst",
+      "target_title": "Senior Security Analyst",
+      "current_fte": 2,
+      "additional_fte": 0,
+      "target_fte": 2,
+      "incremental_annual_salary": null,
+      "hiring_year": null,
+      "justification": "Advanced investigations, hunting and response redundancy",
+      "status": "reconstructed_baseline",
+      "conditional_fte": 0
+    },
+    {
+      "id": "analyst",
+      "pillar": "SecOps",
+      "title": "Security Analyst",
+      "target_title": "Security Analyst",
+      "current_fte": 1,
+      "additional_fte": 0,
+      "target_fte": 1,
+      "incremental_annual_salary": null,
+      "hiring_year": null,
+      "justification": "Triage, phishing and operational reporting",
+      "status": "reconstructed_baseline",
+      "conditional_fte": 0
+    },
+    {
+      "id": "detection",
+      "pillar": "SecOps",
+      "title": "Detection & Automation Engineer",
+      "target_title": "Detection & Automation Engineer",
+      "current_fte": 0,
+      "additional_fte": 0,
+      "target_fte": 0,
+      "incremental_annual_salary": 155000,
+      "hiring_year": null,
+      "justification": "Detection quality, telemetry and automation",
+      "status": "conditional_not_committed",
+      "conditional_fte": 1,
+      "hiring_trigger": "Detection and automation backlog exceeds internal and MDR capacity"
+    },
+    {
+      "id": "sae-manager",
+      "pillar": "SAE",
+      "title": "Security Architecture & Engineering Manager",
+      "target_title": "Security Architecture & Engineering Manager",
+      "current_fte": 0,
+      "additional_fte": 0,
+      "target_fte": 0,
+      "incremental_annual_salary": 175000,
+      "hiring_year": null,
+      "justification": "Technical delivery and resource management",
+      "status": "conditional_not_committed",
+      "conditional_fte": 1,
+      "hiring_trigger": "Deputy technical oversight displaces enterprise program leadership"
+    },
+    {
+      "id": "architect",
+      "pillar": "SAE",
+      "title": "Security Architect",
+      "target_title": "Security Architect",
+      "current_fte": 1,
+      "additional_fte": 0,
+      "target_fte": 1,
+      "incremental_annual_salary": null,
+      "hiring_year": null,
+      "justification": "Project design and vendor reviews",
+      "status": "reconstructed_baseline",
+      "conditional_fte": 0
+    },
+    {
+      "id": "principal",
+      "pillar": "SAE",
+      "title": "Principal Enterprise Security Architect",
+      "target_title": "Principal Enterprise Security Architect",
+      "current_fte": 0,
+      "additional_fte": 1,
+      "target_fte": 1,
+      "incremental_annual_salary": 185000,
+      "hiring_year": 2027,
+      "justification": "Protected strategic architecture and planning capacity",
+      "status": "proposed_not_approved",
+      "conditional_fte": 0
+    },
+    {
+      "id": "engineer",
+      "pillar": "SAE",
+      "title": "Security Engineer",
+      "target_title": "Security Engineer",
+      "current_fte": 2,
+      "additional_fte": 0,
+      "target_fte": 2,
+      "incremental_annual_salary": null,
+      "hiring_year": null,
+      "justification": "Controls, vulnerability management and remediation validation",
+      "status": "reconstructed_baseline",
+      "conditional_fte": 0
+    },
+    {
+      "id": "cloud",
+      "pillar": "SAE",
+      "title": "Senior Security Engineer — Cloud & Data Security",
+      "target_title": "Senior Security Engineer — Cloud & Data Security",
+      "current_fte": 0,
+      "additional_fte": 1,
+      "target_fte": 1,
+      "incremental_annual_salary": 155000,
+      "hiring_year": 2028,
+      "justification": "Shared cloud posture, workload protection, cloud identity, DLP, data discovery, integrations and engineering delivery; expand only if measured workload warrants.",
+      "status": "proposed_not_approved",
+      "conditional_fte": 0
+    },
+    {
+      "id": "data",
+      "pillar": "SAE",
+      "title": "Data Security Engineer",
+      "target_title": "Data Security Engineer",
+      "current_fte": 0,
+      "additional_fte": 0,
+      "target_fte": 0,
+      "incremental_annual_salary": 150000,
+      "hiring_year": null,
+      "justification": "DLP, discovery and data posture",
+      "status": "conditional_not_committed",
+      "conditional_fte": 1,
+      "hiring_trigger": "Data security workload exceeds shared engineering capacity"
+    },
+    {
+      "id": "appsec-senior",
+      "pillar": "SAE",
+      "title": "Application Security Engineer",
+      "target_title": "Application Security Engineer",
+      "current_fte": 0,
+      "additional_fte": 1,
+      "target_fte": 1,
+      "incremental_annual_salary": 165000,
+      "hiring_year": 2027,
+      "justification": "Establish secure SDLC and application assurance",
+      "status": "proposed_not_approved",
+      "conditional_fte": 0
+    },
+    {
+      "id": "appsec",
+      "pillar": "SAE",
+      "title": "Second Application Security Engineer",
+      "target_title": "Second Application Security Engineer",
+      "current_fte": 0,
+      "additional_fte": 0,
+      "target_fte": 0,
+      "incremental_annual_salary": 145000,
+      "hiring_year": null,
+      "justification": "Expand testing and developer enablement",
+      "status": "conditional_not_committed",
+      "conditional_fte": 1,
+      "hiring_trigger": "Application testing and developer support exceed available capacity"
+    },
+    {
+      "id": "ai-architect",
+      "pillar": "SAE",
+      "title": "AI Security Architect",
+      "target_title": "AI Security Architect",
+      "current_fte": 0,
+      "additional_fte": 0,
+      "target_fte": 0,
+      "incremental_annual_salary": 185000,
+      "hiring_year": null,
+      "justification": "Secure AI and agentic system design",
+      "status": "conditional_not_committed",
+      "conditional_fte": 1,
+      "hiring_trigger": "AI design and threat modeling exceed shared architecture capacity"
+    },
+    {
+      "id": "ai-engineer",
+      "pillar": "SAE",
+      "title": "AI Security Engineer",
+      "target_title": "AI Security Engineer",
+      "current_fte": 0,
+      "additional_fte": 1,
+      "target_fte": 1,
+      "incremental_annual_salary": 165000,
+      "hiring_year": 2029,
+      "justification": "AI technical controls, testing and runtime security; supported by Architecture, AppSec and SecOps.",
+      "status": "proposed_not_approved",
+      "conditional_fte": 0
+    },
+    {
+      "id": "grc-manager",
+      "pillar": "GRC",
+      "title": "Security Compliance Manager",
+      "target_title": "Security Compliance Manager",
+      "current_fte": 1,
+      "additional_fte": 0,
+      "target_fte": 1,
+      "incremental_annual_salary": null,
+      "hiring_year": null,
+      "justification": "Governance, audit and risk leadership",
+      "status": "reconstructed_baseline",
+      "conditional_fte": 0
+    },
+    {
+      "id": "grc-senior",
+      "pillar": "GRC",
+      "title": "Senior Security Compliance Analyst",
+      "target_title": "Senior Security Compliance Analyst",
+      "current_fte": 1,
+      "additional_fte": 0,
+      "target_fte": 1,
+      "incremental_annual_salary": null,
+      "hiring_year": null,
+      "justification": "Complex risk and assurance assessments",
+      "status": "reconstructed_baseline",
+      "conditional_fte": 0
+    },
+    {
+      "id": "grc-analyst",
+      "pillar": "GRC",
+      "title": "Security Compliance Analyst",
+      "target_title": "Security Compliance Analyst",
+      "current_fte": 1,
+      "additional_fte": 0,
+      "target_fte": 1,
+      "incremental_annual_salary": null,
+      "hiring_year": null,
+      "justification": "Evidence, registers and exceptions",
+      "status": "reconstructed_baseline",
+      "conditional_fte": 0
+    },
+    {
+      "id": "tprm",
+      "pillar": "GRC",
+      "title": "Third-Party Risk Analyst",
+      "target_title": "Third-Party Risk Analyst",
+      "current_fte": 0,
+      "additional_fte": 0,
+      "target_fte": 0,
+      "incremental_annual_salary": 115000,
+      "hiring_year": null,
+      "justification": "Vendor and supply chain risk",
+      "status": "conditional_not_committed",
+      "conditional_fte": 1,
+      "hiring_trigger": "Vendor assessment demand exceeds GRC capacity after automation"
+    },
+    {
+      "id": "ai-governance",
+      "pillar": "GRC",
+      "title": "AI Governance & Risk Lead",
+      "target_title": "AI Governance & Risk Lead",
+      "current_fte": 0,
+      "additional_fte": 1,
+      "target_fte": 1,
+      "incremental_annual_salary": 160000,
+      "hiring_year": 2028,
+      "justification": "AI governance methodology and complex assessments; owns initial AI governance capability with shared GRC support and OneTrust automation.",
+      "status": "proposed_not_approved",
+      "conditional_fte": 0
+    },
+    {
+      "id": "ai-risk",
+      "pillar": "GRC",
+      "title": "AI Risk & Compliance Analyst",
+      "target_title": "AI Risk & Compliance Analyst",
+      "current_fte": 0,
+      "additional_fte": 0,
+      "target_fte": 0,
+      "incremental_annual_salary": 125000,
+      "hiring_year": null,
+      "justification": "AI inventory, reviews and lifecycle assurance",
+      "status": "conditional_not_committed",
+      "conditional_fte": 1,
+      "hiring_trigger": "AI assessments and lifecycle monitoring exceed governance capacity"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "baseline",
+      "additional_role_ids": [],
+      "fte": 11,
+      "status": "planning_unverified",
+      "incremental_salary": 0,
+      "incremental_loaded_cost": 0
+    },
+    {
+      "id": "minimum_14",
+      "additional_role_ids": [
+        "deputy",
+        "principal",
+        "appsec-senior"
+      ],
+      "fte": 14,
+      "status": "proposed_not_approved",
+      "incremental_salary": 535000,
+      "incremental_loaded_cost": 695500
+    },
+    {
+      "id": "target_17",
+      "additional_role_ids": [
+        "deputy",
+        "principal",
+        "appsec-senior",
+        "ai-governance",
+        "ai-engineer",
+        "cloud"
+      ],
+      "fte": 17,
+      "status": "proposed_not_approved",
+      "incremental_salary": 1015000,
+      "incremental_loaded_cost": 1319500
+    },
+    {
+      "id": "conditional_ceiling_24",
+      "additional_role_ids": [
+        "deputy",
+        "principal",
+        "appsec-senior",
+        "ai-governance",
+        "ai-engineer",
+        "cloud",
+        "sae-manager",
+        "appsec",
+        "ai-architect",
+        "ai-risk",
+        "data",
+        "detection",
+        "tprm"
+      ],
+      "fte": 24,
+      "status": "illustrative_not_committed",
+      "incremental_salary": 2065000,
+      "incremental_loaded_cost": 2684500
+    }
+  ],
+  "phase_plan": [
+    {
+      "year": 2027,
+      "additional_role_ids": [
+        "deputy",
+        "principal",
+        "appsec-senior"
+      ],
+      "cumulative_fte": 14
+    },
+    {
+      "year": 2028,
+      "additional_role_ids": [
+        "ai-governance",
+        "cloud"
+      ],
+      "cumulative_fte": 16
+    },
+    {
+      "year": 2029,
+      "additional_role_ids": [
+        "ai-engineer"
+      ],
+      "cumulative_fte": 17
+    },
+    {
+      "year": 2030,
+      "additional_role_ids": [],
+      "cumulative_fte": 17,
+      "status": "illustrative_hold_reassess"
+    },
+    {
+      "year": 2031,
+      "additional_role_ids": [],
+      "cumulative_fte": 17,
+      "status": "illustrative_hold_reassess"
+    }
+  ],
+  "workload_examples": [
+    {
+      "capability": "Architecture",
+      "status": "illustrative",
+      "activities": [
+        {
+          "name": "Project reviews",
+          "volume": 80,
+          "hours_per_activity": 12,
+          "fixed_hours": 0
+        },
+        {
+          "name": "Vendor reviews",
+          "volume": 60,
+          "hours_per_activity": 6,
+          "fixed_hours": 0
+        },
+        {
+          "name": "Threat models",
+          "volume": 20,
+          "hours_per_activity": 16,
+          "fixed_hours": 0
+        },
+        {
+          "name": "Reference architectures",
+          "volume": 12,
+          "hours_per_activity": 40,
+          "fixed_hours": 0
+        },
+        {
+          "name": "Planning",
+          "volume": 4,
+          "hours_per_activity": 120,
+          "fixed_hours": 0
+        },
+        {
+          "name": "Debt",
+          "volume": 0,
+          "hours_per_activity": 0,
+          "fixed_hours": 200
+        },
+        {
+          "name": "Research",
+          "volume": 0,
+          "hours_per_activity": 0,
+          "fixed_hours": 200
+        }
+      ],
+      "interpretation": "Illustrative demand sensitivity test; not measured workload or a default staffing requirement. Compare against allocated capacity, including shared support."
+    },
+    {
+      "capability": "Application Security",
+      "status": "illustrative",
+      "activities": [
+        {
+          "name": "Assessments",
+          "volume": 60,
+          "hours_per_activity": 16,
+          "fixed_hours": 0
+        },
+        {
+          "name": "Threat models",
+          "volume": 20,
+          "hours_per_activity": 16,
+          "fixed_hours": 0
+        },
+        {
+          "name": "CI/CD",
+          "volume": 15,
+          "hours_per_activity": 24,
+          "fixed_hours": 0
+        },
+        {
+          "name": "Vulnerability analysis",
+          "volume": 400,
+          "hours_per_activity": 1.5,
+          "fixed_hours": 0
+        },
+        {
+          "name": "Tooling",
+          "volume": 0,
+          "hours_per_activity": 0,
+          "fixed_hours": 320
+        },
+        {
+          "name": "Developer enablement",
+          "volume": 0,
+          "hours_per_activity": 0,
+          "fixed_hours": 240
+        },
+        {
+          "name": "Penetration test coordination",
+          "volume": 10,
+          "hours_per_activity": 20,
+          "fixed_hours": 0
+        }
+      ],
+      "interpretation": "Illustrative demand sensitivity test; not measured workload or a default staffing requirement. Compare against allocated capacity, including shared support."
+    },
+    {
+      "capability": "AI Governance",
+      "status": "illustrative",
+      "activities": [
+        {
+          "name": "Use cases",
+          "volume": 100,
+          "hours_per_activity": 12,
+          "fixed_hours": 0
+        },
+        {
+          "name": "Vendor assessments",
+          "volume": 50,
+          "hours_per_activity": 8,
+          "fixed_hours": 0
+        },
+        {
+          "name": "Impact assessments",
+          "volume": 20,
+          "hours_per_activity": 24,
+          "fixed_hours": 0
+        },
+        {
+          "name": "Inventory",
+          "volume": 0,
+          "hours_per_activity": 0,
+          "fixed_hours": 240
+        },
+        {
+          "name": "Policy",
+          "volume": 0,
+          "hours_per_activity": 0,
+          "fixed_hours": 200
+        },
+        {
+          "name": "Committee",
+          "volume": 0,
+          "hours_per_activity": 0,
+          "fixed_hours": 240
+        },
+        {
+          "name": "Assurance",
+          "volume": 0,
+          "hours_per_activity": 0,
+          "fixed_hours": 240
+        }
+      ],
+      "interpretation": "Illustrative demand sensitivity test; not measured workload or a default staffing requirement. Compare against allocated capacity, including shared support."
+    }
+  ],
+  "reported_quarterly_workload": {
+    "events_min": 30000000000,
+    "alerts": 12000,
+    "investigations": 500,
+    "status": "reported_unverified"
+  },
+  "verification_notes": [
+    "11 vs 12 headcount unresolved",
+    "Role classifications and occupancy unverified",
+    "All proposed salaries and workload examples illustrative",
+    "External benchmarks not verified",
+    "Do not count provider activity as internal labor",
+    "17 is preferred planning target, not a validated requirement",
+    "14/16/17 phase timing is an illustrative implementation decision; AI demand may accelerate or defer hires",
+    "Conditional positions have no default hiring year; 24 is a stress scenario only"
+  ],
+  "conditional_expansion": {
+    "minimum_fte": 18,
+    "intermediate_range": [
+      18,
+      20
+    ],
+    "expanded_range": [
+      21,
+      24
+    ],
+    "eligible_role_ids": [
+      "sae-manager",
+      "appsec",
+      "ai-architect",
+      "ai-risk",
+      "data",
+      "detection",
+      "tprm"
+    ],
+    "selection_rule": "Select independently based on validated demand and approval; no automatic hiring or scheduled expansion."
+  },
+  "planning_policy": {
+    "preferred_target_fte": 17,
+    "immediate_fte": 14,
+    "target_is_measured_requirement": false,
+    "phase_timing_status": "illustrative_proposed",
+    "conditional_roles_excluded_from_default_target": true,
+    "productive_hours_note": "Illustrative ceiling; subtract management and shared allocations, prevent double counting. Workload examples are stress tests, not evidence of actual demand."
+  }
+}

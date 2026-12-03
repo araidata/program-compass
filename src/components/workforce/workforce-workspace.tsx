@@ -1,4 +1,5 @@
 "use client";
+import { WorkforceAssessmentPanel } from "./workforce-assessment";
 import { ScopedLink } from "@/components/scoped-link";
 import { useState } from "react";
 import Link from "next/link";
@@ -207,6 +208,23 @@ export function WorkforceWorkspace({
       aria-label="Workforce workspace"
       className="min-w-0 space-y-4"
     >
+      <details
+        className="mb-5 rounded-lg border bg-card p-4"
+        open={params.get("view") === "assessment"}
+      >
+        <summary className="cursor-pointer font-semibold">
+          Workforce planning assessments — staffing scenarios and
+          three-/five-year plans
+        </summary>
+        <div className="mt-4">
+          <WorkforceAssessmentPanel
+            initial={data.assessments ?? []}
+            canEdit={canEdit}
+            capabilities={data.ownership}
+            people={data.people}
+          />
+        </div>
+      </details>
       <p className="text-sm text-muted-foreground">
         Plan ownership and authorized, vacant or proposed positions. FTE
         allocation describes positions; workload demand and productive capacity

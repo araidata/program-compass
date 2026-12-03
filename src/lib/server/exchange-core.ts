@@ -23,6 +23,7 @@ export const businessTables = [
   "FrameworkRequirement",
   "CapabilityRequirementMapping",
   "Position",
+  "WorkforceAssessment",
   "OrganizationProfile",
   "BusinessObjective",
   "BusinessThreat",

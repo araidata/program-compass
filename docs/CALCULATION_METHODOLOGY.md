@@ -1,5 +1,11 @@
 # Calculation methodology — implemented planning methods
 
+## Revised workforce planning assessment — 2026-12-02
+
+Productive hours are gross hours minus holidays, vacation, sick/unplanned leave, training and administration/meetings; redundant source totals never override deductions. Scenario FTE adds each uniquely selected proposed/conditional role allocation to reconstructed current FTE once. Added salary is salary per FTE times selected FTE, summed with Decimal arithmetic; apply editable incremental benefits and round to cents. Missing salaries make projections incomplete. Add only incremental loaded costs to the reported baseline budget; disclose fixed/expanded IT denominators. Full-budget alternatives remain separate from existing itemized investment totals.
+
+Capacity ceiling is scenario FTE times productivity. Management/protected strategy shares reduce transactional delivery; protected strategy is disclosed separately. These planning ceilings never supply actual incumbent capacity. Unique annual demand is volume times hours/activity plus fixed hours, less verified distinct provider hours (never negative). Missing demand/provider quantities persist as unknown and propagate incomplete demand/FTE/gaps; zero must be explicitly entered. Required FTE is net hours/productivity, without per-row rounding into positions. Allocate role-group capacity by explicit shares; same-year shares plus reserved management/strategy cannot exceed one. Mappings never multiply demand. Leadership/coverage/continuity/skills remain separate decisions. Source sensitivity examples are excluded from default demand. One cumulative proposed-role sequence drives both three-/five-year views; unscheduled conditional roles never enter automatically. See WORKFORCE_ASSESSMENT_2026-12-02 for findings and unresolved evidence.
+
 Reconciled 2026-12-02. Deterministic methods are implemented in `src/lib/domain/`, reused in views/reports/CSV/print and covered by unit/integration fixtures. All eight milestones have recorded acceptance. Original reference observations and preliminary formula proposals are preserved in [history/CALCULATION_METHODOLOGY.md](history/CALCULATION_METHODOLOGY.md); external sample values are not organizational facts or an active method-approval gate.
 
 ## Method versions and interpretation

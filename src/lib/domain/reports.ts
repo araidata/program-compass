@@ -10,6 +10,7 @@ import {
   type Constraint,
 } from "./capacity";
 import { scenarioReport } from "./finance";
+import { staffingProjection, staffingPlan } from "./workforce-assessment";
 export type ReportCell =
   string | number | null | { label: string; href: string };
 export type ReportSection = {
@@ -49,6 +50,112 @@ export function buildReport(
   const link = (label: string, href: string): ReportCell => ({ label, href });
   const n = (value: number | null) =>
     value === null ? null : Math.round(value * 100) / 100;
+  if (!options.scope)
+    for (const a of data.workforce?.assessments?.filter((a) => a.active) ??
+      []) {
+      add(
+        `workforce-assessment-${a.id}`,
+        `${a.title} — staffing alternatives`,
+        "Reconstructed baseline; occupancy unverified. Preferred target is subject to evidence. Conditional ceilings are illustrative only. Annualized USD costs are isolated alternatives, excluded from shared investment totals to prevent double counting. Source: " +
+          a.values.source,
+        [
+          "Scenario",
+          "Status",
+          "FTE",
+          "Added salary",
+          "Added loaded cost",
+          "Security budget",
+          "Capacity ceiling hours",
+        ],
+        a.values.scenarios
+          .filter((s) => s.active)
+          .map((s) => {
+            const p = staffingProjection(a.values, s.additional_role_ids);
+            return [
+              s.id,
+              s.status,
+              p.fte,
+              p.salary,
+              p.loaded,
+              p.security,
+              p.capacityCeiling,
+            ];
+          }),
+      );
+      add(
+        `workforce-plan-${a.id}`,
+        `${a.title} — three-year detail / five-year outlook`,
+        "One editable plan; proposed timing, years four/five hold for reassessment. Leadership and protected strategic time reduce transactional capacity. This is not measured available capacity.",
+        [
+          "Year",
+          "Status",
+          "FTE",
+          "Added loaded cost",
+          "Security budget",
+          "Transactional ceiling hours",
+          "Protected strategy hours",
+        ],
+        staffingPlan(a.values).map((p) => [
+          p.year,
+          p.status,
+          p.fte,
+          p.loaded,
+          p.security,
+          n(p.delivery),
+          n(p.strategic),
+        ]),
+      );
+    }
+  if (!options.scope)
+    for (const a of data.workforce?.assessments?.filter((a) => a.active) ??
+      []) {
+      if (options.pack === "management") {
+        add(
+          `workforce-roles-${a.id}`,
+          `${a.title} — position-level planning justifications`,
+          "Role groups are reconstructed, proposed or conditional; no occupancy is inferred. Reporting lines and capability mappings are planning inputs. Approval references do not delegate risk-acceptance authority.",
+          [
+            "Role / pillar",
+            "FTE / reporting / phase",
+            "Responsibilities and justification",
+            "Salary / evidence / alternatives",
+          ],
+          a.values.roles.map((r) => [
+            `${r.title} · ${r.pillar}`,
+            `Baseline ${r.current_fte}; proposed +${r.additional_fte}; conditional +${r.conditional_fte}. Reports to ${a.values.roles.find((x) => x.id === r.reports_to)?.title ?? "External leadership / unassigned"}. Phase ${a.values.phase_plan.find((p) => p.additional_role_ids.includes(r.id))?.year ?? "Unscheduled"}.`,
+            `${r.responsibilities}\n${r.justification_basis}: ${r.justification}\nCapability drivers: ${r.capability_ids.map((id) => data.capabilities.find((c) => c.id === id)?.code ?? id).join(", ") || "Not mapped"}\nTrigger: ${r.hiring_trigger ?? "Not conditional"}`,
+            `Illustrative salary/FTE: ${r.incremental_annual_salary ?? "Unknown"} USD. ${r.status}. Source: ${r.evidence_source}. Demand: ${r.demand_evidence || "Not measured"}. Impact: ${r.service_impact || "Not entered"}. Alternatives: ${r.alternatives || "Not entered"}. Funding: ${r.funding || "Unconfirmed"}. Approval: ${r.approval || "Not approved"}.`,
+          ]),
+        );
+        add(
+          `workforce-assumptions-${a.id}`,
+          `${a.title} — assumptions and unresolved evidence`,
+          `Source checksum ${a.sourceHash}; effective ${a.values.effective_date}. Original SOF accountabilities and benchmark caveats remain in the immutable source specification.`,
+          ["Input", "Basis / planning consequence"],
+          [
+            ["Source", a.values.source],
+            ...Object.entries(a.values.organization).map(([key, value]) => [
+              `Organization · ${key.replaceAll("_", " ")}`,
+              String(value),
+            ]),
+            ...Object.entries(a.values.budget).map(([key, value]) => [
+              `Budget · ${key.replaceAll("_", " ")}`,
+              String(value),
+            ]),
+            ...Object.entries(a.values.capacity).map(([key, value]) => [
+              `Productivity · ${key.replaceAll("_", " ")}`,
+              String(value),
+            ]),
+            ["Governance", a.values.governance],
+            ["Technology", a.values.technology_context],
+            ...a.values.verification_notes.map((note) => [
+              "Unresolved verification",
+              note,
+            ]),
+          ],
+        );
+      }
+    }
   const summary = summarize(caps, new Date(data.capturedAt));
   add(
     "summary",

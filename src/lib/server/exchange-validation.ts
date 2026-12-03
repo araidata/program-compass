@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { assessmentValues } from "@/lib/domain/workforce-assessment";
 import { loadWorkforce } from "./workforce";
 import { loadPlanning } from "./planning";
 import { loadContext } from "./context";
@@ -34,6 +35,19 @@ export async function validateRestoredData(
 ) {
   const workforce = await loadWorkforce(tx);
   if (!workforce) throw new ExchangeError(409, "Workforce schema unavailable");
+  const capabilityIds = new Set(
+    (await tx.capability.findMany({ select: { id: true } })).map((c) => c.id),
+  );
+  for (const a of workforce.assessments ?? []) {
+    assessmentValues.parse(a.values);
+    for (const d of a.values.demand)
+      if (d.owner_id && !workforce.people.some((p) => p.id === d.owner_id))
+        throw new ExchangeError(400, "Assessment owner not found");
+    for (const r of [...a.values.roles, ...a.values.demand])
+      for (const id of r.capability_ids)
+        if (!capabilityIds.has(id))
+          throw new ExchangeError(400, "Assessment capability not found");
+  }
   for (const p of workforce.people) {
     personInput.parse(strip(p, ["id", "revision"]));
     if (reportingCycle(workforce.people, p.id, p.managerId))

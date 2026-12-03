@@ -81,6 +81,7 @@ export async function captureDataset(
           "Capability",
           "Person",
           "Position",
+          "WorkforceAssessment",
           "BusinessObjective",
           "BusinessThreat",
           "PlanningMethodVersion",

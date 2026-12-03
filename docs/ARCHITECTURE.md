@@ -26,6 +26,8 @@ The guide is URL-held presentation state on `/roadmap/plan?view=builder&step=1`;
 
 ## Database and deployment boundary
 
+Owner-authorized Acme release (2026-12-03): Vercel preparation also runs `seed-workforce.mts --name=Acme --rename-legacy-title` after migrations/catalogue seeding. Commit the supplied plan artifacts unchanged. Source checksum plus the original `assessment.imported` event identify the imported record, avoiding clones with the same source hash; reruns preserve its data and custom title. Only the exact legacy default title is eligible for the authorized Acme rename, recorded in history. This supersedes the December 2 operator-only import boundary; local/CI builds remain credential-free and never import. No separate infrastructure or automatic approval/capture is introduced.
+
 Lazy server-only Prisma client uses the PostgreSQL adapter and bounded pooled `DATABASE_URL`; CLI/operator migrations use direct `DIRECT_URL`. Prisma generation/validation and local/CI builds work without credentials or database access.
 
 Owner-approved exceptions C-06/C-07: `npm run build` invokes `scripts/build.mts`; when `VERCEL_ENV` is preview or production, it applies committed migrations and idempotent foundation/catalogue/method/reference/derived-summary seeds before Next compilation. Removable synthetic demo loading runs only when no assessment activity or demo lifecycle history exists. A failed build leaves the prior application serving, but already-applied migrations persist; keep migrations additive. Never reset or db-push Production. DEPLOYMENT owns operator commands.
@@ -70,6 +72,12 @@ These decisions support prioritization, ownership, resource justification and ph
 - Additive migrations 004–006 preserve original IDs/data and add foreign keys/checks. Mutable writes use strict validation, sanitized errors, transactional ChangeEvent history and revision-conflict 409s; reference imports reject a changed pinned dataset instead of overwriting it. No infrastructure/authentication restoration is part of these changes.
 
 ## Workforce demand and capacity — 2026-11-24
+
+### Revised workforce planning assessment — 2026-12-02
+
+For strategic staffing/funding decisions, additive `WorkforceAssessment` stores strict version-2 JSON planning inputs and immutable source Markdown/checksum, separate from actual Person/Position occupancy. Reconstructed role groups must not create false filled/vacant/approved positions. Persist proposed reporting, capability drivers, unique annual demand/provider deductions, evidence and bounded same-year allocations under a roster-lock transaction/revision guard with before/after history. Organization values never live in the UI. Source import is checksum-idempotent; the December 3 owner-authorized Acme release adds it to hosted build preparation as described above. Preserve existing scenarios; archive only explicitly or with proven provenance.
+
+One deterministic Decimal path drives assessment comparison, a common three-/five-year plan, CSV and management reports. Recompute from role selections, salaries, incremental benefits, productive-hour deductions and phase membership; redundant source totals are provenance only. Leadership/protected strategy shares reduce transactional ceilings and never provide actual incumbent capacity. Conditional roles are separate unscheduled alternatives; stress cases confer no approval, conditional proposals require demand/impact/alternatives/funding/approval references. Captures freeze assessments; absent older captures remain unavailable. Matching-schema interchange validates domain/reference/allocation rules. Keep full baseline-budget alternatives separate from itemized investment totals until scope is reconciled to avoid double counting. See WORKFORCE_ASSESSMENT_2026-12-02 for mapping and unresolved inputs.
 
 Strategic objective: workforce investment justification. Planning decisions: which unique work exceeds sourced productive capacity, which proposed positions or alternatives address that deficit, and which independent continuity/expertise constraints remain unmet.
 
