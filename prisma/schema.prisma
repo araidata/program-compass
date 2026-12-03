@@ -588,6 +588,7 @@ model RequirementAssessment {
  targetLevel Int?
  notes String?
  ownerId String?
+ ownerGroup String?
  owner Person? @relation(fields:[ownerId],references:[id],onDelete:SetNull)
  applicableDeadline DateTime? @db.Date
  scaleVersion String @default("provisional-1")

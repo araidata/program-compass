@@ -1,6 +1,16 @@
 import { z } from "zod";
 import type { CapabilityView } from "./capabilities";
 import type { Methods } from "./methods";
+export const requirementOwnerGroups = [
+  "IT Security",
+  "SAE",
+  "SecOps",
+  "GRC",
+  "Information Technology",
+  "IT Operations",
+  "Applications",
+  "AI and Data",
+] as const;
 export const requirementInput = z
   .object({
     applicability: z.enum(["unknown", "applicable", "not-applicable"]),
@@ -15,6 +25,7 @@ export const requirementInput = z
     targetLevel: z.number().int().min(1).max(5).nullable(),
     notes: z.string().trim().max(4000).nullable(),
     ownerId: z.string().min(1).max(100).nullable(),
+    ownerGroup: z.enum(requirementOwnerGroups).nullable().optional(),
     applicableDeadline: z.iso.date().nullable(),
     capabilityIds: z
       .array(z.string().min(1).max(100))

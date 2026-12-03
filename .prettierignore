@@ -8,3 +8,4 @@ src/generated
 
 # Preserve the supplied planning import artifact byte-for-byte.
 /plan/Program_Compass_Workforce_Seed.json
+/plan/Program_Compass_Workforce_Spec.md

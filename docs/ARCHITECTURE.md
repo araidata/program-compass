@@ -54,6 +54,12 @@ The committed baseline uses Prisma 7.10.1 and ESLint 9.39.5. The original compat
 
 ## Full-plan methods, linked planning and alignment — 2026-11-24
 
+### Requirement owner teams and maturity selection — 2026-12-02
+
+For accountable requirement-driven investment planning, `RequirementAssessment.ownerGroup` stores an optional validated team choice: IT Security, SAE, SecOps, GRC, Information Technology, IT Operations, Applications, or AI and Data. The owner confirmed AI and Data is one team. This is separate from the existing `ownerId` Person relation; existing individual assignments are preserved and disclosed, never converted into artificial people. Team ownership is preferred in alignment/report labels and exported alongside individual ownership. Captures freeze the new value; older captures missing it remain valid and do not read live ownership. Relational interchange carries the nullable column under its existing matching-schema contract.
+
+Requirement maturity dropdowns use the active/captured method's level names and store numeric 1–5 or null, never numeric strings. The shared record editor supports explicit numeric selects; other selects retain their original types. Additive migrations 202612020001/002 introduce the nullable team column and constrained choices, preserving the first applied migration checksum when the combined AI and Data choice was clarified. No account, scope, assessment calculation or infrastructure change.
+
 These decisions support prioritization, ownership, resource justification and phased investment under the owner's full implementation approval.
 
 - Immutable `PlanningMethodVersion` stores strict JSON method values, source/basis, effective date and provisional flag. Settings saves a new version with a current-version revision guard. Existing 1–5 scale/default cadence/readiness are the initial provisional version; scores retain original scale version. Domain functions accept explicit methods. Unknowns remain excluded/disclosed. No fabricated productivity, salaries or benchmarks.

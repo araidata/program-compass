@@ -19,6 +19,8 @@ export type FieldSpec = {
   step?: number;
   options?: { id: string; label: string }[];
   help?: string;
+  numeric?: boolean;
+  placeholder?: string;
 };
 export type RecordDraft = {
   kind: string;
@@ -228,9 +230,20 @@ export function RecordEditor({
                             }
                             required={f.required}
                             value={String(values[f.key] ?? "")}
-                            onChange={(e) => set(f.key, e.target.value || null)}
+                            onChange={(e) =>
+                              set(
+                                f.key,
+                                e.target.value === ""
+                                  ? null
+                                  : f.numeric
+                                    ? Number(e.target.value)
+                                    : e.target.value,
+                              )
+                            }
                           >
-                            <option value="">Unspecified</option>
+                            <option value="">
+                              {f.placeholder ?? "Unspecified"}
+                            </option>
                             {f.options?.map((o) => (
                               <option key={o.id} value={o.id}>
                                 {o.label}

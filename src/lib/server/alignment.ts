@@ -53,6 +53,8 @@ export async function loadAlignment(
         targetLevel: r.assessment?.targetLevel ?? null,
         notes: r.assessment?.notes ?? null,
         ownerId: r.assessment?.ownerId ?? null,
+        ownerGroup: (r.assessment?.ownerGroup ??
+          null) as RequirementValues["ownerGroup"],
         applicableDeadline:
           r.assessment?.applicableDeadline?.toISOString().slice(0, 10) ?? null,
         capabilityIds: r.mappings.map((m) => m.capabilityId),
@@ -148,6 +150,8 @@ export async function saveRequirement(
                   currentLevel: before.currentLevel,
                   targetLevel: before.targetLevel,
                   notes: before.notes,
+                  ownerId: before.ownerId,
+                  ownerGroup: before.ownerGroup,
                 }
               : null,
             after: input,

@@ -212,7 +212,7 @@ export function buildReport(
               `${r.identifier} · ${r.title}`,
               `/compliance?framework=${r.frameworkId}&search=${encodeURIComponent(r.identifier)}`,
             ),
-            `${r.values.applicability} / ${r.values.implementation}`,
+            `${r.values.applicability} / ${r.values.implementation} · Owner: ${r.values.ownerGroup ?? alignment.people.find((p) => p.id === r.values.ownerId)?.label ?? "Unassigned"}`,
             `${r.values.currentLevel ?? "unknown"} → ${r.values.targetLevel ?? "unknown"}`,
             `${r.values.capabilityIds.map((id) => data.capabilities.find((c) => c.id === id)?.code ?? id).join(", ")} · ${r.values.reviewed ? "reviewed" : "draft"}`,
             `${r.values.applicableDeadline ?? r.sourceDeadline ?? "no source deadline"} · ${r.values.notes ?? ""}`,

@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-02 — Requirement dropdowns and team ownership (owner requested)
+
+Use dropdowns for independent requirement current/target maturity and the eight owner teams listed in ARCHITECTURE. Aaron explicitly clarified AI and Data is one combined option, then requested push to main after implementation. Keep existing person assignments separate and intact; team ownership requires a nullable assessment field rather than fabricated Person records. Include ownership in history, captured cycles, CSV/report presentation and matching-schema relational interchange. This supports accountable requirement-driven planning without changing maturity/coverage calculations or expanding into compliance workflows. Release verification is recorded in PROJECT_STATUS.
+
 ## 2026-12-02 — Premium desktop experience (owner approved)
 
 Aaron selected Dark Shell + Light Workspace by name, approved full-application redesign with reports first, equal screen/PDF quality, a six-page landscape executive brief plus separate complete management pack, and guided three-year planning. This supersedes the earlier light-sidebar/large-guidance presentation conventions while preserving all 14 destinations, scope/cycle behavior, original data/calculations and strategic exclusions. Implement a presentation-only report model, accessible SVG analytical visuals and a six-step guide over existing scenario APIs; individual saves remain transactional and failures disclose partial saved progress. No new authentication, schema, dependencies, AI or infrastructure is part of the request. The implementation and verification state is tracked at the top of PROJECT_STATUS; this approval is not release evidence.

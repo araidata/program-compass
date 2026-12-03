@@ -4,6 +4,8 @@ import { referenceInputs } from "../../scripts/seed-references";
 import {
   alignmentSummary,
   requirementCoverage,
+  requirementInput,
+  requirementOwnerGroups,
   type RequirementView,
 } from "../../src/lib/domain/alignment";
 import { defaultMethods } from "../../src/lib/domain/methods";
@@ -36,6 +38,34 @@ const req = (id: string, parentId: string | null = null): RequirementView => ({
     reviewed: true,
   },
 });
+test("requirement owner teams and numeric maturity preserve strict assessment types", () => {
+  const values = req("r").values;
+  for (const ownerGroup of requirementOwnerGroups)
+    assert.equal(
+      requirementInput.parse({ ...values, ownerGroup }).ownerGroup,
+      ownerGroup,
+    );
+  assert.equal(
+    requirementInput.parse({ ...values, ownerGroup: null, currentLevel: null })
+      .currentLevel,
+    null,
+  );
+  assert.equal(requirementInput.parse(values).ownerGroup, undefined);
+  assert.equal(
+    requirementInput.safeParse({ ...values, ownerGroup: "Invented team" })
+      .success,
+    false,
+  );
+  assert.equal(
+    requirementInput.safeParse({ ...values, currentLevel: "3" }).success,
+    false,
+  );
+  assert.equal(
+    requirementInput.safeParse({ ...values, targetLevel: 6 }).success,
+    false,
+  );
+});
+
 test("reference checksums and complete official hierarchies are repeatable", () => {
   const inputs = referenceInputs();
   const csf = inputs.get("nist-csf-2.0.json") as {

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { authenticationDisabled } from "../src/lib/auth-mode";
 import { loginPage, signIn } from "./helpers";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
 test("framework hierarchy bands and complete CJIS policy text remain visible through filters", async ({
   page,
@@ -109,8 +110,8 @@ test("framework hierarchy bands and complete CJIS policy text remain visible thr
 test("framework observations, reviewed mappings and captured analytical denominators remain independent", async ({
   page,
   request,
-}) => {
-  test.setTimeout(120_000);
+}, testInfo) => {
+  test.setTimeout(240_000);
   if (!authenticationDisabled) {
     await loginPage(page);
     await signIn(request);
@@ -133,7 +134,15 @@ test("framework observations, reviewed mappings and captured analytical denomina
     select: { id: true },
   });
   let cycleId: string | undefined;
+  let personId: string | undefined;
   try {
+    const person = await client.person.create({
+      data: {
+        name: `Synthetic framework owner ${run}`,
+        title: "Synthetic preserved individual owner",
+      },
+    });
+    personId = person.id;
     const initial = (await (await request.get("/api/alignment")).json()).data;
     for (const ref of originals) {
       const row = initial.requirements.find(
@@ -145,6 +154,8 @@ test("framework observations, reviewed mappings and captured analytical denomina
         implementation: "in-progress",
         currentLevel: 1,
         targetLevel: 4,
+        ownerId: person.id,
+        ownerGroup: null,
         notes: `Synthetic assessment ${run}`,
         capabilityIds: [cap.id],
         mappingRationale: "Synthetic reviewed strategic mapping",
@@ -167,6 +178,82 @@ test("framework observations, reviewed mappings and captured analytical denomina
       (await client.capability.findUniqueOrThrow({ where: { id: cap.id } }))
         .currentLevel,
     ).toBe(cap.currentLevel);
+    await page.goto("/compliance?search=GV.OC-01");
+    await page.getByRole("button", { name: /GV.OC-01 ·/ }).click();
+    const current = page.getByRole("combobox", {
+      name: "Requirement-specific current maturity",
+      exact: true,
+    });
+    const target = page.getByRole("combobox", {
+      name: "Requirement-specific target maturity",
+      exact: true,
+    });
+    const owner = page.getByRole("combobox", {
+      name: "Requirement owner",
+      exact: true,
+    });
+    expect(
+      await current
+        .locator("option")
+        .evaluateAll((options) =>
+          options.map((o) => (o as HTMLOptionElement).value),
+        ),
+    ).toEqual(["", "1", "2", "3", "4", "5"]);
+    expect(await target.locator("option").count()).toBe(6);
+    expect(await owner.locator("option").allTextContents()).toEqual([
+      "Unspecified",
+      "IT Security",
+      "SAE",
+      "SecOps",
+      "GRC",
+      "Information Technology",
+      "IT Operations",
+      "Applications",
+      "AI and Data",
+    ]);
+    await current.selectOption("");
+    await target.selectOption("");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.reload();
+    await page.getByRole("button", { name: /GV.OC-01 ·/ }).click();
+    await expect(current).toHaveValue("");
+    await expect(target).toHaveValue("");
+    await current.selectOption("2");
+    await target.selectOption("5");
+    await owner.selectOption("SecOps");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.reload();
+    await page.getByRole("button", { name: /GV.OC-01 ·/ }).click();
+    await expect(current).toHaveValue("2");
+    await expect(target).toHaveValue("5");
+    await expect(owner).toHaveValue("SecOps");
+    await page.screenshot({
+      path: testInfo.outputPath("requirement-dropdowns-1280.png"),
+    });
+    const savedOwner = await client.requirementAssessment.findUniqueOrThrow({
+      where: { requirementId: "nist-csf@2.0:GV.OC-01" },
+    });
+    expect(savedOwner.ownerId).toBe(person.id);
+    expect(savedOwner.ownerGroup).toBe("SecOps");
+    expect(savedOwner.currentLevel).toBe(2);
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    const restore = execFileSync(
+      process.execPath,
+      [
+        "--conditions=react-server",
+        "--import",
+        "tsx",
+        "tests/relational-restore.mts",
+      ],
+      {
+        env: { ...process.env, RUN_DATABASE_TESTS: "true" },
+        encoding: "utf8",
+        timeout: 120000,
+      },
+    );
+    expect(restore).toContain('"result":"passed"');
     const captured = await request.post("/api/cycles", {
       data: {
         name: `Synthetic framework cycle ${run}`,
@@ -189,6 +276,7 @@ test("framework observations, reviewed mappings and captured analytical denomina
             values: {
               ...live.values,
               currentLevel: 4,
+              ownerGroup: "GRC",
               capabilityIds: [],
               reviewed: false,
             },
@@ -203,7 +291,10 @@ test("framework observations, reviewed mappings and captured analytical denomina
     await page.getByRole("button", { name: /GV.OC-01 ·/ }).click();
     await expect(
       page.getByLabel("Requirement-specific current maturity", { exact: true }),
-    ).toHaveValue("1");
+    ).toHaveValue("2");
+    await expect(owner).toHaveValue("SecOps");
+    await expect(owner).toBeDisabled();
+    await expect(target).toHaveValue("5");
     await expect(
       page.getByLabel("Requirement-specific current maturity", { exact: true }),
     ).toBeDisabled();
@@ -216,6 +307,7 @@ test("framework observations, reviewed mappings and captured analytical denomina
     await expect(
       page.getByLabel("Requirement-specific current maturity", { exact: true }),
     ).toHaveValue("4");
+    await expect(owner).toHaveValue("GRC");
   } finally {
     if (cycleId) await client.planningCycle.delete({ where: { id: cycleId } });
     for (const r of originals) {
@@ -244,6 +336,7 @@ test("framework observations, reviewed mappings and captured analytical denomina
         ],
       },
     });
+    if (personId) await client.person.delete({ where: { id: personId } });
     await client.$disconnect();
   }
 });

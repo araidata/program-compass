@@ -14,6 +14,7 @@ import { downloadCsv } from "@/lib/domain/csv";
 import {
   alignmentSummary,
   requirementCoverage,
+  requirementOwnerGroups,
   type AlignmentData,
   type RequirementView,
 } from "@/lib/domain/alignment";
@@ -168,22 +169,33 @@ export function AlignmentWorkspace({
     {
       key: "currentLevel",
       label: "Requirement-specific current maturity",
-      type: "number",
-      min: 1,
-      max: 5,
+      type: "select",
+      numeric: true,
+      placeholder: "Not assessed",
+      options: methods.values.levels.map((level) => ({
+        id: String(level.level),
+        label: `${level.level} · ${level.name}`,
+      })),
     },
     {
       key: "targetLevel",
       label: "Requirement-specific target maturity",
-      type: "number",
-      min: 1,
-      max: 5,
+      type: "select",
+      numeric: true,
+      placeholder: "Not set",
+      options: methods.values.levels.map((level) => ({
+        id: String(level.level),
+        label: `${level.level} · ${level.name}`,
+      })),
     },
     {
-      key: "ownerId",
+      key: "ownerGroup",
       label: "Requirement owner",
       type: "select",
-      options: data.people,
+      options: requirementOwnerGroups.map((group) => ({
+        id: group,
+        label: group,
+      })),
     },
     {
       key: "applicableDeadline",
@@ -254,6 +266,8 @@ export function AlignmentWorkspace({
         "Source",
         "Scope",
         "Method version",
+        "Requirement owner",
+        "Individual owner",
       ],
       ...rows.map((r) => {
         const m = requirementCoverage(
@@ -280,6 +294,8 @@ export function AlignmentWorkspace({
           r.sourceUrl,
           scope?.name ?? "Enterprise",
           methods.id,
+          r.values.ownerGroup ?? "",
+          data.people.find((p) => p.id === r.values.ownerId)?.label ?? "",
         ];
       }),
     ]);
@@ -798,8 +814,10 @@ export function AlignmentWorkspace({
                             "Not recorded"}
                         </p>
                         <p>
-                          {data.people.find((p) => p.id === r.values.ownerId)
-                            ?.label ?? "Unassigned owner"}
+                          {r.values.ownerGroup ??
+                            data.people.find((p) => p.id === r.values.ownerId)
+                              ?.label ??
+                            "Unassigned owner"}
                         </p>
                       </td>
                       <td className="max-w-64 px-4 py-3 align-top text-xs">
@@ -873,7 +891,10 @@ export function AlignmentWorkspace({
             kind: "assessment",
             id: selected.id,
             revision: selected.revision,
-            values: { ...selected.values },
+            values: {
+              ...selected.values,
+              ownerGroup: selected.values.ownerGroup ?? null,
+            },
           }}
           fields={fields}
           title={`${selected.identifier} · Requirement assessment and mapping`}
@@ -882,6 +903,14 @@ export function AlignmentWorkspace({
           onClose={() => setSelected(null)}
           onSaved={() => void saved()}
         >
+          {selected.values.ownerId && (
+            <p className="rounded border p-3 text-sm">
+              Existing individual assignment:{" "}
+              {data.people.find((p) => p.id === selected.values.ownerId)
+                ?.label ?? "Previously assigned person"}
+              . The team owner is maintained separately.
+            </p>
+          )}
           <details
             open={framework?.key === "cjis"}
             className="rounded border p-2 text-sm"
