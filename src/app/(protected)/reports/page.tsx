@@ -27,13 +27,13 @@ export default async function Page({
     <div className="space-y-4">
       <PageHeader
         title="Leadership reports"
-        description="Reconciled executive and management planning packs with source drilldowns, CSV and multipage print."
+        description="A clear investment story for leadership, with the source detail to defend every decision."
       />
       <ScopedLink
         href="/reports/data"
         className="print-hidden text-sm text-link underline"
       >
-        Relational JSON export / validated atomic import
+        Data export & restore
       </ScopedLink>
       {data ? (
         <Suspense>

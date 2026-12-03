@@ -241,7 +241,7 @@ export function CapacityWorkspace({
           </Button>
         ))}
       </div>
-      <div className="print-hidden flex items-end gap-3">
+      <div className="print-hidden flex flex-wrap items-end gap-3">
         <label>
           Planning year
           <input
@@ -307,7 +307,12 @@ export function CapacityWorkspace({
         ].map(([title, v]) => (
           <div className="rounded border bg-card p-3" key={String(title)}>
             <p className="text-xs text-muted-foreground">{title}</p>
-            <p className="text-xl">{display(v as number | null)}</p>
+            <p className="text-xl">
+              {!report.activities.length &&
+              !report.capacity.some((entry) => entry.fraction > 0)
+                ? "Not entered"
+                : display(v as number | null)}
+            </p>
           </div>
         ))}
       </div>
@@ -320,6 +325,10 @@ export function CapacityWorkspace({
         </p>
       )}
       <p className="text-sm">
+        {!report.activities.length &&
+        !report.capacity.some((entry) => entry.fraction > 0)
+          ? "Enter sourced activities and assignments to establish demand, capacity and shortfall. "
+          : ""}
         Run demand/capacity: {display(report.runDemand)} /{" "}
         {display(report.runCapacity)} hours · Change demand/capacity:{" "}
         {display(report.changeDemand)} / {display(report.changeCapacity)} hours.

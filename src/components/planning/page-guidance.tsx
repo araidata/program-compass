@@ -11,10 +11,7 @@ export function PageGuidance() {
   const step = planningSteps.find((s) => s.href.split("?")[0] === path);
   if (!step) return null;
   return (
-    <aside
-      aria-label="Page guidance"
-      className="mt-3 rounded-md border border-primary/20 bg-primary/5 p-4 print:hidden"
-    >
+    <aside aria-label="Page guidance" className="page-guidance print:hidden">
       <p className="text-sm">
         <strong>Start here:</strong> {step.first}
       </p>

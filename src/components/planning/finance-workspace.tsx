@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { RecordEditor, type RecordDraft } from "./record-editor";
 import { RecordHistory } from "./record-history";
+import { PlanBuilder } from "./plan-builder";
+import { InvestmentChart } from "@/components/analytics/decision-charts";
+import { investmentYears } from "@/lib/domain/report-presentation";
 import { financeFields, newFinanceDraft } from "./finance-fields";
 import { useMethods } from "./method-provider";
 import { useHistorical } from "./historical-provider";
@@ -190,6 +193,18 @@ export function FinanceWorkspace({
     historical
       ? `${path}${path.includes("?") ? "&" : "?"}cycle=${historical.cycleId}`
       : path;
+  if (view === "builder" && canEdit && !historical)
+    return (
+      <PlanBuilder
+        data={data}
+        planning={planning}
+        workforce={workforce}
+        capabilities={capabilities}
+        alignment={alignment}
+        selected={selected}
+        onChange={setData}
+      />
+    );
   return (
     <fieldset disabled={!hydrated} className="min-w-0 space-y-4">
       <p role="status" aria-live="polite">
@@ -230,7 +245,32 @@ export function FinanceWorkspace({
           </select>
         </label>
         {canEdit && (
-          <Button onClick={() => add("scenario")}>Add scenario</Button>
+          <>
+            <Button
+              onClick={() =>
+                setFilters({ view: "builder", step: "1", scenario: "new" })
+              }
+            >
+              Create three-year plan
+            </Button>
+            <Button variant="outline" onClick={() => add("scenario")}>
+              Add scenario
+            </Button>
+            {selected && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  setFilters({
+                    view: "builder",
+                    step: "1",
+                    scenario: selected.id,
+                  })
+                }
+              >
+                Continue guided plan
+              </Button>
+            )}
+          </>
         )}
         {selected && (
           <Button variant="outline" onClick={() => edit(selected)}>
@@ -310,6 +350,22 @@ export function FinanceWorkspace({
               </>
             )}
           </div>
+          {view === "plan" && report.lines.length > 0 && (
+            <section className="decision-panel">
+              <header>
+                <div>
+                  <p className="executive-kicker">Investment composition</p>
+                  <h2 className="mt-2">Funding the next five years</h2>
+                </div>
+              </header>
+              <div className="max-w-3xl">
+                <InvestmentChart
+                  years={investmentYears(report)}
+                  currency={report.scenario.currency}
+                />
+              </div>
+            </section>
+          )}
           <section className="overflow-x-auto rounded border bg-card">
             <table className="w-full text-left text-sm">
               <caption className="p-3 text-left">

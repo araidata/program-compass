@@ -10,6 +10,11 @@ import {
 } from "@/lib/domain/reports";
 import { downloadCsv } from "@/lib/domain/csv";
 import type { SnapshotDataset } from "@/lib/server/snapshots";
+import {
+  buildPresentation,
+  readableDate,
+} from "@/lib/domain/report-presentation";
+import { ExecutiveBoard } from "./executive-board";
 function ReportTable({ section }: { section: ReportSection }) {
   return (
     <section
@@ -82,6 +87,24 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
     year: safeYear,
     scenarioId,
   });
+  const model = buildPresentation(data, {
+    scope: scope?.id ?? null,
+    pack: "management",
+    year: safeYear,
+    scenarioId,
+  });
+  const comparisonId = params.get("compare");
+  const comparison =
+    comparisonId &&
+    comparisonId !== scenarioId &&
+    scenarios.some((s) => s.id === comparisonId)
+      ? buildPresentation(data, {
+          scope: scope?.id ?? null,
+          pack: "management",
+          year: safeYear,
+          scenarioId: comparisonId,
+        })
+      : null;
   const query = (params.get("search") ?? "").toLowerCase();
   const sections = query
     ? report.sections.map((s) => ({
@@ -117,10 +140,12 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
     ]);
   }
   return (
-    <div className="space-y-4">
+    <div
+      className={`space-y-5 ${pack === "management" ? "management-book" : "executive-book"}`}
+    >
       <fieldset
         disabled={!hydrated}
-        className="print-hidden min-w-0 flex flex-wrap items-end gap-3"
+        className="report-toolbar print-hidden min-w-0 flex flex-wrap items-end gap-3"
       >
         <label>
           Leadership pack
@@ -131,6 +156,23 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
           >
             <option value="executive">Executive</option>
             <option value="management">Management</option>
+          </select>
+        </label>
+        <label>
+          Compare scenario
+          <select
+            className="form-input"
+            value={comparisonId ?? ""}
+            onChange={(e) => setFilters({ compare: e.target.value })}
+          >
+            <option value="">No comparison</option>
+            {scenarios
+              .filter((s) => s.id !== scenarioId)
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {String(s.values.title)}
+                </option>
+              ))}
           </select>
         </label>
         <label>
@@ -172,59 +214,99 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
         </Button>
         <Button onClick={() => window.print()}>Print leadership pack</Button>
       </fieldset>
-      <div className="rounded border bg-card p-4">
-        <h2>
-          {pack === "executive" ? "Executive" : "Management"} leadership
-          planning pack
-        </h2>
-        <p>
-          {scope?.name ?? "Enterprise"} · Year {safeYear} · Generated / captured{" "}
-          {data.capturedAt} UTC · Method {data.methods.id}
-        </p>
-        <p className="mt-2 text-xs">
-          Filter: {query || "All detail rows"}. Summary totals cover the
-          selected pillar/Enterprise; text search filters detail rows only.
-          Financial sections retain Enterprise costs. Source links lead to the
-          same cycle when one is selected. Missing historical modules are
-          disclosed.
-        </p>
-        {!scenarioId && (
-          <p className="mt-2">
-            No scenario selected. Configure a funding scenario to include
-            reconciled financial constraints and projected deficiencies.
-          </p>
-        )}
-        {Object.entries(report.completeModules)
-          .filter(([, present]) => !present)
-          .map(([name]) => (
-            <p key={name} className="mt-1">
-              Module absent from this capture: {name}. Current-day data was not
-              substituted.
-            </p>
-          ))}
-      </div>
-      <nav
-        aria-label="Report sections"
-        className="print-hidden flex flex-wrap gap-3 text-sm"
-      >
-        {sections.map((s) => (
-          <a
-            className="text-link underline"
-            key={s.id}
-            href={`#report-${s.id}`}
+      {pack === "executive" ? (
+        <>
+          <nav
+            aria-label="Executive report sections"
+            className="board-section-links print-hidden"
           >
-            {s.title}
-          </a>
-        ))}
-      </nav>
-      {sections.map((s) => (
-        <ReportTable section={s} key={s.id} />
-      ))}
-      <p className="text-xs">
-        Program Compass strategic planning · {data.capturedAt} · {pack} pack ·{" "}
-        {scope?.name ?? "Enterprise"}. Source observations, estimates, dates and
-        unknowns retain their distinct meaning.
-      </p>
+            {[
+              "Decision brief",
+              "Capability priorities",
+              "Delivery plan",
+              "Investment",
+              "Resources",
+              "Conditions",
+            ].map((title, i) => (
+              <a key={title} href={`#board-${i + 1}`}>
+                {title}
+              </a>
+            ))}
+          </nav>
+          {query && (
+            <p className="report-screen-only text-muted-foreground">
+              Detail filtering applies to CSV and the management pack. The
+              six-page executive brief retains complete scope summaries.
+            </p>
+          )}
+          <ExecutiveBoard
+            model={model}
+            comparison={comparison}
+            scope={scope?.name ?? "Enterprise"}
+            capturedAt={data.capturedAt}
+          />
+        </>
+      ) : (
+        <>
+          <div className="rounded border bg-card p-6">
+            <h2>Management leadership planning pack</h2>
+            <p>
+              {scope?.name ?? "Enterprise"} · Year {safeYear} ·{" "}
+              {readableDate(data.capturedAt)}
+            </p>
+            <details className="mt-3 text-xs">
+              <summary>Source and method details</summary>
+              <p>
+                Captured/generated UTC: {data.capturedAt} · Method{" "}
+                {data.methods.id}
+              </p>
+            </details>
+            <p className="mt-2 text-xs">
+              Filter: {query || "All detail rows"}. Summary totals cover the
+              selected pillar/Enterprise; text search filters detail rows only.
+              Financial sections retain Enterprise costs. Source links lead to
+              the same cycle when one is selected. Missing historical modules
+              are disclosed.
+            </p>
+            {!scenarioId && (
+              <p className="mt-2">
+                No scenario selected. Configure a funding scenario to include
+                reconciled financial constraints and projected deficiencies.
+              </p>
+            )}
+            {Object.entries(report.completeModules)
+              .filter(([, present]) => !present)
+              .map(([name]) => (
+                <p key={name} className="mt-1">
+                  Module absent from this capture: {name}. Current-day data was
+                  not substituted.
+                </p>
+              ))}
+          </div>
+          <nav
+            aria-label="Report sections"
+            className="print-hidden flex flex-wrap gap-3 text-sm"
+          >
+            {sections.map((s) => (
+              <a
+                className="text-link underline"
+                key={s.id}
+                href={`#report-${s.id}`}
+              >
+                {s.title}
+              </a>
+            ))}
+          </nav>
+          {sections.map((s) => (
+            <ReportTable section={s} key={s.id} />
+          ))}
+          <p className="text-xs">
+            Program Compass strategic planning · {data.capturedAt} · {pack} pack
+            · {scope?.name ?? "Enterprise"}. Source observations, estimates,
+            dates and unknowns retain their distinct meaning.
+          </p>
+        </>
+      )}
     </div>
   );
 }

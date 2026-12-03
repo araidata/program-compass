@@ -1,5 +1,6 @@
 import { OverviewPlanning } from "@/components/planning/overview-planning";
 import { PlanningStart } from "@/components/planning/planning-start";
+import { DecisionOverview } from "@/components/planning/decision-overview";
 import { db } from "@/lib/server/db";
 import { captureDataset } from "@/lib/server/snapshots";
 import { readPageCycle } from "@/lib/server/snapshots";
@@ -115,7 +116,7 @@ export default async function Overview({
     <div className="space-y-4">
       <PageHeader
         title="Overview"
-        description="Program position for the selected scope, built from recorded assessments and KPI measurements."
+        description="Capability priorities, investment choices and the path to a stronger security program."
       />
 
       <PlanningStart />
@@ -224,6 +225,10 @@ export default async function Overview({
               href={to("filter=review")}
             />
           </StatStrip>
+
+          {planningData && (
+            <DecisionOverview data={planningData} scope={scope?.id ?? null} />
+          )}
 
           <div className="grid gap-4 xl:grid-cols-5">
             <Panel

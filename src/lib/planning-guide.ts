@@ -138,8 +138,9 @@ export const planningSteps = [
     area: "Five-year plan & scenarios",
     href: "/roadmap/plan",
     first:
-      "Choose Add scenario, then include the initiatives, positions, and technology you want to fund.",
+      "Choose Create three-year plan for the guided workflow, or continue a saved scenario to review investments and funding.",
     steps: [
+      "The planning guide saves definition, investments, timing, budgets and annual targets in explicit steps. Incomplete inputs remain visible; the first three years are detailed within the five-year horizon.",
       "Set scenario-specific inclusion and timing. The shared initiative and resource records stay reusable across alternatives.",
       "Enter annual targets, budget limits, and sourced cost or savings lines. Give each distinct cost one identity; do not enter a resource's same cost again as an initiative cost.",
       "Create a second scenario with different timing or funding. Compare annual costs, projected gaps, missed deadlines, and unfunded requirements.",

@@ -42,7 +42,7 @@ export function CycleControl({
   return (
     <section
       aria-label="Assessment snapshots"
-      className="space-y-2 rounded-md border bg-card p-3"
+      className="cycle-toolbar space-y-2"
     >
       <div className="flex items-center gap-3">
         <label className="flex items-center gap-2">

@@ -9,6 +9,7 @@ test("sourced workload, dated capacity, skills and position justification persis
   browser,
 }, testInfo) => {
   test.setTimeout(120_000);
+  page.setDefaultTimeout(15_000);
   if (!authenticationDisabled) {
     await loginPage(page);
     await signIn(request);
@@ -212,7 +213,8 @@ test("sourced workload, dated capacity, skills and position justification persis
     ).toBeVisible();
     await expect(
       page.getByRole("button", {
-        name: new RegExp(`${skill.identifier}: current 3, target 4`),
+        name: `Synthetic capacity person ${run}, ${skill.identifier}: current 3, target 4`,
+        exact: true,
       }),
     ).toBeVisible();
     await page
@@ -224,9 +226,17 @@ test("sourced workload, dated capacity, skills and position justification persis
       }),
     ).toBeVisible();
     await expect(
-      page.getByText(
-        /Managed service or cross-training · Deferral: No backup operator/,
-      ),
+      page
+        .locator("section")
+        .filter({
+          has: page.getByRole("heading", {
+            name: `${proposal.title} · position justification`,
+            exact: true,
+          }),
+        })
+        .getByText(
+          /Managed service or cross-training · Deferral: No backup operator/,
+        ),
     ).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath("position-justification-1280.png"),

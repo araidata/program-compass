@@ -107,11 +107,15 @@ export function OverviewPlanning({
     {
       label: "Workforce shortfall",
       value:
-        capacity?.shortfall === null
-          ? "Incomplete"
-          : capacity
-            ? `${capacity.shortfall.toLocaleString("en-US", { maximumFractionDigits: 1 })} h`
-            : "Not captured",
+        capacity &&
+        !capacity.activities.length &&
+        !capacity.capacity.some((c) => c.fraction > 0)
+          ? "Not entered"
+          : capacity?.shortfall === null
+            ? "Incomplete"
+            : capacity
+              ? `${capacity.shortfall.toLocaleString("en-US", { maximumFractionDigits: 1 })} h`
+              : "Not captured",
       detail: `Year ${data.methods.values.planStartYear}; sourced workload and productive capacity`,
       path: "/workforce/planning",
     },

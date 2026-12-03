@@ -107,7 +107,8 @@ test("person, reporting line, vacancy and ownership persist; stale edits and cyc
       fullPage: true,
     });
     await page.emulateMedia({ media: "print" });
-    await expect(page.locator("aside")).not.toBeVisible();
+    for (const aside of await page.locator("aside").all())
+      await expect(aside).not.toBeVisible();
     await expect(page.getByRole("link", { name: /GV.01/ })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath("workforce-print.png"),

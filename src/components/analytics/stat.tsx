@@ -43,7 +43,7 @@ export function Stat({
         {label}
       </span>
       <span className="mt-1 flex items-baseline gap-1">
-        <span className="text-xl font-semibold tracking-tight tabular">
+        <span className="text-[28px] font-semibold tracking-tight tabular">
           {value}
         </span>
         {unit ? (
@@ -51,7 +51,7 @@ export function Stat({
         ) : null}
       </span>
       {detail ? (
-        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+        <span className="mt-1 block whitespace-normal text-xs text-muted-foreground">
           {detail}
         </span>
       ) : null}
@@ -59,7 +59,7 @@ export function Stat({
     </>
   );
   const className = cn(
-    "block min-w-0 bg-card px-4 py-3 text-left",
+    "block min-w-0 bg-card px-4 py-4 text-left",
     (href || onSelect) && "transition-colors hover:bg-muted/50",
     active && "bg-accent/60 shadow-[inset_0_-2px_0_var(--ring)]",
   );

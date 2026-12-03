@@ -1,6 +1,6 @@
 # Information architecture and UI/UX review
 
-Status: **approved by Aaron on 2026-11-24** (DECISION_LOG P-01 to P-13). The accepted conventions are in [ARCHITECTURE.md](ARCHITECTURE.md), which remains the single authoritative source; this document keeps the findings and rationale. Specifics listed as still open in DECISION_LOG.md, and the questions in section 8, still need decisions.
+Status: **historical design review, approved by Aaron on 2026-11-24** (DECISION_LOG P-01 to P-13). Reconciled 2026-12-02: the findings, proposals and section-8 questions below describe the original foundation review, not the current application or an active approval queue. Current conventions are in [ARCHITECTURE.md](ARCHITECTURE.md); implemented destinations/workflow are in [INFORMATION_ARCHITECTURE.md](INFORMATION_ARCHITECTURE.md). Full implementation, editable provisional methods, independent people/cycles, dedicated Framework Alignment and assessment-first navigation superseded the earlier open questions. Mobile, enterprise risk/audit heatmaps and unimplemented optional suggestions such as bulk/CSV-specific ingestion are not required baseline features; current supported interchange is validated relational import.
 
 Review date: 2026-11-24. Inputs: CLAUDE.md, AGENTS.md, every file in `docs/`, the Phase 0 shell (`src/components/app-shell.tsx`, `src/lib/navigation.ts`, `src/app/`), and the reference application at spm.threat-modeling.com, used as a functional reference only.
 

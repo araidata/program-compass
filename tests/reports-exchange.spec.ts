@@ -169,7 +169,7 @@ test("leadership reports reconcile with domain APIs and print a readable multipa
   await page.pdf({ path, preferCSSPageSize: true, printBackground: true });
   const info = JSON.parse(
     execFileSync(
-      "python",
+      process.env.PYTHON ?? "python",
       [
         "-c",
         "import json,sys;from pypdf import PdfReader;r=PdfReader(sys.argv[1]);t=[p.extract_text() or '' for p in r.pages];print(json.dumps({'pages':len(t),'minimumText':min(map(len,t)),'hasAssumptions':any('Assumptions and source provenance' in x for x in t)}))",

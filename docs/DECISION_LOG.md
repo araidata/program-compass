@@ -1,5 +1,26 @@
 # Decision log
 
+## 2026-12-02 — Premium desktop experience (owner approved)
+
+Aaron selected Dark Shell + Light Workspace by name, approved full-application redesign with reports first, equal screen/PDF quality, a six-page landscape executive brief plus separate complete management pack, and guided three-year planning. This supersedes the earlier light-sidebar/large-guidance presentation conventions while preserving all 14 destinations, scope/cycle behavior, original data/calculations and strategic exclusions. Implement a presentation-only report model, accessible SVG analytical visuals and a six-step guide over existing scenario APIs; individual saves remain transactional and failures disclose partial saved progress. No new authentication, schema, dependencies, AI or infrastructure is part of the request. The implementation and verification state is tracked at the top of PROJECT_STATUS; this approval is not release evidence.
+
+## Current disposition — reconciled 2026-12-02
+
+The dated entries below are a chronological decision record. Stage-specific “not authorized,” “proposed,” “empty,” “pending” and “future” statements retain their original context and are not current delivery gates. Aaron's 2026-11-24 full-plan authorization superseded the review-only/slice gates; all eight milestones and guidance/navigation corrections have recorded acceptance/deployment in PROJECT_STATUS and COMPLETION_CHECKLIST.
+
+- P-01/S-05 navigation evolved into implemented assessment-first groups and 14 direct destinations; `/compliance` is Framework Alignment and legacy `/risks` redirects to planning issues.
+- P-03/P-07 cycles/people and C-03 reference datasets are implemented. P-08 mobile support is superseded permanently by desktop-only 1280+ support.
+- C-04's numeric defaults remain provisional, but the editable persistent versioned-method workflow is implemented under the later assumption policy. Organization review of default values does not imply an unfinished settings module.
+- C-06/C-07 supersede the original no-migrations-in-build rule only for Vercel Preview/Production; local/CI builds remain credential-free.
+- Open-access instructions remain current: authentication/roles/Origin enforcement are suspended until explicit restoration. Sensitive-data security review, restricted runtime credentials and external audit retention remain outstanding.
+- Proposed broad risk/audit features and optional enhancements do not expand the strategic scope; see PROJECT_SCOPE and FUNCTIONAL_REQUIREMENTS sections 6–7.
+
+## 2026-12-02 — Documentation reconciliation
+
+Owner explicitly requested full correction of outdated documentation contradicting the completed release. Replace living status, parity, plan, scope, architecture/model/calculation and navigation summaries with the implemented baseline; preserve prior text as clearly labelled historical snapshots rather than rewriting release evidence. Keep exact verification dates, deliberate auth skips, operational prerequisites and declared product limits visible. No new application feature, architecture change, deployment, dependency or data change is authorized or implied by this reconciliation. PROJECT_STATUS is the current delivery ledger; chronological entries and archived transient sessions do not establish pending tasks.
+
+## Historical decision entries
+
 Each entry records a decision, its status, and its rationale. Statuses: **Accepted** (approved, reflected in [ARCHITECTURE.md](ARCHITECTURE.md) or [PROJECT_SCOPE.md](PROJECT_SCOPE.md)), **Proposed** (awaiting Aaron's approval, not to be implemented), **Rejected**, **Superseded**. ARCHITECTURE.md stays the single authoritative source; when a proposal is accepted, update that file and change the status here.
 
 ## Accepted baseline (recorded from existing documentation)
@@ -16,7 +37,7 @@ Each entry records a decision, its status, and its rationale. Statuses: **Accept
 
 ## Accepted — from the IA and UI/UX review (approved by Aaron 2026-11-24)
 
-Details and rationale for each are in [UX_REVIEW.md](UX_REVIEW.md). Aaron approved all thirteen proposals on 2026-11-24. Approval covers the direction; these specifics remain open and still need separate approval before implementation:
+Details and rationale for each are in [UX_REVIEW.md](UX_REVIEW.md). Aaron approved all thirteen proposals on 2026-11-24. The following list records the questions left open at that original checkpoint; the later full-plan authorization, editable-method policy and accepted implementation resolved their development gates. It is not a current approval queue:
 
 - P-03 and P-07 constrain the Phase 1 schema design, but the schema itself is approved in Phase 1.
 - P-09: how workforce demand is calculated.
@@ -55,8 +76,8 @@ Details and rationale for each are in [UX_REVIEW.md](UX_REVIEW.md). Aaron approv
 - **Accepted — S-02:** NIST CSF 2.0/CJIS v6.0/NICE are reference inputs for their respective purposes. Capability mappings/coverage never establish verified compliance. The latest framework requirements supersede the earlier exclusion of dedicated framework views and requirement-specific assessments. Provide dedicated Framework Alignment, applicability/implementation tracking, maturity assessments, notes/history and analytics. Exclude formal certification, evidence platforms, audit lifecycle, formal control testing, exception approval, compensating control management, formal acceptance, continuous monitoring and comprehensive GRC. Verified-status/certification workflows remain excluded.
 - **Accepted — S-03:** Risks/findings are lightweight planning issues or references linked to a development/resource/investment decision. No comprehensive enterprise risk register or audit finding management system. Broad risk heat maps/scoring are inventoried reference features, not required implementation.
 - **Superseded — S-04:** Preserve all functioning infrastructure and stop at the documentation/plan review gate. Latest authorization is review only; no new business implementation or major architectural changes.
-- **Proposed — S-05:** Relabel Compliance as Framework Alignment on the compatible route; retire standalone Risks & Findings navigation and integrate planning issues inside capabilities/initiatives with scoped legacy redirects. Supersedes P-01's module set in the proposed IA; no code changed yet.
-- **Proposed — S-06:** R1–R3 deliver connected capability/context/direction/reporting baseline before R4–R5 resource/multiyear extensions. Methods, domain schema and each slice require approval. Retain useful analytical presentations alongside tables; no shell rewrite.
+- **Implemented after later authorization — S-05:** The original proposal relabelled Compliance as Framework Alignment on the compatible route and retired standalone Risks & Findings navigation in favor of linked planning issues and scoped legacy redirects. This is implemented; the later assessment-first correction defines the current menu.
+- **Delivered under full-plan authorization — S-06:** The original R1–R5 proposal sequenced connected capability/context/direction/reporting before resource/multiyear extensions. All eight completion milestones are now delivered; its per-slice approval gates are historical. Retain analytical presentations alongside tables and preserve the shell.
 
 P-10 covers indicative alignment, extended by the latest explicit framework assessment requirements; it does not authorize verified compliance claims or GRC lifecycle management. P-04 is a consistent layout default, not a prohibition on capability cards, org charts or timelines. Historical 2026-11-24 approval dates above are preserved as recorded; this review uses the client date 2026-11-23 and does not infer new approvals from those dates.
 
@@ -108,7 +129,7 @@ A final Development browser setup failed before tests because the existing idemp
 
 ## 2026-11-24 — Editable provisional planning assumptions (owner approved)
 
-Aaron answered the pending planning-method question: **Use editable provisional assumptions.** Remaining planning tools may proceed where methods were undecided, using explicitly labelled provisional assumptions editable by the organization. Record input units, basis/source, effective date and calculation/method version; distinguish organizational estimates from measured facts and authoritative standards. This approves the provisional approach, not the permanent correctness of individual default values. Preserve captured historical inputs/results when assumptions change; missing inputs remain incomplete and unsupported benchmarks/regulatory claims remain prohibited. Existing fixed provisional maturity/readiness constants still need an editable configuration workflow; this decision alone does not make that functionality complete.
+Aaron answered the pending planning-method question: **Use editable provisional assumptions.** Planning tools may use explicitly labelled provisional assumptions editable by the organization. Record input units, basis/source, effective date and calculation/method version; distinguish organizational estimates from measured facts and authoritative standards. This approves the provisional approach, not the permanent correctness of individual default values. Preserve captured historical inputs/results when assumptions change; missing inputs remain incomplete and unsupported benchmarks/regulatory claims remain prohibited. At this original checkpoint the editable workflow was still to be built; it was subsequently implemented and accepted as milestone 1. The approval alone was not its completion evidence.
 
 ## 2026-11-24 — Full completion plan and pinned references
 
@@ -133,3 +154,7 @@ Owner reported difficulty understanding how to use the site. Provide task-based 
 ## Assessment-first workflow and visible workspace navigation — 2026-11-24
 
 Owner correction: capability/maturity assessment is the primary entry point; Business Context informs prioritization without blocking assessment. Strategic objective: make gaps, accountable work, resource needs and funding decisions discoverable. Numbered sidebar groups follow Assess, Prioritize, Resources, Plan & fund, Report & review. Responsibilities & issues has its own permanent destination at `/capabilities/planning`; Workload & capacity (`/workforce/planning`), Five-year plan & funding (`/roadmap/plan`), and Data export & restore (`/reports/data`) are directly accessible alongside their related modules. Existing routes/data remain unchanged. Long labels wrap; nested destinations use the longest matching path for exact active navigation. This supersedes context-first guidance and historical menus that hid these workspaces.
+
+## 2026-12-02 — Offline framework assessment workbooks
+
+Owner chose blank Excel assessments and full linked strategic-planning inputs, with one workbook each for pinned NIST CSF 2.0 and CJIS 6.0 plus one shared organizational assessment/planning workbook. Strategic objective: evaluate a practical offline entry workflow for requirement gaps and accountable resource/investment decisions. Shared capability maturity, resources, workload and costs are entered once; framework-specific assessment and mapping records remain separate. Preserve full reference text through ordered segments, stable workbook keys, separate mapping rationale/provenance and organization review fields. Excel upload is deferred: these files are not relational restore packets. Any later importer must reconcile workbook keys, method versions and the application's common per-requirement mapping rationale/review representation, including its text limit, through an explicit reviewed conversion. No application architecture, schema, database or deployment change is introduced.

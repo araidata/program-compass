@@ -103,10 +103,10 @@ export function financeFields(
       select("kind", "Planning strategy", option(scenarioKinds), true),
       select(
         "methodVersionId",
-        "Captured assumption version",
+        "Planning assumptions",
         data.methods.map((m) => ({
           id: m.id,
-          label: `${m.effectiveDate} · ${m.provisional ? "provisional" : "approved"} · ${m.id}`,
+          label: `${m.effectiveDate} · ${m.provisional ? "provisional" : "reviewed"}`,
         })),
         true,
       ),

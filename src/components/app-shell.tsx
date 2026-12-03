@@ -198,7 +198,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const group = item ? findNavGroupLabel(item) : null;
 
   return (
-    <div className="min-h-screen">
+    <div className="app-shell min-h-screen">
       <a
         href="#main-content"
         className="sr-only z-50 rounded-md bg-card p-2 text-sm focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
@@ -213,7 +213,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <div
           className={cn(
-            "flex h-12 shrink-0 items-center",
+            "flex h-14 shrink-0 items-center",
             collapsed ? "justify-center" : "justify-between pl-2",
           )}
         >
@@ -246,7 +246,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           collapsed ? "lg:pl-14" : "lg:pl-58",
         )}
       >
-        <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-3 border-b bg-card/95 px-4 backdrop-blur supports-backdrop-filter:bg-card/80 sm:px-6">
+        <header className="app-topbar sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b px-6">
           <div className="flex min-w-0 items-center gap-2">
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger

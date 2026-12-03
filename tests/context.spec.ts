@@ -108,7 +108,8 @@ test("business objectives and threats persist, matrix and reciprocal capability 
       fullPage: true,
     });
     await page.emulateMedia({ media: "print" });
-    await expect(page.locator("aside")).not.toBeVisible();
+    for (const aside of await page.locator("aside").all())
+      await expect(aside).not.toBeVisible();
     await expect(
       page.getByRole("heading", { name: objectiveName, exact: true }),
     ).toBeVisible();

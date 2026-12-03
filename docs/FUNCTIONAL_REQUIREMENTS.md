@@ -2,9 +2,9 @@
 
 > Governing update: the 2026-11-23 strategic scope correction and latest Framework Alignment requirements below supersede conflicting historical proposals. Dedicated framework assessment and implementation tracking are core; enterprise GRC workflows remain excluded. Current implementation authorization and state are recorded below.
 
-> Current authorization (owner instruction 2026-11-24): complete the remaining strategic-planning site and tools, preserving existing infrastructure and scope exclusions. Earlier documentation-only and slice-approval gates are historical and superseded by this instruction. Desktop-only support: 1280 px and above; no mobile work. See CONTINUATION.md and PROJECT_STATUS.md for actual completion state.
+> Current delivery (reconciled 2026-12-02): all eight owner-approved strategic-planning milestones and guidance/navigation follow-ups are implemented with recorded production acceptance. These requirements remain authoritative behavior; PROJECT_STATUS and COMPLETION_CHECKLIST record evidence and operational limits. Earlier documentation-only/slice gates are historical. Desktop-only: 1280 px and above; no mobile work.
 
-The following user-supplied requirements define future business functionality. None is implemented in Phase 0. Scope classifications are in PROJECT_SCOPE.md; technical decisions are in ARCHITECTURE.md.
+The following user-supplied requirements define business functionality. Phase 0 was the historical foundation; its lack of business workflows does not describe the completed planning application. Scope classifications are in PROJECT_SCOPE.md; technical decisions are in ARCHITECTURE.md.
 
 ## 4. Security Operating Framework
 
@@ -272,7 +272,7 @@ A NICE work role does not automatically represent a dedicated full-time position
 
 NICE provides workforce roles, tasks, knowledge, and skills. Do not assume it provides standardized staffing ratios, task durations, or staffing requirements.
 
-Additional workforce planning references and datasets will be provided during the appropriate implementation phase.
+The implemented workforce baseline uses authoritative NICE Components 2.2.0; any additional workforce references/datasets require sourced review before extension.
 
 #### Resource Calculation Methodology
 
@@ -548,7 +548,7 @@ This section, reconciled with section 7 below, supersedes conflicting requiremen
 
 ### 6.1 Reference baseline supporting planning
 
-Preserve the original 30 topics and 60 operational KPIs as an inventoried baseline before modifying the catalog (inventory in the review). Support expandable topic details/subject areas, search/filter, level definitions, current maturity, missing assessment, distribution/aggregate maturity, directional KPI thresholds/status, current/target comparisons, dates, person owners, last review and due/overdue indicators. Extend via versioned catalogs without losing original IDs or silently changing historic calculations. Future scope/cadence/scale decisions require approval.
+Preserve the original 30 topics and 60 operational KPIs as an inventoried baseline before modifying the catalog (inventory in the review). Support expandable topic details/subject areas, search/filter, level definitions, current maturity, missing assessment, distribution/aggregate maturity, directional KPI thresholds/status, current/target comparisons, dates, person owners, last review and due/overdue indicators. Extend via versioned catalogs without losing original IDs or silently changing historic calculations. Scope changes require owner approval; editable provisional cadence/scale settings follow the accepted versioned-method policy in ARCHITECTURE and DECISION_LOG.
 
 Business objectives and threats link to capabilities. Present likelihood/impact, readiness, weakest/average maturity and threat-to-objective relationships where they explain strategic priority; keep high-level business threats distinct from a comprehensive enterprise risk register. Connected deficiency and initiative views must show why an investment is needed. Initiatives retain expected uplift, owners, budgets, dates, capability/issue links and timeline/list views; expected uplift never overwrites actual assessed maturity.
 
@@ -572,7 +572,7 @@ Every completed feature requires usable accessible UI, persistent authorized dat
 
 ## 7. Framework Alignment and Maturity Assessment — latest governing requirements
 
-These latest user requirements supersede prior exclusions of framework-level assessment, requirement implementation tracking or a dedicated framework section. Framework assessment is core strategic planning functionality. Preserve existing infrastructure; this review authorizes documentation and planning, not a rewrite or new business implementation.
+These latest user requirements supersede prior exclusions of framework-level assessment, requirement implementation tracking or a dedicated framework section. Framework assessment is core strategic planning functionality. Preserve existing infrastructure. The original review-only gate was superseded by the owner's 2026-11-24 full implementation authorization; current acceptance is recorded in PROJECT_STATUS.
 
 Initially support authoritative NIST CSF 2.0, FBI CJIS Security Policy v6.0 and NICE Workforce Framework for their distinct purposes. Keep an extensible versioned model preserving official identifiers, hierarchy, descriptions and source links. NICE work roles/tasks/knowledge/skills support workforce relationships; do not falsely treat NICE as regulatory controls or a prescribed maturity/FTE standard.
 
@@ -580,7 +580,7 @@ Provide dedicated Framework Alignment with framework selection/hierarchy navigat
 
 Required analytical views: NIST maturity by function/category; CJIS implementation status; coverage summaries and heat maps; current/target comparison and gaps; capability strengths/weaknesses; pillar maturity; unmapped requirements; historic maturity trends; projected future-state maturity. These must provide linked analytical decisions, not just forms/tables. Supply accessible table/text equivalents.
 
-Capabilities are the central link among requirements, authoritative maturity, KPIs, responsibilities, SOF pillars, NICE roles/tasks, workforce capacity, technology coverage, planning issues, initiatives and costs. Assess a shared capability once across framework mappings. Where a requirement needs a specific assessment, store its own applicability/status/notes/maturity separately; never duplicate or silently overwrite capability maturity. Define how these facts appear in analytics before implementing calculations.
+Capabilities are the central link among requirements, authoritative maturity, KPIs, responsibilities, SOF pillars, NICE roles/tasks, workforce capacity, technology coverage, planning issues, initiatives and costs. Assess a shared capability once across framework mappings. Where a requirement needs a specific assessment, store its own applicability/status/notes/maturity separately; never duplicate or silently overwrite capability maturity. Keep their distinct analytical treatment explicit in CALCULATION_METHODOLOGY when modifying calculations.
 
 Trace each proposed position, technology investment or initiative to its capability deficiencies and applicable requirement drivers. Assessments inform targets, strengths/weaknesses, responsibilities/resources, priorities, detailed three-year plans, directional five-year outlook and annual financial justification.
 

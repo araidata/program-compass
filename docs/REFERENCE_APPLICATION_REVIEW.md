@@ -1,4 +1,6 @@
-# Reference application review — observed behavior
+# Reference application review — historical external observations
+
+> Reconciled 2026-12-02: this document preserves the external-site observations from 2026-11-23, not Program Compass implementation status. Sample data, proposed follow-up evidence and unverified external Saved/print behavior are historical reference-review limits, not an active application backlog. Current feature dispositions and release acceptance are in REFERENCE_FUNCTIONAL_PARITY and COMPLETION_CHECKLIST. Official CSF/CJIS/NICE inputs have since been implemented with pinned provenance; source/mapping review remains required for future changes.
 
 Reviewed 2026-11-23 at [CISO Security Program Management 2026](https://spm.threat-modeling.com/), using the actual interactive application and its explicitly fictional Example Corp. dataset. This replaces the earlier evidence-limited review while preserving its unresolved limitations. Source code/protected assets/branding were not copied. These sample values are not Program Compass organizational facts. Final scope follows the latest Framework Alignment requirements, not blanket reproduction of the reference.
 
