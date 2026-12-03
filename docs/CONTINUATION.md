@@ -1,8 +1,8 @@
 # Continuation handoff
 
-## Acme release authorized — 2026-12-03
+## Acme released and verified — 2026-12-03
 
-Aaron requested push to main and an assessment named Acme. The release now includes unchanged supplied plan artifacts and an idempotent native Vercel preparation import, preserving data/custom titles and identifying the original source through import history. Development was renamed to Acme without changing identity/inputs; repeat import is a no-op. This supersedes earlier no-deployment/operator-only wording below for the current release. PROJECT_STATUS records release checks, main commit, deployment and live verification; finish that release before treating it as complete.
+Aaron requested push to main and an assessment named Acme. Application `eb54cc2` reached READY as production `dpl_Dag3GHcmikD8rg6jeHMe1i9YoWFt`, with migration and source import confirmed. [Acme](https://program-compass.vercel.app/workforce?view=assessment) exists once as `8af0094f-ee5f-4d78-bf55-b80d56501763`. Source artifacts are byte-identical; idempotent import preserves data/custom titles and resolves the original source through history. Development retains its existing identity after rename. Required credential-free checks/57 units and both focused desktop tests passed; read-only live verification passed 14 routes, source/scenario/phase/report checks, zero page errors/writes, and visually inspected 1280 px screenshot. Concurrent PR.14 edits predating the migration were preserved and account for the baseline hash difference; all other workforce/ownership values reconcile exactly. Existing database deprecation notices remain maintenance only. This supersedes the earlier no-deployment/operator-only boundary below. Next: organizational evidence validation; no unfinished release task. Subsequent release-evidence documentation has equivalent application code.
 
 ## Revised workforce assessment — local implementation (2026-12-02)
 
