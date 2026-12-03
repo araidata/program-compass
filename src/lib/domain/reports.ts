@@ -50,7 +50,7 @@ export function buildReport(
   const link = (label: string, href: string): ReportCell => ({ label, href });
   const n = (value: number | null) =>
     value === null ? null : Math.round(value * 100) / 100;
-  if (!options.scope)
+  if (!options.scope && !data.assessmentName)
     for (const a of data.workforce?.assessments?.filter((a) => a.active) ??
       []) {
       add(
@@ -106,7 +106,7 @@ export function buildReport(
         ]),
       );
     }
-  if (!options.scope)
+  if (!options.scope && !data.assessmentName)
     for (const a of data.workforce?.assessments?.filter((a) => a.active) ??
       []) {
       if (options.pack === "management") {
@@ -588,7 +588,8 @@ export function buildReport(
     add(
       "finances",
       "Five-year funding and strategic plan — Enterprise costs",
-      "Financial totals cover the Enterprise. Shared costs are not arbitrarily prorated to a pillar. Exact Decimal arithmetic, monthly proration, line-year cent rounding; incomplete subtotals are identified.",
+      "Financial totals cover the Enterprise. Shared costs are not arbitrarily prorated to a pillar. Exact Decimal arithmetic, monthly proration, line-year cent rounding; incomplete subtotals are identified. Cost scope and evidence: " +
+        financial.scenario.source,
       [
         "Year / detail",
         "Baseline",

@@ -79,6 +79,7 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
     params.get("scenario") === "none"
       ? null
       : (params.get("scenario") ??
+        scenarios.find((r) => r.values.active && r.values.isDefault)?.id ??
         scenarios.find((r) => r.values.active)?.id ??
         null);
   const report = buildReport(data, {

@@ -348,7 +348,7 @@ export function ContextWorkspace({
     <fieldset
       disabled={!hydrated}
       aria-label="Context workspace"
-      className="min-w-0 space-y-4"
+      className="min-w-0 space-y-4 [overflow-wrap:anywhere]"
     >
       <div className="grid grid-cols-3 gap-3">
         {[

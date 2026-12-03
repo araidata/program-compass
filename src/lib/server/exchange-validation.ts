@@ -9,6 +9,7 @@ import { loadAlignment } from "./alignment";
 import {
   personInput,
   positionInput,
+  positionAnnualCost,
   reportingCycle,
 } from "@/lib/domain/workforce";
 import { planningSchemas, dependencyCycle } from "@/lib/domain/planning";
@@ -55,6 +56,22 @@ export async function validateRestoredData(
   }
   for (const p of workforce.positions) {
     positionInput.parse(strip(p, ["id", "revision"]));
+    if (p.annualCost !== positionAnnualCost(p))
+      throw new ExchangeError(
+        400,
+        "Position loaded cost does not reconcile to salary, benefits and FTE",
+      );
+    if (
+      reportingCycle(
+        workforce.positions.map((p) => ({
+          id: p.id,
+          managerId: p.managerPositionId ?? null,
+        })),
+        p.id,
+        p.managerPositionId ?? null,
+      )
+    )
+      throw new ExchangeError(400, "Position reporting hierarchy cycle");
     if (p.personId && p.state !== "authorized")
       throw new ExchangeError(
         400,

@@ -31,6 +31,13 @@ export const scenarioInput = z
     fiscalStartMonth: z.number().int().min(1).max(12),
     currency: z.string().regex(/^[A-Z]{3}$/),
     active: z.boolean(),
+    baselineAnnualCost: money.optional(),
+    baselineSource: source.nullable().optional(),
+    conditional: z.boolean().optional(),
+    evidenceStatus: z
+      .enum(["reported", "proposed", "illustrative", "approved"])
+      .optional(),
+    isDefault: z.boolean().optional(),
   })
   .strict();
 const resource = {
@@ -101,6 +108,7 @@ export const costInput = z
       "training",
       "managed-service",
       "savings",
+      "reported-baseline",
     ]),
     frequency: z.enum(["once", "annual"]),
     amount: money,
@@ -336,6 +344,31 @@ export function costLines(
     const v = r.values as Cost;
     const identity = costIdentity(v);
     if (v.active) lines.set(identity, { ...v, identity, derived: false });
+  }
+  if (scenario.baselineAnnualCost != null) {
+    for (const [identity, line] of lines)
+      if (line.baseline) lines.delete(identity);
+    lines.set("scenario:reported-baseline", {
+      initiativeId: null,
+      positionId: null,
+      technologyId: null,
+      capabilityId: null,
+      title: "Reported annual security baseline — unallocated categories",
+      identity: "scenario:reported-baseline",
+      component: "resource-recurring",
+      category: "reported-baseline",
+      frequency: "annual",
+      amount: scenario.baselineAnnualCost,
+      currency: scenario.currency,
+      startDate: horizonStart,
+      endDate: null,
+      escalationPercent: 0,
+      baseline: true,
+      saving: false,
+      source: scenario.baselineSource ?? "Baseline source missing",
+      active: true,
+      derived: true,
+    });
   }
   return [...lines.values()];
 }

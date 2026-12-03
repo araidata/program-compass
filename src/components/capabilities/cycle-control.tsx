@@ -6,10 +6,12 @@ export function CycleControl({
   cycles,
   current,
   canEdit,
+  currentName,
 }: {
   cycles: { id: string; name: string; asOf: string }[];
   current: string;
   canEdit: boolean;
+  currentName?: string | null;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -57,7 +59,11 @@ export function CycleControl({
               router.replace(`${pathname}?${next}`);
             }}
           >
-            <option value="">Current assessment</option>
+            <option value="">
+              {currentName
+                ? `${currentName} · current assessment`
+                : "Current assessment"}
+            </option>
             {cycles.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} · {c.asOf}

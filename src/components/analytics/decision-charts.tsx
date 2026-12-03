@@ -27,6 +27,7 @@ const costCategories = [
   "savings",
 ];
 function investmentColor(category: string) {
+  if (category === "reported-baseline") return "var(--muted-foreground)";
   return series[Math.max(0, costCategories.indexOf(category))];
 }
 export function ChartEmpty({ children }: { children: React.ReactNode }) {

@@ -10,6 +10,7 @@ export function GlobalCycleControl() {
     { id: string; name: string; asOf: string }[]
   >([]);
   const [error, setError] = useState(false);
+  const [currentName, setCurrentName] = useState<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/cycles", { signal: controller.signal, cache: "no-store" })
@@ -17,14 +18,15 @@ export function GlobalCycleControl() {
         if (!r.ok) throw new Error();
         return r.json();
       })
-      .then((p) =>
+      .then((p) => {
+        setCurrentName(p.currentName ?? null);
         setCycles(
           p.data.map((c: { id: string; name: string; asOf: string }) => ({
             ...c,
             asOf: c.asOf.slice(0, 10),
           })),
-        ),
-      )
+        );
+      })
       .catch(() => {
         if (!controller.signal.aborted) setError(true);
       });
@@ -45,6 +47,7 @@ export function GlobalCycleControl() {
           cycles={cycles}
           current={params.get("cycle") ?? ""}
           canEdit={false}
+          currentName={currentName}
         />
       )}
     </div>

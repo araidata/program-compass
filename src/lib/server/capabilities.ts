@@ -2,7 +2,7 @@ import "server-only";
 import { loadMethods } from "./methods";
 import { defaultMethods, type Methods } from "@/lib/domain/methods";
 import { db } from "./db";
-import { HttpError } from "./access";
+import { HttpError } from "./errors";
 import type { Prisma } from "@/generated/prisma/client";
 import type { CapabilityView, IndicatorView } from "@/lib/domain/capabilities";
 import type {

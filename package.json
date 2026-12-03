@@ -17,6 +17,7 @@
     "db:status": "tsx scripts/migrate.mts status",
     "db:seed": "tsx scripts/seed.mts",
     "db:seed:workforce": "tsx scripts/seed-workforce.mts",
+    "db:seed:acme": "node --conditions=react-server --import tsx scripts/seed-acme-connected.mts",
     "db:admin": "tsx scripts/provision-admin.mts",
     "test": "tsx --test tests/unit/*.test.ts",
     "test:e2e": "playwright test",

@@ -20,6 +20,7 @@ export const settingsSchema = z
   .object({
     name: z.string().trim().min(1).max(150),
     dateFormat: z.enum(["YYYY-MM-DD", "MM/DD/YYYY"]),
+    currentAssessmentName: z.string().trim().min(1).max(150).optional(),
   })
   .strict();
 export const pillarSchema = z

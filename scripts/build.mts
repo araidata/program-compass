@@ -43,6 +43,11 @@ if (target === "preview" || target === "production") {
     ["scripts/seed-workforce.mts", "--name=Acme", "--rename-legacy-title"],
     env,
   );
+  run("tsx", ["scripts/seed-acme-connected.mts"], {
+    ...env,
+    NODE_OPTIONS:
+      `${process.env.NODE_OPTIONS ?? ""} --conditions=react-server`.trim(),
+  });
   run(
     "tsx",
     [

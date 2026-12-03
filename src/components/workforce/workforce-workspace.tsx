@@ -1,5 +1,6 @@
 "use client";
 import { WorkforceAssessmentPanel } from "./workforce-assessment";
+import { StaffingDecisionBrief } from "./staffing-decision-brief";
 import { ScopedLink } from "@/components/scoped-link";
 import { useState } from "react";
 import Link from "next/link";
@@ -15,6 +16,7 @@ import {
 import { useScope } from "@/components/use-scope";
 import {
   descendants,
+  positionAnnualCost,
   type WorkforceData,
   type PersonView,
   type PositionView,
@@ -208,13 +210,13 @@ export function WorkforceWorkspace({
       aria-label="Workforce workspace"
       className="min-w-0 space-y-4"
     >
+      <StaffingDecisionBrief data={data} />
       <details
         className="mb-5 rounded-lg border bg-card p-4"
-        open={params.get("view") === "assessment"}
+        open={params.get("view") === "source"}
       >
         <summary className="cursor-pointer font-semibold">
-          Workforce planning assessments — staffing scenarios and
-          three-/five-year plans
+          Source assumptions and illustrative sensitivity calculations
         </summary>
         <div className="mt-4">
           <WorkforceAssessmentPanel
@@ -384,9 +386,24 @@ export function WorkforceWorkspace({
                       >
                         {p.title}
                       </button>
+                      <ScopedLink
+                        className="mt-1 block text-xs text-link underline"
+                        href={`/workforce/planning?view=justifications#position-${p.id}`}
+                      >
+                        Read staffing case and linked responsibilities
+                      </ScopedLink>
+                      {p.managerPositionId && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Reports to{" "}
+                          {data.positions.find(
+                            (x) => x.id === p.managerPositionId,
+                          )?.title ?? "unassigned position"}
+                        </p>
+                      )}
                     </td>
                     <td>
-                      {data.pillars.find((x) => x.id === p.pillarId)?.name}
+                      {data.pillars.find((x) => x.id === p.pillarId)?.name ??
+                        "Enterprise leadership"}
                     </td>
                     <td>
                       {p.state}
@@ -396,7 +413,11 @@ export function WorkforceWorkspace({
                     </td>
                     <td>
                       {data.people.find((x) => x.id === p.personId)?.name ??
-                        "Unassigned"}
+                        (p.state === "reconstructed"
+                          ? "Occupancy unverified"
+                          : p.state === "conditional"
+                            ? "Not committed"
+                            : "Unassigned")}
                     </td>
                     <td>{p.fte.toFixed(2)}</td>
                     <td>
@@ -612,14 +633,20 @@ export function WorkforceWorkspace({
                     Pillar
                     <select
                       className="form-input mt-1"
-                      value={draft.value.pillarId}
+                      value={draft.value.pillarId ?? ""}
                       onChange={(e) =>
                         setDraft({
                           ...draft,
-                          value: { ...draft.value, pillarId: e.target.value },
+                          value: {
+                            ...draft.value,
+                            pillarId: e.target.value || null,
+                          },
                         })
                       }
                     >
+                      <option value="">
+                        Enterprise leadership (cross-pillar)
+                      </option>
                       {data.pillars.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
@@ -643,7 +670,13 @@ export function WorkforceWorkspace({
                         })
                       }
                     >
-                      {["proposed", "authorized", "retired"].map((s) => (
+                      {[
+                        "proposed",
+                        "authorized",
+                        "reconstructed",
+                        "conditional",
+                        "retired",
+                      ].map((s) => (
                         <option key={s}>{s}</option>
                       ))}
                     </select>
@@ -677,6 +710,31 @@ export function WorkforceWorkspace({
                     </select>
                   </label>
                   <label className="block">
+                    Reports to position
+                    <select
+                      className="form-input"
+                      value={draft.value.managerPositionId ?? ""}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          value: {
+                            ...draft.value,
+                            managerPositionId: e.target.value || null,
+                          },
+                        })
+                      }
+                    >
+                      <option value="">External leadership / unassigned</option>
+                      {data.positions
+                        .filter((p) => p.id !== draft.value.id)
+                        .map((p) => (
+                          <option value={p.id} key={p.id}>
+                            {p.title}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label className="block">
                     Position FTE
                     <input
                       required
@@ -705,7 +763,11 @@ export function WorkforceWorkspace({
                       max="10000000000"
                       step="0.01"
                       className="form-input mt-1"
-                      value={draft.value.annualCost ?? ""}
+                      value={positionAnnualCost(draft.value) ?? ""}
+                      readOnly={
+                        draft.value.annualSalary != null ||
+                        draft.value.benefitsRate != null
+                      }
                       onChange={(e) =>
                         setDraft({
                           ...draft,
@@ -720,6 +782,53 @@ export function WorkforceWorkspace({
                       }
                     />
                   </label>
+                  {(
+                    [
+                      {
+                        key: "annualSalary",
+                        label: "Annual salary per full-time position",
+                        step: "0.01",
+                        max: 10000000000,
+                      },
+                      {
+                        key: "benefitsRate",
+                        label:
+                          "Incremental benefits / overhead rate (0.30 means 30%)",
+                        step: "0.0001",
+                        max: 3,
+                      },
+                    ] as const
+                  ).map((field) => (
+                    <label className="block" key={field.key}>
+                      {field.label}
+                      <input
+                        className="form-input mt-1"
+                        type="number"
+                        min="0"
+                        max={field.max}
+                        step={field.step}
+                        value={draft.value[field.key] ?? ""}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            value: {
+                              ...draft.value,
+                              [field.key]:
+                                e.target.value === ""
+                                  ? null
+                                  : Number(e.target.value),
+                            },
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
+                  <p className="text-xs text-muted-foreground">
+                    When salary and benefits are entered, loaded annual cost is
+                    salary × position FTE × (1 + benefits). Both are editable
+                    planning assumptions; unknown inputs stay incomplete. Clear
+                    both to use a separately sourced fully burdened amount.
+                  </p>
                   <label className="block">
                     Currency
                     <input
@@ -764,6 +873,9 @@ export function WorkforceWorkspace({
                   <label className="block">
                     Justification and assumptions
                     <textarea
+                      required={["proposed", "conditional"].includes(
+                        draft.value.state,
+                      )}
                       maxLength={4000}
                       rows={4}
                       className="form-input mt-1"
@@ -778,6 +890,11 @@ export function WorkforceWorkspace({
                         })
                       }
                     />
+                    <span className="text-xs text-muted-foreground">
+                      Explain workload, capability, risk or leadership need,
+                      existing coverage, alternatives and evidence still needed.
+                      Required for proposed and conditional positions.
+                    </span>
                   </label>
                 </>
               )}

@@ -171,7 +171,13 @@ test("captured cycles preserve scores and KPI values and remain read only", asyn
     await page.goto("/capabilities");
     await page.getByRole("button", { name: "Capture cycle" }).click();
     await page.getByLabel("Cycle name", { exact: true }).fill(name);
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith("/api/cycles") && r.request().method() === "POST",
+    );
     await page.getByRole("button", { name: "Save snapshot" }).click();
+    const response = await saved;
+    expect(response.status(), await response.text()).toBe(201);
+    cycleId = (await response.json()).data.id;
     await expect(
       page.getByLabel("Cycle name", { exact: true }),
     ).not.toBeVisible();

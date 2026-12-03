@@ -139,7 +139,7 @@ export function WorkforceAssessmentPanel({
         body: JSON.stringify({
           id: copy ? null : draft.id,
           ...(copy ? { templateId: draft.id } : {}),
-          title: copy ? `${draft.title} — new assessment` : draft.title,
+          title: copy ? `${draft.title} — source copy` : draft.title,
           active: draft.active,
           values: parsed.data,
           revision: draft.revision,
@@ -150,7 +150,7 @@ export function WorkforceAssessmentPanel({
       const saved = {
         ...draft,
         ...result.data,
-        title: copy ? `${draft.title} — new assessment` : draft.title,
+        title: copy ? `${draft.title} — source copy` : draft.title,
         values: parsed.data,
       };
       setRecords((previous) =>
@@ -160,7 +160,7 @@ export function WorkforceAssessmentPanel({
       );
       setDraft(saved);
       setSelected(saved.id);
-      setMessage(copy ? "New assessment created" : "Assessment saved");
+      setMessage(copy ? "Source model copied" : "Source model saved");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
     } finally {
@@ -200,12 +200,12 @@ export function WorkforceAssessmentPanel({
   return (
     <fieldset
       disabled={busy}
-      aria-label="Workforce planning assessment"
+      aria-label="Workforce source assumptions"
       className="space-y-4 rounded-lg border bg-card p-4"
     >
       <div className="flex flex-wrap items-end gap-3 print-hidden">
         <label className="flex-1">
-          Workforce assessment
+          Source model
           <select
             className="form-input mt-1 w-full"
             value={selected}
@@ -232,14 +232,14 @@ export function WorkforceAssessmentPanel({
         {canEdit && (
           <>
             <Button disabled={busy} onClick={() => save()}>
-              Save assessment
+              Save source model
             </Button>
             <Button
               variant="outline"
               disabled={busy}
               onClick={() => save(true)}
             >
-              Create new assessment
+              Copy source model
             </Button>
           </>
         )}
@@ -260,10 +260,11 @@ export function WorkforceAssessmentPanel({
         demonstrated demand. The ceiling is illustrative.
       </p>
       <p className="text-xs text-muted-foreground">
-        These alternatives are isolated planning assessments. They do not change
-        the actual roster, available incumbent capacity, shared financial
-        scenarios or maturity observations. Figures below recalculate from draft
-        inputs; Save persists changes.
+        This secondary source model preserves the imported assumptions and
+        sensitivity calculations. Edit the connected positions,
+        responsibilities, technology and funding scenarios in the main planning
+        views to change the program assessment. Saving this source model changes
+        its own inputs.
       </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">

@@ -5,16 +5,24 @@ import { db } from "@/lib/server/db";
 import { captureDataset } from "@/lib/server/snapshots";
 import type { Prisma } from "@/generated/prisma/client";
 export async function GET(request: Request) {
-  return api(request, "read", async () =>
-    json(
-      await db().planningCycle.findMany({
-        // The captured dataset is ~2 MB per cycle; the list never needs it.
-        omit: { dataset: true },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: 100,
-      }),
-    ),
-  );
+  return api(request, "read", async () => {
+    const data = await db().planningCycle.findMany({
+      // The captured dataset is ~2 MB per cycle; the list never needs it.
+      omit: { dataset: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 100,
+    });
+    const currentName =
+      (
+        await db().applicationSettings.findUnique({
+          where: { id: "application" },
+        })
+      )?.currentAssessmentName ?? null;
+    return Response.json(
+      { data, currentName },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  });
 }
 export async function POST(request: Request) {
   return api(request, "write", async (user) => {

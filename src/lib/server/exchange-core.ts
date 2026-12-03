@@ -469,6 +469,19 @@ export async function writeBundle(
   schema = "public",
 ) {
   const deferred: ImportChange[] = [];
+  const oldDefaults = changes
+    .filter(
+      (c) =>
+        c.table === "PlanningScenario" &&
+        c.before?.isDefault === true &&
+        c.after.isDefault === false,
+    )
+    .map((c) => c.after.id);
+  if (oldDefaults.length)
+    await tx.$executeRawUnsafe(
+      `UPDATE ${quoted(schema)}."PlanningScenario" SET "isDefault"=false WHERE "id"=ANY($1::text[])`,
+      oldDefaults,
+    );
   async function upsert(m: TableMeta, entries: ImportChange[]) {
     for (const isExisting of [false, true]) {
       const group = entries.filter((c) => !!c.before === isExisting);
@@ -512,9 +525,14 @@ export async function writeBundle(
         const row = { ...change.after };
         if (
           !change.before &&
-          ["Person", "FrameworkRequirement"].includes(m.name)
+          ["Person", "FrameworkRequirement", "Position"].includes(m.name)
         ) {
-          const field = m.name === "Person" ? "managerId" : "parentId";
+          const field =
+            m.name === "Person"
+              ? "managerId"
+              : m.name === "Position"
+                ? "managerPositionId"
+                : "parentId";
           if (row[field]) {
             row[field] = null;
             deferred.push(change);

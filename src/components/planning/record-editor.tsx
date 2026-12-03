@@ -214,7 +214,12 @@ export function RecordEditor({
                                 : undefined
                             }
                             required={f.required}
-                            maxLength={4000}
+                            maxLength={
+                              draft.kind === "responsibility" &&
+                              f.key === "description"
+                                ? 16000
+                                : 4000
+                            }
                             rows={4}
                             value={String(values[f.key] ?? "")}
                             onChange={(e) => set(f.key, e.target.value || null)}

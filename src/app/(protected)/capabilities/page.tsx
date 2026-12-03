@@ -72,6 +72,13 @@ export default async function CapabilitiesPage({
               asOf: c.asOf.toISOString().slice(0, 10),
             }))}
             current={cycleId ?? ""}
+            currentName={
+              (
+                await db().applicationSettings.findUnique({
+                  where: { id: "application" },
+                })
+              )?.currentAssessmentName
+            }
             canEdit={permits(user.role, "write")}
           />
         </Suspense>

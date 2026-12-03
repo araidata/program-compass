@@ -1,5 +1,13 @@
 # Architecture — authoritative technical requirements
 
+## Connected Acme correction (2026-12-03)
+
+The source-only WorkforceAssessment implementation is insufficient for a program assessment. Retain one editable relational workspace with immutable global PlanningCycle captures. ApplicationSettings.currentAssessmentName labels current data; captureDataset records assessmentName and every module. Connected import preserves a pre-import capture, populates existing context/objectives/threats, positions/reporting, responsibilities, technology, activities/constraints, initiatives and scenarios, then captures Acme. Existing observations/user records remain intact. WorkforceAssessment JSON remains secondary source sensitivity material; named current program reports use relational data.
+
+Additive migrations 202612030001_connected_acme and 202612030002_position_cost_inputs add reconstructed/conditional position states, nullable pillar for enterprise leadership, self-referencing managerPositionId, annualSalary/benefitsRate, current name and scenario baseline/source/evidence/conditional/default fields. A partial unique index permits one default. Exchange defers position self-relations and clears changed default flags before upsert. Decimal salary cost includes FTE once. Aggregate baseline suppresses duplicate itemized baseline only in its scenario. Conditional roles cannot enter nonconditional funding without an evidence/status decision.
+
+The importer is transactional, advisory-locked and provenance-event idempotent. It never resets maturity, invents occupants/actual measurements or overwrites user edits. Organization values reside in database records and source-derived import content, not UI constants. Authorized native main build preparation applies migrations and imports connected records; local/CI builds remain credential-free.
+
 Reconciled 2026-12-02 against the implemented application, with the subsequently owner-approved premium presentation architecture below. Scope is governed by PROJECT_SCOPE; behavior by FUNCTIONAL_REQUIREMENTS; delivery state by PROJECT_STATUS. All eight original planning milestones and guidance/navigation follow-ups are recorded as delivered. Original stage-specific restrictions are preserved in [history/ARCHITECTURE.md](history/ARCHITECTURE.md), not active gates. The new redesign's acceptance state is tracked separately in PROJECT_STATUS.
 
 ## Stack and code boundaries

@@ -409,7 +409,7 @@ export function CapacityWorkspace({
           {workforce.positions
             .filter(
               (p) =>
-                p.state === "proposed" &&
+                (p.state === "proposed" || p.state === "conditional") &&
                 (!scope ||
                   workforce.pillars.some(
                     (k) => k.id === p.pillarId && k.key === scope.id,
@@ -445,9 +445,13 @@ export function CapacityWorkspace({
                   linked.some((l) => l.id === r.values.responsibilityId),
               );
               return (
-                <section className="rounded border bg-card p-4" key={p.id}>
+                <section
+                  id={`position-${p.id}`}
+                  className="rounded border bg-card p-4"
+                  key={p.id}
+                >
                   <h2>{p.title} · position justification</h2>
-                  <p className="mt-2">
+                  <p className="mt-2 whitespace-pre-line">
                     {p.justification ?? "Business justification not supplied"}
                   </p>
                   <p>

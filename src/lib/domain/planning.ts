@@ -23,7 +23,7 @@ export const planningSchemas = {
   responsibility: z
     .object({
       title,
-      description: text.min(1),
+      description: z.string().trim().min(1).max(16000),
       source: text.min(1),
       functionId: id,
       ownerId: id.nullable(),

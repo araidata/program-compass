@@ -1,0 +1,11 @@
+ALTER TYPE "PositionState" ADD VALUE 'reconstructed';
+ALTER TYPE "PositionState" ADD VALUE 'conditional';
+ALTER TABLE "Position" ALTER COLUMN "pillarId" DROP NOT NULL;
+ALTER TABLE "Position" ADD COLUMN "managerPositionId" TEXT;
+ALTER TABLE "Position" ADD CONSTRAINT "Position_managerPositionId_fkey" FOREIGN KEY ("managerPositionId") REFERENCES "Position"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "ApplicationSettings" ADD COLUMN "currentAssessmentName" TEXT;
+ALTER TABLE "PlanningScenario" ADD COLUMN "baselineAnnualCost" DECIMAL(16,2), ADD COLUMN "baselineSource" TEXT, ADD COLUMN "conditional" BOOLEAN NOT NULL DEFAULT false, ADD COLUMN "evidenceStatus" TEXT NOT NULL DEFAULT 'proposed';
+ALTER TABLE "PlanningScenario" ADD CONSTRAINT "PlanningScenario_reported_baseline" CHECK (("baselineAnnualCost" IS NULL AND "baselineSource" IS NULL) OR ("baselineAnnualCost" >= 0 AND length(trim("baselineSource")) > 0));
+ALTER TABLE "PlanningScenario" ADD CONSTRAINT "PlanningScenario_evidenceStatus" CHECK ("evidenceStatus" IN ('reported','proposed','illustrative','approved'));
+ALTER TABLE "PlanningScenario" ADD COLUMN "isDefault" BOOLEAN NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX "PlanningScenario_one_default" ON "PlanningScenario" ("isDefault") WHERE "isDefault" = true;

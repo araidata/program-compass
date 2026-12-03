@@ -35,6 +35,12 @@ export async function GET(request: Request) {
             ? null
             : (params.get("scenario") ??
               data.finance?.rows.find(
+                (r) =>
+                  r.kind === "scenario" &&
+                  r.values.active &&
+                  r.values.isDefault,
+              )?.id ??
+              data.finance?.rows.find(
                 (r) => r.kind === "scenario" && r.values.active,
               )?.id ??
               null),

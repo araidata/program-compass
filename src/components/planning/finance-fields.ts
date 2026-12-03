@@ -114,6 +114,32 @@ export function financeFields(
       num("fiscalStartMonth", "Fiscal start month (1–12)", 1, 12),
       currency,
       { key: "active", label: "Active (clear to archive)", type: "checkbox" },
+      {
+        key: "baselineAnnualCost",
+        label:
+          "Reported annual baseline cost (replaces itemized baseline; blank uses existing detail)",
+        help: "Includes existing personnel, tools and services once. Additional selected investments remain incremental.",
+      },
+      {
+        key: "baselineSource",
+        label: "Reported baseline source and evidence status",
+        type: "textarea",
+      },
+      {
+        key: "conditional",
+        label: "Conditional future alternative — separate from preferred plan",
+        type: "checkbox",
+      },
+      {
+        key: "isDefault",
+        label: "Default scenario for planning and reports",
+        type: "checkbox",
+      },
+      select(
+        "evidenceStatus",
+        "Scenario evidence / decision status",
+        option(["reported", "proposed", "illustrative", "approved"]),
+      ),
     ];
   if (kind === "item")
     return [

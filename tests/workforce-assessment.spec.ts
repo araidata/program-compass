@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 
-test("revised workforce assessment persists edits, isolates alternatives, rejects stale changes and freezes captures", async ({
+test("source sensitivity model remains editable without replacing the connected program assessment", async ({
   page,
   request,
 }, testInfo) => {
@@ -17,7 +17,8 @@ test("revised workforce assessment persists edits, isolates alternatives, reject
     expect(response.ok()).toBe(true);
     const original = (await response.json()).data;
     const source = original.assessments.find(
-      (a: { active: boolean; title: string }) => a.active && a.title === "Acme",
+      (a: { active: boolean; title: string }) =>
+        a.active && a.title.startsWith("Acme"),
     );
     expect(source).toBeTruthy();
     const created = await request.post("/api/workforce/assessments", {
@@ -32,9 +33,9 @@ test("revised workforce assessment persists edits, isolates alternatives, reject
     expect(created.status()).toBe(201);
     id = (await created.json()).data.id;
     await page.setViewportSize({ width: 1280, height: 1000 });
-    await page.goto("/workforce?view=assessment");
+    await page.goto("/workforce?view=source");
     await page
-      .getByRole("combobox", { name: "Workforce assessment", exact: true })
+      .getByRole("combobox", { name: "Source model", exact: true })
       .selectOption(id!);
     await expect(
       page.getByRole("heading", { name: title, exact: true }),
@@ -56,14 +57,14 @@ test("revised workforce assessment persists edits, isolates alternatives, reject
       .getByLabel("Incremental annual salary", { exact: true })
       .fill("200000");
     await page
-      .getByRole("button", { name: "Save assessment", exact: true })
+      .getByRole("button", { name: "Save source model", exact: true })
       .click();
     await expect(
-      page.getByRole("status").filter({ hasText: "Assessment saved" }),
+      page.getByRole("status").filter({ hasText: "Source model saved" }),
     ).toBeVisible();
     await page.reload();
     await page
-      .getByRole("combobox", { name: "Workforce assessment", exact: true })
+      .getByRole("combobox", { name: "Source model", exact: true })
       .selectOption(id!);
     await page
       .getByRole("button", { name: "Scenarios & plans", exact: true })
@@ -146,15 +147,15 @@ test("revised workforce assessment persists edits, isolates alternatives, reject
     expect(
       live.assessments.find((a: { id: string }) => a.id === id).values.demand,
     ).toEqual(newer.demand);
-    await page.goto(`/workforce?view=assessment&cycle=${cycleId}`);
+    await page.goto(`/workforce?view=source&cycle=${cycleId}`);
     await page
-      .getByRole("combobox", { name: "Workforce assessment", exact: true })
+      .getByRole("combobox", { name: "Source model", exact: true })
       .selectOption(id!);
     await expect(
       page.getByText("$1,339,000.00", { exact: true }).first(),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Save assessment", exact: true }),
+      page.getByRole("button", { name: "Save source model", exact: true }),
     ).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath("workforce-assessment-1280.png"),
@@ -170,19 +171,20 @@ test("revised workforce assessment persists edits, isolates alternatives, reject
     );
     expect(reports.ok()).toBe(true);
     const report = (await reports.json()).data;
-    const alternative = report.sections.find(
-      (s: { id: string }) => s.id === `workforce-assessment-${id}`,
-    );
     expect(
-      alternative.rows.find((r: unknown[]) => r[0] === "target_17")[4],
-    ).toBe("1339000.00");
-    await page.goto(`/reports?pack=management&cycle=${cycleId}`);
-    const roles = page.locator(`#report-workforce-roles-${id}`);
-    await expect(roles).toContainText("Protected strategic architecture");
-    await page.emulateMedia({ media: "print" });
-    await roles.screenshot({
-      path: testInfo.outputPath("workforce-justifications-print.png"),
+      report.sections.some(
+        (s: { id: string }) => s.id === `workforce-assessment-${id}`,
+      ),
+    ).toBe(false);
+    const captured = await client.planningCycle.findUniqueOrThrow({
+      where: { id: cycleId },
     });
+    const dataset = captured.dataset as unknown as {
+      workforce: { assessments: { id: string; values: unknown }[] };
+    };
+    expect(
+      dataset.workforce.assessments.find((a) => a.id === id)?.values,
+    ).toEqual(changed.values);
   } finally {
     if (cycleId) {
       await client.capabilitySnapshot.deleteMany({ where: { cycleId } });

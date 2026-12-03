@@ -124,6 +124,7 @@ model ApplicationSettings {
   id         String   @id @default("application")
   // Explicit safe setting; never store secrets in application settings.
   dateFormat String   @default("YYYY-MM-DD")
+  currentAssessmentName String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
@@ -333,21 +334,28 @@ enum PositionState {
   authorized
   proposed
   retired
+  reconstructed
+  conditional
 }
 
 model Position {
+  managerPositionId String?
+  managerPosition Position? @relation("PositionReporting",fields:[managerPositionId],references:[id],onDelete:Restrict)
+  reportingPositions Position[] @relation("PositionReporting")
  scenarioItems ScenarioItem[]
  financialCosts FinancialCost[]
  capacityAssignments CapacityAssignment[]
   id             String        @id @default(uuid())
   title          String
-  pillarId       String
-  pillar         Pillar        @relation(fields: [pillarId], references: [id], onDelete: Restrict)
+  pillarId       String?
+  pillar         Pillar?       @relation(fields: [pillarId], references: [id], onDelete: Restrict)
   personId       String?
   person         Person?       @relation(fields: [personId], references: [id], onDelete: Restrict)
   state          PositionState @default(proposed)
   fte            Decimal       @db.Decimal(8, 4)
   annualCost     Decimal?      @db.Decimal(16, 2)
+  annualSalary   Decimal?      @db.Decimal(16, 2)
+  benefitsRate   Decimal?      @db.Decimal(7, 4)
   currency       String        @default("USD")
   startYear      Int?
   justification  String?
@@ -720,6 +728,11 @@ model WorkforceConstraint {
 }
 
 model PlanningScenario {
+ isDefault Boolean @default(false)
+ baselineAnnualCost Decimal? @db.Decimal(16,2)
+ baselineSource String?
+ conditional Boolean @default(false)
+ evidenceStatus String @default("proposed")
  id String @id @default(uuid())
  title String
  kind String

@@ -57,6 +57,7 @@ export function FinanceWorkspace({
   const scenarios = data.rows.filter((r) => r.kind === "scenario");
   const selected =
     scenarios.find((r) => r.id === params.get("scenario")) ??
+    scenarios.find((r) => r.values.active && r.values.isDefault) ??
     scenarios.find((r) => r.values.active) ??
     scenarios[0];
   const compare = scenarios.find((r) => r.id === params.get("compare"));
@@ -96,6 +97,8 @@ export function FinanceWorkspace({
       values: r.values,
     });
   function editCost(line: CostLine) {
+    if (line.identity === "scenario:reported-baseline" && selected)
+      return edit(selected);
     const r = data.rows.find(
       (r) => r.kind === "cost" && r.values.identity === line.identity,
     );
@@ -329,6 +332,19 @@ export function FinanceWorkspace({
                 : "Organization approved"}{" "}
               · {report.methods.basis}
             </p>
+            <p className="mt-2 text-sm">
+              Evidence status: {report.scenario.evidenceStatus ?? "proposed"}
+              {report.scenario.conditional ? " · conditional alternative" : ""}
+            </p>
+            <details className="mt-2 text-sm [overflow-wrap:anywhere]">
+              <summary>Cost scope, sources and exclusions</summary>
+              <p className="mt-2 whitespace-pre-line">
+                {report.scenario.source}
+              </p>
+              {report.scenario.baselineSource && (
+                <p className="mt-2">{report.scenario.baselineSource}</p>
+              )}
+            </details>
             <p className="mt-2">
               Five-year{" "}
               {report.complete ? "total" : "known subtotal (incomplete)"}:{" "}

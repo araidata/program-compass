@@ -6,6 +6,7 @@ import { db } from "./db";
 import { HttpError } from "./errors";
 import {
   reportingCycle,
+  positionAnnualCost,
   type WorkforceData,
   type workforceInput,
 } from "@/lib/domain/workforce";
@@ -31,6 +32,28 @@ export async function loadWorkforce(
         }),
       ]);
     return {
+      connectedPlan: await (async () => {
+        const receipt = await client.changeEvent.findFirst({
+          where: { action: "acme.plan.linked" },
+          orderBy: { createdAt: "desc" },
+        });
+        const details = receipt?.details as
+          | {
+              name?: string;
+              positionIds?: string[];
+              preferredScenarioId?: string;
+            }
+          | undefined;
+        return details?.name &&
+          details.positionIds &&
+          details.preferredScenarioId
+          ? {
+              name: details.name,
+              positionIds: details.positionIds,
+              preferredScenarioId: details.preferredScenarioId,
+            }
+          : undefined;
+      })(),
       assessments: assessments.map((a) => ({
         ...a,
         values: assessmentValues.parse(a.values),
@@ -52,8 +75,11 @@ export async function loadWorkforce(
         pillarId: p.pillarId,
         personId: p.personId,
         state: p.state,
+        managerPositionId: p.managerPositionId,
         fte: Number(p.fte),
         annualCost: p.annualCost === null ? null : Number(p.annualCost),
+        annualSalary: p.annualSalary === null ? null : Number(p.annualSalary),
+        benefitsRate: p.benefitsRate === null ? null : Number(p.benefitsRate),
         currency: p.currency,
         startYear: p.startYear,
         justification: p.justification,
@@ -107,7 +133,35 @@ export async function saveWorkforce(
         : await tx.person.create({ data: values });
     } else {
       const values = input.values;
-      if (!(await tx.pillar.findUnique({ where: { id: values.pillarId } })))
+      if (
+        ["proposed", "conditional"].includes(values.state) &&
+        !values.justification?.trim()
+      )
+        throw new HttpError(
+          400,
+          "Additional positions require workload, capability, risk or leadership justification, including evidence still needed",
+        );
+      values.annualCost = positionAnnualCost(values);
+      const positions = await tx.position.findMany({
+        select: { id: true, managerPositionId: true },
+      });
+      if (
+        values.managerPositionId &&
+        !positions.some((p) => p.id === values.managerPositionId)
+      )
+        throw new HttpError(400, "Reporting position not found");
+      if (
+        reportingCycle(
+          positions.map((p) => ({ id: p.id, managerId: p.managerPositionId })),
+          id ?? "new",
+          values.managerPositionId ?? null,
+        )
+      )
+        throw new HttpError(400, "Position reporting cannot contain a cycle");
+      if (
+        values.pillarId &&
+        !(await tx.pillar.findUnique({ where: { id: values.pillarId } }))
+      )
         throw new HttpError(400, "Pillar not found");
       if (
         values.personId &&

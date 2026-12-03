@@ -11,10 +11,12 @@ type Pillar = {
 export function SettingsForms({
   name,
   dateFormat,
+  assessmentName,
   pillars,
 }: {
   name: string;
   dateFormat: string;
+  assessmentName?: string;
   pillars: Pillar[];
 }) {
   const router = useRouter();
@@ -79,6 +81,16 @@ export function SettingsForms({
             <option>YYYY-MM-DD</option>
             <option>MM/DD/YYYY</option>
           </select>
+        </label>
+        <label className="block">
+          Current assessment name
+          <input
+            className="form-input"
+            name="currentAssessmentName"
+            defaultValue={assessmentName ?? ""}
+            maxLength={150}
+            placeholder="Name this working assessment"
+          />
         </label>
         <Button disabled={busy}>Save settings</Button>
       </form>

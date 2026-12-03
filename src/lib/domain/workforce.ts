@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Prisma } from "../../generated/prisma/browser";
 import type { WorkforceAssessment } from "./workforce-assessment";
 
 const id = z.string().min(1).max(100);
@@ -13,11 +14,20 @@ export const personInput = z
 export const positionInput = z
   .object({
     title: z.string().trim().min(1).max(150),
-    pillarId: id,
+    pillarId: id.nullable(),
     personId: id.nullable(),
-    state: z.enum(["authorized", "proposed", "retired"]),
+    state: z.enum([
+      "authorized",
+      "proposed",
+      "retired",
+      "reconstructed",
+      "conditional",
+    ]),
+    managerPositionId: id.nullable().optional(),
     fte: z.number().finite().min(0.01).max(1),
     annualCost: z.number().finite().min(0).max(1e10).nullable(),
+    annualSalary: z.number().finite().min(0).max(1e10).nullable().optional(),
+    benefitsRate: z.number().finite().min(0).max(3).nullable().optional(),
     currency: z.string().regex(/^[A-Z]{3}$/),
     startYear: z.number().int().min(2000).max(2200).nullable(),
     justification: z.string().trim().max(4000).nullable(),
@@ -53,7 +63,21 @@ export type PositionView = z.infer<typeof positionInput> & {
   id: string;
   revision: string;
 };
+export function positionAnnualCost(v: z.infer<typeof positionInput>) {
+  if (v.annualSalary == null && v.benefitsRate == null) return v.annualCost;
+  if (v.annualSalary == null || v.benefitsRate == null) return null;
+  return new Prisma.Decimal(v.annualSalary)
+    .times(v.fte)
+    .times(new Prisma.Decimal(1).plus(v.benefitsRate))
+    .toDecimalPlaces(2)
+    .toNumber();
+}
 export type WorkforceData = {
+  connectedPlan?: {
+    name: string;
+    positionIds: string[];
+    preferredScenarioId: string;
+  };
   assessments?: WorkforceAssessment[];
   people: PersonView[];
   positions: PositionView[];

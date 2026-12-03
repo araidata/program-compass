@@ -38,7 +38,7 @@ function view(kind: FinanceKind, raw: Raw): FinanceRow {
       v instanceof Date
         ? v.toISOString().slice(0, 10)
         : v !== null && typeof v === "object"
-          ? k === "amount"
+          ? k === "amount" || k === "baselineAnnualCost"
             ? String(v)
             : Number(v)
           : (v as FinanceRow["values"][string]);
@@ -182,6 +182,30 @@ export async function saveFinance(
             );
           values.identity = costIdentity(v);
         }
+        if (
+          kind === "scenario" &&
+          values.baselineAnnualCost != null &&
+          !values.baselineSource
+        )
+          throw new HttpError(400, "A reported baseline requires its source");
+        if (kind === "item" && values.included && values.positionId) {
+          const position = await tx.position.findUniqueOrThrow({
+            where: { id: String(values.positionId) },
+          });
+          if (position.state === "conditional") {
+            const scenario = await tx.planningScenario.findUniqueOrThrow({
+              where: { id: String(values.scenarioId) },
+            });
+            if (
+              !scenario.conditional ||
+              scenario.evidenceStatus !== "illustrative"
+            )
+              throw new HttpError(
+                400,
+                "Conditional roles belong only to separately labelled illustrative alternatives; document evidence and explicitly promote a justified proposal before funding it",
+              );
+          }
+        }
         const data = Object.fromEntries(
           Object.entries(values).map(([k, v]) => [
             k,
@@ -190,6 +214,11 @@ export async function saveFinance(
               : v,
           ]),
         );
+        if (kind === "scenario" && values.isDefault)
+          await tx.planningScenario.updateMany({
+            where: { isDefault: true, ...(id ? { id: { not: id } } : {}) },
+            data: { isDefault: false },
+          });
         const record = id
           ? await target.update({ where: { id }, data })
           : await target.create({ data: { id: randomUUID(), ...data } });

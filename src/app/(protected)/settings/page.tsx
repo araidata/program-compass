@@ -26,6 +26,7 @@ export default async function SettingsPage() {
       <SettingsForms
         name={organization?.name ?? ""}
         dateFormat={settings?.dateFormat ?? "YYYY-MM-DD"}
+        assessmentName={settings?.currentAssessmentName ?? undefined}
         pillars={organization?.pillars ?? []}
       />
       <MethodSettings initial={await loadMethods()} />

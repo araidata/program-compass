@@ -1,5 +1,13 @@
 # Decision log
 
+## 2026-12-03 — Correct Acme integration and staffing decision context
+
+Owner rejected the source-only release. Supersede the prior decision that no global capture was needed. Reuse the single editable relational workspace with configurable current name and immutable PlanningCycle captures: pre-import preservation and complete Acme capture. Populate existing modules from the unchanged source authority. Retain WorkforceAssessment JSON only as secondary provenance/sensitivity data; editing it does not overwrite main records.
+
+Distinguish reconstructed HR-unverified positions, proposals and conditional positions. Enterprise leadership has no fourth pillar. Persist reporting and salary/benefit inputs; derive cost with FTE. Six proposed hires each require a separate coverage, scope, alternatives, evidence and outcome case. Role counts confer no workload validation, incumbency or approval. Technology names are reported/proposed context with unknown deployment/cost; unselected options must not become mandatory dependencies. Preserve maturity observations because the source supplies none.
+
+Reported aggregate security baseline replaces duplicate itemized baseline only for its own scenarios. Other scenarios retain their methods. Conditional expansions exclude unscheduled positions until individually justified. Dates and escalation remain labeled illustrative assumptions. Use additive migrations and provenance-event idempotency, preserving subsequent user edits. Existing owner authorization permits main publication after validation.
+
 ## 2026-12-03 — Publish the revised assessment as Acme
 
 Owner explicitly requested push to main and visibility of an assessment named Acme. This supersedes the December 2 deployment exclusion. Extend the existing native build-preparation exception with the reviewed, source-checksum-idempotent workforce import; local/CI builds still never access a database. Resolve the original import via provenance history, preserve edited inputs and custom titles, and permit only the exact legacy default-title rename to Acme. Include the two supplied source artifacts unchanged. No global captured cycle, fictional incumbent, destructive restore or change to existing financial/assessment records is needed. Verify the exact deployment commit and live Workforce assessment after the native main release.

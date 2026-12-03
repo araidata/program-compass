@@ -31,7 +31,12 @@ export async function PATCH(request: Request) {
       });
       await tx.applicationSettings.update({
         where: { id: "application" },
-        data: { dateFormat: data.dateFormat },
+        data: {
+          dateFormat: data.dateFormat,
+          ...(data.currentAssessmentName
+            ? { currentAssessmentName: data.currentAssessmentName }
+            : {}),
+        },
       });
       await tx.changeEvent.create({
         data: {

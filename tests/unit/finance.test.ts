@@ -51,6 +51,96 @@ const workforce: WorkforceData = {
   ownership: [],
   pillars: [],
 };
+test("reported baseline replaces itemized baseline only in its own scenario", () => {
+  const w: WorkforceData = {
+    ...workforce,
+    positions: [
+      {
+        id: "old",
+        revision: "r",
+        title: "Existing staff",
+        pillarId: null,
+        personId: null,
+        state: "authorized",
+        fte: 1,
+        annualCost: 20000,
+        currency: "USD",
+        startYear: 2020,
+        justification: null,
+      },
+      {
+        id: "new",
+        revision: "r",
+        title: "Proposed specialist",
+        pillarId: null,
+        personId: null,
+        state: "proposed",
+        fte: 1,
+        annualCost: 1000,
+        currency: "USD",
+        startYear: 2027,
+        justification: "Capability case",
+      },
+    ],
+  };
+  const selected: FinanceRow = {
+    id: "s",
+    kind: "scenario",
+    revision: "r",
+    values: {
+      ...scenario,
+      baselineAnnualCost: "5000.00",
+      baselineSource: "Reported organizational budget",
+    },
+  };
+  const data: FinanceData = {
+    methods: [defaultMethods],
+    rows: [
+      selected,
+      {
+        id: "m",
+        kind: "item",
+        revision: "r",
+        values: {
+          title: "Add specialist",
+          scenarioId: "s",
+          initiativeId: null,
+          positionId: "new",
+          technologyId: null,
+          included: true,
+          startDate: "2027-01-01",
+          endDate: null,
+          source: "Proposed",
+          deferral: "Capability delayed",
+        },
+      },
+    ],
+  };
+  const report = scenarioReport(
+    data,
+    planning,
+    w,
+    [],
+    { frameworks: [], requirements: [], people: [] },
+    selected,
+  );
+  assert.equal(report.annual[0].baseline, "5000.00");
+  assert.equal(report.annual[0].incremental, "1000.00");
+  assert.equal(report.annual[0].total, "6000.00");
+  assert.equal(report.lines.filter((l) => l.baseline).length, 1);
+  const other = { ...selected, id: "other", values: { ...scenario } };
+  assert.equal(
+    scenarioReport(
+      data,
+      planning,
+      w,
+      [],
+      { frameworks: [], requirements: [], people: [] },
+      other,
+    ).annual[0].baseline,
+    "20000.00",
+  );
+});
 const planning: PlanningData = {
   rows: [],
   options: {

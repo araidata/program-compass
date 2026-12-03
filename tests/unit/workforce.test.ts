@@ -4,8 +4,44 @@ import {
   reportingCycle,
   descendants,
   positionInput,
+  positionAnnualCost,
 } from "../../src/lib/domain/workforce";
 import { csv } from "../../src/lib/domain/csv";
+test("salary and benefits derive one position cost with FTE applied once", () => {
+  const p = positionInput.parse({
+    title: "Proposed specialist",
+    pillarId: null,
+    personId: null,
+    state: "proposed",
+    fte: 0.5,
+    annualCost: null,
+    annualSalary: 185000,
+    benefitsRate: 0.3,
+    currency: "USD",
+    startYear: 2027,
+    justification: "Capability case",
+  });
+  assert.equal(positionAnnualCost(p), 120250);
+  assert.equal(positionAnnualCost({ ...p, benefitsRate: null }), null);
+  assert.equal(
+    positionAnnualCost({
+      ...p,
+      annualSalary: null,
+      benefitsRate: null,
+      annualCost: 150000,
+    }),
+    150000,
+  );
+  assert.equal(
+    positionInput.safeParse({ ...p, state: "reconstructed" }).success,
+    true,
+  );
+  assert.equal(
+    positionInput.safeParse({ ...p, state: "conditional", startYear: null })
+      .success,
+    true,
+  );
+});
 test("reporting lines reject self and descendant cycles and support multiple roots", () => {
   const people = [
     { id: "a", managerId: null },
