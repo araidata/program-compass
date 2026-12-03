@@ -307,6 +307,61 @@
 }
 
 /* Owner-approved dark-shell / light-workspace system. */
+.framework-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 24px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.framework-heading h2 {
+  margin: 4px 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.framework-heading h2 span {
+  margin-left: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.framework-heading > div > p:last-child {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.framework-requirements {
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+.app-shell main .framework-section-row > th {
+  padding: 16px;
+  background: #eaf0fa;
+  border-top: 2px solid #c7d5ec;
+  border-bottom: 1px solid #c7d5ec;
+}
+.framework-section-row p {
+  color: #405575;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.framework-section-row h3 {
+  margin-top: 4px;
+  color: var(--foreground);
+  font-size: 16px;
+  font-weight: 600;
+}
+.requirement-policy-text {
+  margin: 12px 0;
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.65;
+}
 :root {
   --chart-investment-1: #245fe5;
   --chart-investment-2: #61a2df;

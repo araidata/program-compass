@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RecordHistory } from "./record-history";
@@ -66,6 +66,18 @@ export function AlignmentWorkspace({
     (r) => r.frameworkId === framework?.id,
   );
   const parents = new Set(frameworkRows.map((r) => r.parentId).filter(Boolean));
+  const requirementsById = new Map(frameworkRows.map((r) => [r.id, r]));
+  function sectionFor(requirement: RequirementView) {
+    const seen = new Set<string>();
+    let section = requirement;
+    while (section.parentId && !seen.has(section.id)) {
+      seen.add(section.id);
+      const parent = requirementsById.get(section.parentId);
+      if (!parent) break;
+      section = parent;
+    }
+    return section;
+  }
   function under(r: RequirementView, id: string) {
     const seen = new Set<string>();
     let current: RequirementView | undefined = r;
@@ -307,6 +319,28 @@ export function AlignmentWorkspace({
           Print
         </Button>
       </div>
+      <header className="framework-heading">
+        <div>
+          <p className="executive-kicker">Framework reference</p>
+          <h2>
+            {framework?.name} <span>Version {framework?.version}</span>
+          </h2>
+          <p>
+            {frameworkRows.length} reference items · {rows.length} match the
+            current filters
+          </p>
+        </div>
+        {framework?.sourceUrl && (
+          <a
+            className="text-sm font-medium text-link underline"
+            href={framework.sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open official framework
+          </a>
+        )}
+      </header>
       <div className="grid grid-cols-6 gap-3">
         {[
           ["Applicable leaf requirements", summary.applicable],
@@ -669,7 +703,13 @@ export function AlignmentWorkspace({
         </section>
       ) : (
         <div className="overflow-x-auto rounded-md border bg-card">
-          <table className="w-full text-left text-sm">
+          <table className="framework-requirements w-full text-left text-sm">
+            <colgroup>
+              <col style={{ width: "44%" }} />
+              <col style={{ width: "18%" }} />
+              <col style={{ width: "18%" }} />
+              <col style={{ width: "20%" }} />
+            </colgroup>
             <thead>
               <tr>
                 {[
@@ -685,7 +725,10 @@ export function AlignmentWorkspace({
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => {
+              {rows.map((r, index) => {
+                const section = sectionFor(r);
+                const startsSection =
+                  index === 0 || sectionFor(rows[index - 1]).id !== section.id;
                 const m = requirementCoverage(
                   r,
                   capabilities,
@@ -696,98 +739,119 @@ export function AlignmentWorkspace({
                     (p.values.requirementIds as string[]).includes(r.id),
                   ) ?? [];
                 return (
-                  <tr className="border-t" key={r.id}>
-                    <td className="max-w-xl px-4 py-3 align-top">
-                      <button
-                        className="text-left font-medium text-link hover:underline"
-                        onClick={() => setSelected(r)}
-                      >
-                        {r.identifier} · {r.title}
-                      </button>
-                      <p className="mt-1 line-clamp-3 text-xs text-muted-foreground">
-                        {r.description}
-                      </p>
-                      {r.sourceUrl && (
-                        <a
-                          className="text-xs text-link hover:underline"
-                          href={r.sourceUrl}
-                          target="_blank"
-                          rel="noreferrer"
+                  <Fragment key={r.id}>
+                    {startsSection && (
+                      <tr className="framework-section-row">
+                        <th colSpan={4}>
+                          <p>
+                            {framework?.key === "cjis"
+                              ? "Policy section"
+                              : "Framework function"}{" "}
+                            · {section.identifier}
+                          </p>
+                          <h3>{section.title}</h3>
+                        </th>
+                      </tr>
+                    )}
+                    <tr className="border-t">
+                      <td className="max-w-xl px-4 py-3 align-top">
+                        <button
+                          className="text-left font-medium text-link hover:underline"
+                          onClick={() => setSelected(r)}
                         >
-                          Official source
-                          {r.sourcePage ? ` · PDF page ${r.sourcePage}` : ""}
-                        </a>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 align-top text-xs">
-                      <p>
-                        {r.values.applicability} · {r.values.implementation}
-                      </p>
-                      <p>
-                        Requirement maturity{" "}
-                        {r.values.currentLevel ?? "Unknown"} →{" "}
-                        {r.values.targetLevel ?? "Unknown"}
-                      </p>
-                      <p>
-                        Deadline:{" "}
-                        {r.values.applicableDeadline ??
-                          r.sourceDeadline ??
-                          "Not recorded"}
-                      </p>
-                      <p>
-                        {data.people.find((p) => p.id === r.values.ownerId)
-                          ?.label ?? "Unassigned owner"}
-                      </p>
-                    </td>
-                    <td className="max-w-64 px-4 py-3 align-top text-xs">
-                      <p>
-                        {m.status} · min {m.min ?? "Unknown"} · mean{" "}
-                        {m.mean?.toFixed(1) ?? "Unknown"}
-                      </p>
-                      <p>
-                        {r.values.reviewed
-                          ? "Organization-reviewed mappings"
-                          : "Draft/unreviewed mappings"}
-                      </p>
-                      <ul>
-                        {r.values.capabilityIds.map((id) => {
-                          const c = capabilities.find((c) => c.id === id);
-                          return (
-                            <li key={id}>
-                              <Link
-                                className="text-link hover:underline"
-                                href={link(`/capabilities?topic=${id}`)}
-                              >
-                                {c?.code} · {c?.name}
-                              </Link>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </td>
-                    <td className="max-w-64 px-4 py-3 align-top text-xs">
-                      <Link
-                        href={link(`/workforce/planning?requirement=${r.id}`)}
-                        className="mb-2 block text-link underline"
-                      >
-                        Workload / workforce drivers
-                      </Link>
-                      {traces.length
-                        ? traces.map((t) => (
-                            <p key={t.id}>
-                              <Link
-                                className="text-link hover:underline"
-                                href={link(
-                                  `${t.kind === "initiative" ? "/roadmap" : t.kind === "technology" ? "/technology" : "/capabilities/planning"}?view=${t.kind}&search=${encodeURIComponent(String(t.values.title))}`,
-                                )}
-                              >
-                                {String(t.values.title)} · {t.kind}
-                              </Link>
-                            </p>
-                          ))
-                        : "No linked resource/initiative recorded"}
-                    </td>
-                  </tr>
+                          {r.identifier} · {r.title}
+                        </button>
+                        <p
+                          className={
+                            framework?.key === "cjis"
+                              ? "requirement-policy-text"
+                              : "mt-2 whitespace-pre-wrap text-sm text-muted-foreground"
+                          }
+                        >
+                          {r.description}
+                        </p>
+                        {r.sourceUrl && (
+                          <a
+                            className="text-xs text-link hover:underline"
+                            href={r.sourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Official source
+                            {r.sourcePage ? ` · PDF page ${r.sourcePage}` : ""}
+                          </a>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 align-top text-xs">
+                        <p>
+                          {r.values.applicability} · {r.values.implementation}
+                        </p>
+                        <p>
+                          Requirement maturity{" "}
+                          {r.values.currentLevel ?? "Unknown"} →{" "}
+                          {r.values.targetLevel ?? "Unknown"}
+                        </p>
+                        <p>
+                          Deadline:{" "}
+                          {r.values.applicableDeadline ??
+                            r.sourceDeadline ??
+                            "Not recorded"}
+                        </p>
+                        <p>
+                          {data.people.find((p) => p.id === r.values.ownerId)
+                            ?.label ?? "Unassigned owner"}
+                        </p>
+                      </td>
+                      <td className="max-w-64 px-4 py-3 align-top text-xs">
+                        <p>
+                          {m.status} · min {m.min ?? "Unknown"} · mean{" "}
+                          {m.mean?.toFixed(1) ?? "Unknown"}
+                        </p>
+                        <p>
+                          {r.values.reviewed
+                            ? "Organization-reviewed mappings"
+                            : "Draft/unreviewed mappings"}
+                        </p>
+                        <ul>
+                          {r.values.capabilityIds.map((id) => {
+                            const c = capabilities.find((c) => c.id === id);
+                            return (
+                              <li key={id}>
+                                <Link
+                                  className="text-link hover:underline"
+                                  href={link(`/capabilities?topic=${id}`)}
+                                >
+                                  {c?.code} · {c?.name}
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </td>
+                      <td className="max-w-64 px-4 py-3 align-top text-xs">
+                        <Link
+                          href={link(`/workforce/planning?requirement=${r.id}`)}
+                          className="mb-2 block text-link underline"
+                        >
+                          Workload / workforce drivers
+                        </Link>
+                        {traces.length
+                          ? traces.map((t) => (
+                              <p key={t.id}>
+                                <Link
+                                  className="text-link hover:underline"
+                                  href={link(
+                                    `${t.kind === "initiative" ? "/roadmap" : t.kind === "technology" ? "/technology" : "/capabilities/planning"}?view=${t.kind}&search=${encodeURIComponent(String(t.values.title))}`,
+                                  )}
+                                >
+                                  {String(t.values.title)} · {t.kind}
+                                </Link>
+                              </p>
+                            ))
+                          : "No linked resource/initiative recorded"}
+                      </td>
+                    </tr>
+                  </Fragment>
                 );
               })}
               {!rows.length && (
@@ -818,7 +882,10 @@ export function AlignmentWorkspace({
           onClose={() => setSelected(null)}
           onSaved={() => void saved()}
         >
-          <details className="rounded border p-2 text-sm">
+          <details
+            open={framework?.key === "cjis"}
+            className="rounded border p-2 text-sm"
+          >
             <summary>Official requirement text and provenance</summary>
             <p className="mt-2 whitespace-pre-wrap">{selected.description}</p>
             <p className="mt-2 text-xs">

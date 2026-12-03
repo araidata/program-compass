@@ -1,5 +1,11 @@
 # Project status
 
+## Framework structure and full CJIS text — local update (2026-12-02)
+
+Owner requested clearer Framework Alignment sections and complete policy-item text. Strategic objective: understand requirement drivers when prioritizing capability and resource investment. Added a named/versioned framework header with reference/filter counts and official source link, plus distinct hierarchy section bands that remain meaningful when searching/filtering. CJIS policy text is displayed in full with preserved line breaks, without a line clamp or nested scrolling; the selected policy's official text opens by default in the assessment panel. NIST reference descriptions also remain unabridged. Existing pinned references, assessments, mappings, scope/cycles, calculations, APIs and schema are unchanged.
+
+Affected files: `alignment-workspace.tsx`, global styles, `tests/alignment.spec.ts` and this ledger. Credential-free lint/typecheck/format/schema/build and 48 units passed. Desktop acceptance passed: exact text reconciliation for all 356 CJIS reference items; visible untruncated AC-2 text, hierarchy filtering, keyboard detail opening; existing assessment/save/capture isolation; and all 14 navigation routes with no page errors or horizontal overflow. New structural screenshots at 1280/1440 px were visually inspected. An initial test locator and reference-title case mismatch were corrected; focused reruns pass. No new configuration, schema or architectural decision. No commit or deployment for this follow-up yet. Next: release this local change when requested.
+
 ## Premium redesign — implemented, verified and deployed (2026-12-02)
 
 Aaron approved the Dark Shell + Light Workspace redesign, reports-first delivery, equal screen/PDF quality, a six-page executive board brief plus complete management pack, and guided three-year planning. Implementation and local acceptance are complete. At Aaron’s subsequent request, application commit `4b62834ff2f3d2a27ddbeb0a0b178fc191f7236f` was pushed to main and deployed through native Git integration. Production deployment `dpl_3pvqksZQcN7Nub5pwmCB5zmPSrNe` reached READY and owns the stable alias. This supersedes the older deployed baseline recorded below.

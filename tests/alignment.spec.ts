@@ -3,6 +3,109 @@ import { database } from "../scripts/database";
 import { randomUUID } from "node:crypto";
 import { authenticationDisabled } from "../src/lib/auth-mode";
 import { loginPage, signIn } from "./helpers";
+import { readFileSync } from "node:fs";
+
+test("framework hierarchy bands and complete CJIS policy text remain visible through filters", async ({
+  page,
+  request,
+}, testInfo) => {
+  if (!authenticationDisabled) {
+    await loginPage(page);
+    await signIn(request);
+  }
+  const data = (await (await request.get("/api/alignment")).json()).data;
+  const cjis = data.frameworks.find((f: { key: string }) => f.key === "cjis");
+  const pinned = JSON.parse(
+    readFileSync("data/references/cjis-6.0.json", "utf8"),
+  );
+  for (const reference of pinned.requirements) {
+    const saved = data.requirements.find(
+      (r: { frameworkId: string; identifier: string }) =>
+        r.frameworkId === cjis.id && r.identifier === reference.identifier,
+    );
+    expect(saved?.description, reference.identifier).toBe(
+      reference.description,
+    );
+  }
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto("/compliance");
+  await expect(page.locator(".framework-heading h2")).toContainText("NIST");
+  expect(await page.locator(".framework-section-row").count()).toBeGreaterThan(
+    1,
+  );
+  await page
+    .getByRole("combobox", { name: "Framework", exact: true })
+    .selectOption(cjis.id);
+  await expect(page.locator(".framework-heading h2")).toContainText("CJIS");
+  expect(await page.locator(".framework-section-row").count()).toBeGreaterThan(
+    1,
+  );
+  await page.getByLabel("Search", { exact: true }).fill("AC-2");
+  const reference = pinned.requirements.find(
+    (r: { identifier: string }) => r.identifier === "AC-2",
+  );
+  const row = page.locator("tr").filter({
+    has: page.getByRole("button", {
+      name: `AC-2 · ${reference.title}`,
+      exact: true,
+    }),
+  });
+  await expect(row.locator(".requirement-policy-text")).toHaveText(
+    reference.description,
+  );
+  expect(
+    await row.locator(".requirement-policy-text").evaluate((element) => {
+      const style = getComputedStyle(element);
+      return (
+        style.webkitLineClamp === "none" &&
+        style.maxHeight === "none" &&
+        element.scrollHeight <= element.clientHeight + 1
+      );
+    }),
+  ).toBe(true);
+  await expect(page.locator(".framework-section-row").first()).toContainText(
+    /Access Control/i,
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath("cjis-structure-1280.png"),
+  });
+  await row
+    .locator(".requirement-policy-text")
+    .evaluate((element) => element.scrollIntoView({ block: "start" }));
+  await page.evaluate(() => window.scrollBy(0, -80));
+  await page.screenshot({
+    path: testInfo.outputPath("cjis-full-text-1280.png"),
+  });
+  await row.getByRole("button").focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.locator("details").filter({
+      has: page.getByText("Official requirement text and provenance", {
+        exact: true,
+      }),
+    }),
+  ).toHaveAttribute("open", "");
+  await expect(
+    dialog.getByText(reference.description, { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByLabel("Search", { exact: true }).fill("");
+  await page
+    .getByRole("combobox", { name: "Hierarchy", exact: true })
+    .selectOption("cjis@6.0:5.1");
+  await expect(page.locator(".framework-section-row")).toHaveCount(1);
+  await expect(page.locator(".framework-section-row")).toContainText(
+    "Information Exchange Agreements",
+  );
+  await page.screenshot({ path: testInfo.outputPath("cjis-policy-1440.png") });
+});
 test("framework observations, reviewed mappings and captured analytical denominators remain independent", async ({
   page,
   request,
