@@ -19,7 +19,7 @@ test("Acme is a connected global assessment with justified resources and isolate
     );
     expect(positions).toHaveLength(24);
     const proposed = positions.filter(
-      (p: { state: string }) => p.state === "proposed",
+      (p: { status: string }) => p.status === "proposed",
     );
     expect(proposed).toHaveLength(6);
     const {
@@ -48,7 +48,7 @@ test("Acme is a connected global assessment with justified resources and isolate
       );
     }
     expect(
-      positions.filter((p: { state: string }) => p.state === "conditional"),
+      positions.filter((p: { status: string }) => p.status === "conditional"),
     ).toHaveLength(7);
     const technology = await client.technology.findMany({
       where: { id: { startsWith: "acme-technology-" } },
@@ -88,8 +88,8 @@ test("Acme is a connected global assessment with justified resources and isolate
           (i) =>
             i.included &&
             positions.some(
-              (p: { id: string; state: string }) =>
-                p.id === i.positionId && p.state === "conditional",
+              (p: { id: string; status: string }) =>
+                p.id === i.positionId && p.status === "conditional",
             ),
         ),
       ).toHaveLength(0);

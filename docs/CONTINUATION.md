@@ -1,5 +1,9 @@
 # Continuation handoff
 
+## Position Status (2026-12-04)
+
+Position State and Incumbent are replaced by Position Status across the app (see PROJECT_STATUS). Uncommitted. Migration `202612040004_position_status` is written and replay-tested on PGlite but **not applied**: the Neon Development project is over quota. Resume: restore quota → `npm run db:migrate:dev` → open Workforce → Positions → "Needs status review" and confirm the 11 reconstructed and any incumbent-less authorized positions → check the Overview staffing outlook against real data → run the workforce/acme e2e specs.
+
 ## Improvement-driven capability planning (2026-12-04)
 
 The capability slide-out has Assessment, Deficiencies and Improvements tabs. Improvements (Initiative records) drive labor, technology cost, readiness, the quarterly forecast, team demand and FTE through `src/lib/domain/improvements.ts`. Roadmap shows "Team demand and capacity" and "Improvement forecast".

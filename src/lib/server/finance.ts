@@ -188,7 +188,7 @@ export async function saveFinance(
           const position = await tx.position.findUniqueOrThrow({
             where: { id: String(values.positionId) },
           });
-          if (position.state === "conditional") {
+          if (position.status === "conditional") {
             const scenario = await tx.planningScenario.findUniqueOrThrow({
               where: { id: String(values.scenarioId) },
             });

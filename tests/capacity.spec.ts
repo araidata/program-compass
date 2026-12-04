@@ -49,8 +49,7 @@ test("sourced workload, dated capacity, skills and position justification persis
       data: {
         title: `Synthetic authorized position ${run}`,
         pillarId: pillar.id,
-        personId,
-        state: "authorized",
+        status: "filled",
         fte: 1,
       },
     });
@@ -59,7 +58,7 @@ test("sourced workload, dated capacity, skills and position justification persis
       data: {
         title: `Synthetic proposal ${run}`,
         pillarId: pillar.id,
-        state: "proposed",
+        status: "proposed",
         fte: 1,
         annualCost: 123456,
         currency: "USD",

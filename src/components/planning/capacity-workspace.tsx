@@ -17,6 +17,7 @@ import {
   Toolbar,
   ViewTabs,
 } from "@/components/ui/toolbar";
+import { positionStatusMeta, statusLabel } from "@/lib/domain/position-status";
 import { humanize } from "@/lib/presentation/labels";
 import { cn } from "@/lib/utils";
 import { RecordEditor, type RecordDraft } from "./record-editor";
@@ -124,7 +125,9 @@ export function CapacityWorkspace({
         .filter((r) => r.id === selectedResponsibility)
         .map((r) => r.id)
     : matchedResponsibilities.map((r) => r.id);
-  const scopedPeople = new Set(
+  // Positions no longer name people; a person is in scope through an
+  // assignment on a scoped position or a capability they own in scope.
+  const scopedPositionIds = new Set(
     workforce.positions
       .filter(
         (p) =>
@@ -133,9 +136,20 @@ export function CapacityWorkspace({
             (k) => k.id === p.pillarId && k.key === scope.id,
           ),
       )
-      .map((p) => p.personId)
-      .filter(Boolean),
+      .map((p) => p.id),
   );
+  const scopedPeople = new Set([
+    ...data.rows
+      .filter(
+        (r) =>
+          r.kind === "assignment" &&
+          scopedPositionIds.has(String(r.values.positionId)),
+      )
+      .map((r) => String(r.values.personId ?? "")),
+    ...workforce.ownership
+      .filter((c) => !scope || c.pillarKeys.includes(scope.id))
+      .map((c) => c.ownerPersonId ?? ""),
+  ]);
   const scopedData = {
     ...data,
     rows: data.rows.filter((r) =>
@@ -496,7 +510,7 @@ export function CapacityWorkspace({
           {workforce.positions
             .filter(
               (p) =>
-                (p.state === "proposed" || p.state === "conditional") &&
+                (p.status === "proposed" || p.status === "conditional") &&
                 (!scope ||
                   workforce.pillars.some(
                     (k) => k.id === p.pillarId && k.key === scope.id,
@@ -541,17 +555,26 @@ export function CapacityWorkspace({
                     <h2 className="text-section">
                       {p.title} · position justification
                     </h2>
-                    <Badge tone={p.state === "proposed" ? "accent" : "neutral"}>
-                      {humanize(p.state)} {p.startYear ?? "· unscheduled"}
+                    <Badge tone={positionStatusMeta[p.status].tone}>
+                      {statusLabel(p.status)} {p.startYear ?? "· unscheduled"}
                     </Badge>
                   </div>
+                  {p.status === "conditional" && p.triggerCondition && (
+                    <p className="text-dense">
+                      <span className="font-medium">Triggering condition:</span>{" "}
+                      {p.triggerCondition}
+                    </p>
+                  )}
                   <p className="max-w-[90ch] text-dense whitespace-pre-line text-muted-foreground">
                     {p.justification ?? "Business justification not supplied"}
                   </p>
                   <dl className="grid grid-cols-4 gap-4 border-y border-hairline py-3 text-dense min-[1440px]:grid-cols-7">
                     {(
                       [
-                        ["Implementation year", p.startYear ?? "Unscheduled"],
+                        [
+                          "Target implementation year",
+                          p.startYear ?? "Unscheduled",
+                        ],
                         ["Proposed FTE", p.fte],
                         [
                           "Annual cost",
@@ -783,9 +806,8 @@ export function CapacityWorkspace({
                     ) : coverage ? (
                       <>
                         <p className="font-medium">
-                          {coverage.status} · {coverage.people}{" "}
-                          qualified/distinct people · {display(coverage.fte)}{" "}
-                          allocated FTE
+                          {coverage.status} · {coverage.people} qualified filled
+                          positions · {display(coverage.fte)} allocated FTE
                         </p>
                         <p className="text-meta text-muted-foreground">
                           {coverage.detail} · {String(r.values.consequence)}

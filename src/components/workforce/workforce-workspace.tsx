@@ -2,6 +2,7 @@
 import { WorkforceAssessmentPanel } from "./workforce-assessment";
 import { StaffingDecisionBrief } from "./staffing-decision-brief";
 import { TeamsView } from "./teams-view";
+import { PositionStatusFields } from "./position-status-fields";
 import { ScopedLink } from "@/components/scoped-link";
 import { useState } from "react";
 import Link from "next/link";
@@ -23,7 +24,6 @@ import {
   ViewTabs,
 } from "@/components/ui/toolbar";
 import { MaturityBar } from "@/components/analytics/visuals";
-import { humanize } from "@/lib/presentation/labels";
 import {
   Sheet,
   SheetContent,
@@ -39,7 +39,41 @@ import {
   type PositionView,
 } from "@/lib/domain/workforce";
 import { downloadCsv } from "@/lib/domain/csv";
+import {
+  headcount,
+  personnelCosts,
+  positionStatuses,
+  positionStatusMeta,
+  statusLabel,
+  today,
+} from "@/lib/domain/position-status";
 import { withScope } from "@/lib/pillars";
+
+const readableDate = (d: string) =>
+  new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+/** The status-specific planning facts worth showing in a table row. */
+function statusDetail(p: PositionView): string | null {
+  const parts: string[] = [];
+  if (p.status === "approved_future" && p.effectiveDate)
+    parts.push(`Effective ${readableDate(p.effectiveDate)}`);
+  if (
+    (p.status === "vacant" || p.status === "approved_future") &&
+    p.anticipatedFillDate
+  )
+    parts.push(`Fill by ${readableDate(p.anticipatedFillDate)}`);
+  if (p.status === "proposed" || p.status === "conditional")
+    parts.push(p.startYear ? `Target ${p.startYear}` : "No target year");
+  if (p.status === "conditional" && p.triggerCondition)
+    parts.push(`Trigger: ${p.triggerCondition}`);
+  if (p.status === "eliminated" && p.effectiveDate)
+    parts.push(`Eliminated ${readableDate(p.effectiveDate)}`);
+  return parts.length ? parts.join(" · ") : null;
+}
 
 type Draft =
   | { kind: "person"; value: PersonView }
@@ -73,20 +107,27 @@ export function WorkforceWorkspace({
   const search = params.get("search") ?? "";
   const personId = params.get("person") ?? "";
   const rollup = params.get("rollup") === "true";
-  const visiblePositions = data.positions.filter(
+  const statusFilter = params.get("status") ?? "";
+  const scopedPositions = data.positions.filter(
     (p) =>
       (!scope ||
         data.pillars.find((x) => x.id === p.pillarId)?.key === scope.id) &&
       p.title.toLowerCase().includes(search.toLowerCase()),
   );
+  // Metrics use the scoped set; the status filter narrows only the table.
+  const visiblePositions = scopedPositions.filter(
+    (p) =>
+      !statusFilter ||
+      (statusFilter === "review"
+        ? !!p.statusReview
+        : p.status === statusFilter),
+  );
   const people = data.people.filter(
     (p) =>
       p.name.toLowerCase().includes(search.toLowerCase()) &&
       (!scope ||
-        data.positions.some(
-          (x) =>
-            x.personId === p.id &&
-            data.pillars.find((k) => k.id === x.pillarId)?.key === scope.id,
+        data.ownership.some(
+          (c) => c.ownerPersonId === p.id && c.pillarKeys.includes(scope.id),
         )),
   );
   const ownerIds = personId
@@ -128,8 +169,10 @@ export function WorkforceWorkspace({
                 data.pillars.find((p) => p.key === scope?.id)?.id ??
                 data.pillars[0]?.id ??
                 "",
-              personId: null,
-              state: "proposed",
+              status: "proposed",
+              effectiveDate: null,
+              anticipatedFillDate: null,
+              triggerCondition: null,
               fte: 1,
               annualCost: null,
               currency: "USD",
@@ -160,6 +203,8 @@ export function WorkforceWorkspace({
     setError("");
     try {
       const { id, revision, ...values } = draft.value;
+      // The review note is server-owned; saving clears it.
+      if ("statusReview" in values) delete values.statusReview;
       const response = await fetch(`/api/workforce${id ? `/${id}` : ""}`, {
         method: id ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -209,40 +254,41 @@ export function WorkforceWorkspace({
           "ID",
           "Title",
           "Pillar",
-          "State",
-          "Incumbent",
+          "Position status",
+          "Status needs review",
+          "Effective date",
+          "Anticipated fill date",
+          "Target implementation year",
+          "Triggering condition",
           "FTE",
           "Annual cost",
           "Currency",
-          "Start year",
           "Justification",
         ],
         ...visiblePositions.map((p) => [
           p.id,
           p.title,
           data.pillars.find((x) => x.id === p.pillarId)?.name,
-          p.state,
-          data.people.find((x) => x.id === p.personId)?.name,
+          statusLabel(p.status),
+          p.statusReview ?? "",
+          p.effectiveDate,
+          p.anticipatedFillDate,
+          p.startYear,
+          p.triggerCondition,
           p.fte,
           p.annualCost,
           p.currency,
-          p.startYear,
           p.justification,
         ]),
       ]);
   }
-  const stateLabel = (p: PositionView) =>
-    p.state === "authorized" && !p.personId ? "Vacant" : humanize(p.state);
-  const positionTone = (p: PositionView) =>
-    p.state === "authorized" && !p.personId
-      ? ("caution" as const)
-      : p.state === "authorized"
-        ? ("positive" as const)
-        : p.state === "proposed"
-          ? ("accent" as const)
-          : p.state === "retired"
-            ? ("muted" as const)
-            : ("neutral" as const);
+  const asOf = today();
+  const counts = headcount(scopedPositions, asOf);
+  const costs = personnelCosts(scopedPositions, asOf);
+  const needsReview = scopedPositions.filter((p) => p.statusReview).length;
+  const money = (n: number) =>
+    n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  const unknownNote = (n: number) => (n ? ` · ${n} without a cost` : "");
   const isSource = params.get("view") === "source";
   const tab = isSource ? "source" : view;
   const isTeams = !isSource && view === "teams";
@@ -259,37 +305,66 @@ export function WorkforceWorkspace({
       <div className="space-y-4">
         <MetricStrip columns={4}>
           <Metric
-            label="People"
-            value={people.filter((p) => p.active).length}
-            detail="Active"
-          />
-          <Metric
             label="Authorized FTE"
-            value={visiblePositions
-              .filter((p) => p.state === "authorized")
-              .reduce((s, p) => s + p.fte, 0)
-              .toFixed(2)}
+            value={counts.authorizedFte.toFixed(2)}
+            detail="Filled, vacant and approved positions in effect"
           />
           <Metric
-            label="Vacant positions"
-            value={
-              visiblePositions.filter(
-                (p) => p.state === "authorized" && !p.personId,
-              ).length
-            }
-            detail="Authorized, no incumbent"
+            label="Filled FTE"
+            value={counts.filledFte.toFixed(2)}
+            detail="The only positions that supply resource hours"
           />
           <Metric
-            label="Proposed positions"
-            value={
-              visiblePositions.filter((p) => p.state === "proposed").length
-            }
+            label="Vacant FTE"
+            value={counts.vacantFte.toFixed(2)}
+            detail="Authorized, no resource hours until filled"
+          />
+          <Metric
+            label="Future and proposed FTE"
+            value={(counts.futureFte + counts.proposedFte).toFixed(2)}
+            detail={`${counts.futureFte.toFixed(2)} approved · ${counts.proposedFte.toFixed(2)} proposed · ${counts.conditionalFte.toFixed(2)} conditional apart`}
+          />
+        </MetricStrip>
+        <MetricStrip columns={3}>
+          <Metric
+            label="Authorized personnel budget"
+            value={money(costs.authorized)}
+            unit="USD / yr"
+            detail={`Includes ${money(costs.vacant)} for vacancies${unknownNote(costs.unknown.authorized)}`}
+          />
+          <Metric
+            label="Occupied-position cost"
+            value={money(costs.occupied)}
+            unit="USD / yr"
+            detail={`Filled positions only${unknownNote(costs.unknown.occupied)}`}
+          />
+          <Metric
+            label="Projected future personnel cost"
+            value={money(costs.projected)}
+            unit="USD / yr"
+            detail={`Approved – future and proposed · ${money(costs.conditional)} conditional excluded${unknownNote(costs.unknown.projected)}`}
           />
         </MetricStrip>
         <p className="text-meta text-muted-foreground">
-          Plan ownership and authorized, vacant or proposed positions. FTE
-          allocation describes positions; workload demand and productive
-          capacity are separate planning measures.
+          Position Status decides how each position counts: only Filled
+          positions supply resource hours; vacant, future, proposed and
+          conditional positions never add available hours.
+          {needsReview > 0 && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="font-medium text-caution hover:underline"
+                onClick={() =>
+                  setFilters({ view: "positions", status: "review" })
+                }
+              >
+                {needsReview} migrated{" "}
+                {needsReview === 1 ? "position needs" : "positions need"} a
+                status review.
+              </button>
+            </>
+          )}
         </p>
       </div>
       <div className="space-y-3">
@@ -384,6 +459,21 @@ export function WorkforceWorkspace({
                 </label>
               </>
             )}
+            {view === "positions" && (
+              <FilterSelect
+                label="Status"
+                value={statusFilter}
+                onChange={(v) => filter("status", v)}
+              >
+                <option value="">All statuses</option>
+                {positionStatuses.map((s) => (
+                  <option key={s} value={s}>
+                    {statusLabel(s)}
+                  </option>
+                ))}
+                <option value="review">Needs status review</option>
+              </FilterSelect>
+            )}
             <Count>{rowsShown} shown</Count>
             <p role="status" className="text-dense text-positive">
               {saved}
@@ -438,8 +528,8 @@ export function WorkforceWorkspace({
               <Th className="w-[34%]">Position</Th>
               <Th>Pillar</Th>
               <Th>Team</Th>
-              <Th>State</Th>
-              <Th>Incumbent</Th>
+              <Th>Status</Th>
+              <Th>Planning detail</Th>
               <Th align="right">FTE</Th>
               <Th align="right">Annual cost</Th>
               {canEdit && (
@@ -488,17 +578,25 @@ export function WorkforceWorkspace({
                   )}
                 </Td>
                 <Td>
-                  <Badge tone={positionTone(p)}>{stateLabel(p)}</Badge>
+                  <Badge tone={positionStatusMeta[p.status].tone}>
+                    {statusLabel(p.status)}
+                  </Badge>
+                  {p.statusReview && (
+                    <p
+                      className="mt-1 text-meta font-medium text-caution"
+                      title={p.statusReview}
+                    >
+                      Needs review
+                    </p>
+                  )}
                 </Td>
-                <Td>
-                  {data.people.find((x) => x.id === p.personId)?.name ?? (
-                    <span className="text-subtle-foreground">
-                      {p.state === "reconstructed"
-                        ? "Occupancy unverified"
-                        : p.state === "conditional"
-                          ? "Not committed"
-                          : "Unassigned"}
+                <Td className="text-muted-foreground">
+                  {statusDetail(p) ? (
+                    <span className="line-clamp-2" title={statusDetail(p)!}>
+                      {statusDetail(p)}
                     </span>
+                  ) : (
+                    <span className="text-subtle-foreground">—</span>
                   )}
                 </Td>
                 <Td align="right">{p.fte.toFixed(2)}</Td>
@@ -529,7 +627,7 @@ export function WorkforceWorkspace({
               <EmptyRow
                 colSpan={canEdit ? 8 : 7}
                 title="No matching positions"
-                description="Add authorized or proposed positions to begin resource planning."
+                description="Add positions and set each one's status to begin resource planning."
               />
             )}
           </tbody>
@@ -798,6 +896,10 @@ export function WorkforceWorkspace({
                       }
                     />
                   </label>
+                  <PositionStatusFields
+                    value={draft.value}
+                    onChange={(value) => setDraft({ ...draft, value })}
+                  />
                   <label className="block">
                     Pillar
                     <select
@@ -893,61 +995,6 @@ export function WorkforceWorkspace({
                       Paid hours minus holidays, leave, training and admin.
                       Leave blank to use the default.
                     </span>
-                  </label>
-                  <label className="block">
-                    Position state
-                    <select
-                      className="form-input mt-1"
-                      value={draft.value.state}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: {
-                            ...draft.value,
-                            state: e.target.value as PositionView["state"],
-                            personId: null,
-                          },
-                        })
-                      }
-                    >
-                      {[
-                        "proposed",
-                        "authorized",
-                        "reconstructed",
-                        "conditional",
-                        "retired",
-                      ].map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block">
-                    Incumbent
-                    <select
-                      disabled={draft.value.state !== "authorized"}
-                      className="form-input mt-1"
-                      value={draft.value.personId ?? ""}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: {
-                            ...draft.value,
-                            personId: e.target.value || null,
-                          },
-                        })
-                      }
-                    >
-                      <option value="">Vacant / unassigned</option>
-                      {data.people
-                        .filter(
-                          (p) => p.active || p.id === draft.value.personId,
-                        )
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                    </select>
                   </label>
                   <label className="block">
                     Reports to position
@@ -1087,51 +1134,6 @@ export function WorkforceWorkspace({
                         })
                       }
                     />
-                  </label>
-                  <label className="block">
-                    Implementation year
-                    <input
-                      type="number"
-                      min="2000"
-                      max="2200"
-                      className="form-input mt-1"
-                      value={draft.value.startYear ?? ""}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: {
-                            ...draft.value,
-                            startYear:
-                              e.target.value === ""
-                                ? null
-                                : Number(e.target.value),
-                          },
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="block">
-                    Justification and assumptions
-                    <textarea
-                      maxLength={4000}
-                      rows={4}
-                      className="form-input mt-1"
-                      value={draft.value.justification ?? ""}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: {
-                            ...draft.value,
-                            justification: e.target.value || null,
-                          },
-                        })
-                      }
-                    />
-                    <span className="mt-1 block text-meta text-muted-foreground">
-                      Explain workload, capability, risk or leadership need,
-                      existing coverage, alternatives and evidence still needed.
-                      Required for proposed and conditional positions.
-                    </span>
                   </label>
                 </>
               )}

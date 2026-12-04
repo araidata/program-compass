@@ -1,5 +1,18 @@
 # Calculation methodology — implemented planning methods
 
+## Position Status rules — 2026-12-04
+
+| Status            | Current authorized headcount / budget           | Current resource capacity    | Future planning (headcount projection; five-year plan)                                       |
+| ----------------- | ----------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------- |
+| Filled            | Included                                        | Included                     | Included from plan start                                                                     |
+| Vacant            | Included                                        | Excluded                     | Included from plan start                                                                     |
+| Approved – Future | Included from effective date (undated: not yet) | Excluded until set to Filled | Included from effective date (else fill date, else plan start); in every scenario by default |
+| Proposed          | Excluded                                        | Excluded                     | Projected from target implementation year; costed only when a scenario includes it           |
+| Conditional       | Excluded                                        | Excluded                     | Separate conditional projection; costed only in scenarios that include it                    |
+| Eliminated        | Excluded                                        | Excluded                     | Counted only for plan years before the elimination date                                      |
+
+Personnel cost: authorized budget = loaded cost of authorized positions (vacancy cost shown inside it); occupied cost = Filled only; projected future cost = Approved – Future not yet effective + Proposed; Conditional cost is reported apart. Unknown costs are counted, never treated as zero. Capacity assignments supply actual hours only on Filled positions; coverage counts distinct filled positions. This supersedes the incumbent-based rule below.
+
 ## Approved capability maturity scale — 2026-12-03
 
 Use the exact owner-approved 0–5 definitions in `src/lib/domain/maturity.ts`; these labels/definitions supersede the earlier editable provisional scale. Zero is an assessed Nonexistent capability and contributes to means and distributions. Null is independently unassessed and contributes no value or denominator. Target minus current produces a positive improvement gap, zero achievement or a negative excess; missing either input means no gap. Below, meeting and exceeding target are separate counts. Coverage, exposure, priority, planning decision and component statuses never calculate a maturity or composite score. New captures use the approved method; original captures and stored definitions remain unchanged and cross-version limitations remain disclosed. Non-maturity assumptions retain the saved version policy below. Capability review cadence uses explicit Last reviewed when recorded, otherwise the prior assessment timestamp.

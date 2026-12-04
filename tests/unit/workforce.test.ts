@@ -11,8 +11,7 @@ test("salary and benefits derive one position cost with FTE applied once", () =>
   const p = positionInput.parse({
     title: "Proposed specialist",
     pillarId: null,
-    personId: null,
-    state: "proposed",
+    status: "proposed",
     fte: 0.5,
     annualCost: null,
     annualSalary: 185000,
@@ -33,13 +32,22 @@ test("salary and benefits derive one position cost with FTE applied once", () =>
     150000,
   );
   assert.equal(
-    positionInput.safeParse({ ...p, state: "reconstructed" }).success,
+    positionInput.safeParse({ ...p, status: "approved_future" }).success,
     true,
   );
   assert.equal(
-    positionInput.safeParse({ ...p, state: "conditional", startYear: null })
+    positionInput.safeParse({ ...p, status: "conditional", startYear: null })
       .success,
     true,
+  );
+  // The retired Position State values and incumbent are no longer accepted.
+  assert.equal(
+    positionInput.safeParse({ ...p, status: "reconstructed" }).success,
+    false,
+  );
+  assert.equal(
+    positionInput.safeParse({ ...p, personId: "someone" }).success,
+    false,
   );
 });
 test("reporting lines reject self and descendant cycles and support multiple roots", () => {
@@ -58,8 +66,7 @@ test("positions reject invalid FTE, costs and unsupported fields", () => {
   const p = {
     title: "Analyst",
     pillarId: "secops",
-    personId: null,
-    state: "proposed",
+    status: "proposed",
     fte: 1,
     annualCost: null,
     currency: "USD",

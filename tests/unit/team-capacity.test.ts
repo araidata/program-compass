@@ -15,8 +15,7 @@ const position = (p: Partial<PositionView>): PositionView => ({
   id: "p",
   title: "Analyst",
   pillarId: null,
-  personId: null,
-  state: "authorized",
+  status: "vacant",
   fte: 1,
   annualCost: null,
   currency: "USD",
@@ -48,14 +47,15 @@ const effort = (e: Partial<TeamEffortView>): TeamEffortView => ({
   ...e,
 });
 
-test("only filled authorized positions provide capacity; vacancies are separate", () => {
+test("only Filled positions provide capacity; eliminated positions drop out", () => {
   const r = teamCapacity(
     { id: "t" },
     {
       positions: [
-        position({ id: "a", personId: "x" }),
-        position({ id: "b", state: "proposed", fte: 0.5 }),
-        position({ id: "c", personId: "y", teamId: "other" }),
+        position({ id: "a", status: "filled" }),
+        position({ id: "b", status: "proposed", fte: 0.5 }),
+        position({ id: "c", status: "filled", teamId: "other" }),
+        position({ id: "d", status: "eliminated" }),
       ],
       bauWork: [bau("a", 900), bau("b", 400)],
       efforts: [],
@@ -75,7 +75,9 @@ test("BAU above capacity gives negative availability and FTE needed", () => {
   const r = teamCapacity(
     { id: "t" },
     {
-      positions: [position({ id: "a", personId: "x", productiveHours: 1000 })],
+      positions: [
+        position({ id: "a", status: "filled", productiveHours: 1000 }),
+      ],
       bauWork: [bau("a", 1200)],
       efforts: [effort({ hours: 300 })],
       defaultProductiveHours: 1500,
@@ -101,7 +103,7 @@ test("undated effort is unscheduled; closed initiatives are ignored", () => {
   const r = teamCapacity(
     { id: "t" },
     {
-      positions: [position({ id: "a", personId: "x" })],
+      positions: [position({ id: "a", status: "filled" })],
       bauWork: [],
       efforts: [
         effort({ startDate: null, endDate: null, hours: 200 }),

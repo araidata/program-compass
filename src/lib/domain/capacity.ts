@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { WorkforceData } from "./workforce";
+import { providesCapacity } from "./position-status";
 const id = z.string().min(1).max(100);
 /** Narrative fields are optional: blank or null is stored as an empty string. */
 const source = z
@@ -273,15 +274,9 @@ export function capacityReport(
   const capacity = assignments.map((r) => {
     const v = r.values as Assignment;
     const p = workforce.positions.find((p) => p.id === v.positionId);
-    const person = workforce.people.find((p) => p.id === v.personId);
     const fraction = yearFraction(v.startDate, v.endDate, year);
-    const actual = !!(
-      p &&
-      p.state === "authorized" &&
-      p.personId === v.personId &&
-      v.personId &&
-      person?.active
-    );
+    // Position Status decides actual capacity: only a Filled position supplies hours.
+    const actual = !!p && providesCapacity(p);
     return {
       id: r.id,
       personId: v.personId,
@@ -361,25 +356,20 @@ export function constraintStatus(
         a.startDate <= asOf &&
         (!a.endDate || a.endDate >= asOf) &&
         workforce.positions.some(
-          (p) =>
-            p.id === a.positionId &&
-            p.state === "authorized" &&
-            p.personId === a.personId,
-        ) &&
-        workforce.people.some((p) => p.id === a.personId && p.active),
+          (p) => p.id === a.positionId && providesCapacity(p),
+        ),
     );
   const applicable = assignments.filter(
     (a) => a.responsibilityId === v.responsibilityId,
   );
-  const people = [
-    ...new Set(applicable.map((a) => a.personId).filter(Boolean)),
-  ];
+  // Coverage counts distinct filled positions; positions, not employees, are tracked.
+  const people = [...new Set(applicable.map((a) => a.positionId))];
   const fte = applicable.reduce((s, a) => s + a.allocatedFte, 0);
   if (v.kind === "separation-of-duties") {
     const shared = people.filter((id) =>
       assignments.some(
         (a) =>
-          a.personId === id &&
+          a.positionId === id &&
           a.responsibilityId === v.conflictingResponsibilityId,
       ),
     );
@@ -392,12 +382,16 @@ export function constraintStatus(
   }
   const qualified =
     v.kind === "expertise"
-      ? people.filter((id) =>
+      ? // Skill observations remain person-based; a position qualifies through
+        // a person recorded on one of its existing assignments.
+        people.filter((id) =>
           data.rows.some(
             (r) =>
               r.kind === "skill" &&
               r.values.active &&
-              r.values.personId === id &&
+              applicable.some(
+                (a) => a.positionId === id && a.personId === r.values.personId,
+              ) &&
               r.values.niceElementId === v.niceElementId &&
               String(r.values.assessedDate) <= asOf &&
               typeof r.values.currentLevel === "number" &&
@@ -406,7 +400,7 @@ export function constraintStatus(
         )
       : people;
   const qualifiedFte = applicable
-    .filter((a) => qualified.includes(a.personId))
+    .filter((a) => qualified.includes(a.positionId))
     .reduce((s, a) => s + a.allocatedFte, 0);
   const met =
     (v.minimumPeople === null || qualified.length >= v.minimumPeople) &&

@@ -64,8 +64,7 @@ const workforce: WorkforceData = {
   positions: [
     {
       id: "p",
-      state: "authorized",
-      personId: "person",
+      status: "filled",
       fte: 1,
       title: "Position",
       pillarId: "pillar",
@@ -152,17 +151,24 @@ test("mapping counts do not multiply workload; vacancy and proposal capacity sta
   assert.equal(result.paidHours, 1000);
   const vacant = {
     ...workforce,
-    positions: workforce.positions.map((p) => ({ ...p, personId: null })),
-  };
-  assert.equal(capacityReport(data(), vacant, 2027).knownCapacity, 0);
-  const proposed = {
-    ...workforce,
     positions: workforce.positions.map((p) => ({
       ...p,
-      state: "proposed" as const,
+      status: "vacant" as const,
     })),
   };
-  assert.equal(capacityReport(data(), proposed, 2027).knownCapacity, 0);
+  assert.equal(capacityReport(data(), vacant, 2027).knownCapacity, 0);
+  for (const status of [
+    "approved_future",
+    "proposed",
+    "conditional",
+    "eliminated",
+  ] as const) {
+    const planned = {
+      ...workforce,
+      positions: workforce.positions.map((p) => ({ ...p, status })),
+    };
+    assert.equal(capacityReport(data(), planned, 2027).knownCapacity, 0);
+  }
   const incomplete = data();
   incomplete.rows[1].values.productiveHours = null;
   assert.equal(capacityReport(incomplete, workforce, 2027).shortfall, null);

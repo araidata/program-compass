@@ -4,6 +4,11 @@ import type {
   TeamEffortView,
   TeamView,
 } from "./workforce";
+import {
+  isActivePosition,
+  providesCapacity,
+  type PositionStatus,
+} from "./position-status";
 
 /** Used when neither the position nor the current workforce assessment gives productive hours. */
 export const FALLBACK_PRODUCTIVE_HOURS = 1500;
@@ -13,7 +18,7 @@ const closed = new Set(["completed", "cancelled", "deferred"]);
 export type RoleCapacity = {
   positionId: string;
   title: string;
-  personId: string | null;
+  status: PositionStatus;
   filled: boolean;
   fte: number;
   productiveHours: number;
@@ -70,8 +75,8 @@ export function effectiveEffortDates(
 }
 
 /**
- * Team capacity for one year. Only authorized positions with an incumbent provide capacity;
- * vacant or proposed positions are shown separately and never counted.
+ * Team capacity for one year. Only Filled positions provide capacity; vacant,
+ * approved-future, proposed and conditional positions are shown but never counted.
  * Available = capacity − BAU; remaining = available − scheduled initiative hours.
  */
 export function teamCapacity(
@@ -85,9 +90,9 @@ export function teamCapacity(
   year: number,
 ): TeamCapacity {
   const roles: RoleCapacity[] = input.positions
-    .filter((p) => p.teamId === team.id && p.state !== "retired")
+    .filter((p) => p.teamId === team.id && isActivePosition(p))
     .map((p) => {
-      const filled = p.state === "authorized" && !!p.personId;
+      const filled = providesCapacity(p);
       const productiveHours = p.productiveHours ?? input.defaultProductiveHours;
       const capacityHours = p.fte * productiveHours;
       const bauHours = input.bauWork
@@ -96,7 +101,7 @@ export function teamCapacity(
       return {
         positionId: p.id,
         title: p.title,
-        personId: p.personId,
+        status: p.status,
         filled,
         fte: p.fte,
         productiveHours,

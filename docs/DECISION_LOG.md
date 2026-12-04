@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-04 — Position Status is the single source of truth; positions, not employees
+
+Aaron directed that Program Compass track positions rather than people. Position State and the incumbent link are removed from the interface and logic and replaced by one Position Status: Filled, Vacant, Approved – Future, Proposed, Conditional, Eliminated. Only Filled supplies resource hours. Authorized headcount and budget = Filled + Vacant + Approved – Future once its effective date arrives. Proposed is projected from its target year; Conditional is kept apart from base figures; Eliminated drops out (and in the five-year plan runs until its elimination date). Status planning fields appear only for the statuses that use them and are never required. Old values are retained in `legacyState` / `legacyPersonId`. Ambiguous migrated records (reconstructed; authorized without an incumbent) receive a provisional status that adds no capacity and a `statusReview` note; a planner confirms by saving. Approved – Future positions are included in every scenario by default from their effective date; a scenario's reported baseline replaces only lines active at the horizon start. The People list, capability accountable person, team lead and person-based skill observations remain unchanged: they were outside this request.
+
 ## 2026-12-04 — Improvements drive capability planning; tabbed capability slide-out
 
 Aaron supplied the "Capability Assessment and Integrated Strategic Planning Redesign" and asked for implementation in increments without stopping at a proposal.

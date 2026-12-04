@@ -5,6 +5,7 @@ import type { Methods } from "./methods";
 import type { PlanningData } from "./planning";
 import { projectedLevel } from "./planning";
 import type { WorkforceData } from "./workforce";
+import { costStart } from "./position-status";
 import type { CapabilityView } from "./capabilities";
 import type { AlignmentData } from "./alignment";
 const id = z.string().min(1).max(150);
@@ -256,22 +257,26 @@ export function costLines(
       derived: true,
     });
   };
-  for (const p of workforce.positions.filter((p) => p.state !== "retired")) {
+  // Position Status decides each personnel line. Filled, vacant and approved-future
+  // positions are authorized, so every scenario includes them by default (approved
+  // ones from their effective date). Eliminated positions run until their
+  // elimination date. Proposed and conditional positions are projections that
+  // count only in scenarios that include them.
+  for (const p of workforce.positions) {
+    const start = costStart(p, horizonStart);
+    if (p.status === "eliminated" && !start) continue;
     add(
       { positionId: p.id, technologyId: null, initiativeId: null },
       p.title,
-      p.state === "authorized",
+      p.status === "filled" ||
+        p.status === "vacant" ||
+        p.status === "approved_future" ||
+        p.status === "eliminated",
       p.annualCost === null ? null : String(p.annualCost),
       "annual",
-      p.state === "authorized" &&
-        (!p.startYear || `${p.startYear}-01-01` < horizonStart)
-        ? horizonStart
-        : p.startYear
-          ? `${p.startYear}-01-01`
-          : p.state === "authorized"
-            ? `${scenario.startYear}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`
-            : null,
+      start,
       "salary",
+      p.status === "eliminated" ? (p.effectiveDate ?? null) : null,
     );
     lines.get(`position:${p.id}:resource-recurring`)!.currency = p.currency;
   }
@@ -384,8 +389,14 @@ export function costLines(
     if (v.active) lines.set(identity, { ...v, identity, derived: false });
   }
   if (scenario.baselineAnnualCost != null) {
+    // The reported figure covers spending from the horizon start; approved
+    // positions that start later are growth on top of it and stay itemized.
     for (const [identity, line] of lines)
-      if (line.baseline) lines.delete(identity);
+      if (
+        line.baseline &&
+        !(line.positionId && line.startDate && line.startDate > horizonStart)
+      )
+        lines.delete(identity);
     lines.set("scenario:reported-baseline", {
       initiativeId: null,
       positionId: null,
@@ -437,8 +448,8 @@ export function scheduledCost(
       : line.baseline
         ? horizon
         : null
-    : position?.startYear
-      ? `${position.startYear}-01-01`
+    : position
+      ? costStart(position, horizon)
       : line.baseline
         ? horizon
         : null;
@@ -696,7 +707,11 @@ export function scenarioReport(
         const existing =
           key === "positionId"
             ? workforce.positions.some(
-                (p) => p.id === resource && p.state === "authorized",
+                (p) =>
+                  p.id === resource &&
+                  (p.status === "filled" ||
+                    p.status === "vacant" ||
+                    p.status === "approved_future"),
               )
             : planning.rows.some(
                 (p) => p.id === resource && p.values.state === "existing",

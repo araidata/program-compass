@@ -56,7 +56,7 @@ export async function validateRestoredData(
       throw new ExchangeError(400, "Reporting hierarchy cycle");
   }
   for (const p of workforce.positions) {
-    positionInput.parse(strip(p, ["id", "revision"]));
+    positionInput.parse(strip(p, ["id", "revision", "statusReview"]));
     if (p.annualCost !== positionAnnualCost(p))
       throw new ExchangeError(
         400,
@@ -73,18 +73,6 @@ export async function validateRestoredData(
       )
     )
       throw new ExchangeError(400, "Position reporting hierarchy cycle");
-    if (p.personId && p.state !== "authorized")
-      throw new ExchangeError(
-        400,
-        "Only authorized positions can have incumbents",
-      );
-  }
-  for (const p of workforce.people) {
-    const fte = workforce.positions
-      .filter((r) => r.personId === p.id && r.state === "authorized")
-      .reduce((s, p) => s + p.fte, 0);
-    if (fte > 1.000001)
-      throw new ExchangeError(400, "Position allocations exceed person FTE");
   }
   const planning = await loadPlanning(tx);
   for (const r of planning.rows) {

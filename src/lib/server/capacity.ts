@@ -173,15 +173,6 @@ export async function saveCapacity(
           const position = await tx.position.findUniqueOrThrow({
             where: { id: v.positionId },
           });
-          if (
-            v.personId &&
-            (position.state !== "authorized" ||
-              position.personId !== v.personId)
-          )
-            throw new HttpError(
-              400,
-              "Actual assignments require the position's authorized incumbent; leave person blank for a vacancy/proposal",
-            );
           const others = (
             await tx.capacityAssignment.findMany({
               where: { id: { not: id ?? "" } },

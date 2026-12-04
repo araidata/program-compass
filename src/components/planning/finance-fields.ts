@@ -7,6 +7,7 @@ import {
 import type { PlanningData } from "@/lib/domain/planning";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import type { Methods } from "@/lib/domain/methods";
+import { statusLabel } from "@/lib/domain/position-status";
 const option = (ids: readonly string[]) =>
   ids.map((id) => ({ id, label: id.replaceAll("-", " ") }));
 export function financeFields(
@@ -55,7 +56,7 @@ export function financeFields(
       "Position",
       workforce.positions.map((p) => ({
         id: p.id,
-        label: `${p.title} · ${p.state}`,
+        label: `${p.title} · ${statusLabel(p.status)}`,
       })),
     ),
     select(

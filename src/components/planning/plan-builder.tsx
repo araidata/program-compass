@@ -24,6 +24,7 @@ import type { PlanningData } from "@/lib/domain/planning";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import type { AlignmentData } from "@/lib/domain/alignment";
+import { statusLabel } from "@/lib/domain/position-status";
 
 const steps = [
   "Define the plan",
@@ -133,7 +134,7 @@ export function PlanBuilder({
       key: `position:${p.id}`,
       kind: "positionId",
       title: p.title,
-      detail: `${p.state} · ${p.annualCost ?? "Cost unknown"} ${p.currency}`,
+      detail: `${statusLabel(p.status)} · ${p.annualCost ?? "Cost unknown"} ${p.currency}`,
       drivers: p.justification,
     })),
   ];

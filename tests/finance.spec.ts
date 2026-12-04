@@ -42,7 +42,7 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       data: {
         title: `Synthetic financial position ${run}`,
         pillarId: pillar.id,
-        state: "proposed",
+        status: "proposed",
         fte: 1,
         annualCost: 12000,
         currency: "USD",

@@ -1,5 +1,32 @@
 # Project status
 
+## Position Status replaces Position State and incumbents (2026-12-04)
+
+Aaron asked for positions, not employees: one **Position Status** (Filled, Vacant, Approved – Future, Proposed, Conditional, Eliminated) is now the single source of truth for authorization, occupancy and planning treatment. Strategic objective: resource capacity and funding plans that reflect real occupancy. Planning decision: which positions count toward current hours, the authorized budget and future projections. Nothing is committed or pushed.
+
+Completed:
+
+- **Schema.** Migration `202612040004_position_status` adds `PositionStatus`, `status`, `statusReview`, `effectiveDate`, `anticipatedFillDate` and `triggerCondition`. The old `state` and `personId` columns are kept as `legacyState` / `legacyPersonId` (incumbent FK, index and check constraint dropped). Mapping: authorized + incumbent → Filled; proposed → Proposed; conditional → Conditional (trigger extracted from the justification text); retired → Eliminated. Ambiguous rows are **flagged in `statusReview`** with a provisional status that adds no capacity: authorized without incumbent → Vacant (or Approved – Future when its start year is in the future); reconstructed → Vacant.
+- **Rules.** `src/lib/domain/position-status.ts` holds every status rule: authorized headcount, capacity (Filled only), year projection, five-year cost start/end, personnel cost split and headcount. 10 unit tests in `tests/unit/position-status.test.ts` exercise every status.
+- **Slide-out.** Position State and Incumbent removed; `position-status-fields.tsx` shows the status dropdown, its description and only that status's planning fields (none required). Existing justification text stays visible under any status. A migrated record shows a "Status needs review" note; saving confirms it and clears the flag.
+- **Workforce.** Metrics now show authorized, filled, vacant and future/proposed FTE plus authorized personnel budget, occupied-position cost and projected future cost (conditional kept apart). Positions table has Status and Planning detail columns, a status filter including "Needs status review", and the CSV export carries status fields instead of an incumbent. Teams view shows each role's status; only Filled hours count.
+- **Application-wide.** Team capacity and improvement scheduling (Filled only), Workload & capacity (actual capacity and coverage counted by filled positions; incumbent field removed from assignments; skills still person-based through legacy assignment links), staffing justifications, Overview staffing outlook (status-driven projection), connected staffing brief, five-year plan (filled/vacant/approved-future included by default, approved from its effective date, eliminated until its elimination date, proposed/conditional only when a scenario includes them; a reported baseline no longer swallows later approved positions), finance conditional-funding guard, reports, interchange validation, person delete (no incumbent blocker) and the Acme seed.
+
+Checks: eslint, typecheck, prettier, `prisma validate`, 89 unit tests and the production build pass. All 29 migrations replayed on an in-memory Postgres (PGlite): the migrated Position table matches the Prisma schema column for column, and seven legacy sample rows mapped as designed. Browser (production build at 1280 px against that local database): each status shows exactly its specified fields; a Filled position saved through the slide-out; one position per status plus a second "Security Analyst" and an undated proposal saved; metrics, table, teams capacity (1,500 h from the one Filled role), five-year plan (320,000 → 278,333 → 320,000 as elimination and the approved position take effect) and staffing justifications reconcile; a flagged record was filtered, opened, confirmed and cleared.
+
+Not verified:
+
+- **Development database unavailable.** Neon returns "project has exceeded the quota", so the migration is **not applied** to Development and real records were not reviewed in place.
+- **Overview page** failed on the local PGlite database even before any position existed (full-dataset transaction; looks like a PGlite socket limitation). Not checked against Postgres.
+- E2E suites were not run; `workforce.spec.ts` and `acme-connected.spec.ts` were updated to the new field names only.
+- No organizational chart component exists; reporting lines ("Reports to") are unchanged.
+
+Records needing manual review once the migration runs (from the seeded Acme plan; live edits may differ): the **11 reconstructed baseline positions** (provisionally Vacant) and **any authorized position without an incumbent**. Find them under Workforce → Positions → Status: "Needs status review". The six proposed and seven conditional Acme positions map unambiguously.
+
+Configuration: restore Neon quota (or upgrade), then run `npm run db:migrate:dev`. Vercel production builds apply pending migrations automatically, so pushing would migrate Production.
+
+Next: Aaron reviews the slide-out and the flagged records; apply the migration to Development once quota is available and confirm each flagged position's status.
+
 ## Improvement-driven capability planning and tabbed slide-out (2026-12-04)
 
 Aaron supplied the "Capability Assessment and Integrated Strategic Planning Redesign" spec. The concise implementation plan (what was kept, the data model, the calculations and the tradeoffs) is in ARCHITECTURE → "Improvement-driven capability planning". The decision is in DECISION_LOG. Nothing is committed or pushed.

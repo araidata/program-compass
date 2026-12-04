@@ -2,15 +2,19 @@ import { ScopedLink } from "@/components/scoped-link";
 import { Metric, MetricStrip } from "@/components/ui/metric";
 import { Badge } from "@/components/ui/badge";
 import type { WorkforceData } from "@/lib/domain/workforce";
+import { isAuthorized, today } from "@/lib/domain/position-status";
 export function StaffingDecisionBrief({ data }: { data: WorkforceData }) {
   const plan = data.connectedPlan;
   if (!plan) return null;
   const positions = data.positions.filter((p) =>
     plan.positionIds.includes(p.id),
   );
-  const baseline = positions.filter((p) => p.state === "reconstructed");
-  const proposed = positions.filter((p) => p.state === "proposed");
-  const conditional = positions.filter((p) => p.state === "conditional");
+  const asOf = today();
+  const baseline = positions.filter((p) => isAuthorized(p, asOf));
+  const filled = baseline.filter((p) => p.status === "filled");
+  const unconfirmed = baseline.filter((p) => p.statusReview);
+  const proposed = positions.filter((p) => p.status === "proposed");
+  const conditional = positions.filter((p) => p.status === "conditional");
   const sum = (rows: typeof positions) =>
     Math.round(rows.reduce((s, p) => s + p.fte, 0) * 100) / 100;
   const years = proposed.flatMap((p) => (p.startYear ? [p.startYear] : []));
@@ -27,8 +31,11 @@ export function StaffingDecisionBrief({ data }: { data: WorkforceData }) {
             {plan.name} — workforce investment case
           </h2>
           <p className="mt-1.5 text-dense text-muted-foreground">
-            The working baseline is {sum(baseline)} reconstructed FTE; HR
-            authorization and incumbency are unverified.{" "}
+            The working baseline is {sum(baseline)} authorized FTE, of which{" "}
+            {sum(filled)} are filled.{" "}
+            {unconfirmed.length
+              ? `${unconfirmed.length} baseline position${unconfirmed.length === 1 ? "'s" : "s'"} status still needs review.`
+              : ""}{" "}
             {firstPhase === null
               ? "No proposed phase is scheduled yet;"
               : `The first proposed phase (${firstYear}) adds ${firstPhase} FTE;`}{" "}
@@ -40,8 +47,8 @@ export function StaffingDecisionBrief({ data }: { data: WorkforceData }) {
             The decision is which service capabilities and leadership
             responsibilities to fund, rather than a headcount ratio. Current
             workload, provider contributions, shared allocations and service
-            impact still need evidence. Reconstructed and proposed positions
-            supply no actual incumbent capacity.
+            impact still need evidence. Only filled positions supply resource
+            hours; vacant and proposed positions supply none.
           </p>
           <nav
             aria-label="Related planning"
@@ -78,7 +85,7 @@ export function StaffingDecisionBrief({ data }: { data: WorkforceData }) {
             label="Baseline"
             value={sum(baseline)}
             unit="FTE"
-            detail="Reconstructed"
+            detail={`${sum(filled)} filled`}
             className="first:pl-5"
           />
           <Metric

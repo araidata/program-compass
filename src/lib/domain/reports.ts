@@ -540,7 +540,7 @@ export function buildReport(
           );
           return [
             link(String(c.values.title), "/workforce/planning?view=coverage"),
-            `${s.status}; ${s.people} people / ${n(s.fte)} FTE`,
+            `${s.status}; ${s.people} filled positions / ${n(s.fte)} FTE`,
             String(c.values.alternatives),
             String(c.values.consequence),
           ];
@@ -560,7 +560,7 @@ export function buildReport(
       workforce.positions
         .filter(
           (p) =>
-            p.state === "proposed" &&
+            p.status === "proposed" &&
             (!options.scope ||
               workforce.pillars.some(
                 (k) => k.id === p.pillarId && k.key === options.scope,

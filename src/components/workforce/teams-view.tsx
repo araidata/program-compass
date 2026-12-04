@@ -26,6 +26,7 @@ import type {
   TeamView,
   WorkforceData,
 } from "@/lib/domain/workforce";
+import { positionStatusMeta, statusLabel } from "@/lib/domain/position-status";
 
 type Draft =
   { kind: "team"; value: TeamView } | { kind: "bau"; value: BauView };
@@ -88,7 +89,7 @@ export function TeamsView({
   const unassigned = data.positions.filter(
     (p) =>
       !p.teamId &&
-      p.state !== "retired" &&
+      p.status !== "eliminated" &&
       (!scopeKey ||
         data.pillars.find((x) => x.id === p.pillarId)?.key === scopeKey),
   );
@@ -274,7 +275,6 @@ export function TeamsView({
                   expanded={open.has(team.id)}
                   onToggle={() => toggle(team.id)}
                   lead={person(team.leadPersonId)}
-                  person={person}
                   bauWork={bauWork}
                   positions={data.positions}
                   canEdit={canEdit}
@@ -562,7 +562,6 @@ function TeamRows({
   expanded,
   onToggle,
   lead,
-  person,
   bauWork,
   positions,
   canEdit,
@@ -577,7 +576,6 @@ function TeamRows({
   expanded: boolean;
   onToggle: () => void;
   lead: string | null;
-  person: (id: string | null) => string | null;
   bauWork: BauView[];
   positions: PositionView[];
   canEdit: boolean;
@@ -709,7 +707,7 @@ function TeamRows({
                 <thead className="text-meta text-muted-foreground">
                   <tr>
                     <th className="py-1 text-left font-medium">Role</th>
-                    <th className="py-1 text-left font-medium">Person</th>
+                    <th className="py-1 text-left font-medium">Status</th>
                     <th className="py-1 text-right font-medium">FTE</th>
                     <th className="py-1 text-right font-medium">Capacity h</th>
                     <th className="py-1 text-right font-medium">BAU h</th>
@@ -742,11 +740,9 @@ function TeamRows({
                           </button>
                         </td>
                         <td className="py-1.5">
-                          {person(r.personId) ?? (
-                            <Badge tone="caution">
-                              {p.state === "authorized" ? "Vacant" : p.state}
-                            </Badge>
-                          )}
+                          <Badge tone={positionStatusMeta[r.status].tone}>
+                            {statusLabel(r.status)}
+                          </Badge>
                         </td>
                         <td className="py-1.5 text-right tabular">
                           {r.fte.toFixed(2)}
@@ -776,8 +772,14 @@ function TeamRows({
                         <td
                           className={cn(
                             "py-1.5 text-right tabular",
-                            r.availableHours < 0 && "text-critical font-medium",
+                            !r.filled
+                              ? "text-subtle-foreground"
+                              : r.availableHours < 0 &&
+                                  "text-critical font-medium",
                           )}
+                          title={
+                            r.filled ? undefined : "Not counted until filled"
+                          }
                         >
                           {hours(r.availableHours)}
                         </td>

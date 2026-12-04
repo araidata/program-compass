@@ -322,13 +322,18 @@ try {
                           ? "sae"
                           : "grc",
                     ),
-              state: r.current_fte
-                ? "reconstructed"
+              // Baseline roles were never verified as filled or vacant: vacant is
+              // provisional (no resource hours) and flagged for review.
+              status: r.current_fte
+                ? "vacant"
                 : r.conditional_fte
                   ? "conditional"
                   : "proposed",
+              statusReview: r.current_fte
+                ? "Reconstructed baseline role. Authorization and occupancy were never verified; confirm Filled, Vacant or another status."
+                : null,
+              triggerCondition: r.conditional_fte ? r.hiring_trigger : null,
               fte: Math.min(1, count - i + 1),
-              personId: null,
               annualCost:
                 r.incremental_annual_salary === null
                   ? null

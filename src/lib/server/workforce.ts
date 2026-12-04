@@ -180,8 +180,12 @@ export async function loadWorkforce(
         id: p.id,
         title: p.title,
         pillarId: p.pillarId,
-        personId: p.personId,
-        state: p.state,
+        status: p.status,
+        statusReview: p.statusReview,
+        effectiveDate: p.effectiveDate?.toISOString().slice(0, 10) ?? null,
+        anticipatedFillDate:
+          p.anticipatedFillDate?.toISOString().slice(0, 10) ?? null,
+        triggerCondition: p.triggerCondition,
         managerPositionId: p.managerPositionId,
         fte: Number(p.fte),
         annualCost: p.annualCost === null ? null : Number(p.annualCost),
@@ -321,32 +325,6 @@ export async function saveWorkforce(
           );
         values.pillarId ??= team.pillarId;
       }
-      if (
-        values.personId &&
-        !(await tx.person.findFirst({
-          where: { id: values.personId, active: true },
-        }))
-      )
-        throw new HttpError(400, "Choose an active person");
-      if (values.state !== "authorized" && values.personId)
-        throw new HttpError(
-          400,
-          "Only authorized positions can have an incumbent",
-        );
-      if (values.personId) {
-        const others = await tx.position.findMany({
-          where: {
-            personId: values.personId,
-            state: "authorized",
-            ...(id ? { id: { not: id } } : {}),
-          },
-        });
-        if (others.reduce((s, p) => s + Number(p.fte), values.fte) > 1.00001)
-          throw new HttpError(
-            400,
-            "A person's total authorized allocation cannot exceed 1 FTE",
-          );
-      }
       if (id) {
         const assignments = await tx.capacityAssignment.findMany({
           where: { positionId: id },
@@ -367,9 +345,18 @@ export async function saveWorkforce(
             "Position FTE cannot fall below overlapping responsibility assignments",
           );
       }
+      const date = (v: string | null | undefined) =>
+        v ? new Date(`${v}T00:00:00Z`) : v;
+      const data = {
+        ...values,
+        effectiveDate: date(values.effectiveDate),
+        anticipatedFillDate: date(values.anticipatedFillDate),
+        // Saving from the slide-out confirms the status chosen by the planner.
+        statusReview: null,
+      };
       record = id
-        ? await tx.position.update({ where: { id }, data: values })
-        : await tx.position.create({ data: values });
+        ? await tx.position.update({ where: { id }, data })
+        : await tx.position.create({ data });
     }
     await tx.changeEvent.create({
       data: {
@@ -439,14 +426,11 @@ export async function deleteWorkforce(
         );
       await tx.organizationalFunction.delete({ where: { id } });
     } else if (kind === "person") {
-      const [positions, reports, assignments, skills] = await Promise.all([
-        tx.position.count({ where: { personId: id } }),
+      const [reports, assignments, skills] = await Promise.all([
         tx.person.count({ where: { managerId: id } }),
         tx.capacityAssignment.count({ where: { personId: id } }),
         tx.skillObservation.count({ where: { personId: id } }),
       ]);
-      if (positions)
-        blockers.push(`incumbent in ${plural(positions, "position")}`);
       if (reports)
         blockers.push(
           `manager of ${reports} ${reports === 1 ? "person" : "people"}`,
@@ -477,7 +461,7 @@ export async function deleteWorkforce(
       if (blockers.length)
         throw new HttpError(
           409,
-          `Cannot delete: ${blockers.join(", ")}. Reassign or delete those first, or mark the position retired.`,
+          `Cannot delete: ${blockers.join(", ")}. Reassign or delete those first, or set its status to Eliminated.`,
         );
       await tx.position.delete({ where: { id } });
     }

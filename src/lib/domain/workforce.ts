@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
 import type { WorkforceAssessment } from "./workforce-assessment";
+import { positionStatuses } from "./position-status";
 
 const id = z.string().min(1).max(100);
 export const personInput = z
@@ -15,14 +16,11 @@ export const positionInput = z
   .object({
     title: z.string().trim().min(1).max(150),
     pillarId: id.nullable(),
-    personId: id.nullable(),
-    state: z.enum([
-      "authorized",
-      "proposed",
-      "retired",
-      "reconstructed",
-      "conditional",
-    ]),
+    status: z.enum(positionStatuses),
+    // Status planning fields; none is required to save a position.
+    effectiveDate: z.iso.date().nullable().optional(),
+    anticipatedFillDate: z.iso.date().nullable().optional(),
+    triggerCondition: z.string().trim().max(4000).nullable().optional(),
     managerPositionId: id.nullable().optional(),
     fte: z.number().finite().min(0.01).max(1),
     annualCost: z.number().finite().min(0).max(1e10).nullable(),
@@ -100,6 +98,8 @@ export type PersonView = z.infer<typeof personInput> & {
 export type PositionView = z.infer<typeof positionInput> & {
   id: string;
   revision: string;
+  /** Set when a migrated status still needs a planner's confirmation. */
+  statusReview?: string | null;
 };
 export type TeamView = z.infer<typeof teamInput> & {
   id: string;

@@ -1,5 +1,9 @@
 # Architecture — authoritative technical requirements
 
+## Position Status — 2026-12-04
+
+`Position.status` (`PositionStatus` enum) is the single source of truth for authorization, occupancy and planning treatment; `Position.state` and the `Position.personId → Person` relation are retired (kept as `legacyState` / `legacyPersonId`, unused by application logic). All consumers read status through `src/lib/domain/position-status.ts` (`isAuthorized`, `providesCapacity`, `projectionFor`, `costStart`, `personnelCosts`, `headcount`, `headcountProjection`, `statusFields`); no module may re-derive occupancy from other fields. Status planning fields: `effectiveDate` (Approved – Future effective / Eliminated elimination), `anticipatedFillDate` (Vacant, Approved – Future), `startYear` (target implementation year for Proposed / Conditional), `justification`, `triggerCondition`. `statusReview` is server-owned: set only by migration, cleared on any position save. Capacity assignments keep `personId` as a hidden legacy value; actual capacity and coverage count filled positions.
+
 ## Improvement-driven capability planning — 2026-12-04
 
 Implements Aaron's "Capability Assessment and Integrated Strategic Planning Redesign". Every capacity, roadmap and five-year figure that depends on improvement work is derived from improvement records. None of those figures is entered separately.

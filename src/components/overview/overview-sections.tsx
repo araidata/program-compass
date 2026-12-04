@@ -15,6 +15,7 @@ import {
   ValuesTable,
   compactMoney,
 } from "@/components/analytics/visuals";
+import { headcountProjection } from "@/lib/domain/position-status";
 
 const one = (value: number | null | undefined) =>
   value == null ? "—" : value.toFixed(1);
@@ -312,9 +313,10 @@ export function InvestmentOutlook({ model }: { model: ReportPresentation }) {
 }
 
 /**
- * Authorized FTE plus proposed positions by start year. Proposed roles are
- * labelled as not approved; conditional and reconstructed role groups are
- * reported separately rather than counted as staff.
+ * Headcount projection driven by Position Status: authorized positions
+ * (filled, vacant, approved-future from its effective year, eliminated until
+ * its elimination year) plus proposed positions from their target year.
+ * Conditional positions are reported apart and never counted.
  */
 export function StaffingOutlook({
   workforce,
@@ -329,48 +331,42 @@ export function StaffingOutlook({
     return (
       <EmptyState
         title="No positions recorded"
-        description="Add authorized and proposed positions in Workforce to show staffing needs."
+        description="Add positions in Workforce and set each one's status to show staffing needs."
       />
     );
   const pillarId = scopeKey
     ? workforce.pillars.find((p) => p.key === scopeKey)?.id
     : null;
   const positions = workforce.positions.filter(
-    (p) => p.state !== "retired" && (!scopeKey || p.pillarId === pillarId),
+    (p) => !scopeKey || p.pillarId === pillarId,
   );
-  const sum = (list: typeof positions) => list.reduce((s, p) => s + p.fte, 0);
-  const authorized = sum(positions.filter((p) => p.state === "authorized"));
-  const proposed = positions.filter((p) => p.state === "proposed");
-  const conditional = sum(positions.filter((p) => p.state === "conditional"));
-  const reconstructed = sum(
-    positions.filter((p) => p.state === "reconstructed"),
-  );
-  const undated = proposed.filter((p) => p.startYear == null);
   const years = [0, 1, 2, 3, 4].map((i) => startYear + i);
-  const data = years.map((year) => ({
-    label: String(year),
+  const projection = headcountProjection(positions, years);
+  const conditional = positions
+    .filter((p) => p.status === "conditional")
+    .reduce((s, p) => s + p.fte, 0);
+  const undated = positions.filter(
+    (p) => p.status === "proposed" && p.startYear == null,
+  );
+  const data = projection.map((row) => ({
+    label: String(row.year),
     segments: [
-      { key: "authorized", value: authorized },
-      {
-        key: "proposed",
-        value: sum(
-          proposed.filter((p) => p.startYear != null && p.startYear <= year),
-        ),
-      },
+      { key: "authorized", value: row.authorized },
+      { key: "proposed", value: row.projected },
     ],
   }));
   const fte = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
-  if (!authorized && !proposed.length)
+  if (!projection.some((r) => r.authorized || r.projected))
     return (
       <EmptyState
-        title="No authorized or proposed positions"
-        description={`${fte(reconstructed)} reconstructed and ${fte(conditional)} conditional FTE are recorded; they are not counted as staff.`}
+        title="No authorized or projected positions"
+        description={`${fte(conditional)} conditional FTE are recorded; conditional positions are not counted.`}
       />
     );
   return (
     <div>
       <StackedColumns
-        title="Authorized FTE and cumulative proposed FTE by start year"
+        title="Authorized FTE and projected proposed FTE by year"
         data={data}
         format={fte}
         series={[
@@ -383,12 +379,11 @@ export function StaffingOutlook({
         ]}
       />
       <p className="mt-1 text-meta text-muted-foreground">
+        Authorized includes vacant positions and approved positions from their
+        effective year.{" "}
         {conditional ? `${fte(conditional)} conditional FTE not shown. ` : ""}
-        {reconstructed
-          ? `${fte(reconstructed)} reconstructed role-group FTE are planning reconstructions, not staff. `
-          : ""}
         {undated.length
-          ? `${undated.length} proposed position${undated.length === 1 ? " has" : "s have"} no start year.`
+          ? `${undated.length} proposed position${undated.length === 1 ? " has" : "s have"} no target year.`
           : ""}
       </p>
       <ValuesTable

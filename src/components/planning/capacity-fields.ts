@@ -6,6 +6,7 @@ import {
 } from "@/lib/domain/capacity";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import type { PlanningData } from "@/lib/domain/planning";
+import { statusLabel } from "@/lib/domain/position-status";
 const num = (key: string, label: string, min = 0, max = 1e10): FieldSpec => ({
   key,
   label,
@@ -115,16 +116,9 @@ export function capacityFields(
         "Position",
         workforce.positions.map((p) => ({
           id: p.id,
-          label: `${p.title} · ${p.state}`,
+          label: `${p.title} · ${statusLabel(p.status)}`,
         })),
         true,
-      ),
-      select(
-        "personId",
-        "Actual incumbent (blank for vacancy/proposal)",
-        workforce.people
-          .filter((p) => p.active)
-          .map((p) => ({ id: p.id, label: p.name })),
       ),
       responsibility,
       {

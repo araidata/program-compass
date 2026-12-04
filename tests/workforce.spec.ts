@@ -72,8 +72,8 @@ test("person, reporting line, vacancy and ownership persist; stale edits and cyc
       .getByLabel("Position title", { exact: true })
       .fill(`Synthetic vacant role ${run}`);
     await page
-      .getByRole("combobox", { name: "Position state", exact: true })
-      .selectOption("authorized");
+      .getByRole("combobox", { name: "Position status", exact: true })
+      .selectOption("vacant");
     await page.getByLabel("Position FTE", { exact: true }).fill("0.5");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("dialog")).not.toBeVisible();

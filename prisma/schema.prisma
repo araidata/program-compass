@@ -344,7 +344,6 @@ model Person {
   active       Boolean      @default(true)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
-  positions    Position[]
   capabilities Capability[]
   objectives   BusinessObjective[]
   responsibilities Responsibility[]
@@ -357,12 +356,23 @@ model Person {
   requirementAssessments RequirementAssessment[]
 }
 
+// Retired: kept only to preserve each position's pre-2026-12-04 value in legacyState.
 enum PositionState {
   authorized
   proposed
   retired
   reconstructed
   conditional
+}
+
+// Single source of truth for occupancy, authorization and planning treatment.
+enum PositionStatus {
+  filled
+  vacant
+  approved_future
+  proposed
+  conditional
+  eliminated
 }
 
 model Position {
@@ -376,14 +386,24 @@ model Position {
   title          String
   pillarId       String?
   pillar         Pillar?       @relation(fields: [pillarId], references: [id], onDelete: Restrict)
-  personId       String?
-  person         Person?       @relation(fields: [personId], references: [id], onDelete: Restrict)
-  state          PositionState @default(proposed)
+  status         PositionStatus @default(proposed)
+  // Why the migrated status needs a planner's confirmation; null once confirmed.
+  statusReview   String?
+  // Approved – Future: when the position takes effect. Eliminated: when it ends.
+  effectiveDate  DateTime?     @db.Date
+  // Vacant / Approved – Future: when the position is expected to be filled.
+  anticipatedFillDate DateTime? @db.Date
+  // Conditional: what would cause the position to be created.
+  triggerCondition String?
+  // Pre-migration state and incumbent reference, retained for history only.
+  legacyState    PositionState?
+  legacyPersonId String?
   fte            Decimal       @db.Decimal(8, 4)
   annualCost     Decimal?      @db.Decimal(16, 2)
   annualSalary   Decimal?      @db.Decimal(16, 2)
   benefitsRate   Decimal?      @db.Decimal(7, 4)
   currency       String        @default("USD")
+  // Target implementation year (Proposed and Conditional).
   startYear      Int?
   justification  String?
   teamId         String?
@@ -397,8 +417,8 @@ model Position {
   updatedAt      DateTime      @updatedAt
 
   @@index([pillarId])
-  @@index([personId])
   @@index([teamId])
+  @@index([status])
 }
 
 // Recurring business-as-usual work held by a role; reduces the team's available hours.
