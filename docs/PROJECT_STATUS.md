@@ -1,5 +1,102 @@
 # Project status
 
+## Improvement-driven capability planning and tabbed slide-out (2026-12-04)
+
+Aaron supplied the "Capability Assessment and Integrated Strategic Planning Redesign" spec. The concise implementation plan (what was kept, the data model, the calculations and the tradeoffs) is in ARCHITECTURE → "Improvement-driven capability planning". The decision is in DECISION_LOG. Nothing is committed or pushed.
+
+Completed:
+
+- **Schema.** Migration `202612040003_improvement_planning` adds:
+  - capability target state and period;
+  - deficiency risk;
+  - improvement responsible team, desired period and recurring hours;
+  - the enhancement flag on capability links;
+  - technology product options and the selected option;
+  - a role on team effort.
+
+  Status on-hold became blocked. Team was backfilled from single team-effort rows. Applied to Development after a JSON backup (`outputs/backups/pre-improvement-planning-2026-12-04.json`); `prisma migrate diff` shows no drift.
+
+- **Calculations.** `src/lib/domain/improvements.ts` holds labor, technology cost, amounts with unknowns, readiness, the quarterly forecast, team plans, the capability summary and paste parsing. 11 new unit tests in `tests/unit/improvements.test.ts`.
+- **Plan service.** `src/lib/server/improvements.ts` and `GET /api/improvements/plan`.
+- **Workforce and finance.**
+  - Workforce team efforts now come from every improvement through the shared labor rule, so simple team estimates count.
+  - Finance costs undated improvements from their desired period and applies the selected product option.
+- **Slide-out** (`capability-panel.tsx`, rewritten):
+  - Fixed header with prev/next, stats and a widen toggle.
+  - Assessment, Deficiencies and Improvements tabs. The selected tab persists across capabilities and J/K navigation still works.
+  - Collapsed disclosures for less frequent fields; planning summary footer.
+- **New files.**
+  - `assessment-tab.tsx`, `deficiencies-tab.tsx`, `improvements-tab.tsx`, `planning-cells.tsx`, `planning-summary.tsx`, `use-capability-planning.ts`.
+  - `planning/improvement-forecast.tsx`, shown on Roadmap under "Team demand and capacity" and "Improvement forecast".
+- **Improvements tab.**
+  - Spreadsheet rows with responsible team, hours, priority, target period, status, investment and forecast.
+  - A bulk toolbar, and quick-add with paste from Excel (team names and aliases such as SecOps are matched).
+  - Detail view:
+    - deficiencies addressed and the enhancement flag;
+    - prerequisites and notes;
+    - labor breakdown by team and role;
+    - technology requirements with product options and a planned-option radio;
+    - other costs and recurring hours;
+    - schedule: desired period, forecast with reasons, readiness and optional committed dates.
+- **Deficiencies tab.** Inline name, risk and status. Create an improvement from a deficiency (it inherits the capability's team, priority and target period) or link an existing one. A "no improvement" flag and filter. Multi-line paste.
+- **Assessment tab.** Ratings and definitions, coverage, risk, priority, responsible team, operational owner, desired target period, current state and target state, plus reassessment notices.
+- **Renaming.** User-facing "Initiative" became "Improvement" across planning, finance, objectives, workforce, navigation and the guide. Generic planning fields gained risk, responsible team, desired period and recurring hours.
+- **Fixed during verification:**
+  - Escape in a cell editor or text area closed the whole slide-out. It now only cancels the cell edit, or saves and leaves the text area.
+  - Table cells carry row-specific accessible names (for example "Status for <deficiency>").
+  - The panel's "Responsibilities and technology" links no longer repeat improvements or show the raw kind "initiative".
+
+Checks:
+
+- **Delivery checks:** eslint, prettier, typecheck, schema validation, production build, 80 unit tests and the relational restore round trip (60 tables) pass.
+- **Updated desktop e2e specs:** capability-revision (rewritten for the tabs: deficiency quick-add, rename and Escape cancel, risk, status, create improvement, hours, DB assertions), capabilities, planning, finance and premium guided plan. All pass.
+- **Older test breakage fixed:** row labels now use names, not codes, in `capabilities.spec.ts` and the guided-plan target label.
+- **Browser check (dev server, 1440 px, Vulnerability Management):**
+  - Pasted six improvements and four deficiencies; bulk team change.
+  - Linked an improvement and created one from a deficiency.
+  - Technology requirement with two options: only the selected one is counted ($20,000 one-time, $60,000/yr).
+  - The labor breakdown replaces the estimate (720 → 780 h).
+  - Recurring hours appear in the summary.
+  - The tab persists through prev/next.
+  - Roadmap demand matches a hand calculation.
+
+  All temporary ZZTEST records were removed afterwards, along with two synthetic capabilities left by interrupted test runs.
+
+Issues and limits:
+
+- **Capacity unknown everywhere.** No positions are assigned to teams in Development, so every team shows capacity unknown and forecasts read "Capacity unknown". Scheduling under known capacity is covered by unit tests only.
+- **`navigation.spec.ts` still times out** waiting for `/reports`. The page builds a full dataset snapshot, including all change history, in about 5 s against a 5 s budget. This is the known open item from Phase 4.
+- `context.spec.ts` still needs rewriting for the Objectives table.
+- `workforce.spec.ts`, `capacity.spec.ts`, `methods.spec.ts` and `acme-connected.spec.ts` each have one failing test for an older reason:
+  - Workforce opens on the investment case, so there is no "Add position" button on the default view.
+  - The skills-matrix button label changed.
+  - The Objectives heading changed.
+  - A position without a justification is now accepted under the minimal-required-fields decision.
+- Passing: alignment (2), demo-data, workforce-assessment, premium shell, the workforce captured-cycle test (updated to open "More details") and reports-exchange (2). Security tests are skipped while authentication is disabled.
+
+Next: Aaron reviews the slide-out and the Roadmap forecast. Assign positions to teams so forecasts use real capacity. Scenario planning on improvements is the deferred follow-on.
+
+## Edit and delete on every record (2026-12-04)
+
+Aaron could not delete objectives and asked for an edit and delete method on every item across the site. Decision recorded in DECISION_LOG. Not committed or pushed.
+
+Completed:
+
+- New shared controls: `src/components/ui/row-actions.tsx` (pencil + trash with a floating confirmation popover; server refusals shown in place) and `src/components/ui/inline-rename.tsx`.
+- Server deletes added: objectives and threats (`deleteContext`, `DELETE /api/context/[id]`); initiatives and technology (`deletePlanning`, also removes their scenario items and cost lines; locks taken in order 1, 4, 7); all finance kinds (`deleteFinance`, `DELETE /api/finance/[id]`; a scenario takes its items, targets and budgets); captured cycles (`PATCH`/`DELETE /api/cycles/[id]`).
+- `RecordEditor` shows Delete by default (off for requirement assessments and the organization profile); delete confirmations explain what else is removed.
+- Actions column (edit + delete) added to: Objectives, Business threats, Roadmap/Technology/Responsibilities/Deficiencies tables, Workload & capacity records, Positions, People, Teams and each BAU work item. Five-year plan: cost lines (delete only for saved overrides), scenario inclusions and saved budgets/targets/records. Scenario assumptions editor can delete the scenario.
+- Settings → Planning cycles tab (`src/components/settings/cycle-settings.tsx`): rename, notes, delete.
+- Capability panel title has a rename pencil (the "Capability name" field lower in the panel still works).
+- Workforce source model: Remove role (also cleans phase plan, scenario selections and reporting lines) and Remove this scenario.
+- Layout: Objectives column minimums narrowed and the cost table's Amount cell wraps, so no table scrolls sideways at 1280 px (the cost table already overflowed by 5 px before this change; now fixed).
+
+Checks: eslint, typecheck, prettier, 69 unit tests, schema validation and production build pass. Verified in the dev server at 1280 px: a temporary objective deleted from its row; a temporary initiative linked into a funding scenario was deleted with its scenario inclusion (keyboard confirm); a temporary team with a position was refused with "Cannot delete: 1 position…" shown in the row, then the position and the team were deleted; a capability renamed from the panel title persisted across reload and was restored; Planning cycles tab lists the three cycles; no sideways overflow on Objectives, Threats, Roadmap, Technology, Responsibilities, Workforce teams/positions/people, Workload records or plan costs. All temporary records were removed. Not exercised in the browser: finance scenario/target/budget delete, cycle rename/delete, threat delete, source-model Remove role/scenario. E2E suites were not run.
+
+Not covered: users (Settings → Users) can be edited and deactivated but not deleted, because authentication is disabled and user rows carry the audit trail. Pillars are a fixed set of three and can only be renamed.
+
+Next: run the desktop e2e suites; rewrite `context.spec.ts`/`methods.spec.ts` objective-heading checks for the Objectives table.
+
 ## Settings page: edit team names and workforce assumptions in one place (2026-12-04)
 
 Aaron asked for a settings page, under Workforce and other pages, where team names, source assumptions and everything else can be edited. Decision recorded in DECISION_LOG. Not committed or pushed.

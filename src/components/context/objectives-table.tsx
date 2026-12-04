@@ -6,6 +6,7 @@ import { useMethods } from "@/components/planning/method-provider";
 import { ScopedLink } from "@/components/scoped-link";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { RowActions } from "@/components/ui/row-actions";
 import { DataTable, EmptyRow, Td, Th, Tr } from "@/components/ui/table";
 import { useScope } from "@/components/use-scope";
 import { withScope } from "@/lib/pillars";
@@ -94,6 +95,7 @@ export function ObjectivesTable({
   ready,
   readinessTone,
   onEdit,
+  onDeleted,
 }: {
   objectives: Objective[];
   threats: Threat[];
@@ -104,6 +106,7 @@ export function ObjectivesTable({
   ready: (ids: string[], items: CapabilityView[]) => Readiness;
   readinessTone: (state: string) => Tone;
   onEdit: (o: Objective) => void;
+  onDeleted: () => void;
 }) {
   const methods = useMethods();
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -189,12 +192,17 @@ export function ObjectivesTable({
           <Th className="w-12" align="center">
             Priority
           </Th>
-          <Th className="min-w-60">Objective</Th>
+          <Th className="min-w-48">Objective</Th>
           <Th>Owner</Th>
           <Th>Readiness</Th>
           <Th>Capability gap</Th>
           <Th>Planned work</Th>
-          <Th className="min-w-32">Teams</Th>
+          <Th className="min-w-24">Teams</Th>
+          {canEdit && (
+            <Th className="w-16" align="right">
+              <span className="sr-only">Actions</span>
+            </Th>
+          )}
         </tr>
       </thead>
       <tbody>
@@ -243,7 +251,7 @@ export function ObjectivesTable({
                 <Td className="whitespace-nowrap">
                   <Badge tone={readinessTone(row.r.state)}>{row.r.state}</Badge>
                 </Td>
-                <Td className="min-w-36 text-dense">
+                <Td className="min-w-32 text-dense">
                   {row.lagging.length ? (
                     <>
                       <span className="whitespace-nowrap text-caution tabular">
@@ -317,18 +325,28 @@ export function ObjectivesTable({
                       ))}
                     </ul>
                   ) : row.initiatives.length ? (
-                    <span className="whitespace-nowrap text-caution">
-                      No team assigned
-                    </span>
+                    <span className="text-caution">No team assigned</span>
                   ) : (
                     <span className="text-subtle-foreground">—</span>
                   )}
                 </Td>
+                {canEdit && (
+                  <Td align="right">
+                    <RowActions
+                      name={row.o.title}
+                      onEdit={() => onEdit(row.o)}
+                      url={`/api/context/${row.o.id}`}
+                      body={{ kind: "objective", revision: row.o.revision }}
+                      warning="Linked capabilities, initiatives and deficiencies stay."
+                      onDeleted={onDeleted}
+                    />
+                  </Td>
+                )}
               </Tr>
               {expanded && (
                 <tr id={`objective-${row.o.id}`}>
                   <td
-                    colSpan={7}
+                    colSpan={canEdit ? 8 : 7}
                     className="border-b bg-muted/30 px-4 py-4 pl-12"
                   >
                     <ObjectiveDetail
@@ -353,7 +371,7 @@ export function ObjectivesTable({
         })}
         {!rows.length && (
           <EmptyRow
-            colSpan={7}
+            colSpan={canEdit ? 8 : 7}
             title="No matching objectives"
             description="Add a business objective and the capabilities it needs to set investment priorities."
           />
@@ -559,7 +577,7 @@ function ObjectiveDetail({
         </caption>
         <thead className="text-meta text-muted-foreground">
           <tr>
-            <th className="py-1 text-left font-medium">Initiative</th>
+            <th className="py-1 text-left font-medium">Improvement</th>
             <th className="py-1 text-left font-medium">Status</th>
             <th className="py-1 text-left font-medium">Completes</th>
             <th className="py-1 text-left font-medium">Raises</th>

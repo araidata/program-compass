@@ -211,7 +211,7 @@ test("guided plan persists each step, retains failed inputs, isolates shared fac
       page.getByRole("heading", { name: "Review targets", exact: true }),
     ).toBeVisible();
     await page
-      .getByLabel("GV.01 2029 target", { exact: true })
+      .getByLabel(`${cap.name} 2029 target`, { exact: true })
       .selectOption("4");
     await page
       .getByRole("button", { name: "Save step and continue", exact: true })

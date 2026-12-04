@@ -1,5 +1,20 @@
 # Continuation handoff
 
+## Improvement-driven capability planning (2026-12-04)
+
+The capability slide-out has Assessment, Deficiencies and Improvements tabs. Improvements (Initiative records) drive labor, technology cost, readiness, the quarterly forecast, team demand and FTE through `src/lib/domain/improvements.ts`. Roadmap shows "Team demand and capacity" and "Improvement forecast".
+
+Migration 202612040003 is applied to Development only, after a JSON backup. Everything is local and uncommitted; commits and pushes need Aaron's direct go.
+
+Open items:
+
+- No team has filled capacity yet, so forecasts show "Capacity unknown".
+- `navigation.spec.ts` `/reports` timing (pre-existing).
+- `context.spec.ts` rewrite.
+- Scenario planning on improvements is deferred.
+
+See PROJECT_STATUS and ARCHITECTURE.
+
 ## Capability deficiencies (2026-12-04)
 
 Optional component assessments are replaced by Deficiencies (planning-issue records linked to a capability) that business objectives and initiatives address; the capability panel is wider. Additive migration 202612040002 is applied to Development only. Local and uncommitted; commits and pushes need Aaron's direct go. Open item: `context.spec.ts` needs rewriting for the Objectives table (pre-existing). See PROJECT_STATUS.

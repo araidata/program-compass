@@ -78,6 +78,13 @@ export const capabilityUpdateSchema = z
     planningDecision: z.enum(decisionOptions.map((o) => o.value)),
     businessRationale: z.string().trim().max(4000).nullable(),
     planningAction: z.string().trim().max(4000).nullable(),
+    targetState: z.string().trim().max(4000).nullable(),
+    targetPeriod: z
+      .string()
+      .trim()
+      .max(20)
+      .regex(/^(Q[1-4] \d{4}|FY\d{4})$/, "Use a period like Q4 2027 or FY2028")
+      .nullable(),
     lastReviewed: isoDate.nullable(),
     components: componentsSchema,
     currentLevel: level,

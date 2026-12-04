@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RowActions } from "@/components/ui/row-actions";
 import { Badge } from "@/components/ui/badge";
 import { Metric, MetricStrip } from "@/components/ui/metric";
 import { Section } from "@/components/ui/section";
@@ -679,6 +680,11 @@ export function CapacityWorkspace({
                   : "Planning observation"}
               </Th>
               <Th>State</Th>
+              {canEdit && (
+                <Th className="w-16" align="right">
+                  <span className="sr-only">Actions</span>
+                </Th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -807,12 +813,32 @@ export function CapacityWorkspace({
                       {r.values.active ? "Active" : "Archived"}
                     </Badge>
                   </Td>
+                  {canEdit && (
+                    <Td align="right">
+                      <RowActions
+                        name={String(r.values.title)}
+                        onEdit={() =>
+                          setDraft({
+                            kind: r.kind,
+                            id: r.id,
+                            revision: r.revision,
+                            values: r.values,
+                          })
+                        }
+                        url={`/api/capacity/${r.id}`}
+                        body={{ kind: r.kind, revision: r.revision }}
+                        onDeleted={() =>
+                          void saved("Deleted workforce planning record.")
+                        }
+                      />
+                    </Td>
+                  )}
                 </Tr>
               );
             })}
             {rows.length === 0 && (
               <EmptyRow
-                colSpan={4}
+                colSpan={canEdit ? 5 : 4}
                 title="No matching records"
                 description="Enter sourced planning inputs to calculate this view."
               />

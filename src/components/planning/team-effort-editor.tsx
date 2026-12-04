@@ -31,9 +31,9 @@ export function TeamEffortEditor({
         Team effort
       </h3>
       <p className="text-meta text-muted-foreground">
-        Estimate the hours each team must spend on this initiative. The hours
+        Estimate the hours each team must spend on this improvement. The hours
         count against that team&apos;s capacity on the Workforce page. Leave
-        dates blank to use the initiative&apos;s start and completion dates.
+        dates blank to use the improvement&apos;s start and completion dates.
       </p>
       {value.length > 0 && (
         <ul className="space-y-3">
@@ -132,6 +132,7 @@ export function TeamEffortEditor({
               ...value,
               {
                 teamId: unused[0]?.id ?? "",
+                role: "",
                 hours: 0,
                 startDate: null,
                 endDate: null,

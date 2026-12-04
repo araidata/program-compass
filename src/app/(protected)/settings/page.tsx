@@ -10,6 +10,7 @@ import { UserAdministration } from "@/components/user-administration";
 import { TeamSettings } from "@/components/settings/team-settings";
 import { WorkforceAssumptionSettings } from "@/components/settings/workforce-assumption-settings";
 import { SchemaPending } from "@/components/schema-pending";
+import { CycleSettings } from "@/components/settings/cycle-settings";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Settings" };
@@ -19,6 +20,7 @@ const tabs = [
   { id: "teams", label: "Pillars & teams" },
   { id: "workforce", label: "Workforce assumptions" },
   { id: "methods", label: "Planning methods" },
+  { id: "cycles", label: "Planning cycles" },
   { id: "users", label: "Users" },
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
@@ -60,8 +62,24 @@ export default async function SettingsPage({
       {tab === "general" && <General />}
       {(tab === "teams" || tab === "workforce") && <Workforce tab={tab} />}
       {tab === "methods" && <MethodSettings initial={await loadMethods()} />}
+      {tab === "cycles" && <Cycles />}
       {tab === "users" && <UserAdministration />}
     </div>
+  );
+}
+
+async function Cycles() {
+  const cycles = await db().planningCycle.findMany({
+    select: { id: true, name: true, asOf: true, notes: true },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+  return (
+    <CycleSettings
+      initial={cycles.map((c) => ({
+        ...c,
+        asOf: c.asOf.toISOString().slice(0, 10),
+      }))}
+    />
   );
 }
 

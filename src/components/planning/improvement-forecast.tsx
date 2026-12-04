@@ -1,0 +1,240 @@
+import { DataTable, Th, Td } from "@/components/ui/table";
+import { Section } from "@/components/ui/section";
+import { loadImprovementPlan } from "@/lib/server/improvements";
+import { loadPlanning } from "@/lib/server/planning";
+import {
+  forecastLabels,
+  improvementFromRow,
+  improvementLabor,
+  parsePeriod,
+  quarterLabel,
+  readinessLabels,
+  statusLabels,
+} from "@/lib/domain/improvements";
+
+const n = (v: number) => Math.round(v).toLocaleString("en-US");
+const tone: Record<string, string> = {
+  scheduled: "text-positive",
+  late: "text-caution",
+};
+
+/**
+ * Program-wide outputs generated from improvement records: forecast timing,
+ * team demand against improvement capacity and the staffing it implies.
+ * Nothing here is entered directly.
+ */
+export async function ImprovementForecast() {
+  const [plan, planning] = await Promise.all([
+    loadImprovementPlan(),
+    loadPlanning(),
+  ]);
+  const teamName = new Map(
+    (planning.options.teams ?? []).map((t) => [
+      t.id,
+      t.label.split(" · ").pop() ?? t.label,
+    ]),
+  );
+  const capability = new Map(
+    planning.options.capabilities.map((c) => [c.id, c.label]),
+  );
+  const improvements = planning.rows
+    .filter((r) => r.kind === "initiative")
+    .map((r) => ({ row: r, imp: improvementFromRow(r) }))
+    .filter(({ imp }) => !["cancelled"].includes(imp.status))
+    .sort(
+      (a, b) =>
+        (plan.forecasts[a.row.id]?.endQ ?? Infinity) -
+          (plan.forecasts[b.row.id]?.endQ ?? Infinity) ||
+        b.imp.priority - a.imp.priority,
+    );
+  const years = plan.teams[0]?.years.map((y) => y.fy) ?? [];
+  const teams = plan.teams.filter((t) => t.totalDemand > 0);
+  const counts = Object.values(plan.forecasts).reduce<Record<string, number>>(
+    (acc, f) => ({ ...acc, [f.state]: (acc[f.state] ?? 0) + 1 }),
+    {},
+  );
+  return (
+    <div className="mt-8 space-y-8">
+      <Section
+        title="Team demand and capacity"
+        description={`Improvement hours by the fiscal year of desired completion, against each team's improvement capacity (filled positions × productive hours − BAU − recurring workload of completed improvements). Additional FTE uses the team's own improvement hours per person, or ${n(plan.defaultHoursPerFte)} h when unknown.`}
+      >
+        {teams.length ? (
+          <DataTable caption="Team demand and capacity by fiscal year">
+            <thead>
+              <tr>
+                <Th>Team</Th>
+                <Th align="right">Capacity / yr</Th>
+                {years.map((fy) => (
+                  <Th key={fy} align="right">
+                    FY{fy} demand · shortfall
+                  </Th>
+                ))}
+                <Th align="right">Undated</Th>
+                <Th>Role detail</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {teams.map((t) => (
+                <tr key={t.id}>
+                  <Td className="font-medium">{t.name}</Td>
+                  <Td align="right">
+                    {t.availableHours == null ? (
+                      <span className="text-caution">Unknown</span>
+                    ) : (
+                      `${n(t.availableHours)} h`
+                    )}
+                  </Td>
+                  {t.years.map((y) => (
+                    <Td key={y.fy} align="right">
+                      {n(y.demand)} h
+                      {y.available == null ? (
+                        y.demand > 0 ? (
+                          <span className="block text-meta text-caution">
+                            capacity unknown
+                          </span>
+                        ) : null
+                      ) : y.shortfall > 0 ? (
+                        <span className="block text-meta text-critical">
+                          −{n(y.shortfall)} h · {y.fteNeeded?.toFixed(1)} FTE
+                        </span>
+                      ) : y.demand > 0 ? (
+                        <span className="block text-meta text-positive">
+                          fits
+                        </span>
+                      ) : null}
+                      {y.recurring ? (
+                        <span className="block text-meta text-muted-foreground">
+                          {y.recurring > 0 ? "+" : "−"}
+                          {n(Math.abs(y.recurring))} h recurring
+                        </span>
+                      ) : null}
+                    </Td>
+                  ))}
+                  <Td align="right">
+                    {t.unscheduledDemand ? `${n(t.unscheduledDemand)} h` : "—"}
+                  </Td>
+                  <Td className="text-meta">
+                    {t.roles.length
+                      ? t.roles
+                          .map((r) => `${r.role} ${n(r.hours)} h`)
+                          .join(", ")
+                      : null}
+                    {t.undeterminedRoleHours ? (
+                      <span className="block text-muted-foreground">
+                        {n(t.undeterminedRoleHours)} h role undetermined
+                      </span>
+                    ) : null}
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        ) : (
+          <p className="text-dense text-muted-foreground">
+            No improvement has team labor estimates yet.
+          </p>
+        )}
+        {(plan.unassignedHours > 0 || plan.missingEstimates > 0) && (
+          <p className="mt-2 text-meta text-muted-foreground">
+            {plan.unassignedHours > 0 &&
+              `${n(plan.unassignedHours)} h have no responsible team. `}
+            {plan.missingEstimates > 0 &&
+              `${plan.missingEstimates} open improvement${plan.missingEstimates === 1 ? " has" : "s have"} no labor estimate and are not in these totals.`}
+          </p>
+        )}
+      </Section>
+
+      <Section
+        title="Improvement forecast"
+        description={`Quarterly forecast from priority, prerequisites, labor estimates and team capacity, starting ${quarterLabel(plan.currentQ)}. Desired periods are never changed. ${Object.entries(
+          counts,
+        )
+          .map(
+            ([state, count]) =>
+              `${count} ${forecastLabels[state as keyof typeof forecastLabels].toLowerCase()}`,
+          )
+          .join(" · ")}`}
+      >
+        <DataTable caption="Improvement forecast">
+          <thead>
+            <tr>
+              <Th>Improvement</Th>
+              <Th>Capabilities</Th>
+              <Th>Team</Th>
+              <Th align="right">Hours</Th>
+              <Th>Status</Th>
+              <Th>Readiness</Th>
+              <Th>Desired</Th>
+              <Th>Forecast</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {improvements.map(({ row, imp }) => {
+              const f = plan.forecasts[row.id];
+              const labor = improvementLabor(imp);
+              const desired = parsePeriod(
+                imp.targetPeriod ?? imp.endDate,
+                plan.fiscalStartMonth,
+              );
+              const ready = plan.readiness[row.id];
+              return (
+                <tr key={row.id}>
+                  <Td className="max-w-80 font-medium">{imp.title}</Td>
+                  <Td className="max-w-56 text-meta">
+                    {imp.capabilityIds
+                      .map((c) => capability.get(c))
+                      .filter(Boolean)
+                      .join(", ") || "—"}
+                  </Td>
+                  <Td className="text-meta">
+                    {[
+                      ...new Set(
+                        labor.lines.map((l) =>
+                          l.teamId
+                            ? (teamName.get(l.teamId) ?? "Team")
+                            : "Unassigned",
+                        ),
+                      ),
+                    ].join(", ") ||
+                      (imp.teamId ? teamName.get(imp.teamId) : "—")}
+                  </Td>
+                  <Td align="right">
+                    {labor.totalHours == null ? "—" : n(labor.totalHours)}
+                  </Td>
+                  <Td>{statusLabels[imp.status] ?? imp.status}</Td>
+                  <Td
+                    className="text-meta"
+                    title={
+                      ready?.missing.length
+                        ? `Missing: ${ready.missing.join(", ")}`
+                        : undefined
+                    }
+                  >
+                    {ready ? readinessLabels[ready.level] : "—"}
+                  </Td>
+                  <Td>{desired?.label ?? "—"}</Td>
+                  <Td
+                    className={tone[f?.state ?? ""]}
+                    title={f?.reasons.join("; ")}
+                  >
+                    {f?.endQ != null
+                      ? quarterLabel(f.endQ)
+                      : f
+                        ? forecastLabels[f.state]
+                        : "—"}
+                    {f?.reasons.length ? (
+                      <span className="block max-w-64 text-meta text-muted-foreground">
+                        {f.reasons[0]}
+                      </span>
+                    ) : null}
+                  </Td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </DataTable>
+      </Section>
+    </div>
+  );
+}

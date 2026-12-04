@@ -28,7 +28,7 @@ export function PlanningLinks({ capabilityId }: { capabilityId: string }) {
   return (
     <section className="space-y-2 border-t px-5 py-4">
       <h3 className="text-xs font-semibold text-muted-foreground">
-        Responsibilities and investment planning
+        Responsibilities and technology
       </h3>
       {error ? (
         <p className="text-xs">Planning links unavailable. Reopen to retry.</p>
@@ -44,7 +44,8 @@ export function PlanningLinks({ capabilityId }: { capabilityId: string }) {
             {data.rows
               .filter(
                 (r) =>
-                  r.kind !== "issue" &&
+                  // Deficiencies and improvements have their own tabs.
+                  (r.kind === "responsibility" || r.kind === "technology") &&
                   (r.values.capabilityIds as string[]).includes(capabilityId),
               )
               .map((r) => (
@@ -53,7 +54,7 @@ export function PlanningLinks({ capabilityId }: { capabilityId: string }) {
                     className="text-sm text-link hover:underline"
                     href={withCycle(
                       withScope(
-                        `${r.kind === "initiative" ? "/roadmap" : r.kind === "technology" ? "/technology" : "/capabilities/planning"}?view=${r.kind}&capability=${capabilityId}`,
+                        `${r.kind === "technology" ? "/technology" : "/capabilities/planning"}?view=${r.kind}&capability=${capabilityId}`,
                         scope,
                       ),
                       historical?.cycleId ?? null,

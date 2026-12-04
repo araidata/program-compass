@@ -36,6 +36,8 @@ export type CapabilityView = {
   planningDecision?: string;
   businessRationale?: string | null;
   planningAction?: string | null;
+  targetState?: string | null;
+  targetPeriod?: string | null;
   lastReviewed?: string | null;
   components?: CapabilityComponent[];
   id: string;

@@ -1,5 +1,34 @@
 # Decision log
 
+## 2026-12-04 — Improvements drive capability planning; tabbed capability slide-out
+
+Aaron supplied the "Capability Assessment and Integrated Strategic Planning Redesign" and asked for implementation in increments without stopping at a proposal.
+
+- **Strategic objective:** plan how each capability reaches its target through costed, staffed improvements, and see what the whole portfolio demands of each team.
+- **Planning decisions supported:** which improvements to fund and when; which technology option to plan with; how many additional FTE each team needs; when a capability is ready to be reassessed.
+
+**Decisions:**
+
+- **Panel.** Keep the existing slide-out and reorganize it into Assessment, Deficiencies and Improvements tabs, with a fixed header and a planning summary.
+- **No new entity types.** Improvement = Initiative, deficiency = planning issue, technology requirement = Technology.
+- **One shared calculation module** (`domain/improvements.ts`) for labor, technology cost, readiness, forecast, team demand and FTE. Workforce, finance, Roadmap and the panel all use it.
+- **Labor and cost rules.** A labor breakdown replaces the summary estimate. A selected product option replaces the requirement estimate. Existing technology adds no cost. Unknown values stay unknown and are shown as "Undetermined", never zero.
+- **Dates.** The desired completion period is stored separately from the forecast, and the forecast never overwrites it. Committed start and completion dates stay optional.
+- **Maturity.** Completed improvements only flag the capability as ready for reassessment; maturity changes only through assessment.
+- **Recurring workload.** Recurring operational hours start when the improvement completes or reaches its desired period, and are charged to the responsible team.
+- **Renaming.** "Initiative" is renamed "Improvement" in the UI. Code, tables and API kinds keep `initiative` to protect exchange, restore and captured cycles.
+- **Retired "on hold".** Improvement statuses are proposed, planned, in progress, blocked, completed and deferred. On hold became blocked in the migration; legacy values are still accepted.
+- **Capability fields.** New fields: target state and desired target period. Current state reuses `rationale`.
+- **Deficiency fields.** Deficiencies gain a risk rating.
+- **Objective links.** Deficiency-to-objective links are no longer edited in the panel; they stay editable from the objective editor and the planning workspace.
+- **Data safety.** The migration is additive apart from widening the team-effort key. A JSON backup was taken first (`outputs/backups/pre-improvement-planning-2026-12-04.json`), and the migration was applied to Development only.
+- **Deferred.** Scenario planning stays on the existing scenario machinery.
+- **Out of scope.** No formal risk acceptance, approvals or GRC workflow was added.
+
+## 2026-12-04 — Edit and delete every record from the screen it is listed on
+
+Aaron could not delete objectives and asked that every item across the site have an edit and a delete method, so he never needs a developer to change words or names. Strategic objective: keep the planning baseline correct by letting the planner fix or remove any record where it appears. Planning decision supported: every decision the plan informs (which objectives, initiatives, technology, scenarios and staffing to fund), since stale or misnamed records distort all of them. Decisions: every table of records gets an Actions column with a pencil (edit) and a trash icon (delete with a small confirmation box, keyboard reachable, Escape keeps the record). The shared record editor shows Delete by default; only framework requirement assessments (catalogue entries) and the single organization profile are not deletable. This partly supersedes the 2026-12-04 "Delete planning, workforce and capacity records" entry: initiatives and technology are now deletable, and deleting one also deletes its own scenario inclusions and cost lines (they exist only for that record), with the confirmation saying so. Objectives and threats delete with their links (linked capabilities, initiatives and deficiencies stay). Funding scenarios delete with their inclusions, yearly targets and budgets; scenario items, targets, budgets and cost overrides delete singly. Teams, people and positions keep the existing refusal when dependents exist, with the reason shown in place. Captured planning cycles get a Settings → Planning cycles tab to rename, edit notes or delete a snapshot (its frozen data is never edited). Capability names get a rename pencil in the panel title. Workforce source-model role groups and scenario alternatives get Remove. Every delete writes a `*.deleted` change event with the prior values. No schema change.
+
 ## 2026-12-04 — One tabbed Settings page for names and assumptions
 
 Aaron asked for a settings page, reachable from Workforce and other pages, where everything (team names, source assumptions) can be edited. Strategic objective: let the planner correct the names and assumptions that drive capacity, staffing and investment figures without hunting through workspaces. Planning decision supported: how much capacity each team has, and so how many additional FTE and what funding the plan needs. Decisions: `/settings` becomes tabbed (`?tab=general|teams|workforce|methods|users`) and reuses the existing APIs. There is no new schema or endpoint. Pillars & teams edits pillar names and each team's name, pillar, lead, description and active state; it adds teams and deletes unused ones under the existing dependency guard. Workforce assumptions edits the active source model's hours and deductions, organization profile, budget, staffing policy, context and provenance. Roles, workload and scenarios stay in Workforce → Source model. The team-capacity default per FTE is now the calculated productive hours (gross minus deductions), not the stored reference figure, so editing deductions changes capacity. The stored figure is kept in step on save. Both equal 1,500 h today. Header links lead from Workforce, Workload & capacity, Objectives, Capabilities and the five-year plan to the matching tab. Form submit buttons now declare `type="submit"`, because the shared Button defaults to `type="button"`; the General tab's existing Save settings did not submit when clicked.

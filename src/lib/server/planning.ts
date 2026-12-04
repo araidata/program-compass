@@ -91,9 +91,11 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
     values[key] =
       v instanceof Date
         ? v.toISOString().slice(0, 10)
-        : v !== null && typeof v === "object"
-          ? Number(v)
-          : (v as FieldValue);
+        : Array.isArray(v)
+          ? (v as FieldValue)
+          : v !== null && typeof v === "object"
+            ? Number(v)
+            : (v as FieldValue);
   }
   for (const [key, r] of Object.entries(relations[kind]))
     values[key] = (raw[r.relation] as { id: string }[]).map((v) => v.id);
@@ -103,13 +105,20 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
           capabilityId: string;
           uplift: number;
           rationale: string;
+          requiredForTarget: boolean;
         }[])
       : undefined;
-  if (uplifts) values.capabilityIds = uplifts.map((u) => u.capabilityId);
+  if (uplifts) {
+    values.capabilityIds = uplifts.map((u) => u.capabilityId);
+    values.enhancementCapabilityIds = uplifts
+      .filter((u) => !u.requiredForTarget)
+      .map((u) => u.capabilityId);
+  }
   const efforts =
     kind === "initiative"
       ? (raw.teamEfforts as {
           teamId: string;
+          role: string;
           hours: unknown;
           startDate: Date | null;
           endDate: Date | null;
@@ -134,6 +143,7 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
       ? {
           teamEfforts: efforts.map((e) => ({
             teamId: e.teamId,
+            role: e.role,
             hours: Number(e.hours),
             startDate: e.startDate?.toISOString().slice(0, 10) ?? null,
             endDate: e.endDate?.toISOString().slice(0, 10) ?? null,
@@ -252,6 +262,14 @@ export async function savePlanning(
         }))
       )
         throw new HttpError(400, "Team not found");
+      if (
+        kind === "initiative" &&
+        values.teamId &&
+        !(await tx.organizationalFunction.findUnique({
+          where: { id: String(values.teamId) },
+        }))
+      )
+        throw new HttpError(400, "Responsible team not found");
       for (const [key, value] of Object.entries(values)) {
         const r = relations[kind][key];
         if (r) {
@@ -265,7 +283,11 @@ export async function savePlanning(
           data[r.relation] = {
             [id ? "set" : "connect"]: keys.map((id) => ({ id })),
           };
-        } else if (key === "capabilityIds" && kind === "initiative") continue;
+        } else if (
+          (key === "capabilityIds" || key === "enhancementCapabilityIds") &&
+          kind === "initiative"
+        )
+          continue;
         else
           data[key] =
             key.endsWith("Date") && typeof value === "string"
@@ -295,6 +317,9 @@ export async function savePlanning(
         : await target.create({ data: { ...data, id: recordId } });
       if (kind === "initiative") {
         const ids = values.capabilityIds as string[];
+        const enhancements = new Set(
+          (values.enhancementCapabilityIds as string[] | undefined) ?? [],
+        );
         if (
           (await tx.capability.count({ where: { id: { in: ids } } })) !==
           ids.length
@@ -314,6 +339,7 @@ export async function savePlanning(
               capabilityId,
               uplift: prior?.uplift ?? 0,
               rationale: prior?.rationale ?? String(values.justification),
+              requiredForTarget: !enhancements.has(capabilityId),
             };
           }),
         });
@@ -332,6 +358,7 @@ export async function savePlanning(
             data: teamEfforts.map((e) => ({
               initiativeId: recordId,
               teamId: e.teamId,
+              role: e.role ?? "",
               hours: e.hours,
               notes: e.notes,
               startDate: e.startDate
@@ -368,21 +395,20 @@ export async function savePlanning(
     { timeout: 30_000, maxWait: 10_000 },
   );
 }
-/** Kinds the UI may delete. Initiatives and technology carry scenario and cost lineage and stay out of scope. */
-export const deletablePlanningKinds = ["responsibility", "issue"] as const;
 export async function deletePlanning(
   actorId: string | null,
   kind: PlanningKind,
   id: string,
   revision?: string,
 ) {
-  if (!(deletablePlanningKinds as readonly string[]).includes(kind))
-    throw new HttpError(400, "This planning record type cannot be deleted");
   return db().$transaction(
     async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
-      // Capacity records reference responsibilities; share their lock too.
+      // Locks in ascending order: capacity (references responsibilities),
+      // planning, then finance (scenario items and costs reference initiatives
+      // and technology).
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 1)`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
       const target = store(tx, models[kind]);
       const before = await target.findUnique({
         where: { id },
@@ -417,7 +443,16 @@ export async function deletePlanning(
             `Delete or reassign its ${blockers.join(", ")} in Capacity planning first.`,
           );
       }
-      // Implicit many-to-many links are removed with the record.
+      let removedFinance = 0;
+      if (kind === "initiative" || kind === "technology") {
+        // Scenario inclusions and cost lines exist only for this record.
+        const where =
+          kind === "initiative" ? { initiativeId: id } : { technologyId: id };
+        removedFinance =
+          (await tx.scenarioItem.deleteMany({ where })).count +
+          (await tx.financialCost.deleteMany({ where })).count;
+      }
+      // Implicit many-to-many links and team effort are removed with the record.
       await target.delete({ where: { id } });
       await tx.changeEvent.create({
         data: {
@@ -428,6 +463,7 @@ export async function deletePlanning(
           details: {
             before: view(kind, before).values,
             after: null,
+            removedFinanceRecords: removedFinance,
           } as Prisma.InputJsonObject,
         },
       });

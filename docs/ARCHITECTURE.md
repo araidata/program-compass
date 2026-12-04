@@ -1,5 +1,62 @@
 # Architecture — authoritative technical requirements
 
+## Improvement-driven capability planning — 2026-12-04
+
+Implements Aaron's "Capability Assessment and Integrated Strategic Planning Redesign". Every capacity, roadmap and five-year figure that depends on improvement work is derived from improvement records. None of those figures is entered separately.
+
+**Retained and adapted.** The right-hand capability slide-out (Sheet) is kept and reorganized. Deficiency = `PlanningIssue`. Improvement = `Initiative` (user-facing label "Improvement"; tables, API kinds and routes keep `initiative`). Technology requirement = `Technology`. Responsible team = `OrganizationalFunction`. Scenario planning stays on the existing `PlanningScenario` machinery. Writes still go through `/api/planning` with full-value validation and revision checks. Relational exchange and restore pick up the new columns generically.
+
+**Slide-out structure.** A fixed header shows the CSF function, code, name, position, prev/next, current/target/gap, team and risk, and has a widen toggle (min(1040 px, 85 vw) or min(1680 px, 96 vw), remembered locally). Below it is an ARIA tablist with Assessment, Deficiencies (count) and Improvements (count); arrow keys move between tabs. The selected tab persists while moving between capabilities, and all three panels stay mounted so drafts are not lost. Cell edits commit on blur or Enter; Escape cancels a cell edit (or leaves a text area, saving it) without closing the drawer. Less frequent fields sit in collapsed disclosures (More details, Retired fields, Framework mappings, Business context, Responsibilities and technology, Record history). A collapsible planning summary sits at the foot. `use-capability-planning.ts` loads planning data and the improvement plan once and serializes every write through one queue that rebuilds the payload from the latest row and revision. Edits show immediately and are confirmed or reverted by the save.
+
+**Data model (migration 202612040003, additive).**
+
+- `Capability.targetState` and `Capability.targetPeriod`.
+- `PlanningIssue.risk` (default Not Assessed).
+- On `Initiative`:
+  - `teamId`: responsible team, SetNull on team delete.
+  - `targetPeriod`: desired completion period, "Q1 2027" or "FY2028".
+  - `recurringHoursPerMonth`: signed; negative means hours saved.
+  - Status default `proposed`; `on-hold` is migrated to `blocked`.
+- `InitiativeCapability.requiredForTarget`: false marks a longer-term enhancement.
+- `Technology.productOptions` (JSON list of name, one-time cost, annual cost, notes) and `Technology.selectedOption`.
+- `InitiativeTeamEffort.role`, with the key widened to (initiative, team, role).
+- `Initiative.teamId` is backfilled where an improvement had exactly one team-effort row.
+
+**Central calculations (`src/lib/domain/improvements.ts`, unit tested).**
+
+- **Labor.** A team/role breakdown, when present, replaces the summary estimate; there is never a double count. Unknown is null, never zero.
+- **Technology cost.**
+  - Existing technology is already in the baseline and costs 0.
+  - A selected product option replaces the requirement estimate.
+  - Otherwise the requirement estimate is used.
+  - A technology shared by several improvements is counted once.
+- **Amounts** carry a known part and an unknown count, displayed as "Undetermined" or "X + undetermined".
+- **Readiness** (conceptual, estimated or ready) is derived from what has been entered, with a list of what is missing.
+- **Quarterly forecast.**
+  - Order: highest priority first, prerequisites first. Allocation is atomic within team capacity, over a 20-quarter horizon.
+  - Explicit states: completed, scheduled, late, blocked, missing estimate, unassigned, capacity unknown, dependency (including cycles) and beyond horizon.
+  - Desired periods are never changed by the forecast.
+- **Team plans.** Demand is counted in the fiscal year of the desired period. Recurring workload starts in the operational quarter. Shortfall converts to FTE at the team's own improvement hours per filled FTE.
+- **Capability summary.** Completed improvements flag "ready for reassessment"; they never raise maturity.
+
+**Shared rules everywhere.**
+
+- `src/lib/server/improvements.ts` assembles the plan.
+  - Team capacity = team-capacity available hours − recurring hours of completed improvements.
+  - A team with no filled capacity is unknown (null), not zero.
+  - The plan is served at `GET /api/improvements/plan` and shown on Roadmap as "Team demand and capacity" and "Improvement forecast".
+- `loadWorkforce` derives team efforts from every improvement through the same labor rule, so simple team estimates count. Undated work falls in its desired period.
+- Finance `costLines` costs undated improvements from the start of the desired period and applies the selected product option.
+- `team-capacity` treats deferred as closed.
+
+**Tradeoffs.**
+
+- Periods are canonical strings (Q n YYYY / FYYYYY) parsed through the configured fiscal start month, not dates.
+- Product options are JSON on the technology record rather than a new table.
+- Recurring hours belong to the improvement's responsible team.
+- In-progress improvements are scheduled at their full estimate, because no progress percentage is tracked.
+- Bulk entry is paste from Excel/TSV (deficiencies and improvements), inline cells and a bulk toolbar (team, priority, status, target). There is no import file.
+
 ## Capability revision architecture — 2026-12-03
 
 The owner-approved 44-capability strategic catalogue supersedes the original 30-entry live catalogue; preserve all original IDs, KPIs, relationships and immutable observations through explicit mapping and legacy archival. The approved maturity scale is 0–5 with separate nullable Not Assessed. Its exact names/definitions are canonical, not editable assumptions; append a method version without rewriting past versions. Unrelated assumptions remain configurable. Requirement maturity and annual targets share the revised bounds, while personnel skills and context priorities retain their separate scales.

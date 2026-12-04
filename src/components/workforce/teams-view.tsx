@@ -7,6 +7,7 @@ import { Metric, MetricStrip } from "@/components/ui/metric";
 import { DataTable, EmptyRow, Td, Th, Tr } from "@/components/ui/table";
 import { FilterSelect, Toolbar } from "@/components/ui/toolbar";
 import { DeleteRecordButton } from "@/components/planning/delete-record-button";
+import { RowActions } from "@/components/ui/row-actions";
 import {
   Sheet,
   SheetContent,
@@ -243,9 +244,14 @@ export function TeamsView({
             <Th align="right">BAU h</Th>
             <Th align="right">BAU %</Th>
             <Th align="right">Available h</Th>
-            <Th align="right">Initiatives h</Th>
+            <Th align="right">Improvements h</Th>
             <Th align="right">Remaining h</Th>
             <Th align="right">FTE needed</Th>
+            {canEdit && (
+              <Th className="w-16" align="right">
+                <span className="sr-only">Actions</span>
+              </Th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -253,7 +259,7 @@ export function TeamsView({
             <Fragment key={pillar.id}>
               <tr>
                 <th
-                  colSpan={11}
+                  colSpan={canEdit ? 12 : 11}
                   scope="colgroup"
                   className="border-b bg-muted/50 px-4 py-1.5 text-left text-meta font-medium text-muted-foreground"
                 >
@@ -282,13 +288,14 @@ export function TeamsView({
                     setError("");
                     setDraft({ kind: "bau", value: { ...b } });
                   }}
+                  onDeleted={(what) => void onChanged(`${what} deleted`)}
                 />
               ))}
             </Fragment>
           ))}
           {!rows.length && (
             <EmptyRow
-              colSpan={11}
+              colSpan={canEdit ? 12 : 11}
               title="No teams yet"
               description="Add a team, then assign positions to it from the position editor."
             />
@@ -563,6 +570,7 @@ function TeamRows({
   onEditPosition,
   onAddBau,
   onEditBau,
+  onDeleted,
 }: {
   team: TeamView;
   cap: TeamCapacity;
@@ -577,6 +585,7 @@ function TeamRows({
   onEditPosition: (p: PositionView) => void;
   onAddBau: (positionId: string) => void;
   onEditBau: (b: BauView) => void;
+  onDeleted: (what: string) => void;
 }) {
   const negative = (n: number) => (n < 0 ? "text-critical font-medium" : "");
   const Chevron = expanded ? ChevronDown : ChevronRight;
@@ -674,10 +683,24 @@ function TeamRows({
         >
           {cap.fteNeeded > 0 ? cap.fteNeeded.toFixed(1) : "—"}
         </Td>
+        {canEdit && (
+          <Td align="right">
+            <RowActions
+              name={team.name}
+              onEdit={onEditTeam}
+              url={`/api/workforce/${team.id}`}
+              body={{ kind: "team", revision: team.revision }}
+              onDeleted={() => onDeleted("Team")}
+            />
+          </Td>
+        )}
       </Tr>
       {expanded && (
         <tr>
-          <td colSpan={11} className="border-b bg-muted/30 px-4 py-3 pl-10">
+          <td
+            colSpan={canEdit ? 12 : 11}
+            className="border-b bg-muted/30 px-4 py-3 pl-10"
+          >
             <div className="space-y-4">
               <table className="w-full text-dense">
                 <caption className="mb-1 text-left text-meta font-medium text-muted-foreground">
@@ -761,22 +784,33 @@ function TeamRows({
                         <td className="py-1.5 pl-4">
                           <ul className="space-y-0.5">
                             {items.map((b) => (
-                              <li key={b.id}>
-                                <button
-                                  type="button"
-                                  disabled={!canEdit}
-                                  onClick={() => onEditBau(b)}
-                                  className={cn(
-                                    "text-left hover:text-primary hover:underline disabled:no-underline disabled:hover:text-foreground",
-                                    !b.active &&
-                                      "text-subtle-foreground line-through",
-                                  )}
-                                >
-                                  {b.title}
-                                </button>{" "}
-                                <span className="text-meta text-muted-foreground tabular">
-                                  {hours(b.hoursPerYear)} h
+                              <li key={b.id} className="flex items-start gap-1">
+                                <span className="min-w-0 flex-1">
+                                  <button
+                                    type="button"
+                                    disabled={!canEdit}
+                                    onClick={() => onEditBau(b)}
+                                    className={cn(
+                                      "text-left hover:text-primary hover:underline disabled:no-underline disabled:hover:text-foreground",
+                                      !b.active &&
+                                        "text-subtle-foreground line-through",
+                                    )}
+                                  >
+                                    {b.title}
+                                  </button>{" "}
+                                  <span className="text-meta text-muted-foreground tabular">
+                                    {hours(b.hoursPerYear)} h
+                                  </span>
                                 </span>
+                                {canEdit && (
+                                  <RowActions
+                                    name={b.title}
+                                    onEdit={() => onEditBau(b)}
+                                    url={`/api/workforce/${b.id}`}
+                                    body={{ kind: "bau", revision: b.revision }}
+                                    onDeleted={() => onDeleted("BAU work")}
+                                  />
+                                )}
                               </li>
                             ))}
                           </ul>
@@ -809,7 +843,7 @@ function TeamRows({
                 </caption>
                 <thead className="text-meta text-muted-foreground">
                   <tr>
-                    <th className="py-1 text-left font-medium">Initiative</th>
+                    <th className="py-1 text-left font-medium">Improvement</th>
                     <th className="py-1 text-left font-medium">Status</th>
                     <th className="py-1 text-left font-medium">Dates</th>
                     <th className="py-1 text-right font-medium">Total h</th>
@@ -849,8 +883,8 @@ function TeamRows({
                   {!cap.efforts.length && (
                     <tr>
                       <td colSpan={5} className="py-2 text-muted-foreground">
-                        No open initiatives assign hours to this team. Add team
-                        effort from the initiative editor on the Roadmap.
+                        No open improvements assign hours to this team. Add team
+                        effort from the improvement editor on the Roadmap.
                       </td>
                     </tr>
                   )}

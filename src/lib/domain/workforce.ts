@@ -116,6 +116,7 @@ export type TeamEffortView = {
   initiativeTitle: string;
   initiativeStatus: string;
   teamId: string;
+  role?: string;
   hours: number;
   startDate: string | null;
   endDate: string | null;

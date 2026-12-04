@@ -243,3 +243,49 @@ export async function saveFinance(
     throw error;
   }
 }
+/**
+ * Delete a funding scenario or one of its lines. A scenario takes its own
+ * inclusions, targets and budgets with it; shared initiatives, positions and
+ * technology are untouched.
+ */
+export async function deleteFinance(
+  actorId: string | null,
+  kind: FinanceKind,
+  id: string,
+  revision?: string,
+) {
+  return db().$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
+      const target = store(tx, models[kind]) as Store & {
+        delete: (q: unknown) => Promise<Raw>;
+      };
+      const before = await target.findUnique({ where: { id } });
+      if (!before) throw new HttpError(404, "Planning record not found");
+      if (revision && revision !== before.updatedAt.toISOString())
+        throw new HttpError(409, "Record changed. Reload before deleting.");
+      if (kind === "scenario") {
+        await tx.scenarioItem.deleteMany({ where: { scenarioId: id } });
+        await tx.annualCapabilityTarget.deleteMany({
+          where: { scenarioId: id },
+        });
+        await tx.scenarioBudget.deleteMany({ where: { scenarioId: id } });
+      }
+      await target.delete({ where: { id } });
+      await tx.changeEvent.create({
+        data: {
+          actorId,
+          entityType: models[kind],
+          entityId: id,
+          action: `${models[kind]}.deleted`,
+          details: {
+            before: view(kind, before).values,
+            after: null,
+          } as Prisma.InputJsonObject,
+        },
+      });
+      return { id };
+    },
+    { timeout: 30_000, maxWait: 10_000 },
+  );
+}

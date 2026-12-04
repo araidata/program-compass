@@ -108,10 +108,18 @@ export function planningFields(
       prose("source", "Source or external reference"),
       prose("consequence", "Planning consequence and investment decision"),
       ...dates(["openedDate", "dueDate"]),
+      select("risk", "Risk", [
+        "Critical",
+        "High",
+        "Moderate",
+        "Low",
+        "Not Assessed",
+      ]),
       select("status", "Deficiency status", [
         "open",
         "in-progress",
         "resolved",
+        "risk-accepted",
         "deferred",
       ]),
       {
@@ -120,7 +128,7 @@ export function planningFields(
         type: "multi",
         options: data.options.objectives,
       },
-      multi("initiativeIds", "Addressing initiatives", "initiative"),
+      multi("initiativeIds", "Addressing improvements", "initiative"),
     ];
   if (kind === "technology")
     return [
@@ -197,13 +205,33 @@ export function planningFields(
     prose("outcomes", "Expected outcomes"),
     prose("deferral", "Consequences of deferral"),
     select("investmentState", "Investment decision", ["proposed", "approved"]),
-    select("status", "Execution status", [
+    select("status", "Status", [
+      "proposed",
       "planned",
       "in-progress",
-      "on-hold",
+      "blocked",
       "completed",
-      "cancelled",
+      "deferred",
     ]),
+    {
+      key: "teamId",
+      label: "Responsible team",
+      type: "select",
+      options: data.options.teams ?? data.options.functions,
+    },
+    {
+      key: "targetPeriod",
+      label: "Desired completion period (e.g. Q4 2027 or FY2028)",
+    },
+    {
+      key: "recurringHoursPerMonth",
+      label:
+        "Recurring operational hours per month once operational (negative = saved)",
+      type: "number",
+      min: -100000,
+      max: 100000,
+      step: 0.5,
+    },
     {
       key: "priority",
       label: "Priority (5 highest)",
@@ -221,8 +249,8 @@ export function planningFields(
       max: 1e10,
       step: 0.01,
     },
-    money("oneTimeCost", "Additional one-time initiative cost"),
-    money("recurringCost", "Additional annual initiative cost"),
+    money("oneTimeCost", "Additional one-time cost (services, contractors)"),
+    money("recurringCost", "Additional annual cost"),
     { key: "currency", label: "Currency", required: true },
     {
       key: "objectiveIds",
@@ -238,7 +266,7 @@ export function planningFields(
       options: data.options.positions,
     },
     multi("technologyIds", "Technology requirements", "technology"),
-    multi("dependencyIds", "Prerequisite initiatives", "initiative"),
+    multi("dependencyIds", "Prerequisite improvements", "initiative"),
   ];
 }
 export function newPlanningValues(
@@ -269,6 +297,7 @@ export function newPlanningValues(
       openedDate: day,
       dueDate: null,
       status: "open",
+      risk: "Not Assessed",
       initiativeIds: [],
       objectiveIds: [],
     };
@@ -292,6 +321,8 @@ export function newPlanningValues(
       annualLicenseCost: null,
       annualOperatingCost: null,
       implementationCost: null,
+      productOptions: [],
+      selectedOption: null,
       currency: methods.currency,
       responsibilityIds: [],
       dependencyIds: [],
@@ -302,8 +333,12 @@ export function newPlanningValues(
     outcomes: "",
     deferral: "",
     investmentState: "proposed",
-    status: "planned",
+    status: "proposed",
     priority: 3,
+    teamId: null,
+    targetPeriod: null,
+    recurringHoursPerMonth: null,
+    enhancementCapabilityIds: [],
     startDate: null,
     endDate: null,
     effortHours: null,

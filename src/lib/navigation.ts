@@ -103,7 +103,7 @@ export const navigationGroups: readonly NavGroup[] = [
         href: "/roadmap",
         icon: GanttChart,
         description:
-          "Initiatives, timing, expected uplift, and the gaps and risks they address.",
+          "Improvements, timing, expected uplift, and the gaps and risks they address.",
         phase: 4,
         views: ["Timeline", "List", "Coverage"],
       },

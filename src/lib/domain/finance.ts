@@ -1,3 +1,4 @@
+import { parsePeriod, technologyCost } from "./improvements";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
 import type { Methods } from "./methods";
@@ -285,12 +286,24 @@ export function costLines(
       technologyId: r.kind === "technology" ? r.id : null,
       initiativeId: r.kind === "initiative" ? r.id : null,
     };
+    // An undated improvement is costed from the start of its desired period.
+    const desired =
+      r.kind === "initiative" && typeof v.targetPeriod === "string"
+        ? parsePeriod(v.targetPeriod, scenario.fiscalStartMonth)
+        : null;
+    // A selected product option replaces the requirement-level estimate;
+    // unselected options are never costed.
+    const option =
+      r.kind === "technology" && !baseline ? technologyCost(v) : null;
+    const chosen = option?.basis === "selected-option" ? option : null;
     const recordedStart =
       typeof v.startDate === "string"
         ? v.startDate
-        : baseline
-          ? `${scenario.startYear}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`
-          : null;
+        : desired
+          ? desired.start
+          : baseline
+            ? `${scenario.startYear}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`
+            : null;
     const start =
       baseline && recordedStart && recordedStart < horizonStart
         ? horizonStart
@@ -305,11 +318,16 @@ export function costLines(
         resource,
         `${String(v.title)} · implementation`,
         baseline,
-        (r.kind === "technology" ? v.implementationCost : v.oneTimeCost) == null
-          ? null
-          : String(
-              r.kind === "technology" ? v.implementationCost : v.oneTimeCost,
-            ),
+        chosen
+          ? chosen.oneTime == null
+            ? null
+            : String(chosen.oneTime)
+          : (r.kind === "technology" ? v.implementationCost : v.oneTimeCost) ==
+              null
+            ? null
+            : String(
+                r.kind === "technology" ? v.implementationCost : v.oneTimeCost,
+              ),
         "once",
         start,
         "implementation",
@@ -317,26 +335,35 @@ export function costLines(
     if (r.kind === "technology") {
       add(
         resource,
-        `${String(v.title)} · licensing`,
+        chosen
+          ? `${String(v.title)} · ${chosen.product}`
+          : `${String(v.title)} · licensing`,
         baseline,
-        v.annualLicenseCost == null ? null : String(v.annualLicenseCost),
+        chosen
+          ? chosen.annual == null
+            ? null
+            : String(chosen.annual)
+          : v.annualLicenseCost == null
+            ? null
+            : String(v.annualLicenseCost),
         "annual",
         start,
         "licensing",
         typeof v.retirementDate === "string" ? v.retirementDate : null,
         "resource-license",
       );
-      add(
-        resource,
-        `${String(v.title)} · operating`,
-        baseline,
-        v.annualOperatingCost == null ? null : String(v.annualOperatingCost),
-        "annual",
-        start,
-        "operating",
-        typeof v.retirementDate === "string" ? v.retirementDate : null,
-        "resource-operating",
-      );
+      if (!chosen)
+        add(
+          resource,
+          `${String(v.title)} · operating`,
+          baseline,
+          v.annualOperatingCost == null ? null : String(v.annualOperatingCost),
+          "annual",
+          start,
+          "operating",
+          typeof v.retirementDate === "string" ? v.retirementDate : null,
+          "resource-operating",
+        );
     } else
       add(
         resource,

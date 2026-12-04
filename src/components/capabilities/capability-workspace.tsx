@@ -54,6 +54,8 @@ export type CapabilityPatch = Partial<
     | "planningDecision"
     | "businessRationale"
     | "planningAction"
+    | "targetState"
+    | "targetPeriod"
     | "lastReviewed"
     | "components"
     | "currentLevel"

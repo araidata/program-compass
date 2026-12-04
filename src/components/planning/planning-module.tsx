@@ -16,12 +16,15 @@ export async function PlanningModule({
   description,
   kinds,
   actions,
+  footer,
 }: {
   searchParams: Promise<{ cycle?: string }>;
   title: string;
   description: string;
   kinds: PlanningKind[];
   actions?: React.ReactNode;
+  /** Live-only derived content shown below the workspace. */
+  footer?: React.ReactNode;
 }) {
   const user = await requirePage();
   const cycle = await readPageCycle((await searchParams).cycle);
@@ -43,6 +46,7 @@ export async function PlanningModule({
       ) : (
         <HistoricalUnavailable />
       )}
+      {!cycle && footer ? <Suspense>{footer}</Suspense> : null}
     </div>
   );
   return (

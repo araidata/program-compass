@@ -158,21 +158,26 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
     ).toBeVisible();
     await expect(page.getByRole("cell", { name: /Overdue/ })).toBeVisible();
     await page.goto(`/capabilities?topic=${cap.id}`);
+    const panel = page.getByRole("dialog");
+    await panel
+      .locator("summary", { hasText: "Responsibilities and technology" })
+      .click();
     await expect(
-      page.getByRole("link", {
+      panel.getByRole("link", {
         name: `Synthetic responsibility ${run} · responsibility`,
         exact: true,
       }),
     ).toBeVisible();
+    await panel.getByRole("tab", { name: /^Improvements/ }).click();
     await expect(
-      page.getByRole("link", {
-        name: `Synthetic initiative ${run} · initiative`,
+      panel.getByRole("textbox", {
+        name: `Name of Synthetic initiative ${run}`,
         exact: true,
       }),
     ).toBeVisible();
     await page.goto(`/roadmap?mode=timeline&search=${run}`);
     await expect(
-      page.getByRole("heading", { name: "Initiative timeline", exact: true }),
+      page.getByRole("heading", { name: "Improvement timeline", exact: true }),
     ).toBeVisible();
     await page.reload();
     await expect(

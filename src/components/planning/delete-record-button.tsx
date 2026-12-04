@@ -10,6 +10,7 @@ export function DeleteRecordButton({
   url,
   body,
   label,
+  warning,
   disabled,
   onBusy,
   onDeleted,
@@ -18,6 +19,8 @@ export function DeleteRecordButton({
   url: string;
   body: Record<string, unknown>;
   label: string;
+  /** Extra sentence shown with the confirmation, e.g. what else is removed. */
+  warning?: string;
   disabled?: boolean;
   onBusy?: (busy: boolean) => void;
   onDeleted: () => void;
@@ -66,7 +69,7 @@ export function DeleteRecordButton({
       aria-label="Confirm delete"
     >
       <span className="text-dense text-muted-foreground">
-        Delete this {label}?
+        Delete this {label}?{warning ? ` ${warning}` : ""}
       </span>
       <Button
         type="button"

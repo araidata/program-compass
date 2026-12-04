@@ -86,6 +86,10 @@ test("person, reporting line, vacancy and ownership persist; stale edits and cyc
     ).toBeVisible();
     await page.goto(`/capabilities?topic=${capability.id}`);
     await page
+      .getByRole("dialog")
+      .locator("summary", { hasText: "More details" })
+      .click();
+    await page
       .getByRole("combobox", { name: "Accountable person", exact: true })
       .selectOption(person.id);
     await expect
@@ -206,6 +210,10 @@ test("captured cycles preserve scores and KPI values and remain read only", asyn
     await expect(page).toHaveURL(new RegExp(`cycle=${cycle.id}`));
     await expect(page.getByText(/Historical snapshot/)).toBeVisible();
     await page.goto(`/capabilities?cycle=${cycle.id}&topic=${before.id}`);
+    await page
+      .getByRole("dialog")
+      .locator("summary", { hasText: "More details" })
+      .click();
     await expect(
       page.getByRole("combobox", { name: "Accountable person", exact: true }),
     ).toBeDisabled();

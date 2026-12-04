@@ -8,7 +8,7 @@ import type {
 /** Used when neither the position nor the current workforce assessment gives productive hours. */
 export const FALLBACK_PRODUCTIVE_HOURS = 1500;
 /** Initiatives in these states place no further demand on a team. */
-const closed = new Set(["completed", "cancelled"]);
+const closed = new Set(["completed", "cancelled", "deferred"]);
 
 export type RoleCapacity = {
   positionId: string;

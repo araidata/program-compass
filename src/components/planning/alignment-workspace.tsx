@@ -1039,6 +1039,7 @@ export function AlignmentWorkspace({
           fields={fields}
           title={`${selected.identifier} · Requirement assessment and mapping`}
           endpoint="/api/alignment"
+          deletable={false}
           readOnly={!canEdit}
           onClose={() => setSelected(null)}
           onSaved={() => void saved()}

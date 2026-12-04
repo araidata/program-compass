@@ -97,7 +97,7 @@ test("keyboard rating autosaves, survives reload and records history", async ({
     await login(page);
     await page.goto("/capabilities?group=GV");
     const rating = page.getByRole("radiogroup", {
-      name: /Current maturity for GV\.02/,
+      name: `Current maturity for ${before.name}`,
     });
     await rating.locator('[tabindex="0"]').focus();
     await page.keyboard.press(String(next));
@@ -105,17 +105,17 @@ test("keyboard rating autosaves, survives reload and records history", async ({
     await page.reload();
     await expect(
       page
-        .getByRole("radiogroup", { name: /Current maturity for GV\.02/ })
+        .getByRole("radiogroup", {
+          name: `Current maturity for ${before.name}`,
+        })
         .getByRole("radio", { name: new RegExp(`^${next} `) }),
     ).toHaveAttribute("aria-checked", "true");
     await page
-      .getByRole("button", { name: /GV\.02/ })
+      .getByRole("button", { name: before.name, exact: true })
       .first()
       .click();
     const panel = page.getByRole("dialog");
-    await expect(
-      panel.getByRole("heading", { name: "Live record history" }),
-    ).toBeVisible();
+    await panel.locator("summary", { hasText: "Record history" }).click();
     await expect(
       panel.getByText(new RegExp(`current → ${next}`)),
     ).toBeVisible();
@@ -290,7 +290,7 @@ test("rapid rating edits retain the final saved value", async ({
     await login(page);
     await page.goto("/capabilities?group=GV");
     const rating = page.getByRole("radiogroup", {
-      name: /Current maturity for GV\.02/,
+      name: `Current maturity for ${before.name}`,
     });
     await rating.locator('[tabindex="0"]').focus();
     await page.route("**/api/capabilities/*", async (route) => {
@@ -311,7 +311,9 @@ test("rapid rating edits retain the final saved value", async ({
     await page.reload();
     await expect(
       page
-        .getByRole("radiogroup", { name: /Current maturity for GV\.02/ })
+        .getByRole("radiogroup", {
+          name: `Current maturity for ${before.name}`,
+        })
         .getByRole("radio", { name: /^3 / }),
     ).toHaveAttribute("aria-checked", "true");
   } finally {

@@ -184,3 +184,41 @@ export async function saveContext(
     return { id: record.id };
   });
 }
+/**
+ * Delete an objective or threat. Links to capabilities, threats, initiatives
+ * and deficiencies are removed with it; the linked records themselves stay.
+ */
+export async function deleteContext(
+  actorId: string | null,
+  kind: "objective" | "threat",
+  id: string,
+  revision?: string,
+) {
+  return db().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 2)`;
+    const before =
+      kind === "objective"
+        ? await tx.businessObjective.findUnique({ where: { id } })
+        : await tx.businessThreat.findUnique({ where: { id } });
+    if (!before) throw new HttpError(404, "Record not found");
+    if (revision && revision !== before.updatedAt.toISOString())
+      throw new HttpError(409, "This record changed. Reload before deleting.");
+    if (kind === "objective") {
+      await tx.threatObjective.deleteMany({ where: { objectiveId: id } });
+      await tx.businessObjective.delete({ where: { id } });
+    } else {
+      await tx.businessThreat.delete({ where: { id } });
+    }
+    await tx.changeEvent.create({
+      data: {
+        actorId,
+        entityType:
+          kind === "objective" ? "BusinessObjective" : "BusinessThreat",
+        entityId: id,
+        action: `context.${kind}.deleted`,
+        details: { title: before.title },
+      },
+    });
+    return { id };
+  });
+}

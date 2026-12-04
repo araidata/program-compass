@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RowActions } from "@/components/ui/row-actions";
 import { Badge } from "@/components/ui/badge";
 import { Metric, MetricStrip } from "@/components/ui/metric";
 import { Section } from "@/components/ui/section";
@@ -121,20 +122,27 @@ export function FinanceWorkspace({
     void derived;
     setDraft({ kind: "cost", values });
   }
-  async function saved() {
+  async function saved(
+    message = "Saved scenario planning record; shared baseline records are unchanged.",
+  ) {
     setDraft(null);
     try {
       const r = await fetch("/api/finance", { cache: "no-store" });
       if (!r.ok) throw new Error();
       setData((await r.json()).data);
-      setStatus(
-        "Saved scenario planning record; shared baseline records are unchanged.",
-      );
+      setStatus(message);
       router.refresh();
     } catch {
       setStatus("Saved. Reload to refresh this view.");
     }
   }
+  const deleted = () => void saved("Deleted.");
+  const savedCost = (line: CostLine) =>
+    line.identity === "scenario:reported-baseline"
+      ? undefined
+      : data.rows.find(
+          (r) => r.kind === "cost" && r.values.identity === line.identity,
+        );
   function add(kind: FinanceKind) {
     const draft = newFinanceDraft(
       kind,
@@ -597,13 +605,37 @@ export function FinanceWorkspace({
                     .map((l) => (
                       <Tr key={l.identity}>
                         <Td>
-                          <button
-                            type="button"
-                            className="text-left font-medium text-foreground hover:text-primary hover:underline"
-                            onClick={() => editCost(l)}
-                          >
-                            {l.title}
-                          </button>
+                          <div className="flex items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              className="text-left font-medium text-foreground hover:text-primary hover:underline"
+                              onClick={() => editCost(l)}
+                            >
+                              {l.title}
+                            </button>
+                            {canEdit &&
+                              (() => {
+                                const r = savedCost(l);
+                                return (
+                                  <RowActions
+                                    name={l.title}
+                                    onEdit={() => editCost(l)}
+                                    url={r ? `/api/finance/${r.id}` : undefined}
+                                    body={
+                                      r
+                                        ? { kind: "cost", revision: r.revision }
+                                        : undefined
+                                    }
+                                    warning={
+                                      l.derived
+                                        ? "The shared resource estimate is used again."
+                                        : undefined
+                                    }
+                                    onDeleted={deleted}
+                                  />
+                                );
+                              })()}
+                          </div>
                           <p className="text-meta break-all text-muted-foreground">
                             {l.identity} ·{" "}
                             {l.derived
@@ -614,7 +646,7 @@ export function FinanceWorkspace({
                             {l.source}
                           </p>
                         </Td>
-                        <Td className="whitespace-nowrap">
+                        <Td className="min-w-24">
                           {l.amount ?? "Unknown"} {l.currency} / {l.frequency}
                           {l.saving ? " savings" : ""}
                         </Td>
@@ -692,25 +724,40 @@ export function FinanceWorkspace({
                   {rows
                     .filter((r) => r.kind === "item")
                     .map((r) => (
-                      <li className="px-4 py-2.5" key={r.id}>
-                        <button
-                          type="button"
-                          className="text-left font-medium text-foreground hover:text-primary hover:underline"
-                          onClick={() => edit(r)}
-                        >
-                          {String(r.values.title)}
-                        </button>
-                        <p className="text-meta text-muted-foreground">
-                          {r.values.included
-                            ? "Included"
-                            : "Excluded / deferred"}{" "}
-                          ·{" "}
-                          {String(
-                            r.values.startDate ?? "shared activation date",
-                          )}{" "}
-                          → {String(r.values.endDate ?? "shared end / ongoing")}{" "}
-                          · Consequence: {String(r.values.deferral)}
-                        </p>
+                      <li
+                        className="flex items-start gap-3 px-4 py-2.5"
+                        key={r.id}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <button
+                            type="button"
+                            className="text-left font-medium text-foreground hover:text-primary hover:underline"
+                            onClick={() => edit(r)}
+                          >
+                            {String(r.values.title)}
+                          </button>
+                          <p className="text-meta text-muted-foreground">
+                            {r.values.included
+                              ? "Included"
+                              : "Excluded / deferred"}{" "}
+                            ·{" "}
+                            {String(
+                              r.values.startDate ?? "shared activation date",
+                            )}{" "}
+                            →{" "}
+                            {String(r.values.endDate ?? "shared end / ongoing")}{" "}
+                            · Consequence: {String(r.values.deferral)}
+                          </p>
+                        </div>
+                        {canEdit && (
+                          <RowActions
+                            name={String(r.values.title)}
+                            onEdit={() => edit(r)}
+                            url={`/api/finance/${r.id}`}
+                            body={{ kind: r.kind, revision: r.revision }}
+                            onDeleted={deleted}
+                          />
+                        )}
                       </li>
                     ))}
                 </ul>
@@ -743,7 +790,7 @@ export function FinanceWorkspace({
           ) : (
             <Section
               title="Annual capability targets and projected deficiencies"
-              description={`Actual observations never change from initiative completion. Projection uses the strongest uplift eligible under the scenario method version, capped at ${report.methods.values.projectionCap ?? 5}; unknown actual maturity remains unknown.`}
+              description={`Actual observations never change from improvement completion. Projection uses the strongest uplift eligible under the scenario method version, capped at ${report.methods.values.projectionCap ?? 5}; unknown actual maturity remains unknown.`}
             >
               <DataTable caption="Annual capability targets">
                 <thead>
@@ -839,14 +886,26 @@ export function FinanceWorkspace({
               {rows
                 .filter((r) => r.kind !== "item")
                 .map((r) => (
-                  <li className="text-dense" key={r.id}>
+                  <li
+                    className="flex items-center justify-between gap-3 text-dense"
+                    key={r.id}
+                  >
                     <button
                       type="button"
-                      className="text-primary hover:underline"
+                      className="text-left text-primary hover:underline"
                       onClick={() => edit(r)}
                     >
                       {r.kind} · {String(r.values.title)}
                     </button>
+                    {canEdit && (
+                      <RowActions
+                        name={String(r.values.title)}
+                        onEdit={() => edit(r)}
+                        url={`/api/finance/${r.id}`}
+                        body={{ kind: r.kind, revision: r.revision }}
+                        onDeleted={deleted}
+                      />
+                    )}
                   </li>
                 ))}
             </ul>
@@ -866,6 +925,7 @@ export function FinanceWorkspace({
           title={`${draft.id ? "Edit" : "Add"} ${draft.kind}`}
           endpoint="/api/finance"
           readOnly={!canEdit}
+          onDeleted={deleted}
           onClose={() => setDraft(null)}
           onSaved={() => void saved()}
         >

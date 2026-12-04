@@ -56,7 +56,7 @@ export const planningSteps = [
     first:
       "Record each deficiency on the capability's detail panel, or here with its consequence, owner, and due date.",
     steps: [
-      "Use Deficiencies for a specific gap in a capability. Objectives and initiatives then record which deficiencies they address.",
+      "Use Deficiencies for a specific gap in a capability. Objectives and improvements then record which deficiencies they address.",
       "Use Responsibilities for ongoing work: connect the function, person or position, capability, and requirement drivers.",
       "Reuse the same responsibility across mappings. Add people and positions in Workforce when an owner is missing.",
     ],
@@ -113,7 +113,7 @@ export const planningSteps = [
     result:
       "A technology decision justified against existing coverage and alternatives.",
     next: "/roadmap",
-    nextLabel: "Create the initiative",
+    nextLabel: "Create the improvement",
   },
   {
     id: "initiatives",
@@ -121,7 +121,7 @@ export const planningSteps = [
     area: "Roadmap",
     href: "/roadmap",
     first:
-      "Choose Add initiative and link the objective, capability gap, issue, and resources it will address.",
+      "Choose Add improvement and link the objective, capability gap, issue, and resources it will address.",
     steps: [
       "Set an owner, dates, priority, outcomes, dependencies, effort, and the consequence of deferral.",
       "Investment approval and execution status are separate: approval says whether to fund it; execution says how the work is progressing.",
@@ -141,8 +141,8 @@ export const planningSteps = [
       "Choose Create three-year plan for the guided workflow, or continue a saved scenario to review investments and funding.",
     steps: [
       "The planning guide saves definition, investments, timing, budgets and annual targets in explicit steps. Incomplete inputs remain visible; the first three years are detailed within the five-year horizon.",
-      "Set scenario-specific inclusion and timing. The shared initiative and resource records stay reusable across alternatives.",
-      "Enter annual targets, budget limits, and sourced cost or savings lines. Give each distinct cost one identity; do not enter a resource's same cost again as an initiative cost.",
+      "Set scenario-specific inclusion and timing. The shared improvement and resource records stay reusable across alternatives.",
+      "Enter annual targets, budget limits, and sourced cost or savings lines. Give each distinct cost one identity; do not enter a resource's same cost again as an improvement cost.",
       "Create a second scenario with different timing or funding. Compare annual costs, projected gaps, missed deadlines, and unfunded requirements.",
     ],
     result:
@@ -158,7 +158,7 @@ export const planningSteps = [
     first:
       "Choose an executive or management pack and the scenario you want to explain.",
     steps: [
-      "Review the scope, assumptions, maturity gaps, capacity, initiatives, annual costs, and unresolved deficiencies.",
+      "Review the scope, assumptions, maturity gaps, capacity, improvements, annual costs, and unresolved deficiencies.",
       "Follow source links to correct incomplete inputs. Export the filtered CSV or use Print for a leadership pack.",
       "At a review checkpoint, open Capabilities and choose Capture cycle. Later select that frozen record using Planning cycle, or compare cycles in Capabilities.",
     ],

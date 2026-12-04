@@ -9,6 +9,8 @@ import {
   FALLBACK_PRODUCTIVE_HOURS,
 } from "@/lib/domain/team-capacity";
 import type { Prisma } from "@/generated/prisma/client";
+import { improvementLabor, parsePeriod } from "@/lib/domain/improvements";
+import { loadMethods } from "./methods";
 import { db } from "./db";
 import { HttpError } from "./errors";
 import {
@@ -53,19 +55,21 @@ export async function loadWorkforce(
       client.bauWork.findMany({
         orderBy: [{ hoursPerYear: "desc" }, { id: "asc" }],
       }),
-      client.initiativeTeamEffort.findMany({
-        include: {
-          initiative: {
-            select: {
-              title: true,
-              status: true,
-              startDate: true,
-              endDate: true,
-            },
-          },
+      client.initiative.findMany({
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          startDate: true,
+          endDate: true,
+          teamId: true,
+          effortHours: true,
+          targetPeriod: true,
+          teamEfforts: true,
         },
       }),
     ]);
+    const fiscalStartMonth = (await loadMethods()).values.fiscalStartMonth;
     const date = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
     const parsedAssessments = assessments.map((a) => ({
       ...a,
@@ -100,21 +104,47 @@ export async function loadWorkforce(
         active: b.active,
         revision: b.updatedAt.toISOString(),
       })),
-      teamEfforts: efforts.map((e) => ({
-        initiativeId: e.initiativeId,
-        initiativeTitle: e.initiative.title,
-        initiativeStatus: e.initiative.status,
-        teamId: e.teamId,
-        hours: Number(e.hours),
-        notes: e.notes,
-        ...effectiveEffortDates(
-          { startDate: date(e.startDate), endDate: date(e.endDate) },
-          {
-            startDate: date(e.initiative.startDate),
-            endDate: date(e.initiative.endDate),
-          },
-        ),
-      })),
+      // Every improvement's labor, breakdown or simple team estimate, through
+      // the shared labor rule. Undated work falls in its desired period.
+      teamEfforts: efforts.flatMap((i) => {
+        const period = parsePeriod(i.targetPeriod, fiscalStartMonth);
+        const fallback = {
+          startDate: date(i.startDate) ?? period?.start ?? null,
+          endDate: date(i.endDate) ?? period?.end ?? null,
+        };
+        const labor = improvementLabor({
+          teamId: i.teamId,
+          effortHours: i.effortHours == null ? null : Number(i.effortHours),
+          teamEfforts: i.teamEfforts.map((e) => ({
+            teamId: e.teamId,
+            role: e.role,
+            hours: Number(e.hours),
+          })),
+        });
+        return labor.lines
+          .filter((l): l is typeof l & { teamId: string } => !!l.teamId)
+          .map((l, n) => {
+            const row = i.teamEfforts[n];
+            return {
+              initiativeId: i.id,
+              initiativeTitle: i.title,
+              initiativeStatus: i.status,
+              teamId: l.teamId,
+              role: l.role,
+              hours: l.hours,
+              notes: labor.basis === "breakdown" ? (row?.notes ?? "") : "",
+              ...effectiveEffortDates(
+                labor.basis === "breakdown"
+                  ? {
+                      startDate: date(row.startDate),
+                      endDate: date(row.endDate),
+                    }
+                  : { startDate: null, endDate: null },
+                fallback,
+              ),
+            };
+          });
+      }),
       connectedPlan: await (async () => {
         const receipt = await client.changeEvent.findFirst({
           where: { action: "acme.plan.linked" },

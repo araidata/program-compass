@@ -62,6 +62,8 @@ export function toView(
     planningDecision: record.planningDecision,
     businessRationale: record.businessRationale,
     planningAction: record.planningAction,
+    targetState: record.targetState,
+    targetPeriod: record.targetPeriod,
     lastReviewed: day(record.lastReviewed),
     components: componentsSchema.parse(record.components),
     id: record.id,
@@ -238,6 +240,7 @@ export async function updateCapability(
     const details: Record<string, unknown> = { ...input };
     if ("rationale" in details) details.rationale = "changed";
     if ("description" in details) details.description = "changed";
+    if ("targetState" in details) details.targetState = "changed";
     await tx.changeEvent.create({
       data: {
         actorId,

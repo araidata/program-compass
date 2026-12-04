@@ -1,19 +1,19 @@
 "use client";
 import { FrameworkLinks } from "./framework-links";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { MaturityBar, MaturityLegend } from "@/components/analytics/visuals";
+import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react";
+import { MaturityBar } from "@/components/analytics/visuals";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Kbd } from "@/components/ui/kbd";
-import { pillars } from "@/lib/pillars";
+import { InlineRename } from "@/components/ui/inline-rename";
 import { groupName } from "@/lib/domain/catalogue";
 import { levelName as defaultLevelName } from "@/lib/domain/maturity";
 import { useHistorical } from "@/components/planning/historical-provider";
@@ -21,11 +21,23 @@ import { useMethods } from "@/components/planning/method-provider";
 import { gap, type CapabilityView } from "@/lib/domain/capabilities";
 import { PlanningLinks } from "./planning-links";
 import { ContextLinks } from "./context-links";
-import { RatingInput } from "./rating-input";
-import { GapValue, PillarDots, ReviewBadge } from "./format";
-import { AssessmentFields } from "./assessment-fields";
-import { DeficienciesSection } from "./deficiencies-section";
+import { GapValue } from "./format";
 import type { CapabilityPatch } from "./capability-workspace";
+import { cn } from "@/lib/utils";
+import {
+  capabilitySummary,
+  improvementFromRow,
+  technologyFromRow,
+} from "@/lib/domain/improvements";
+import { AssessmentTab, Disclosure } from "./assessment-tab";
+import { DeficienciesTab } from "./deficiencies-tab";
+import { ImprovementsTab } from "./improvements-tab";
+import { PlanningSummary } from "./planning-summary";
+import {
+  rowsOf,
+  useCapabilityPlanning,
+  type CapabilityPlanning,
+} from "./use-capability-planning";
 
 export type FunctionGroup = {
   key: string;
@@ -84,83 +96,13 @@ function describe(entry: HistoryEntry, levelName = defaultLevelName): string {
   return parts.join(", ") || "Updated";
 }
 
-function Section({
-  title,
-  children,
-  aside,
-}: {
-  title: string;
-  children: React.ReactNode;
-  aside?: React.ReactNode;
-}) {
-  return (
-    <section className="border-t border-hairline px-6 py-5">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="text-section font-semibold text-foreground">{title}</h3>
-        {aside}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Field({
-  label,
-  children,
-  wide = false,
-}: {
-  label: string;
-  children: React.ReactNode;
-  wide?: boolean;
-}) {
-  return (
-    <label className={wide ? "col-span-2 block" : "block"}>
-      <span className="mb-1 block text-meta font-medium text-muted-foreground">
-        {label}
-      </span>
-      {children}
-    </label>
-  );
-}
-
-function TextArea({
-  value,
-  onCommit,
-  disabled,
-  placeholder,
-  label,
-}: {
-  value: string | null;
-  onCommit: (value: string | null) => void;
-  disabled: boolean;
-  placeholder: string;
-  label: string;
-}) {
-  const [draft, setDraft] = useState(value ?? "");
-  const [synced, setSynced] = useState(value);
-  if (synced !== value) {
-    setSynced(value);
-    setDraft(value ?? "");
-  }
-  return (
-    <textarea
-      aria-label={label}
-      value={draft}
-      disabled={disabled}
-      placeholder={placeholder}
-      rows={3}
-      maxLength={4000}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => {
-        const next = draft.trim() === "" ? null : draft.trim();
-        if (next !== (value ?? null)) onCommit(next);
-      }}
-      className="form-input resize-y text-dense leading-relaxed disabled:bg-muted/40"
-    />
-  );
-}
-
-const selectClass = "form-input h-8 py-0 text-dense disabled:bg-muted/40";
+type Tab = "assessment" | "deficiencies" | "improvements";
+const tabs: { id: Tab; label: string }[] = [
+  { id: "assessment", label: "Assessment" },
+  { id: "deficiencies", label: "Deficiencies" },
+  { id: "improvements", label: "Improvements" },
+];
+const WIDE_KEY = "pc.capabilityPanel.wide";
 
 export function CapabilityPanel({
   capability,
@@ -183,6 +125,19 @@ export function CapabilityPanel({
   onStep?: (delta: number) => void;
   position?: { index: number; total: number } | null;
 }) {
+  // Kept here so the selected tab survives moving between capabilities.
+  const [tab, setTab] = useState<Tab>("assessment");
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setWide(window.localStorage.getItem(WIDE_KEY) === "1");
+  }, []);
+  const toggleWide = () => {
+    setWide((w) => {
+      window.localStorage.setItem(WIDE_KEY, w ? "0" : "1");
+      return !w;
+    });
+  };
   return (
     <Sheet
       open={capability != null}
@@ -190,11 +145,15 @@ export function CapabilityPanel({
     >
       <SheetContent
         side="right"
-        className="gap-0 overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[min(1040px,85vw)]"
+        className={cn(
+          "gap-0 overflow-hidden p-0 data-[side=right]:w-full",
+          wide
+            ? "data-[side=right]:sm:max-w-[min(1680px,96vw)]"
+            : "data-[side=right]:sm:max-w-[min(1040px,85vw)]",
+        )}
       >
         {capability ? (
-          <PanelBody
-            key={capability.id}
+          <PanelShell
             capability={capability}
             functions={functions}
             people={people}
@@ -203,6 +162,10 @@ export function CapabilityPanel({
             onUpdate={(patch) => onUpdate(capability.id, patch)}
             onStep={onStep}
             position={position}
+            tab={tab}
+            setTab={setTab}
+            wide={wide}
+            toggleWide={toggleWide}
           />
         ) : null}
       </SheetContent>
@@ -210,16 +173,13 @@ export function CapabilityPanel({
   );
 }
 
-function PanelBody({
-  capability: item,
-  functions,
-  people,
-  canEdit,
-  now,
-  onUpdate,
-  onStep,
-  position,
-}: {
+/** Mounted while the sheet is open; planning data is loaded once and shared by all tabs. */
+function PanelShell(props: Omit<PanelProps, "planning">) {
+  const planning = useCapabilityPlanning();
+  return <PanelBody key={props.capability.id} {...props} planning={planning} />;
+}
+
+type PanelProps = {
   capability: CapabilityView;
   functions: FunctionGroup[];
   people: { id: string; name: string }[];
@@ -228,10 +188,31 @@ function PanelBody({
   onUpdate: (patch: CapabilityPatch) => void;
   onStep?: (delta: number) => void;
   position: { index: number; total: number } | null;
-}) {
+  tab: Tab;
+  setTab: (tab: Tab) => void;
+  wide: boolean;
+  toggleWide: () => void;
+  planning: CapabilityPlanning;
+};
+
+function PanelBody({
+  capability: item,
+  functions,
+  people,
+  canEdit,
+  onUpdate,
+  onStep,
+  position,
+  tab,
+  setTab,
+  wide,
+  toggleWide,
+  planning,
+}: PanelProps) {
   const historical = useHistorical();
-  const { levelName, levels } = useMethods();
+  const { levelName, values: methodValues } = useMethods();
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
   useEffect(() => {
     if (!onStep) return;
     const onKey = (event: KeyboardEvent) => {
@@ -254,10 +235,9 @@ function PanelBody({
     item.riskExposure,
     item.planningPriority,
     item.planningDecision,
-    item.functionalOwner,
     item.operationalOwner,
-    item.businessRationale,
-    item.planningAction,
+    item.targetState,
+    item.targetPeriod,
     item.name,
     item.description,
     item.indicators,
@@ -316,379 +296,313 @@ function PanelBody({
         .slice(0, 30)
     : history;
   const disabled = !canEdit;
-  return (
-    <div className="flex min-h-full flex-col">
-      <header className="sticky top-0 z-10 border-b border-hairline bg-popover px-6 pt-4 pb-4 pr-14">
-        <div className="flex items-center gap-2 text-meta text-muted-foreground">
-          <span className="truncate">{groupName(item.groupCode)}</span>
-          {onStep && position ? (
-            <span className="ml-auto flex items-center gap-1">
-              <span className="mr-1 tabular">
-                {position.index + 1} of {position.total}
-              </span>
-              <Tooltip
-                content={
-                  <>
-                    Previous capability <Kbd>K</Kbd>
-                  </>
-                }
-              >
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Previous capability"
-                  disabled={position.index === 0}
-                  onClick={() => onStep(-1)}
+  const { data, plan } = planning;
+  const deficiencyCount = rowsOf(data, "issue", item.id).length;
+  const improvementCount = rowsOf(data, "initiative", item.id).length;
+  const summary = useMemo(
+    () =>
+      data
+        ? capabilitySummary({
+            capabilityId: item.id,
+            targetPeriod: item.targetPeriod ?? null,
+            targetDate: item.targetDate,
+            gap: gap(item),
+            improvements: rowsOf(data, "initiative").map(improvementFromRow),
+            technologies: rowsOf(data, "technology").map(technologyFromRow),
+            forecasts: plan?.forecasts ?? {},
+            fiscalStartMonth: methodValues.fiscalStartMonth,
+          })
+        : null,
+    [data, plan, item, methodValues.fiscalStartMonth],
+  );
+  const team = functions
+    .flatMap((g) => g.functions)
+    .find((f) => f.id === item.accountableFunctionId);
+  const saveLabel =
+    planning.saveState === "saving"
+      ? "Saving…"
+      : planning.saveState === "error"
+        ? planning.error || "Save failed"
+        : planning.saveState === "saved"
+          ? "Saved"
+          : "";
+  const openImprovement = (id: string) => {
+    setExpanded(id);
+    setTab("improvements");
+  };
+
+  const secondary = (
+    <>
+      <Disclosure title="Framework mappings">
+        <FrameworkLinks capabilityId={item.id} />
+      </Disclosure>
+      <Disclosure title="Business context" hint="Objectives and threats">
+        <ContextLinks capabilityId={item.id} />
+      </Disclosure>
+      <Disclosure title="Responsibilities and technology">
+        <PlanningLinks capabilityId={item.id} />
+      </Disclosure>
+      <Disclosure
+        title={historical ? "Captured record history" : "Record history"}
+      >
+        <div className="px-6">
+          {visibleHistory == null ? (
+            <p className="text-dense text-muted-foreground">Loading history…</p>
+          ) : visibleHistory.length === 0 ? (
+            <p className="text-dense text-muted-foreground">
+              No changes recorded.
+            </p>
+          ) : (
+            <ol className="space-y-2">
+              {visibleHistory.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="grid grid-cols-[88px_1fr] gap-3 text-dense"
                 >
-                  <ChevronLeft />
-                </Button>
-              </Tooltip>
-              <Tooltip
-                content={
-                  <>
-                    Next capability <Kbd>J</Kbd>
-                  </>
-                }
-              >
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Next capability"
-                  disabled={position.index >= position.total - 1}
-                  onClick={() => onStep(1)}
-                >
-                  <ChevronRight />
-                </Button>
-              </Tooltip>
-            </span>
-          ) : null}
+                  <time
+                    dateTime={entry.at}
+                    className="text-muted-foreground tabular"
+                  >
+                    {entry.at.slice(0, 10)}
+                  </time>
+                  <span>
+                    {describe(entry, levelName)}
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {entry.actor ?? "System"}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
-        <SheetTitle className="mt-1.5 text-title font-semibold">
-          {item.name}
+      </Disclosure>
+    </>
+  );
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="shrink-0 border-b border-hairline bg-popover px-6 pt-3 pb-2.5 pr-14">
+        <div className="flex items-center gap-2 text-meta text-muted-foreground">
+          <span className="truncate">
+            {groupName(item.groupCode)} · {item.code}
+          </span>
+          {saveLabel && (
+            <span
+              role="status"
+              className={cn(
+                "ml-2",
+                planning.saveState === "error" && "text-critical",
+              )}
+            >
+              {saveLabel}
+            </span>
+          )}
+          <span className="ml-auto flex items-center gap-1">
+            {onStep && position ? (
+              <>
+                <span className="mr-1 tabular">
+                  {position.index + 1} of {position.total}
+                </span>
+                <Tooltip
+                  content={
+                    <>
+                      Previous capability <Kbd>K</Kbd>
+                    </>
+                  }
+                >
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Previous capability"
+                    disabled={position.index === 0}
+                    onClick={() => onStep(-1)}
+                  >
+                    <ChevronLeft />
+                  </Button>
+                </Tooltip>
+                <Tooltip
+                  content={
+                    <>
+                      Next capability <Kbd>J</Kbd>
+                    </>
+                  }
+                >
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Next capability"
+                    disabled={position.index >= position.total - 1}
+                    onClick={() => onStep(1)}
+                  >
+                    <ChevronRight />
+                  </Button>
+                </Tooltip>
+              </>
+            ) : null}
+            <Tooltip content={wide ? "Narrower panel" : "Wider panel"}>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={wide ? "Narrow the panel" : "Widen the panel"}
+                aria-pressed={wide}
+                onClick={toggleWide}
+              >
+                {wide ? <Minimize2 /> : <Maximize2 />}
+              </Button>
+            </Tooltip>
+          </span>
+        </div>
+        <SheetTitle className="mt-1 text-section font-semibold">
+          <InlineRename
+            key={item.id}
+            value={item.name}
+            label="capability name"
+            disabled={disabled}
+            onSave={(name) => onUpdate({ name })}
+          />
         </SheetTitle>
-        <SheetDescription className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-          <PillarDots keys={item.pillarKeys} />
-          <ReviewBadge capability={item} now={now} />
-        </SheetDescription>
-      </header>
-
-      <section aria-label="Maturity profile" className="px-6 pt-5 pb-1">
-        <dl className="grid grid-cols-3 gap-4">
-          <div>
-            <dt className="text-meta font-medium text-muted-foreground">
-              Current
-            </dt>
-            <dd className="mt-1 text-metric font-semibold tabular">
-              {item.applicable && item.currentLevel != null
-                ? item.currentLevel
-                : "—"}
-              <span className="ml-1.5 text-dense font-normal text-muted-foreground">
-                {item.applicable && item.currentLevel != null
-                  ? levelName(item.currentLevel)
-                  : "Not assessed"}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt className="text-meta font-medium text-muted-foreground">
-              Target
-            </dt>
-            <dd className="mt-1 text-metric font-semibold tabular">
-              {item.applicable && item.targetLevel != null
-                ? item.targetLevel
-                : "—"}
-              <span className="ml-1.5 text-dense font-normal text-muted-foreground">
-                {item.applicable && item.targetLevel != null
-                  ? levelName(item.targetLevel)
-                  : "Not set"}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt className="text-meta font-medium text-muted-foreground">Gap</dt>
-            <dd className="mt-1 text-metric tabular">
-              <GapValue value={gap(item)} />
-            </dd>
-          </div>
-        </dl>
-        <MaturityBar
-          className="mt-4"
-          current={item.applicable ? item.currentLevel : null}
-          target={item.applicable ? item.targetLevel : null}
-          scale
-        />
-        <MaturityLegend className="mt-2" />
-      </section>
-
-      <Section title="Assessment">
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-          <div>
-            <span className="mb-1.5 block text-meta font-medium text-muted-foreground">
-              Current maturity
-            </span>
-            <RatingInput
-              value={item.currentLevel}
-              onChange={(value) => onUpdate({ currentLevel: value })}
-              label="Current maturity"
-              disabled={disabled || !item.applicable}
-              size="md"
-            />
-          </div>
-          <div>
-            <span className="mb-1.5 block text-meta font-medium text-muted-foreground">
-              Target maturity
-            </span>
-            <RatingInput
-              value={item.targetLevel}
-              onChange={(value) => onUpdate({ targetLevel: value })}
-              label="Target maturity"
-              disabled={disabled || !item.applicable}
-              size="md"
-            />
-          </div>
-          <LevelDefinition
+        <SheetDescription
+          render={<div />}
+          className="mt-2 flex items-center gap-x-5 gap-y-1 text-meta"
+        >
+          <Stat label="Current">
+            {item.applicable && item.currentLevel != null
+              ? `${item.currentLevel} ${levelName(item.currentLevel)}`
+              : "Not assessed"}
+          </Stat>
+          <Stat label="Target">
+            {item.applicable && item.targetLevel != null
+              ? `${item.targetLevel} ${levelName(item.targetLevel)}`
+              : "Not set"}
+          </Stat>
+          <Stat label="Gap">
+            <GapValue value={gap(item)} />
+          </Stat>
+          <Stat label="Team">{team?.name ?? "Unassigned"}</Stat>
+          <Stat label="Risk">{item.riskExposure ?? "Not Assessed"}</Stat>
+          <MaturityBar
+            className="ml-auto w-40 shrink-0"
+            size="sm"
             current={item.applicable ? item.currentLevel : null}
             target={item.applicable ? item.targetLevel : null}
-            levels={levels}
           />
-          <Field label="Confidence">
-            <select
-              value={item.confidence ?? ""}
-              disabled={disabled}
-              onChange={(event) =>
-                onUpdate({
-                  confidence: (event.target.value ||
-                    null) as CapabilityView["confidence"],
-                })
-              }
-              className={selectClass}
-            >
-              <option value="">Not stated</option>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </select>
-          </Field>
-          <Field label="Review state">
-            <select
-              value={item.reviewState}
-              disabled={disabled}
-              onChange={(event) =>
-                onUpdate({
-                  reviewState: event.target
-                    .value as CapabilityView["reviewState"],
-                })
-              }
-              className={selectClass}
-            >
-              <option value="draft">Draft</option>
-              <option value="submitted">Submitted</option>
-              <option value="reviewed">Reviewed</option>
-            </select>
-          </Field>
-          <Field label="Rationale and observations" wide>
-            <TextArea
-              label="Rationale and observations"
-              value={item.rationale}
-              disabled={disabled}
-              placeholder="Why this level? What evidence or observations support it?"
-              onCommit={(value) => onUpdate({ rationale: value })}
-            />
-          </Field>
-          <p className="col-span-2 text-meta text-muted-foreground">
-            {item.assessedAt
-              ? `Last assessed ${item.assessedAt.slice(0, 10)}${item.assessedByName ? ` by ${item.assessedByName}` : ""}.`
-              : "Not assessed yet."}
-          </p>
-        </div>
-      </Section>
-
-      <ContextLinks capabilityId={item.id} />
-      <PlanningLinks capabilityId={item.id} />
-      <Section title="Direction and ownership">
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-          <Field label="Accountable person">
-            <select
-              className={selectClass}
-              disabled={disabled}
-              value={item.ownerPersonId ?? ""}
-              onChange={(e) =>
-                onUpdate({ ownerPersonId: e.target.value || null })
-              }
-            >
-              <option value="">Unassigned</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Accountable team">
-            <select
-              value={item.accountableFunctionId ?? ""}
-              disabled={disabled}
-              onChange={(event) =>
-                onUpdate({ accountableFunctionId: event.target.value || null })
-              }
-              className={selectClass}
-            >
-              <option value="">No owner</option>
-              {functions.map((pillar) => (
-                <optgroup key={pillar.key} label={pillar.name}>
-                  {pillar.functions.map((fn) => (
-                    <option key={fn.id} value={fn.id}>
-                      {fn.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </Field>
-          <Field label="Target date">
-            <input
-              type="date"
-              value={item.targetDate ?? ""}
-              disabled={disabled}
-              onChange={(event) =>
-                onUpdate({ targetDate: event.target.value || null })
-              }
-              className={selectClass}
-            />
-          </Field>
-          <fieldset className="col-span-2">
-            <legend className="mb-1 text-meta font-medium text-muted-foreground">
-              Pillars involved
-            </legend>
-            <div className="flex flex-wrap gap-4">
-              {pillars.map((pillar) => {
-                const checked = item.pillarKeys.includes(pillar.id);
-                return (
-                  <label
-                    key={pillar.id}
-                    className="flex items-center gap-1.5 text-dense"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={
-                        disabled || (checked && item.pillarKeys.length === 1)
-                      }
-                      onChange={() =>
-                        onUpdate({
-                          pillarKeys: checked
-                            ? item.pillarKeys.filter((key) => key !== pillar.id)
-                            : pillars
-                                .map((entry) => entry.id)
-                                .filter(
-                                  (key) =>
-                                    key === pillar.id ||
-                                    item.pillarKeys.includes(key),
-                                ),
-                        })
-                      }
-                    />
-                    {pillar.name}
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-          <label className="col-span-2 flex items-center gap-2 text-dense">
-            <input
-              type="checkbox"
-              checked={item.applicable}
-              disabled={disabled}
-              onChange={(event) =>
-                onUpdate({ applicable: event.target.checked })
-              }
-            />
-            Applicable to this organization
-          </label>
-        </div>
-      </Section>
-
-      <AssessmentFields item={item} disabled={disabled} onUpdate={onUpdate} />
-
-      <DeficienciesSection capabilityId={item.id} canEdit={canEdit} />
-
-      <FrameworkLinks capabilityId={item.id} />
-
-      <Section
-        title={historical ? "Captured record history" : "Live record history"}
+        </SheetDescription>
+      </header>
+      <div
+        role="tablist"
+        aria-label="Capability sections"
+        className="flex shrink-0 gap-1 border-b border-hairline bg-popover px-5"
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+          const i = tabs.findIndex((t) => t.id === tab);
+          const next =
+            tabs[
+              (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length
+            ];
+          setTab(next.id);
+          document.getElementById(`capability-tab-${next.id}`)?.focus();
+        }}
       >
-        {visibleHistory == null ? (
-          <p className="text-dense text-muted-foreground">Loading history…</p>
-        ) : visibleHistory.length === 0 ? (
-          <p className="text-dense text-muted-foreground">
-            No changes recorded.
-          </p>
-        ) : (
-          <ol className="space-y-2">
-            {visibleHistory.map((entry) => (
-              <li
-                key={entry.id}
-                className="grid grid-cols-[88px_1fr] gap-3 text-dense"
-              >
-                <time
-                  dateTime={entry.at}
-                  className="text-muted-foreground tabular"
-                >
-                  {entry.at.slice(0, 10)}
-                </time>
-                <span>
-                  {describe(entry, levelName)}
-                  <span className="text-muted-foreground">
-                    {" "}
-                    · {entry.actor ?? "System"}
-                  </span>
+        {tabs.map((t) => {
+          const count =
+            t.id === "deficiencies"
+              ? deficiencyCount
+              : t.id === "improvements"
+                ? improvementCount
+                : null;
+          return (
+            <button
+              key={t.id}
+              id={`capability-tab-${t.id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              aria-controls={`capability-panel-${t.id}`}
+              tabIndex={tab === t.id ? 0 : -1}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                "-mb-px border-b-2 px-3 py-2 text-dense font-medium transition-colors",
+                tab === t.id
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.label}
+              {count != null && data ? (
+                <span className="ml-1.5 rounded bg-muted px-1.5 py-px text-meta tabular text-muted-foreground">
+                  {count}
                 </span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </Section>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* All tabs stay mounted so drafts survive switching tabs. */}
+        <div
+          role="tabpanel"
+          id="capability-panel-assessment"
+          aria-labelledby="capability-tab-assessment"
+          hidden={tab !== "assessment"}
+        >
+          <AssessmentTab
+            item={item}
+            functions={functions}
+            people={people}
+            disabled={disabled}
+            onUpdate={onUpdate}
+            readyForReassessment={summary?.readyForReassessment ?? false}
+            currentQ={plan?.currentQ ?? null}
+            secondary={secondary}
+          />
+        </div>
+        <div
+          role="tabpanel"
+          id="capability-panel-deficiencies"
+          aria-labelledby="capability-tab-deficiencies"
+          hidden={tab !== "deficiencies"}
+        >
+          <DeficienciesTab
+            item={item}
+            planning={planning}
+            canEdit={canEdit}
+            onOpenImprovement={openImprovement}
+          />
+        </div>
+        <div
+          role="tabpanel"
+          id="capability-panel-improvements"
+          aria-labelledby="capability-tab-improvements"
+          hidden={tab !== "improvements"}
+        >
+          <ImprovementsTab
+            item={item}
+            planning={planning}
+            canEdit={canEdit}
+            expanded={expanded}
+            setExpanded={setExpanded}
+            fiscalStartMonth={methodValues.fiscalStartMonth}
+          />
+        </div>
+      </div>
+      <PlanningSummary summary={summary} loading={!data && !planning.error} />
     </div>
   );
 }
 
-function LevelDefinition({
-  current,
-  target,
-  levels,
+function Stat({
+  label,
+  children,
 }: {
-  current: number | null;
-  target: number | null;
-  levels: readonly { level: number; name: string; definition: string }[];
+  label: string;
+  children: React.ReactNode;
 }) {
-  const rows = [
-    { label: "Current", level: current },
-    { label: "Target", level: target },
-  ].filter((r) => r.level != null);
-  if (!rows.length) return null;
   return (
-    <dl className="col-span-2 space-y-1.5 rounded-md bg-muted/60 px-3 py-2.5 text-dense">
-      {rows.map((r) => {
-        const entry = levels.find((l) => l.level === r.level);
-        return (
-          <div key={r.label} className="grid grid-cols-[4rem_1fr] gap-2">
-            <dt className="text-meta font-medium text-muted-foreground">
-              {r.label}
-            </dt>
-            <dd className="text-foreground">
-              <span className="font-medium">
-                {r.level} {entry?.name}
-              </span>
-              {entry?.definition ? (
-                <span className="text-muted-foreground">
-                  {" "}
-                  — {entry.definition}
-                </span>
-              ) : null}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
+    <span className="flex min-w-0 items-baseline gap-1.5">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="truncate font-medium text-foreground">{children}</span>
+    </span>
   );
 }

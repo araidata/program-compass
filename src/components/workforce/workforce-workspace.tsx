@@ -10,6 +10,7 @@ import { useUrlFilters, useHydrated } from "@/components/use-url-filters";
 import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DeleteRecordButton } from "@/components/planning/delete-record-button";
+import { RowActions } from "@/components/ui/row-actions";
 import { Badge } from "@/components/ui/badge";
 import { Metric, MetricStrip } from "@/components/ui/metric";
 import { Section } from "@/components/ui/section";
@@ -441,6 +442,11 @@ export function WorkforceWorkspace({
               <Th>Incumbent</Th>
               <Th align="right">FTE</Th>
               <Th align="right">Annual cost</Th>
+              {canEdit && (
+                <Th className="w-16" align="right">
+                  <span className="sr-only">Actions</span>
+                </Th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -503,11 +509,25 @@ export function WorkforceWorkspace({
                     `${p.annualCost.toLocaleString("en-US")} ${p.currency}`
                   )}
                 </Td>
+                {canEdit && (
+                  <Td align="right">
+                    <RowActions
+                      name={p.title}
+                      onEdit={() => {
+                        setError("");
+                        setDraft({ kind: "position", value: { ...p } });
+                      }}
+                      url={`/api/workforce/${p.id}`}
+                      body={{ kind: "position", revision: p.revision }}
+                      onDeleted={() => void reload("Deleted")}
+                    />
+                  </Td>
+                )}
               </Tr>
             ))}
             {!visiblePositions.length && (
               <EmptyRow
-                colSpan={7}
+                colSpan={canEdit ? 8 : 7}
                 title="No matching positions"
                 description="Add authorized or proposed positions to begin resource planning."
               />
@@ -523,6 +543,11 @@ export function WorkforceWorkspace({
               <Th>Reports to</Th>
               <Th>State</Th>
               <Th>Assigned capabilities</Th>
+              {canEdit && (
+                <Th className="w-16" align="right">
+                  <span className="sr-only">Actions</span>
+                </Th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -573,11 +598,25 @@ export function WorkforceWorkspace({
                     direct
                   </button>
                 </Td>
+                {canEdit && (
+                  <Td align="right">
+                    <RowActions
+                      name={p.name}
+                      onEdit={() => {
+                        setError("");
+                        setDraft({ kind: "person", value: { ...p } });
+                      }}
+                      url={`/api/workforce/${p.id}`}
+                      body={{ kind: "person", revision: p.revision }}
+                      onDeleted={() => void reload("Deleted")}
+                    />
+                  </Td>
+                )}
               </Tr>
             ))}
             {!people.length && (
               <EmptyRow
-                colSpan={5}
+                colSpan={canEdit ? 6 : 5}
                 title="No matching people"
                 description="Add personnel to assign accountability."
               />

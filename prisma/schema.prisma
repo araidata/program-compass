@@ -123,6 +123,7 @@ model OrganizationalFunction {
   active         Boolean      @default(true)
   positions      Position[]
   initiativeEfforts InitiativeTeamEffort[]
+  improvements   Initiative[] @relation("ImprovementTeam")
 
   @@unique([pillarId, name])
 }
@@ -186,6 +187,10 @@ model Capability {
   planningAction String?
   lastReviewed DateTime? @db.Date
   components Json @default("[]")
+  // What the capability looks like at target maturity; current state is `rationale`.
+  targetState String?
+  // Desired period ("Q4 2027", "FY2028"); targetDate is kept in step with its end.
+  targetPeriod String?
  annualTargets AnnualCapabilityTarget[]
  financialCosts FinancialCost[]
  workActivities WorkActivity[]
@@ -421,8 +426,10 @@ model InitiativeTeamEffort {
   startDate    DateTime?              @db.Date
   endDate      DateTime?              @db.Date
   notes        String                 @default("")
+  // Optional role within the team ("Security Architect"); blank means the team as a whole.
+  role         String                 @default("")
 
-  @@id([initiativeId, teamId])
+  @@id([initiativeId, teamId, role])
   @@index([teamId])
 }
 
@@ -572,6 +579,7 @@ model PlanningIssue {
  openedDate DateTime @db.Date
  dueDate DateTime? @db.Date
  status String @default("open")
+ risk String @default("Not Assessed")
  createdAt DateTime @default(now())
  updatedAt DateTime @updatedAt
  capabilities Capability[]
@@ -592,7 +600,14 @@ model Initiative {
  ownerId String?
  owner Person? @relation(fields:[ownerId],references:[id],onDelete:SetNull)
  investmentState String @default("proposed")
- status String @default("planned")
+ status String @default("proposed")
+ // Responsible team; with effortHours it is the simple labor estimate.
+ teamId String?
+ team OrganizationalFunction? @relation("ImprovementTeam", fields:[teamId], references:[id], onDelete:SetNull)
+ // Desired completion period ("Q1 2027", "FY2028"); forecasts are calculated, never stored here.
+ targetPeriod String?
+ // Ongoing operational hours per month once operational; negative values are savings.
+ recurringHoursPerMonth Decimal? @db.Decimal(10,2)
  priority Int @default(3)
  startDate DateTime? @db.Date
  endDate DateTime? @db.Date
@@ -611,6 +626,7 @@ model Initiative {
  dependencies Initiative[] @relation("InitiativeDependencies")
  dependents Initiative[] @relation("InitiativeDependencies")
  teamEfforts InitiativeTeamEffort[]
+ @@index([teamId])
 }
 
 model InitiativeCapability {
@@ -620,6 +636,8 @@ model InitiativeCapability {
  capability Capability @relation(fields:[capabilityId],references:[id],onDelete:Restrict)
  uplift Int @default(0)
  rationale String
+ // False marks a longer-term enhancement not needed to reach the current target.
+ requiredForTarget Boolean @default(true)
  @@id([initiativeId,capabilityId])
 }
 
@@ -649,6 +667,9 @@ model Technology {
  annualLicenseCost Decimal? @db.Decimal(16,2)
  annualOperatingCost Decimal? @db.Decimal(16,2)
  implementationCost Decimal? @db.Decimal(16,2)
+ // Candidate products [{name, oneTimeCost, annualCost, notes}]; only the selected one is costed.
+ productOptions Json @default("[]")
+ selectedOption String?
  currency String @default("USD")
  createdAt DateTime @default(now())
  updatedAt DateTime @updatedAt

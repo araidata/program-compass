@@ -502,19 +502,19 @@ export function PlanBuilder({
               {step === 2 && (
                 <>
                   <p>
-                    Select existing initiatives and resources. Shared baseline
-                    costs remain visible; selecting linked initiatives does not
+                    Select existing improvements and resources. Shared baseline
+                    costs remain visible; selecting linked improvements does not
                     automatically fund their resource needs.
                   </p>
                   {!resources.length && (
                     <ChartEmpty>
-                      No shared investments exist yet. Add an initiative,
+                      No shared investments exist yet. Add an improvement,
                       proposed position or technology, then return to this plan.
                     </ChartEmpty>
                   )}
                   <div className="flex gap-4">
                     <ScopedLink href="/roadmap" className="text-link underline">
-                      Manage initiatives
+                      Manage improvements
                     </ScopedLink>
                     <ScopedLink
                       href="/workforce"
@@ -603,7 +603,7 @@ export function PlanBuilder({
                           </label>
                         </div>
                         <small className="chart-note">
-                          Initiative completion does not end recurring service
+                          Improvement completion does not end recurring service
                           costs.
                         </small>
                       </section>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RowActions } from "@/components/ui/row-actions";
 import { Badge } from "@/components/ui/badge";
 import { Metric, MetricStrip } from "@/components/ui/metric";
 import { Section } from "@/components/ui/section";
@@ -366,7 +367,7 @@ export function PlanningWorkspace({
       {isGaps ? (
         <Section
           title="Planned maturity coverage"
-          description={`Configured eligible initiative states only; strongest uplift per capability, capped at ${methods.values.projectionCap ?? 5}. Completed work does not change observed maturity. Unknown current scores remain unknown.`}
+          description={`Configured eligible improvement states only; strongest uplift per capability, capped at ${methods.values.projectionCap ?? 5}. Completed work does not change observed maturity. Unknown current scores remain unknown.`}
         >
           <DataTable caption="Planned maturity coverage by capability">
             <thead>
@@ -451,6 +452,11 @@ export function PlanningWorkspace({
               <Th>Status</Th>
               <Th>Capabilities</Th>
               <Th className="w-[20%]">Planning flags</Th>
+              {canEdit && (
+                <Th className="w-16" align="right">
+                  <span className="sr-only">Actions</span>
+                </Th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -519,7 +525,13 @@ export function PlanningWorkspace({
                                   )?.label ?? "Team",
                               )
                               .join(", ")}`
-                          : " · no team assigned"}
+                          : r.values.teamId
+                            ? ` · ${
+                                data.options.teams?.find(
+                                  (t) => t.id === r.values.teamId,
+                                )?.label ?? "Team"
+                              }`
+                            : " · no team assigned"}
                       </p>
                     ) : null}
                   </Td>
@@ -576,12 +588,28 @@ export function PlanningWorkspace({
                       </span>
                     )}
                   </Td>
+                  {canEdit && (
+                    <Td align="right">
+                      <RowActions
+                        name={String(r.values.title)}
+                        onEdit={() => edit(r)}
+                        url={`/api/planning/${r.id}`}
+                        body={{ kind: r.kind, revision: r.revision }}
+                        warning={
+                          r.kind === "initiative" || r.kind === "technology"
+                            ? "Its scenario inclusions and cost lines go too."
+                            : undefined
+                        }
+                        onDeleted={() => void refresh("Deleted")}
+                      />
+                    </Td>
+                  )}
                 </Tr>
               );
             })}
             {!rows.length && (
               <EmptyRow
-                colSpan={5}
+                colSpan={canEdit ? 6 : 5}
                 title={`No matching ${labels[kind].toLowerCase()}`}
                 description={
                   kindRows.length
@@ -695,7 +723,7 @@ export function PlanningWorkspace({
       )}
       {kind === "initiative" && (
         <p className="text-meta text-muted-foreground">
-          Initiative costs cover additional work only. Linked personnel and
+          Improvement costs cover additional work only. Linked personnel and
           technology costs belong to their own source records and must not be
           entered again here.
         </p>
@@ -725,7 +753,6 @@ export function PlanningWorkspace({
           title={`${draft.id ? "Edit" : "Add"} ${draft.kind}`}
           endpoint="/api/planning"
           readOnly={!canEdit}
-          deletable={draft.kind === "responsibility" || draft.kind === "issue"}
           onDeleted={() => void refresh("Deleted")}
           onClose={() => setDraft(null)}
           onSaved={() => void refresh()}
@@ -787,7 +814,7 @@ function Timeline({
     <section aria-labelledby="initiative-timeline" className="min-w-0">
       <div className="mb-3 flex items-end justify-between gap-4">
         <div>
-          <h2 id="initiative-timeline">Initiative timeline</h2>
+          <h2 id="initiative-timeline">Improvement timeline</h2>
           <p className="mt-0.5 text-dense text-muted-foreground">
             Planned start and finish across the five-year horizon. Years{" "}
             {startYear + 3}–{startYear + 4} are directional.
@@ -811,7 +838,7 @@ function Timeline({
         <div className="min-w-[960px]">
           <div className="grid grid-cols-[300px_1fr] border-b">
             <div className="flex h-9 items-center px-4 text-meta font-medium text-muted-foreground">
-              Initiative
+              Improvement
             </div>
             <div className="grid grid-cols-5">
               {years.map((y, i) => (
@@ -907,7 +934,7 @@ function Timeline({
           })}
           {!rows.length && (
             <p className="px-4 py-12 text-center text-dense text-muted-foreground">
-              No matching initiatives.
+              No matching improvements.
             </p>
           )}
         </div>
@@ -1045,9 +1072,13 @@ function RowDetails({ row, data }: { row: PlanningRow; data: PlanningData }) {
     if (Array.isArray(value))
       return value.length ? (
         <ul className="space-y-0.5">
-          {value.map((id) => (
-            <li key={id}>{name(id)}</li>
-          ))}
+          {value.map((entry) =>
+            typeof entry === "string" ? (
+              <li key={entry}>{name(entry)}</li>
+            ) : (
+              <li key={entry.name}>{entry.name}</li>
+            ),
+          )}
         </ul>
       ) : (
         "None linked"

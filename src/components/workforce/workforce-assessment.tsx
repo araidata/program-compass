@@ -488,6 +488,29 @@ export function WorkforceAssessmentPanel({
                 >
                   Add scenario alternative
                 </Button>
+                {v.scenarios.length > 1 && (
+                  <Button
+                    variant="destructive"
+                    className="ml-2"
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `Remove scenario "${scenario.title ?? readable(scenario.id)}"? Save the source model to keep the change.`,
+                        )
+                      )
+                        return;
+                      update({
+                        ...v,
+                        scenarios: v.scenarios.filter(
+                          (s) => s.id !== scenario.id,
+                        ),
+                      });
+                      setScenarioId("");
+                    }}
+                  >
+                    Remove this scenario
+                  </Button>
+                )}
               </div>
             </details>
           )}
@@ -659,6 +682,45 @@ export function WorkforceAssessmentPanel({
                     ))}
                   </select>
                 </label>
+                {canEdit && v.roles.length > 1 && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `Remove role "${r.title}"? Save the source model to keep the change.`,
+                        )
+                      )
+                        return;
+                      update({
+                        ...v,
+                        roles: v.roles
+                          .filter((x) => x.id !== r.id)
+                          .map((x) =>
+                            x.reports_to === r.id
+                              ? { ...x, reports_to: r.reports_to }
+                              : x,
+                          ),
+                        phase_plan: v.phase_plan.map((p) => ({
+                          ...p,
+                          additional_role_ids: p.additional_role_ids.filter(
+                            (id) => id !== r.id,
+                          ),
+                        })),
+                        scenarios: v.scenarios.map((s) => ({
+                          ...s,
+                          additional_role_ids: s.additional_role_ids.filter(
+                            (id) => id !== r.id,
+                          ),
+                        })),
+                      });
+                    }}
+                  >
+                    Remove role
+                  </Button>
+                )}
               </div>
             </details>
           ))}

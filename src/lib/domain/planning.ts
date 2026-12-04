@@ -1,6 +1,12 @@
 import { defaultMethodValues, type MethodValues } from "./methods";
+import {
+  productOptionsInput,
+  parsePeriod,
+  type ProductOption,
+} from "./improvements";
 import { z } from "zod";
-export type FieldValue = string | number | boolean | null | string[];
+export type FieldValue =
+  string | number | boolean | null | string[] | ProductOption[];
 const id = z.string().min(1).max(100);
 const text = z.string().trim().max(4000);
 const title = z.string().trim().min(1).max(150);
@@ -15,6 +21,19 @@ const date = z.iso.date().nullable();
 const measure = z.number().finite().min(0).max(1e10).nullable();
 const money = measure;
 const currency = z.string().regex(/^[A-Z]{3}$/);
+/** A desired period such as "Q1 2027" or "FY2028"; stored in canonical form. */
+const period = z
+  .string()
+  .trim()
+  .max(20)
+  .nullable()
+  .default(null)
+  .transform((v) => (v ? v : null))
+  .refine(
+    (v) => v == null || parsePeriod(v) != null,
+    "Use a period like Q1 2027 or FY2028",
+  )
+  .transform((v) => (v && !/^\d{4}-/.test(v) ? parsePeriod(v)!.label : v));
 export const planningKinds = [
   "responsibility",
   "issue",
@@ -53,7 +72,16 @@ export const planningSchemas = {
         .nullable()
         .transform((v) => v ?? today()),
       dueDate: date,
-      status: z.enum(["open", "in-progress", "resolved", "deferred"]),
+      status: z.enum([
+        "open",
+        "in-progress",
+        "resolved",
+        "risk-accepted",
+        "deferred",
+      ]),
+      risk: z
+        .enum(["Critical", "High", "Moderate", "Low", "Not Assessed"])
+        .default("Not Assessed"),
       capabilityIds: ids,
       requirementIds: ids,
       initiativeIds: ids,
@@ -73,14 +101,29 @@ export const planningSchemas = {
       deferral: optionalText,
       ownerId: id.nullable(),
       investmentState: z.enum(["proposed", "approved"]),
-      status: z.enum([
-        "planned",
-        "in-progress",
-        "on-hold",
-        "completed",
-        "cancelled",
-      ]),
+      status: z
+        .enum([
+          "proposed",
+          "planned",
+          "in-progress",
+          "blocked",
+          "completed",
+          "deferred",
+          "on-hold",
+          "cancelled",
+        ])
+        .transform((v) => (v === "on-hold" ? "blocked" : v)),
       priority: z.number().int().min(1).max(5),
+      teamId: id.nullable().default(null),
+      targetPeriod: period,
+      recurringHoursPerMonth: z
+        .number()
+        .finite()
+        .min(-100000)
+        .max(100000)
+        .nullable()
+        .default(null),
+      enhancementCapabilityIds: ids.default([]),
       startDate: date,
       endDate: date,
       effortHours: measure,
@@ -99,6 +142,11 @@ export const planningSchemas = {
     .refine(
       (v) => !v.startDate || !v.endDate || v.endDate >= v.startDate,
       "Completion precedes start",
+    )
+    .refine(
+      (v) =>
+        v.enhancementCapabilityIds.every((c) => v.capabilityIds.includes(c)),
+      "Enhancement capabilities must be linked capabilities",
     ),
   technology: z
     .object({
@@ -146,18 +194,27 @@ export const planningSchemas = {
       annualLicenseCost: money,
       annualOperatingCost: money,
       implementationCost: money,
+      productOptions: productOptionsInput.default([]),
+      selectedOption: z.string().trim().max(150).nullable().default(null),
       currency,
       capabilityIds: ids,
       requirementIds: ids,
       responsibilityIds: ids,
       dependencyIds: ids,
     })
-    .strict(),
+    .strict()
+    .refine(
+      (v) =>
+        !v.selectedOption ||
+        v.productOptions.some((o) => o.name === v.selectedOption),
+      "Selected product must be one of the product options",
+    ),
 };
 /** Hours one team must contribute to an initiative; blank dates inherit the initiative's. */
 export const teamEffortInput = z
   .object({
     teamId: id,
+    role: z.string().trim().max(100).default(""),
     hours: z.number().finite().gt(0).max(1e8),
     startDate: date,
     endDate: date,
@@ -173,8 +230,10 @@ export const teamEffortsInput = z
   .array(teamEffortInput)
   .max(100)
   .refine(
-    (v) => new Set(v.map((e) => e.teamId)).size === v.length,
-    "Each team can appear once per initiative",
+    (v) =>
+      new Set(v.map((e) => `${e.teamId}|${e.role.toLowerCase()}`)).size ===
+      v.length,
+    "Each team and role can appear once per improvement",
   );
 export const planningEnvelope = z
   .object({

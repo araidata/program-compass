@@ -17,6 +17,7 @@ import {
 } from "@/components/planning/record-editor";
 import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RowActions } from "@/components/ui/row-actions";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Metric, MetricStrip } from "@/components/ui/metric";
 import { Section } from "@/components/ui/section";
@@ -247,9 +248,9 @@ export function ContextWorkspace({
     };
     setDraft({ kind: "profile", id: id || undefined, revision, values });
   }
-  async function saved() {
+  async function saved(message = "Saved") {
     setDraft(null);
-    setStatus("Saved");
+    setStatus(message);
     try {
       const response = await fetch("/api/context", { cache: "no-store" });
       const result = await response.json();
@@ -257,7 +258,7 @@ export function ContextWorkspace({
       setData(result.data);
       router.refresh();
     } catch {
-      setStatus("Saved. Reload to refresh the workspace.");
+      setStatus(`${message}. Reload to refresh the workspace.`);
     }
   }
   /** Plain list of capability names with current → target; `via` names the threats that added each one. */
@@ -589,6 +590,7 @@ export function ContextWorkspace({
           ready={ready}
           readinessTone={readinessTone}
           onEdit={editObjective}
+          onDeleted={() => void saved("Deleted")}
         />
       ) : view === "threats" ? (
         <DataTable caption="Business threats">
@@ -600,6 +602,11 @@ export function ContextWorkspace({
               <Th>Readiness</Th>
               <Th>Defending capabilities</Th>
               <Th>Objectives</Th>
+              {canEdit && (
+                <Th className="w-16" align="right">
+                  <span className="sr-only">Actions</span>
+                </Th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -647,12 +654,23 @@ export function ContextWorkspace({
                       <span className="text-subtle-foreground">None</span>
                     )}
                   </Td>
+                  {canEdit && (
+                    <Td align="right">
+                      <RowActions
+                        name={t.title}
+                        onEdit={() => editThreat(t)}
+                        url={`/api/context/${t.id}`}
+                        body={{ kind: "threat", revision: t.revision }}
+                        onDeleted={() => void saved("Deleted")}
+                      />
+                    </Td>
+                  )}
                 </Tr>
               );
             })}
             {!threats.length && (
               <EmptyRow
-                colSpan={6}
+                colSpan={canEdit ? 7 : 6}
                 title="No matching business threats"
                 description="Link scenarios to objectives and defending capabilities to explain planning consequences."
               />
@@ -736,6 +754,8 @@ export function ContextWorkspace({
           draft={draft}
           fields={fields}
           endpoint="/api/context"
+          deletable={draft.kind !== "profile"}
+          onDeleted={() => void saved("Deleted")}
           onClose={() => setDraft(null)}
           onSaved={() => void saved()}
         />

@@ -236,7 +236,7 @@ export function ExecutiveBoard({
         </div>
         <div className="board-note">
           {model.report.financial
-            ? `${model.priorities.length} selected initiatives support this scenario. ${model.complete ? "Entered three-year cost inputs are complete." : "Funding conclusions remain provisional until missing cost inputs are resolved."}`
+            ? `${model.priorities.length} selected improvements support this scenario. ${model.complete ? "Entered three-year cost inputs are complete." : "Funding conclusions remain provisional until missing cost inputs are resolved."}`
             : "No funding scenario is selected. Create or choose a scenario to turn assessed gaps into an investment decision."}
         </div>
         <h3 className="text-lg font-semibold">Priority decisions</h3>
@@ -244,7 +244,7 @@ export function ExecutiveBoard({
           <table className="board-table">
             <thead>
               <tr>
-                <th>Initiative</th>
+                <th>Improvement</th>
                 <th>Accountable owner</th>
                 <th>Recorded planning rationale</th>
                 <th>Approval</th>
@@ -273,7 +273,7 @@ export function ExecutiveBoard({
         ) : (
           <ChartEmpty>
             No investment priorities recorded. Start with capability gaps, then
-            add an initiative and include it in the plan.
+            add an improvement and include it in the plan.
           </ChartEmpty>
         )}
         <p className="chart-note">
@@ -359,7 +359,7 @@ export function ExecutiveBoard({
         <table className="board-table report-screen-only">
           <thead>
             <tr>
-              <th>Initiative</th>
+              <th>Improvement</th>
               <th>Start / finish</th>
               <th>Expected outcome</th>
             </tr>
@@ -400,7 +400,7 @@ export function ExecutiveBoard({
             ) : (
               <ChartEmpty>
                 No sourced cost lines available. Enter position, technology or
-                initiative estimates.
+                improvement estimates.
               </ChartEmpty>
             )}
           </div>

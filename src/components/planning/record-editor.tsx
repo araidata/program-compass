@@ -8,7 +8,8 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
-export type FieldValue = string | number | boolean | null | string[];
+export type { FieldValue } from "@/lib/domain/planning";
+import type { FieldValue } from "@/lib/domain/planning";
 export type FieldSpec = {
   key: string;
   label: string;
@@ -55,6 +56,12 @@ const editorHelp: Record<string, string> = {
     "Enter the sourced funding limit for one scenario year. Costs above it remain visible as a funding constraint.",
   cost: "Add a distinct sourced cost or savings line. Reuse one cost identity for one expense; do not duplicate a position or technology cost already included through a resource.",
 };
+const deleteWarning: Record<string, string> = {
+  initiative: "Its scenario inclusions and cost lines are deleted too.",
+  technology: "Its scenario inclusions and cost lines are deleted too.",
+  scenario: "Its inclusions, yearly targets and budgets are deleted too.",
+  objective: "Linked capabilities, initiatives and deficiencies stay.",
+};
 const editorNoun: Record<string, string> = {
   issue: "deficiency",
   activity: "work activity",
@@ -71,7 +78,7 @@ export function RecordEditor({
   onSaved,
   children,
   readOnly = false,
-  deletable = false,
+  deletable = true,
   onDeleted,
   extra,
   extraBody,
@@ -84,7 +91,7 @@ export function RecordEditor({
   onSaved: () => void;
   children?: React.ReactNode;
   readOnly?: boolean;
-  /** Show a Delete action for saved records; the endpoint must accept DELETE. */
+  /** Show a Delete action for saved records (default); the endpoint must accept DELETE. */
   deletable?: boolean;
   onDeleted?: () => void;
   /** Additional controls rendered inside the form after the standard fields. */
@@ -349,6 +356,7 @@ export function RecordEditor({
                 url={`${endpoint}/${draft.id}`}
                 body={{ kind: draft.kind, revision: draft.revision }}
                 label={editorNoun[draft.kind] ?? draft.kind}
+                warning={deleteWarning[draft.kind]}
                 disabled={busy}
                 onBusy={setDeleting}
                 onError={setError}
