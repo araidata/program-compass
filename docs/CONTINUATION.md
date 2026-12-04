@@ -2,7 +2,7 @@
 
 ## Position Status (2026-12-04)
 
-Position State and Incumbent are replaced by Position Status across the app (commit 3f8014f; see PROJECT_STATUS). Migration `202612040004_position_status` is applied to Development (backup `outputs/backups/pre-position-status-2026-12-04.json`) and verified against real data. Not pushed. Review items resolved and all synthetic data removed from Development on 2026-12-04 (PROJECT_STATUS top section; backups in `outputs/backups/`). Resume: run the workforce/acme e2e specs → push (Vercel migrates Production on build).
+Position State and Incumbent are replaced by Position Status across the app (commit 3f8014f; see PROJECT_STATUS). Migration `202612040004_position_status` is applied to Development (backup `outputs/backups/pre-position-status-2026-12-04.json`) and verified against real data. Pushed and deployed (`4391414`); Production migrated and its 11 positions set to Filled. Review items resolved and all synthetic data removed from Development on 2026-12-04 (PROJECT_STATUS top section; backups in `outputs/backups/`). Resume: run the workforce/acme e2e specs.
 
 ## Improvement-driven capability planning (2026-12-04)
 

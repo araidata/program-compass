@@ -1,5 +1,9 @@
 # Project status
 
+## Pushed to main; Production positions set to Filled (2026-12-04)
+
+Aaron directed the push: `4391414` (with Position Status `3f8014f`) deployed as `dpl_5oiV78xHeHH55Jg5iWHreWiHNTSL`, READY on program-compass.vercel.app, and the build applied the Position Status migration to Production. Production mapped as designed (11 Vacant flagged for review, 6 Proposed, 7 Conditional) and had no duplicate or synthetic positions. At Aaron's direction the 11 flagged positions were then saved as Filled through the live app's own position save (one logged save each, no direct database access); the prior status and review notes are in `outputs/backups/production-pre-filled-2026-12-04.json`. Production now shows 11 Filled / 6 Proposed / 7 Conditional, none needing review, and the preferred Acme scenario's 2027 figures are unchanged at 7,956,274 / 695,500 / 8,651,774. E2E suites not run.
+
 ## Review decisions applied; synthetic data removed from Development (2026-12-04)
 
 Aaron decided the three review items: (1) set the 11 reconstructed positions to Filled, (2) delete the duplicate AI Governance & Risk Lead, (3) remove all synthetic data, including the synthetic financial position. Strategic objective: planning figures built only on real organizational data. Planning decision: which positions and ratings the capacity, cost and maturity plans rest on. Data-only change to Development; no code changed, nothing committed or pushed.
