@@ -2,7 +2,7 @@
 
 ## Position Status (2026-12-04)
 
-Position State and Incumbent are replaced by Position Status across the app (see PROJECT_STATUS). Uncommitted. Migration `202612040004_position_status` is written and replay-tested on PGlite but **not applied**: the Neon Development project is over quota. Resume: restore quota → `npm run db:migrate:dev` → open Workforce → Positions → "Needs status review" and confirm the 11 reconstructed and any incumbent-less authorized positions → check the Overview staffing outlook against real data → run the workforce/acme e2e specs.
+Position State and Incumbent are replaced by Position Status across the app (commit 3f8014f; see PROJECT_STATUS). Migration `202612040004_position_status` is applied to Development (backup `outputs/backups/pre-position-status-2026-12-04.json`) and verified against real data. Not pushed. Review items resolved and all synthetic data removed from Development on 2026-12-04 (PROJECT_STATUS top section; backups in `outputs/backups/`). Resume: run the workforce/acme e2e specs → push (Vercel migrates Production on build).
 
 ## Improvement-driven capability planning (2026-12-04)
 

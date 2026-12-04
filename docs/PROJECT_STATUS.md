@@ -1,5 +1,23 @@
 # Project status
 
+## Review decisions applied; synthetic data removed from Development (2026-12-04)
+
+Aaron decided the three review items: (1) set the 11 reconstructed positions to Filled, (2) delete the duplicate AI Governance & Risk Lead, (3) remove all synthetic data, including the synthetic financial position. Strategic objective: planning figures built only on real organizational data. Planning decision: which positions and ratings the capacity, cost and maturity plans rest on. Data-only change to Development; no code changed, nothing committed or pushed.
+
+Backups first: `outputs/backups/pre-synthetic-removal-2026-12-04.json` (every affected row) and `outputs/backups/pre-snapshot-scrub-2026-12-04.json` (both frozen cycles before editing). Each step ran in one transaction and wrote a ChangeEvent.
+
+- **11 reconstructed positions → Filled**, review flags cleared. Development now has 11 Filled, 6 Proposed, 7 Conditional; none needs review.
+- **Duplicate AI Governance & Risk Lead** (`b24fb063-06b3-4ada-87c0-b6e67fee9e9a`) deleted; it had no dependents. The Acme record of the same title remains.
+- **Synthetic records deleted:** the synthetic position (`d3809d33…`), 2 initiatives with their capability uplifts and position link, 3 scenarios ("Synthetic funded/deferred/premium plan") with 4 items, 2 budgets and 1 annual target, 1 financial cost, 6 "Synthetic manager/analyst" people, and the "Synthetic cycle" with its 30 snapshots.
+- **28 synthetic capability ratings cleared** (rationale "Synthetic development rating."): levels, confidence, rationale, review state → draft, assessed date, target date and accountable function, plus their 56 indicator values, matching `scripts/clear-demo-data.ts`. Exception: GV.02 keeps target level 4, a later hand edit (3 → 4 on 2026-12-04); ID.02's later edits only re-saved the synthetic 3/4, so it was cleared.
+- **Frozen cycles.** "Workspace before connected Acme import" (`acme-cycle-prior-workspace`) was only a copy of the old synthetic workspace and was deleted. The "Acme" baseline cycle was scrubbed in place: the 19 deleted records were dropped from its dataset and its 28 synthetic ratings cleared in the dataset and snapshots; its 24 positions and 28 technologies are intact.
+
+Kept on purpose: the CJIS requirement SI-12(2) text containing "synthetic" (reference wording), and the ChangeEvent audit history that mentions the removed records.
+
+Checks (production build against Development, 1280 px): all 12 main routes and the Acme baseline cycle views return 200 with no server errors and no synthetic data; one cycle (Acme) remains. Workforce reads "11 authorized FTE, of which 11 are filled". The five Acme scenarios are unchanged, e.g. the preferred plan is still 7,956,274 / 695,500 / 8,651,774 in 2027. E2E suites not run.
+
+Next: run the workforce/acme e2e specs, then commit the doc updates and push when Aaron approves (Vercel runs `migrate deploy` on Production; the data changes above are Development-only and Production would need the same decisions applied separately).
+
 ## Position Status replaces Position State and incumbents (2026-12-04)
 
 Aaron asked for positions, not employees: one **Position Status** (Filled, Vacant, Approved – Future, Proposed, Conditional, Eliminated) is now the single source of truth for authorization, occupancy and planning treatment. Strategic objective: resource capacity and funding plans that reflect real occupancy. Planning decision: which positions count toward current hours, the authorized budget and future projections. Nothing is committed or pushed.
@@ -14,18 +32,17 @@ Completed:
 
 Checks: eslint, typecheck, prettier, `prisma validate`, 89 unit tests and the production build pass. All 29 migrations replayed on an in-memory Postgres (PGlite): the migrated Position table matches the Prisma schema column for column, and seven legacy sample rows mapped as designed. Browser (production build at 1280 px against that local database): each status shows exactly its specified fields; a Filled position saved through the slide-out; one position per status plus a second "Security Analyst" and an undated proposal saved; metrics, table, teams capacity (1,500 h from the one Filled role), five-year plan (320,000 → 278,333 → 320,000 as elimination and the approved position take effect) and staffing justifications reconcile; a flagged record was filtered, opened, confirmed and cleared.
 
-Not verified:
+**Applied to Development (2026-12-04, later).** Neon quota returned. Position-related tables were backed up to `outputs/backups/pre-position-status-2026-12-04.json`, then the migration was applied with `migrate deploy` (never resets); `prisma migrate diff` shows no drift. All 26 positions mapped as designed: 11 reconstructed → Vacant (flagged), 8 proposed → Proposed, 7 conditional → Conditional with triggers extracted. Against the Development data (production build, 1280 px): Overview loads (the earlier failure was a PGlite limitation) and projects 11 authorized FTE plus 4/7/8 proposed FTE for 2027/2028/2029+; Workforce shows 11 authorized / 0 filled / 11 vacant, projected cost 1,539,500 and conditional 1,365,000 apart; the preferred Acme scenario's first year is unchanged at 7,956,274 / 695,500 / 8,651,774 with complete inputs; Workforce teams, Workload & capacity (incl. justifications and coverage), Reports, Roadmap, Settings and the workforce/improvement APIs load with no server errors.
 
-- **Development database unavailable.** Neon returns "project has exceeded the quota", so the migration is **not applied** to Development and real records were not reviewed in place.
-- **Overview page** failed on the local PGlite database even before any position existed (full-dataset transaction; looks like a PGlite socket limitation). Not checked against Postgres.
-- E2E suites were not run; `workforce.spec.ts` and `acme-connected.spec.ts` were updated to the new field names only.
-- No organizational chart component exists; reporting lines ("Reports to") are unchanged.
+Records needing Aaron's review (resolved later the same day; see the section above):
 
-Records needing manual review once the migration runs (from the seeded Acme plan; live edits may differ): the **11 reconstructed baseline positions** (provisionally Vacant) and **any authorized position without an incumbent**. Find them under Workforce → Positions → Status: "Needs status review". The six proposed and seven conditional Acme positions map unambiguously.
+- **11 reconstructed baseline positions** (CISO / AI Risk Officer; Security Analyst; Security Architect; Security Compliance Analyst; Security Compliance Manager; Security Engineer ×2; Security Operations Manager; Senior Security Analyst ×2; Senior Security Compliance Analyst): provisionally Vacant, no cost, no team. Confirm Filled or Vacant under Workforce → Positions → "Needs status review". Until confirmed, Filled FTE and occupied cost read 0 and the authorized budget shows "11 without a cost".
+- **Duplicate "AI Governance & Risk Lead"** (id `b24fb063…`, not an Acme record, Proposed 2028, 208,000): it adds 1 FTE and 208,000 to the proposed projections. Keep or delete.
+- **"Synthetic financial position 0df0b05d…"** (Proposed 2027, 12,000): leftover test data, still pending Aaron's decision.
 
-Configuration: restore Neon quota (or upgrade), then run `npm run db:migrate:dev`. Vercel production builds apply pending migrations automatically, so pushing would migrate Production.
+Not verified: E2E suites were not run; no organizational chart component exists. No position has a team yet, so team capacity remains unknown.
 
-Next: Aaron reviews the slide-out and the flagged records; apply the migration to Development once quota is available and confirm each flagged position's status.
+Next: Aaron confirms the 11 flagged positions and decides on the duplicate and synthetic records; then push when ready.
 
 ## Improvement-driven capability planning and tabbed slide-out (2026-12-04)
 
