@@ -106,15 +106,31 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     await deficiencies
       .getByRole("button", { name: "Add deficiency", exact: true })
       .click();
+    // A new deficiency opens with its name ready to edit.
+    const name = deficiencies.getByRole("textbox", {
+      name: "Deficiency name",
+      exact: true,
+    });
+    await name.fill("Draft name", { timeout: 30000 });
+    await name.press("Enter");
+    await expect(
+      deficiencies.getByText("Draft name · Open", { exact: true }),
+    ).toBeVisible({ timeout: 30000 });
+    await expect(name).toHaveCount(0);
+    // The pencil renames it later; Escape cancels without saving.
     await deficiencies
-      .getByText("New deficiency · Open", { exact: true })
-      .click({ timeout: 30000 });
+      .getByRole("button", { name: "Rename Draft name", exact: true })
+      .click();
+    await name.fill("Discarded");
+    await name.press("Escape");
+    await expect(
+      deficiencies.getByText("Draft name · Open", { exact: true }),
+    ).toBeVisible();
     await deficiencies
-      .getByRole("textbox", { name: "Deficiency name", exact: true })
-      .fill("Planning scope needs review");
-    await deficiencies
-      .getByRole("textbox", { name: "Deficiency name", exact: true })
-      .blur();
+      .getByRole("button", { name: "Rename Draft name", exact: true })
+      .click();
+    await name.fill("Planning scope needs review");
+    await name.press("Enter");
     await expect(
       deficiencies.getByText("Planning scope needs review · Open", {
         exact: true,
@@ -152,7 +168,10 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     ).toHaveValue("Complete");
     await panel
       .getByRole("region", { name: "Deficiencies" })
-      .getByText("Planning scope needs review · In progress", { exact: true })
+      .getByRole("button", {
+        name: "Planning scope needs review · In progress",
+        exact: true,
+      })
       .click();
     await expect(
       panel.getByRole("region", { name: "Deficiencies" }).getByRole("button", {

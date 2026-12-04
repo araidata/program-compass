@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { ChevronRight, Pencil, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useHistorical } from "@/components/planning/historical-provider";
 import type { PlanningData, PlanningRow } from "@/lib/domain/planning";
 import { humanize } from "@/lib/presentation/labels";
@@ -49,6 +50,7 @@ export function DeficienciesSection({
   const [live, setLive] = useState<PlanningData | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
   const load = useCallback(async () => setLive(await fetchPlanning()), []);
   useEffect(() => {
     if (historical) return;
@@ -91,6 +93,7 @@ export function DeficienciesSection({
       const result = await r.json();
       if (!r.ok) throw new Error(result.error?.message ?? "Save failed");
       await load();
+      return result.data as { id?: string } | undefined;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
       await load().catch(() => undefined);
@@ -105,7 +108,7 @@ export function DeficienciesSection({
       revision: row.revision,
     });
   async function add() {
-    await send("/api/planning", "POST", {
+    const result = await send("/api/planning", "POST", {
       kind: "issue",
       values: {
         title: "New deficiency",
@@ -122,6 +125,7 @@ export function DeficienciesSection({
         objectiveIds: [],
       },
     });
+    if (result?.id) setCreated(result.id);
   }
 
   return (
@@ -151,6 +155,7 @@ export function DeficienciesSection({
           <DeficiencyItem
             key={row.id}
             row={row}
+            startEditing={row.id === created}
             disabled={!editable || busy}
             objectives={objectives}
             initiatives={initiatives}
@@ -219,6 +224,7 @@ function TextField({
 
 function DeficiencyItem({
   row,
+  startEditing,
   disabled,
   objectives,
   initiatives,
@@ -226,119 +232,196 @@ function DeficiencyItem({
   onRemove,
 }: {
   row: PlanningRow;
+  startEditing: boolean;
   disabled: boolean;
   objectives: { id: string; label: string }[];
   initiatives: { id: string; label: string }[];
   onSave: (patch: Record<string, unknown>) => void;
   onRemove: () => void;
 }) {
+  const bodyId = useId();
+  const [open, setOpen] = useState(startEditing);
+  const [editing, setEditing] = useState(startEditing);
+  const [draft, setDraft] = useState(String(row.values.title));
   const [confirming, setConfirming] = useState(false);
+  const active = useRef(startEditing);
   const title = String(row.values.title);
   const status = humanize(row.values.status);
+  function startRename() {
+    setDraft(title);
+    active.current = true;
+    setEditing(true);
+  }
+  /** Saves once: Enter, blur and Escape all end the edit, so later events are ignored. */
+  function finish(save: boolean) {
+    if (!active.current) return;
+    active.current = false;
+    const v = draft.trim();
+    if (save && v && v !== title) onSave({ title: v });
+    setEditing(false);
+  }
   return (
-    <details className="rounded border p-3">
-      <summary className="cursor-pointer text-xs font-medium">
-        {title} · {status}
-      </summary>
-      <div className="mt-3 space-y-3">
-        <TextField
-          label="Deficiency name"
-          value={title}
-          maxLength={150}
-          rows={1}
-          disabled={disabled}
-          onCommit={(v) => {
-            if (v) onSave({ title: v });
-          }}
-        />
-        <TextField
-          label="Description and consequence (optional)"
-          value={String(row.values.description ?? "")}
-          disabled={disabled}
-          onCommit={(v) => onSave({ description: v })}
-        />
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block text-xs text-muted-foreground">
-            Status
-            <select
-              aria-label={`Status for ${title}`}
-              className="form-input mt-1 h-8 py-0 text-[13px] text-foreground"
-              value={String(row.values.status)}
-              disabled={disabled}
-              onChange={(e) => onSave({ status: e.target.value })}
-            >
-              {statuses.map((s) => (
-                <option key={s} value={s}>
-                  {humanize(s)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-xs text-muted-foreground">
-            Due date (optional)
-            <input
-              type="date"
-              aria-label={`Due date for ${title}`}
-              className="form-input mt-1 h-8 py-0 text-[13px] text-foreground"
-              value={
-                typeof row.values.dueDate === "string" ? row.values.dueDate : ""
-              }
-              disabled={disabled}
-              onChange={(e) => onSave({ dueDate: e.target.value || null })}
+    <div className="rounded border">
+      <div className="flex items-center gap-1.5 px-3 py-2">
+        {editing ? (
+          <form
+            className="flex flex-1 items-center gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              finish(true);
+            }}
+          >
+            <ChevronRight
+              className={cn(
+                "size-3.5 shrink-0 text-muted-foreground",
+                open && "rotate-90",
+              )}
+              aria-hidden="true"
             />
-          </label>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <LinkPicker
-            label="Addressed by objectives"
-            owner={title}
-            selected={ids(row.values.objectiveIds)}
-            options={objectives}
+            <input
+              aria-label="Deficiency name"
+              autoFocus
+              onFocus={(e) => e.currentTarget.select()}
+              className="form-input h-7 flex-1 py-0 text-xs font-medium"
+              value={draft}
+              maxLength={150}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  finish(false);
+                }
+              }}
+              onBlur={() => finish(true)}
+            />
+            <span className="text-xs text-muted-foreground">· {status}</span>
+          </form>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            onClick={() => setOpen(!open)}
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-medium"
+          >
+            <ChevronRight
+              className={cn(
+                "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                open && "rotate-90",
+              )}
+              aria-hidden="true"
+            />
+            <span className="truncate">
+              {title} · {status}
+            </span>
+          </button>
+        )}
+        {!disabled && !editing && (
+          <button
+            type="button"
+            aria-label={`Rename ${title}`}
+            title="Rename"
+            onClick={startRename}
+            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Pencil className="size-3.5" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {open && (
+        <div id={bodyId} className="space-y-3 border-t px-3 py-3">
+          <TextField
+            label="Description and consequence (optional)"
+            value={String(row.values.description ?? "")}
             disabled={disabled}
-            onChange={(next) => onSave({ objectiveIds: next })}
+            onCommit={(v) => onSave({ description: v })}
           />
-          <LinkPicker
-            label="Addressed by initiatives"
-            owner={title}
-            selected={ids(row.values.initiativeIds)}
-            options={initiatives}
-            disabled={disabled}
-            onChange={(next) => onSave({ initiativeIds: next })}
-          />
-        </div>
-        {!disabled && (
-          <div className="flex gap-3 text-xs">
-            {confirming ? (
-              <>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs text-muted-foreground">
+              Status
+              <select
+                aria-label={`Status for ${title}`}
+                className="form-input mt-1 h-8 py-0 text-[13px] text-foreground"
+                value={String(row.values.status)}
+                disabled={disabled}
+                onChange={(e) => onSave({ status: e.target.value })}
+              >
+                {statuses.map((s) => (
+                  <option key={s} value={s}>
+                    {humanize(s)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs text-muted-foreground">
+              Due date (optional)
+              <input
+                type="date"
+                aria-label={`Due date for ${title}`}
+                className="form-input mt-1 h-8 py-0 text-[13px] text-foreground"
+                value={
+                  typeof row.values.dueDate === "string"
+                    ? row.values.dueDate
+                    : ""
+                }
+                disabled={disabled}
+                onChange={(e) => onSave({ dueDate: e.target.value || null })}
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <LinkPicker
+              label="Addressed by objectives"
+              owner={title}
+              selected={ids(row.values.objectiveIds)}
+              options={objectives}
+              disabled={disabled}
+              onChange={(next) => onSave({ objectiveIds: next })}
+            />
+            <LinkPicker
+              label="Addressed by initiatives"
+              owner={title}
+              selected={ids(row.values.initiativeIds)}
+              options={initiatives}
+              disabled={disabled}
+              onChange={(next) => onSave({ initiativeIds: next })}
+            />
+          </div>
+          {!disabled && (
+            <div className="flex gap-3 text-xs">
+              {confirming ? (
+                <>
+                  <button
+                    type="button"
+                    className="text-destructive"
+                    onClick={onRemove}
+                  >
+                    Confirm remove
+                  </button>
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => setConfirming(false)}
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
                   className="text-destructive"
-                  onClick={onRemove}
+                  onClick={() => setConfirming(true)}
+                  aria-label={`Remove ${title}`}
                 >
-                  Confirm remove
+                  Remove
                 </button>
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => setConfirming(false)}
-                >
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="text-destructive"
-                onClick={() => setConfirming(true)}
-                aria-label={`Remove ${title}`}
-              >
-                Remove
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </details>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
