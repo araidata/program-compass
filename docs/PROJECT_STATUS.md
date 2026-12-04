@@ -1,8 +1,8 @@
 # Project status
 
-## Position team leads and initiative accountable titles implemented locally (2026-12-04)
+## Position team leads and initiative accountable titles published (2026-12-04)
 
-Aaron requested the Team lead position selector and an optional title beside Accountable person on Edit initiative. Strategic objective: workforce and responsibility alignment. Planning decision: which role leads a team and is accountable for delivering an improvement. Aaron subsequently requested push to main. Commit/push and native Vercel deployment, including the two additive migrations, are now authorized; release verification is in progress. No manual production data edits.
+Aaron requested the Team lead position selector and an optional title beside Accountable person on Edit initiative. Strategic objective: workforce and responsibility alignment. Planning decision: which role leads a team and is accountable for delivering an improvement. Aaron subsequently requested push to main. Application `ba251fa4e9b91330be9f4e26b4f808f23c136dc0` is pushed to main and deployed as READY `dpl_ATHjtMhxaRVYPwNs9py3TvneVcQq`, serving https://program-compass.vercel.app. Build logs confirm both additive migrations applied successfully, configuration preserved and no synthetic data written. No manual production data edits.
 
 Completed:
 
@@ -18,7 +18,7 @@ Checks:
 - Isolated baseline relational restore passes all seven checks (60 tables). A populated exact round trip also passes for the cyclic team/position lead, retained person link and accountable title. A populated run of the broader rollback helper reached its exact equality assertion but hit the PGlite metadata limitation after the deliberately rejected hierarchy; the focused exact round trip was rerun independently and passed. Full regression suite was not rerun.
 - Staged changes are empty; reviewed actual working changes/new source for secrets and excluded environment files. Existing user spreadsheets, backups, output workspaces and unrelated work are preserved.
 
-Configuration/next task: no new environment variables. Both migrations must be applied through the existing deployment process before this source runs against Development/Production. Next: complete the owner-authorized push and verify native deployment/migrations, then perform read-only live acceptance.
+Configuration/next task: no new environment variables. Both migrations must be applied through the existing deployment process before this source runs against Development/Production. Production publication is complete. Read-only live acceptance passed all 14 desktop routes at 1280 px, both Workforce/Settings position lead selectors (26 position choices), initiative Accountable person/title controls, with zero page errors/API writes; team and initiative screenshots inspected. No live save/mutation fixtures or Development migrations were run. Next: owner use/review; no unfinished publication task.
 
 ## Connected improvement entry, roadmap and reports repaired (2026-12-04)
 
