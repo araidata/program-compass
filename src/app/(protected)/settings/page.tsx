@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/page-header";
 import { MethodSettings } from "@/components/planning/method-settings";
 import { loadMethods } from "@/lib/server/methods";
 import { requirePage } from "@/lib/server/access";
@@ -21,8 +22,11 @@ export default async function SettingsPage() {
     where: { id: "application" },
   });
   return (
-    <div className="space-y-8">
-      <h1>Settings</h1>
+    <div className="max-w-5xl space-y-6">
+      <PageHeader
+        title="Settings"
+        description="Organization configuration, planning methods and user access."
+      />
       <SettingsForms
         name={organization?.name ?? ""}
         dateFormat={settings?.dateFormat ?? "YYYY-MM-DD"}

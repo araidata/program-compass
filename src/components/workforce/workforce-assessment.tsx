@@ -50,7 +50,7 @@ export function WorkforceAssessmentPanel({
   const [error, setError] = useState("");
   if (!draft)
     return (
-      <p className="rounded border p-4 text-sm">
+      <p className="rounded-lg border bg-card p-4 text-dense">
         No workforce planning assessment is available in this cycle. Existing
         roster and workload tools remain available.
       </p>
@@ -201,7 +201,7 @@ export function WorkforceAssessmentPanel({
     <fieldset
       disabled={busy}
       aria-label="Workforce source assumptions"
-      className="space-y-4 rounded-lg border bg-card p-4"
+      className="space-y-4"
     >
       <div className="flex flex-wrap items-end gap-3 print-hidden">
         <label className="flex-1">
@@ -250,8 +250,8 @@ export function WorkforceAssessmentPanel({
           Print
         </Button>
       </div>
-      <h2 className="text-lg font-semibold">{draft.title}</h2>
-      <p className="text-sm text-muted-foreground">
+      <h2 className="text-section">{draft.title}</h2>
+      <p className="text-dense text-muted-foreground">
         Preferred planning target: {v.planning_policy.preferred_target_fte} FTE,
         subject to evidence. Baseline is reconstructed; occupancy and approved
         headcount require HR reconciliation. Conditional expansion{" "}
@@ -259,7 +259,7 @@ export function WorkforceAssessmentPanel({
         {v.conditional_expansion.expanded_range.join("–")} FTE requires
         demonstrated demand. The ceiling is illustrative.
       </p>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-meta text-muted-foreground">
         This secondary source model preserves the imported assumptions and
         sensitivity calculations. Edit the connected positions,
         responsibilities, technology and funding scenarios in the main planning
@@ -267,14 +267,14 @@ export function WorkforceAssessmentPanel({
         its own inputs.
       </p>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-dense text-destructive">
           {error}
         </p>
       )}
-      <p role="status" className="text-sm">
+      <p role="status" className="text-dense">
         {message}
       </p>
-      <div className="flex flex-wrap gap-1 border-b pb-2 print-hidden">
+      <div className="print-hidden flex flex-wrap gap-1 border-b pb-2">
         {[
           ["comparison", "Scenarios & plans"],
           ["roles", "Roles & reporting"],
@@ -284,6 +284,7 @@ export function WorkforceAssessmentPanel({
         ].map(([id, name]) => (
           <Button
             key={id}
+            size="sm"
             variant={tab === id ? "secondary" : "ghost"}
             aria-pressed={tab === id}
             onClick={() => setTab(id)}
@@ -294,9 +295,9 @@ export function WorkforceAssessmentPanel({
       </div>
       {tab === "comparison" && (
         <>
-          <div className="overflow-x-auto">
-            <table className="data-table w-full">
-              <caption className="text-left text-sm">
+          <div className="overflow-x-auto rounded-lg border bg-card">
+            <table className="pc-table">
+              <caption className="text-left text-dense">
                 Calculated annualized alternatives; proposed or illustrative,
                 never validated requirements
               </caption>
@@ -323,7 +324,7 @@ export function WorkforceAssessmentPanel({
                       <tr key={s.id}>
                         <th className="text-left">
                           {s.title ?? readable(s.id)}
-                          <p className="font-normal text-xs">
+                          <p className="text-meta font-normal">
                             {readable(s.status)}
                             {s.conditional ? " · Conditional stress case" : ""}
                           </p>
@@ -342,7 +343,7 @@ export function WorkforceAssessmentPanel({
           <label>
             Inspect scenario
             <select
-              className="form-input ml-2"
+              className="form-input mt-1 w-72"
               value={scenario.id}
               onChange={(e) => setScenarioId(e.target.value)}
             >
@@ -373,13 +374,15 @@ export function WorkforceAssessmentPanel({
                 `${number(projection.strategic)} h`,
               ],
             ].map(([label, value]) => (
-              <div className="rounded border p-3" key={label}>
-                <p className="text-xs text-muted-foreground">{label}</p>
-                <p className="text-lg font-semibold">{value}</p>
+              <div className="rounded-lg border bg-card px-4 py-3" key={label}>
+                <p className="text-meta text-muted-foreground">{label}</p>
+                <p className="mt-1 text-metric font-semibold tabular">
+                  {value}
+                </p>
               </div>
             ))}
           </div>
-          <details className="rounded border p-3">
+          <details className="pc-disclosure">
             <summary>
               Context ratios — scope and source validation required
             </summary>
@@ -398,7 +401,7 @@ export function WorkforceAssessmentPanel({
                 ["Spending/endpoint", projection.spendingPerEndpoint],
               ].map(([name, value]) => (
                 <div key={String(name)}>
-                  <dt className="text-xs">{name}</dt>
+                  <dt className="text-meta">{name}</dt>
                   <dd>
                     {typeof value === "number"
                       ? number(value)
@@ -409,7 +412,7 @@ export function WorkforceAssessmentPanel({
             </dl>
           </details>
           {canEdit && (
-            <details className="rounded border p-3">
+            <details className="pc-disclosure">
               <summary>Edit selected scenario and role selections</summary>
               <div className="mt-3 space-y-3">
                 {fields(
@@ -430,7 +433,7 @@ export function WorkforceAssessmentPanel({
                       ),
                     }),
                 )}
-                <p className="text-xs">
+                <p className="text-meta">
                   Conditional roles stay in conditional scenarios. Proposed or
                   approved conditional selections require demand, service
                   impact, alternatives, funding and approval below. An
@@ -493,7 +496,7 @@ export function WorkforceAssessmentPanel({
             <label>
               Horizon
               <select
-                className="form-input ml-2"
+                className="form-input mt-1 w-72"
                 value={horizon}
                 onChange={(e) => setHorizon(Number(e.target.value))}
               >
@@ -502,7 +505,7 @@ export function WorkforceAssessmentPanel({
               </select>
             </label>
           </div>
-          <table className="data-table w-full">
+          <table className="pc-table">
             <thead>
               <tr>
                 {[
@@ -530,7 +533,7 @@ export function WorkforceAssessmentPanel({
               ))}
             </tbody>
           </table>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Annualized recurring costs; existing benefits treatment is
             unverified. Incremental benefits apply only to added salaries. Years
             four and five are holds for reassessment. Management and protected
@@ -538,7 +541,7 @@ export function WorkforceAssessmentPanel({
             is theoretical, not actual available capacity.
           </p>
           {canEdit && (
-            <details className="rounded border p-3">
+            <details className="pc-disclosure">
               <summary>Edit hiring phases</summary>
               <div className="mt-3 grid grid-cols-2 gap-3">
                 {v.roles
@@ -590,14 +593,14 @@ export function WorkforceAssessmentPanel({
       )}
       {tab === "roles" && (
         <div className="space-y-3">
-          <p className="text-sm">
+          <p className="text-dense">
             Role groups preserve the three pillars; Leadership is
             cross-functional. Reporting lines are proposed positions,
             independent of actual person reporting. Principal Architect is
             technical lead; Deputy initially oversees SAE. CISO reports to CPO.
           </p>
           {v.roles.map((r, i) => (
-            <details key={r.id} className="rounded border p-3">
+            <details key={r.id} className="pc-disclosure">
               <summary className="cursor-pointer font-medium">
                 {r.title} · {r.pillar} · {readable(r.status)} · baseline{" "}
                 {r.current_fte} / proposed +{r.additional_fte}
@@ -606,7 +609,7 @@ export function WorkforceAssessmentPanel({
                   : ""}
               </summary>
               <div className="mt-3 space-y-3">
-                <p className="text-sm">
+                <p className="text-dense">
                   Reports to:{" "}
                   {v.roles.find((x) => x.id === r.reports_to)?.title ??
                     "External leadership / not assigned"}
@@ -626,7 +629,7 @@ export function WorkforceAssessmentPanel({
                     ),
                   }),
                 )}
-                <label className="block text-sm">
+                <label className="block text-dense">
                   Capability drivers
                   <select
                     multiple
@@ -712,7 +715,7 @@ export function WorkforceAssessmentPanel({
               "planning_policy",
             ] as const
           ).map((key) => (
-            <details key={key} className="rounded border p-3">
+            <details key={key} className="pc-disclosure">
               <summary className="capitalize">
                 {key.replaceAll("_", " ")}
               </summary>
@@ -721,7 +724,7 @@ export function WorkforceAssessmentPanel({
               </div>
             </details>
           ))}
-          <p className="text-sm">
+          <p className="text-dense">
             Calculated productive hours: {number(productiveHours(v.capacity))}.
             Source productive-hours figure is retained for provenance;
             deductions drive calculations. Source, period and evidence status
@@ -736,7 +739,7 @@ export function WorkforceAssessmentPanel({
       )}
       {tab === "demand" && (
         <div className="space-y-3">
-          <p className="text-sm">
+          <p className="text-dense">
             Unique work is entered once across capabilities. Provider reductions
             require verified distinct hours and a source. Role share is a
             fraction of that role group&apos;s productive capacity; allocations
@@ -747,7 +750,7 @@ export function WorkforceAssessmentPanel({
           <label>
             Capacity scenario
             <select
-              className="form-input ml-2"
+              className="form-input mt-1 w-72"
               value={scenario.id}
               onChange={(e) => setScenarioId(e.target.value)}
             >
@@ -758,7 +761,7 @@ export function WorkforceAssessmentPanel({
               ))}
             </select>
           </label>
-          <table className="data-table w-full">
+          <table className="pc-table">
             <thead>
               <tr>
                 {[
@@ -779,7 +782,7 @@ export function WorkforceAssessmentPanel({
                 <tr key={w.id}>
                   <th className="text-left">
                     {w.name}
-                    <p className="text-xs font-normal">
+                    <p className="text-meta font-normal">
                       {w.status} · {w.source}
                     </p>
                   </th>
@@ -800,7 +803,7 @@ export function WorkforceAssessmentPanel({
             </p>
           )}
           {v.demand.map((d, i) => (
-            <details key={i} className="rounded border p-3">
+            <details key={i} className="pc-disclosure">
               <summary>{d.name}</summary>
               <div className="mt-3">
                 {fields(d, (next) =>
@@ -857,12 +860,12 @@ export function WorkforceAssessmentPanel({
               Add unique workload
             </Button>
           )}
-          <details className="rounded border p-3">
+          <details className="pc-disclosure">
             <summary>
               Illustrative sensitivity examples — excluded from default demand
             </summary>
             {v.workload_examples.map((w) => (
-              <p key={w.capability} className="my-3 text-sm">
+              <p key={w.capability} className="my-3 text-dense">
                 {w.capability}:{" "}
                 {number(
                   w.activities.reduce(
@@ -893,7 +896,7 @@ export function WorkforceAssessmentPanel({
               "Sensitivity examples",
             )}
           </details>
-          <details className="rounded border p-3">
+          <details className="pc-disclosure">
             <summary>Reported provider-inclusive activity</summary>
             {fields(v.reported_quarterly_workload, (next) =>
               update({
@@ -902,7 +905,7 @@ export function WorkforceAssessmentPanel({
                   next as typeof v.reported_quarterly_workload,
               }),
             )}
-            <p className="text-xs">
+            <p className="text-meta">
               Annualized alerts{" "}
               {number(v.reported_quarterly_workload.alerts * 4)}; investigations{" "}
               {number(v.reported_quarterly_workload.investigations * 4)}. Raw
@@ -914,13 +917,13 @@ export function WorkforceAssessmentPanel({
       )}
       {tab === "source" && (
         <div className="space-y-3">
-          <p className="text-xs break-all">
+          <p className="text-meta break-all">
             Source SHA-256: {draft.sourceHash}
           </p>
           {fields(v.verification_notes, (next) =>
             update({ ...v, verification_notes: next as string[] }),
           )}
-          <p className="text-sm">
+          <p className="text-dense">
             The original specification is retained verbatim, including SOF
             accountabilities and unverified benchmark caveats. Described GRC
             duties do not introduce GRC workflows. No external benchmark is used
@@ -928,11 +931,11 @@ export function WorkforceAssessmentPanel({
             by this source; existing user scenarios and captures remain
             historical records.
           </p>
-          <details className="rounded border p-3">
+          <details className="pc-disclosure">
             <summary>
               Original specification and SOF accountabilities (verbatim)
             </summary>
-            <pre className="mt-3 whitespace-pre-wrap break-words font-sans text-sm">
+            <pre className="mt-3 whitespace-pre-wrap break-words font-sans text-dense">
               {draft.sourceSpec}
             </pre>
           </details>

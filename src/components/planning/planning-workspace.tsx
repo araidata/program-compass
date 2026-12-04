@@ -3,7 +3,27 @@ import { RecordHistory } from "./record-history";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Metric, MetricStrip } from "@/components/ui/metric";
+import { Section } from "@/components/ui/section";
+import {
+  DataTable,
+  EmptyRow,
+  RowHeader,
+  Td,
+  Th,
+  Tr,
+} from "@/components/ui/table";
+import {
+  Count,
+  FilterSelect,
+  SearchField,
+  Toolbar,
+  ViewTabs,
+} from "@/components/ui/toolbar";
+import { MaturityBar } from "@/components/analytics/visuals";
 import { RecordEditor, type RecordDraft } from "./record-editor";
 import { planningFields, newPlanningValues } from "./planning-fields";
 import { useMethods } from "./method-provider";
@@ -12,6 +32,8 @@ import { useUrlFilters, useHydrated } from "@/components/use-url-filters";
 import { useScope } from "@/components/use-scope";
 import { withScope, withCycle } from "@/lib/pillars";
 import { downloadCsv } from "@/lib/domain/csv";
+import { humanize, stateTone } from "@/lib/presentation/labels";
+import { cn } from "@/lib/utils";
 import {
   projectedLevel,
   type PlanningKind,
@@ -24,6 +46,30 @@ const labels: Record<PlanningKind, string> = {
   initiative: "Initiatives",
   technology: "Technology portfolio",
 };
+const singular: Record<PlanningKind, string> = {
+  responsibility: "responsibility",
+  issue: "issue",
+  initiative: "initiative",
+  technology: "technology",
+};
+const rowState = (r: PlanningRow) =>
+  String(
+    r.values.status ??
+      r.values.state ??
+      (r.values.active ? "active" : "inactive"),
+  );
+/** Split "GV.01 · Name" into code and name for compact display. */
+function splitLabel(label: string) {
+  const i = label.indexOf(" · ");
+  return i > 0
+    ? { code: label.slice(0, i), name: label.slice(i + 3) }
+    : { code: "", name: label };
+}
+const money = (value: unknown, currency: unknown) =>
+  value === null || value === undefined || value === ""
+    ? "—"
+    : `${currency ? `${String(currency)} ` : ""}${Number(value).toLocaleString()}`;
+
 export function PlanningWorkspace({
   initial,
   kinds,
@@ -62,24 +108,20 @@ export function PlanningWorkspace({
       !scope ||
       (r.values.capabilityIds as string[]).some((id) => scopedCapIds.has(id)),
   );
-  const rows = scopedRows.filter(
+  const kindRows = scopedRows.filter((r) => r.kind === kind);
+  const rows = kindRows.filter(
     (r) =>
-      r.kind === kind &&
       (!capability ||
         (r.values.capabilityIds as string[]).includes(capability)) &&
       (!owner || r.values.ownerId === owner) &&
       `${r.values.title} ${r.values.description}`
         .toLowerCase()
         .includes(search.toLowerCase()) &&
-      (!state ||
-        String(
-          r.values.status ??
-            r.values.state ??
-            (r.values.active ? "active" : "inactive"),
-        ) === state),
+      (!state || rowState(r) === state),
   );
   const link = (href: string) =>
     withCycle(withScope(href, scope), historical?.cycleId ?? null);
+  const today = now.slice(0, 10);
   async function refresh() {
     setDraft(null);
     setStatus("Saved");
@@ -105,7 +147,7 @@ export function PlanningWorkspace({
           }
         : {
             kind,
-            values: newPlanningValues(kind, methods.values, now.slice(0, 10)),
+            values: newPlanningValues(kind, methods.values, today),
           },
     );
   }
@@ -113,8 +155,8 @@ export function PlanningWorkspace({
     r.kind === "issue" &&
     ["open", "in-progress"].includes(String(r.values.status)) &&
     typeof r.values.dueDate === "string" &&
-    r.values.dueDate < now.slice(0, 10);
-  function alerts(r: PlanningRow) {
+    r.values.dueDate < today;
+  function flagList(r: PlanningRow) {
     const found: string[] = [];
     if (overdue(r)) found.push("Overdue");
     if (!r.values.ownerId) found.push("No owner");
@@ -124,7 +166,7 @@ export function PlanningWorkspace({
         r.values.status !== "completed" &&
         r.values.status !== "cancelled" &&
         typeof r.values.endDate === "string" &&
-        r.values.endDate < now.slice(0, 10)
+        r.values.endDate < today
       )
         found.push("Past planned finish");
       for (const id of r.values.dependencyIds as string[]) {
@@ -140,8 +182,10 @@ export function PlanningWorkspace({
           found.push(`Dependency timing unresolved: ${dep.values.title}`);
       }
     }
-    return found.join(" · ") || "No planning flags";
+    return found;
   }
+  const alerts = (r: PlanningRow) =>
+    flagList(r).join(" · ") || "No planning flags";
   function exportRows() {
     downloadCsv(`${kind}.csv`, [
       [
@@ -160,9 +204,7 @@ export function PlanningWorkspace({
         r.id,
         r.values.title,
         data.options.people.find((p) => p.id === r.values.ownerId)?.label,
-        r.values.status ??
-          r.values.state ??
-          (r.values.active ? "active" : "inactive"),
+        rowState(r),
         (r.values.capabilityIds as string[]).join(";"),
         alerts(r),
         JSON.stringify(r.values),
@@ -172,141 +214,173 @@ export function PlanningWorkspace({
       ]),
     ]);
   }
+  const person = (id: unknown) =>
+    data.options.people.find((p) => p.id === id)?.label;
+  const capLabel = (id: string) =>
+    data.options.capabilities.find((c) => c.id === id)?.label ?? id;
+  const states = [...new Set(kindRows.map(rowState))].sort();
+  const isTimeline = kind === "initiative" && mode === "timeline";
+  const isGaps = kind === "initiative" && mode === "gaps";
+
+  const kindMetric =
+    kind === "initiative"
+      ? {
+          label: "Undated initiatives",
+          value: rows.filter((r) => !r.values.startDate || !r.values.endDate)
+            .length,
+        }
+      : kind === "technology"
+        ? {
+            label: "Existing tools",
+            value: rows.filter((r) => r.values.state === "existing").length,
+          }
+        : {
+            label: "Capabilities linked",
+            value: new Set(
+              rows.flatMap((r) => r.values.capabilityIds as string[]),
+            ).size,
+          };
+
   return (
     <fieldset
       disabled={!hydrated}
-      className="min-w-0 space-y-4"
+      className="min-w-0 space-y-6"
       aria-label="Planning workspace"
     >
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          ["Matching records", rows.length],
-          ["Unassigned", rows.filter((r) => !r.values.ownerId).length],
-          ["Overdue planning issues", scopedRows.filter(overdue).length],
-        ].map(([label, value]) => (
-          <div className="rounded-md border bg-card p-3" key={label}>
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="text-xl font-semibold">{value}</p>
-          </div>
-        ))}
-      </div>
-      <div className="print-hidden flex flex-wrap items-center gap-2 border-b pb-2">
-        {kinds.map((k) => (
-          <Button
-            key={k}
-            variant={kind === k ? "secondary" : "ghost"}
-            aria-pressed={kind === k}
-            onClick={() => setFilters({ view: k, state: "", mode: "list" })}
-          >
-            {labels[k]}
-          </Button>
-        ))}
-        {kind === "initiative" &&
-          ["list", "timeline", "gaps"].map((m) => (
-            <Button
-              key={m}
-              variant={mode === m ? "secondary" : "ghost"}
-              onClick={() => setFilters({ mode: m })}
+      <MetricStrip columns={4} className="print-hidden">
+        <Metric label="Matching records" value={rows.length} />
+        <Metric
+          label="Unassigned"
+          value={rows.filter((r) => !r.values.ownerId).length}
+          detail="No accountable owner"
+        />
+        <Metric
+          label="Overdue planning issues"
+          value={scopedRows.filter(overdue).length}
+          detail="Open issues past due date"
+        />
+        <Metric label={kindMetric.label} value={kindMetric.value} />
+      </MetricStrip>
+
+      <div className="space-y-3">
+        <Toolbar
+          actions={
+            <>
+              <Button variant="outline" size="sm" onClick={exportRows}>
+                <Download aria-hidden="true" />
+                Export CSV
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.print()}
+              >
+                <Printer aria-hidden="true" />
+                Print
+              </Button>
+              {canEdit && (
+                <Button size="sm" onClick={() => edit()}>
+                  <Plus aria-hidden="true" />
+                  Add {singular[kind]}
+                </Button>
+              )}
+            </>
+          }
+        >
+          {kinds.length > 1 && (
+            <ViewTabs
+              label="Record type"
+              value={kind}
+              options={kinds.map((k) => ({ value: k, label: labels[k] }))}
+              onChange={(k) => setFilters({ view: k, state: "", mode: "list" })}
+            />
+          )}
+          {kind === "initiative" && (
+            <ViewTabs
+              label="Initiative view"
+              value={mode === "timeline" || mode === "gaps" ? mode : "list"}
+              options={[
+                { value: "list", label: "List" },
+                { value: "timeline", label: "Timeline" },
+                { value: "gaps", label: "Gap coverage" },
+              ]}
+              onChange={(m) => setFilters({ mode: m })}
+            />
+          )}
+        </Toolbar>
+        {!isGaps && (
+          <Toolbar>
+            <SearchField
+              label="Search"
+              value={search}
+              onChange={(v) => setFilters({ search: v })}
+              placeholder={`Search ${labels[kind].toLowerCase()}`}
+            />
+            <FilterSelect
+              label="Capability"
+              value={capability}
+              onChange={(v) => setFilters({ capability: v })}
             >
-              {m === "gaps"
-                ? "Gap coverage"
-                : m === "timeline"
-                  ? "Timeline"
-                  : "List"}
-            </Button>
-          ))}
-        <div className="ml-auto flex gap-2">
-          <Button variant="outline" onClick={exportRows}>
-            Export CSV
-          </Button>
-          <Button variant="outline" onClick={() => window.print()}>
-            Print
-          </Button>
-          {canEdit && <Button onClick={() => edit()}>Add {kind}</Button>}
-        </div>
-      </div>
-      <div className="print-hidden flex gap-3">
-        <label>
-          Search
-          <input
-            className="form-input ml-2 w-64"
-            value={search}
-            onChange={(e) => setFilters({ search: e.target.value })}
-          />
-        </label>
-        <label>
-          Capability
-          <select
-            className="form-input ml-2 w-64"
-            value={capability}
-            onChange={(e) => setFilters({ capability: e.target.value })}
-          >
-            <option value="">All capabilities</option>
-            {data.options.capabilities.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Status
-          <select
-            className="form-input ml-2 w-48"
-            value={state}
-            onChange={(e) => setFilters({ state: e.target.value })}
-          >
-            <option value="">All states</option>
-            {[
-              ...new Set(
-                scopedRows
-                  .filter((r) => r.kind === kind)
-                  .map((r) =>
-                    String(
-                      r.values.status ??
-                        r.values.state ??
-                        (r.values.active ? "active" : "inactive"),
-                    ),
-                  ),
-              ),
-            ]
-              .sort()
-              .map((s) => (
-                <option key={s}>{s}</option>
+              <option value="">All capabilities</option>
+              {data.options.capabilities.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
               ))}
-          </select>
-        </label>
+            </FilterSelect>
+            <FilterSelect
+              label="Status"
+              value={state}
+              onChange={(v) => setFilters({ state: v })}
+            >
+              <option value="">All states</option>
+              {states.map((s) => (
+                <option key={s} value={s}>
+                  {humanize(s)}
+                </option>
+              ))}
+            </FilterSelect>
+            {(search || capability || state) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  setFilters({ search: "", capability: "", state: "" })
+                }
+              >
+                Clear filters
+              </Button>
+            )}
+            <Count>
+              {rows.length} of {kindRows.length}
+            </Count>
+            <p role="status" className="text-dense text-positive">
+              {status}
+            </p>
+          </Toolbar>
+        )}
       </div>
-      <p role="status" className="text-sm">
-        {status}
-      </p>
       <p className="print-only text-xs">
         {labels[kind]} · {scope?.name ?? "Enterprise"} · Method {methods.id} ·
-        As of {now.slice(0, 10)}
+        As of {today}
       </p>
-      {kind === "initiative" && mode === "gaps" ? (
-        <section className="overflow-x-auto rounded-md border bg-card p-4">
-          <h2>Planned maturity coverage</h2>
-          <p className="my-2 text-xs text-muted-foreground">
-            Configured eligible initiative states only; strongest uplift per
-            capability, capped at {methods.values.projectionCap ?? 5}. Completed
-            work does not change observed maturity. Unknown current scores
-            remain unknown.
-          </p>
-          <table className="w-full text-left text-sm">
+
+      {isGaps ? (
+        <Section
+          title="Planned maturity coverage"
+          description={`Configured eligible initiative states only; strongest uplift per capability, capped at ${methods.values.projectionCap ?? 5}. Completed work does not change observed maturity. Unknown current scores remain unknown.`}
+        >
+          <DataTable caption="Planned maturity coverage by capability">
             <thead>
               <tr>
-                {[
-                  "Capability",
-                  "Current",
-                  "Target",
-                  `Projected ${methods.values.planStartYear + 4}`,
-                  "Remaining gap",
-                ].map((h) => (
-                  <th className="p-2" key={h}>
-                    {h}
-                  </th>
-                ))}
+                <Th>Capability</Th>
+                <Th className="w-56">Current → target</Th>
+                <Th align="right">Current</Th>
+                <Th align="right">Target</Th>
+                <Th align="right">
+                  Projected {methods.values.planStartYear + 4}
+                </Th>
+                <Th align="right">Remaining gap</Th>
               </tr>
             </thead>
             <tbody>
@@ -320,232 +394,220 @@ export function PlanningWorkspace({
                     `${methods.values.planStartYear + 4}-12-31`,
                     methods.values,
                   );
+                  const remaining =
+                    projected === null || c.target === null
+                      ? null
+                      : Math.max(0, c.target - projected);
+                  const { code, name } = splitLabel(c.label);
                   return (
-                    <tr className="border-t" key={c.id}>
-                      <th className="p-2 text-left font-normal">
+                    <Tr key={c.id}>
+                      <RowHeader>
                         <Link
-                          className="text-link hover:underline"
+                          className="hover:underline"
                           href={link(`/capabilities?topic=${c.id}`)}
                         >
-                          {c.label}
+                          <span className="mr-2 font-mono text-meta text-muted-foreground">
+                            {code}
+                          </span>
+                          {name}
                         </Link>
-                      </th>
-                      <td>{c.current ?? "Unknown"}</td>
-                      <td>{c.target ?? "Unknown"}</td>
-                      <td>{projected ?? "Unknown"}</td>
-                      <td>
-                        {projected === null || c.target === null
-                          ? "Unknown"
-                          : Math.max(0, c.target - projected)}
-                      </td>
-                    </tr>
+                      </RowHeader>
+                      <Td className="align-middle">
+                        <MaturityBar
+                          current={c.current}
+                          target={c.target}
+                          size="sm"
+                        />
+                      </Td>
+                      <Td align="right">{c.current ?? "Unknown"}</Td>
+                      <Td align="right">{c.target ?? "Unknown"}</Td>
+                      <Td align="right" className="font-medium">
+                        {projected ?? "Unknown"}
+                      </Td>
+                      <Td
+                        align="right"
+                        className={cn(remaining && "font-medium text-caution")}
+                      >
+                        {remaining ?? "Unknown"}
+                      </Td>
+                    </Tr>
                   );
                 })}
             </tbody>
-          </table>
-        </section>
-      ) : kind === "initiative" && mode === "timeline" ? (
-        <section className="rounded-md border bg-card p-4">
-          <h2>Initiative timeline</h2>
-          <div className="mt-3 grid grid-cols-[260px_repeat(5,1fr)] gap-2 text-xs">
-            <span>Initiative / planned dates</span>
-            {Array.from({ length: 5 }, (_, i) => (
-              <span key={i}>
-                {methods.values.planStartYear + i}
-                {i > 2 ? " · directional" : ""}
-              </span>
-            ))}
-            {rows.map((r) => (
-              <div className="contents" key={r.id}>
-                <button
-                  className="text-left text-link hover:underline"
-                  disabled={!canEdit}
-                  onClick={() => edit(r)}
-                >
-                  {String(r.values.title)}
-                  <span className="block text-muted-foreground">
-                    {String(r.values.startDate ?? "Undated")} →{" "}
-                    {String(r.values.endDate ?? "Undated")}
-                  </span>
-                </button>
-                {Array.from({ length: 5 }, (_, i) => {
-                  const year = methods.values.planStartYear + i;
-                  const touches =
-                    r.values.startDate &&
-                    r.values.endDate &&
-                    String(r.values.startDate) <= `${year}-12-31` &&
-                    String(r.values.endDate) >= `${year}-01-01`;
-                  return (
-                    <div key={year} className="min-h-12 rounded border p-2">
-                      {touches ? String(r.values.status) : "—"}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-          {!rows.length && (
-            <p className="mt-4 text-muted-foreground">
-              No matching initiatives.
-            </p>
-          )}
-        </section>
+          </DataTable>
+        </Section>
+      ) : isTimeline ? (
+        <Timeline
+          rows={rows}
+          startYear={methods.values.planStartYear}
+          today={today}
+          canEdit={canEdit}
+          onOpen={edit}
+          flagList={flagList}
+        />
       ) : (
-        <div className="overflow-x-auto rounded-md border bg-card">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-muted/40">
-              <tr>
-                {[
-                  "Title and planning scope",
-                  "Owner / state",
-                  "Capabilities and drivers",
-                  "Planning flags",
-                ].map((h) => (
-                  <th className="px-4 py-2" key={h}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr className="border-b last:border-0" key={r.id}>
-                  <td className="max-w-96 px-4 py-3 align-top">
+        <DataTable caption={labels[kind]} minWidth={940}>
+          <thead>
+            <tr>
+              <Th className="w-[38%]">
+                {kind === "technology" ? "Technology" : "Title"}
+              </Th>
+              <Th>Owner</Th>
+              <Th>Status</Th>
+              <Th>Capabilities</Th>
+              <Th className="w-[20%]">Planning flags</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const flags = flagList(r);
+              const caps = r.values.capabilityIds as string[];
+              const drivers = (r.values.requirementIds as string[]).length;
+              return (
+                <Tr key={r.id}>
+                  <Td>
                     <button
-                      className="text-left font-medium text-link hover:underline"
+                      type="button"
+                      className="text-left font-medium text-foreground hover:text-primary hover:underline"
                       onClick={() => edit(r)}
                     >
                       {String(r.values.title)}
                     </button>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {String(r.values.description)}
-                    </p>
-                    <details className="mt-2">
-                      <summary>Details and relationships</summary>
-                      <dl className="mt-2 space-y-1">
-                        {Object.entries(r.values)
-                          .filter(
-                            ([k]) => !["title", "description"].includes(k),
-                          )
-                          .map(([key, value]) => (
-                            <div key={key}>
-                              <dt className="inline text-xs text-muted-foreground">
-                                {key.replace(/([A-Z])/g, " $1")}:{" "}
-                              </dt>
-                              <dd className="inline text-xs">
-                                {Array.isArray(value)
-                                  ? value
-                                      .map(
-                                        (id) =>
-                                          [
-                                            ...data.options.positions,
-                                            ...data.options.objectives,
-                                            ...data.options.functions,
-                                            ...data.options.requirements,
-                                            ...data.rows.map((x) => ({
-                                              id: x.id,
-                                              label: String(x.values.title),
-                                            })),
-                                          ].find((o) => o.id === id)?.label ??
-                                          id,
-                                      )
-                                      .join("; ")
-                                  : value === null
-                                    ? "Unknown"
-                                    : String(value)}
-                              </dd>
-                            </div>
-                          ))}
-                      </dl>
-                    </details>
-                    {r.kind === "initiative" && (
-                      <Uplifts
-                        row={r}
-                        data={data}
-                        canEdit={canEdit}
-                        onSaved={() => void refresh()}
-                      />
-                    )}
-                  </td>
-                  <td className="px-4 py-3 align-top">
-                    {data.options.people.find((p) => p.id === r.values.ownerId)
-                      ?.label ?? "Unassigned"}
-                    <p className="text-xs text-muted-foreground">
-                      {String(
-                        r.values.status ??
-                          r.values.state ??
-                          (r.values.active ? "active" : "inactive"),
+                    {r.values.description ? (
+                      <p className="mt-0.5 line-clamp-2 text-meta text-muted-foreground">
+                        {String(r.values.description)}
+                      </p>
+                    ) : null}
+                    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-meta">
+                      <RowDetails row={r} data={data} />
+                      {r.kind === "initiative" && (
+                        <Uplifts
+                          row={r}
+                          data={data}
+                          canEdit={canEdit}
+                          onSaved={() => void refresh()}
+                        />
                       )}
-                      {r.kind === "initiative"
-                        ? ` · ${r.values.investmentState}`
-                        : ""}
+                    </div>
+                  </Td>
+                  <Td className="whitespace-nowrap">
+                    {person(r.values.ownerId) ?? (
+                      <span className="text-subtle-foreground">Unassigned</span>
+                    )}
+                  </Td>
+                  <Td>
+                    <Badge tone={stateTone(rowState(r))}>
+                      {humanize(rowState(r))}
+                    </Badge>
+                    {r.kind === "initiative" && r.values.investmentState ? (
+                      <p className="mt-1 text-meta whitespace-nowrap text-muted-foreground">
+                        {humanize(r.values.investmentState)}
+                      </p>
+                    ) : null}
+                  </Td>
+                  <Td>
+                    {caps.length ? (
+                      <ul className="space-y-0.5">
+                        {caps.map((id) => {
+                          const { code, name } = splitLabel(capLabel(id));
+                          return (
+                            <li key={id} className="max-w-64 truncate">
+                              <Link
+                                className="text-meta hover:underline"
+                                href={link(`/capabilities?topic=${id}`)}
+                                title={name}
+                              >
+                                <span className="mr-1.5 font-mono text-muted-foreground">
+                                  {code}
+                                </span>
+                                {name}
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <span className="text-subtle-foreground">—</span>
+                    )}
+                    <p className="mt-1 text-meta text-muted-foreground">
+                      {drivers} requirement{" "}
+                      {drivers === 1 ? "driver" : "drivers"}
                     </p>
-                  </td>
-                  <td className="max-w-72 px-4 py-3 align-top">
-                    <ul className="space-y-1">
-                      {(r.values.capabilityIds as string[]).map((id) => (
-                        <li key={id}>
-                          <Link
-                            className="text-xs text-link hover:underline"
-                            href={link(`/capabilities?topic=${id}`)}
+                  </Td>
+                  <Td>
+                    {flags.length ? (
+                      <ul className="space-y-1">
+                        {flags.map((f) => (
+                          <li
+                            key={f}
+                            className={cn(
+                              "flex items-start gap-1.5 text-meta",
+                              f === "Overdue" || f.startsWith("Past")
+                                ? "text-critical"
+                                : "text-caution",
+                            )}
                           >
-                            {data.options.capabilities.find((c) => c.id === id)
-                              ?.label ?? id}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="mt-1 text-xs">
-                      {(r.values.requirementIds as string[]).length} requirement
-                      drivers
-                    </p>
-                  </td>
-                  <td className="max-w-64 px-4 py-3 align-top text-xs">
-                    {alerts(r)}
-                  </td>
-                </tr>
-              ))}
-              {!rows.length && (
-                <tr>
-                  <td className="px-4 py-8 text-muted-foreground" colSpan={4}>
-                    No matching {labels[kind].toLowerCase()}. Add a linked
-                    planning record to begin.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                            <span
+                              aria-hidden="true"
+                              className="mt-1.5 size-1.5 shrink-0 rounded-full bg-current"
+                            />
+                            {f}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <span className="text-meta text-subtle-foreground">
+                        No planning flags
+                      </span>
+                    )}
+                  </Td>
+                </Tr>
+              );
+            })}
+            {!rows.length && (
+              <EmptyRow
+                colSpan={5}
+                title={`No matching ${labels[kind].toLowerCase()}`}
+                description={
+                  kindRows.length
+                    ? "Adjust or clear the filters to see more records."
+                    : "Add a linked planning record to begin."
+                }
+              />
+            )}
+          </tbody>
+        </DataTable>
       )}
+
       {kind === "technology" && (
-        <section className="overflow-x-auto rounded border bg-card p-4">
-          <h2>Investment alternative comparison</h2>
-          <p className="text-xs">
-            Compare optimization, expansion, consolidation, replacement,
-            retirement, acquisition and managed services against existing
-            coverage. Include the selected option once in a funding scenario;
-            schedule baseline retirement separately to expose savings.
-          </p>
-          <table className="mt-3 w-full text-left text-sm">
+        <Section
+          title="Investment alternative comparison"
+          description="Compare optimization, expansion, consolidation, replacement, retirement, acquisition and managed services against existing coverage. Include the selected option once in a funding scenario; schedule baseline retirement separately to expose savings."
+        >
+          <DataTable caption="Investment alternative comparison">
             <thead>
               <tr>
-                <th className="p-2">Option / decision</th>
-                <th>Compared with</th>
-                <th>Deployment / lifecycle</th>
-                <th>Licensing / operating / implementation</th>
-                <th>Planning rationale</th>
+                <Th className="w-[20%]">Option</Th>
+                <Th className="w-[16%]">Compared with</Th>
+                <Th className="w-[18%]">Lifecycle</Th>
+                <Th className="w-[16%]">Annual cost</Th>
+                <Th>Planning rationale</Th>
               </tr>
             </thead>
             <tbody>
               {rows
                 .filter((r) => r.kind === "technology")
                 .map((r) => (
-                  <tr className="border-t align-top" key={r.id}>
-                    <th className="p-2 text-left font-normal">
-                      {String(r.values.title)} �{" "}
-                      {String(r.values.decision ?? "inventory")}
-                    </th>
-                    <td>
+                  <Tr key={r.id}>
+                    <RowHeader>
+                      <span className="font-medium">
+                        {String(r.values.title)}
+                      </span>
+                      <span className="mt-0.5 block text-meta text-muted-foreground">
+                        {humanize(r.values.decision ?? "inventory")}
+                      </span>
+                    </RowHeader>
+                    <Td className="text-meta text-muted-foreground">
                       {(r.values.alternativeIds as string[] | undefined)
                         ?.map(
                           (id) =>
@@ -553,60 +615,71 @@ export function PlanningWorkspace({
                             id,
                         )
                         .join("; ") || "No explicit comparison linked"}
-                    </td>
-                    <td>
-                      {String(r.values.deploymentState ?? "unknown")} � renewal{" "}
-                      {String(r.values.renewalDate ?? "unknown")} � retirement{" "}
-                      {String(r.values.retirementDate ?? "not scheduled")}
-                    </td>
-                    <td>
-                      {String(r.values.currency)}{" "}
-                      {String(r.values.annualLicenseCost ?? "unknown")} /{" "}
-                      {String(r.values.annualOperatingCost ?? "unknown")} /{" "}
-                      {String(r.values.implementationCost ?? "unknown")}
-                    </td>
-                    <td>{String(r.values.alternatives)}</td>
-                  </tr>
+                    </Td>
+                    <Td>
+                      <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-meta">
+                        <dt className="text-muted-foreground">Deployment</dt>
+                        <dd>
+                          {humanize(r.values.deploymentState ?? "unknown")}
+                        </dd>
+                        <dt className="text-muted-foreground">Renewal</dt>
+                        <dd className="whitespace-nowrap tabular">
+                          {String(r.values.renewalDate ?? "Unknown")}
+                        </dd>
+                        <dt className="text-muted-foreground">Retirement</dt>
+                        <dd className="whitespace-nowrap tabular">
+                          {String(r.values.retirementDate ?? "Not scheduled")}
+                        </dd>
+                      </dl>
+                    </Td>
+                    <Td>
+                      <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-meta">
+                        <dt className="text-muted-foreground">License</dt>
+                        <dd className="text-right tabular">
+                          {money(r.values.annualLicenseCost, r.values.currency)}
+                        </dd>
+                        <dt className="text-muted-foreground">Operating</dt>
+                        <dd className="text-right tabular">
+                          {money(
+                            r.values.annualOperatingCost,
+                            r.values.currency,
+                          )}
+                        </dd>
+                        <dt className="text-muted-foreground">
+                          Implementation
+                        </dt>
+                        <dd className="text-right tabular">
+                          {money(
+                            r.values.implementationCost,
+                            r.values.currency,
+                          )}
+                        </dd>
+                      </dl>
+                    </Td>
+                    <Td className="text-meta text-muted-foreground">
+                      {r.values.alternatives
+                        ? String(r.values.alternatives)
+                        : "—"}
+                    </Td>
+                  </Tr>
                 ))}
+              {!rows.length && (
+                <EmptyRow colSpan={5} title="No matching technology" />
+              )}
             </tbody>
-          </table>
-        </section>
+          </DataTable>
+        </Section>
       )}
       {kind === "technology" && (
-        <section className="rounded-md border bg-card p-4">
-          <h2>Existing coverage and overlap</h2>
-          <ul className="mt-2 space-y-2 text-sm">
-            {data.options.capabilities
-              .filter((c) => scopedCapIds.has(c.id))
-              .map((c) => {
-                const tools = scopedRows.filter(
-                  (r) =>
-                    r.kind === "technology" &&
-                    r.values.state === "existing" &&
-                    (r.values.capabilityIds as string[]).includes(c.id),
-                );
-                return (
-                  <li key={c.id}>
-                    {c.label}:{" "}
-                    {tools.length
-                      ? tools
-                          .map(
-                            (t) =>
-                              `${t.values.title} (coverage ${t.values.coveragePercent ?? "unknown"}%, utilization ${t.values.utilizationPercent ?? "unknown"}%)`,
-                          )
-                          .join("; ")
-                      : "No existing technology recorded"}
-                    {tools.length > 1
-                      ? " · Review overlap before acquisition"
-                      : ""}
-                  </li>
-                );
-              })}
-          </ul>
-        </section>
+        <CoverageMatrix
+          capabilities={data.options.capabilities.filter((c) =>
+            scopedCapIds.has(c.id),
+          )}
+          rows={scopedRows}
+        />
       )}
       {kind === "initiative" && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-meta text-muted-foreground">
           Initiative costs cover additional work only. Linked personnel and
           technology costs belong to their own source records and must not be
           entered again here.
@@ -635,6 +708,314 @@ export function PlanningWorkspace({
     </fieldset>
   );
 }
+
+/** Portfolio timeline across the five-year horizon (years 4–5 directional). */
+function Timeline({
+  rows,
+  startYear,
+  today,
+  canEdit,
+  onOpen,
+  flagList,
+}: {
+  rows: PlanningRow[];
+  startYear: number;
+  today: string;
+  canEdit: boolean;
+  onOpen: (row: PlanningRow) => void;
+  flagList: (row: PlanningRow) => string[];
+}) {
+  const years = Array.from({ length: 5 }, (_, i) => startYear + i);
+  const from = Date.UTC(startYear, 0, 1);
+  const to = Date.UTC(startYear + 5, 0, 1);
+  const pct = (iso: string) => {
+    const t = Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+    return Math.min(100, Math.max(0, ((t - from) / (to - from)) * 100));
+  };
+  const todayPct = pct(today);
+  const showToday = todayPct > 0 && todayPct < 100;
+  const sorted = [...rows].sort((a, b) =>
+    String(a.values.startDate ?? "9999").localeCompare(
+      String(b.values.startDate ?? "9999"),
+    ),
+  );
+  const barTone = (s: string) => {
+    const tone = stateTone(s);
+    return tone === "positive"
+      ? "bg-positive-subtle text-positive ring-1 ring-inset ring-positive/40"
+      : tone === "accent"
+        ? "bg-primary text-primary-foreground"
+        : tone === "muted"
+          ? "bg-muted text-muted-foreground ring-1 ring-inset ring-border"
+          : "bg-selected text-primary ring-1 ring-inset ring-primary/40";
+  };
+  return (
+    <section aria-labelledby="initiative-timeline" className="min-w-0">
+      <div className="mb-3 flex items-end justify-between gap-4">
+        <div>
+          <h2 id="initiative-timeline">Initiative timeline</h2>
+          <p className="mt-0.5 text-dense text-muted-foreground">
+            Planned start and finish across the five-year horizon. Years{" "}
+            {startYear + 3}–{startYear + 4} are directional.
+          </p>
+        </div>
+        <div className="flex items-center gap-4 text-meta text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-4 rounded-sm bg-primary" /> In progress
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-4 rounded-sm bg-selected ring-1 ring-primary/40 ring-inset" />{" "}
+            Planned
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-4 rounded-sm bg-positive-subtle ring-1 ring-positive/40 ring-inset" />{" "}
+            Completed
+          </span>
+        </div>
+      </div>
+      <div className="overflow-x-auto rounded-lg border bg-card">
+        <div className="min-w-[960px]">
+          <div className="grid grid-cols-[300px_1fr] border-b">
+            <div className="flex h-9 items-center px-4 text-meta font-medium text-muted-foreground">
+              Initiative
+            </div>
+            <div className="grid grid-cols-5">
+              {years.map((y, i) => (
+                <div
+                  key={y}
+                  className={cn(
+                    "flex h-9 items-center border-l border-hairline px-3 text-meta font-medium whitespace-nowrap text-muted-foreground tabular",
+                    i > 2 && "bg-muted/50",
+                  )}
+                >
+                  {y}
+                  {i > 2 ? (
+                    <span className="ml-1.5 font-normal text-subtle-foreground">
+                      · directional
+                    </span>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </div>
+          {sorted.map((r) => {
+            const start = r.values.startDate
+              ? String(r.values.startDate)
+              : null;
+            const end = r.values.endDate ? String(r.values.endDate) : null;
+            const s = rowState(r);
+            const left = start ? pct(start) : 0;
+            const right = end ? pct(end) : 0;
+            const visible = start && end && right > left;
+            const flags = flagList(r);
+            return (
+              <div
+                key={r.id}
+                className="grid grid-cols-[300px_1fr] border-b border-hairline last:border-b-0 hover:bg-hover/60"
+              >
+                <div className="px-4 py-2">
+                  <button
+                    type="button"
+                    className="block text-left text-dense font-medium text-foreground hover:text-primary hover:underline disabled:text-foreground disabled:no-underline"
+                    disabled={!canEdit}
+                    onClick={() => onOpen(r)}
+                  >
+                    {String(r.values.title)}
+                    <span className="block text-meta font-normal text-muted-foreground tabular">
+                      {String(r.values.startDate ?? "Undated")} →{" "}
+                      {String(r.values.endDate ?? "Undated")}
+                    </span>
+                  </button>
+                </div>
+                <div className="relative">
+                  <div className="absolute inset-0 grid grid-cols-5">
+                    {years.map((y, i) => (
+                      <div
+                        key={y}
+                        className={cn(
+                          "border-l border-hairline",
+                          i > 2 && "bg-muted/50",
+                        )}
+                      />
+                    ))}
+                  </div>
+                  {showToday && (
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-y-0 z-10 w-px bg-critical/60"
+                      style={{ left: `${todayPct}%` }}
+                    />
+                  )}
+                  {visible ? (
+                    <div
+                      className={cn(
+                        "absolute top-1/2 flex h-5 -translate-y-1/2 items-center overflow-hidden rounded-sm px-2 text-meta font-medium whitespace-nowrap",
+                        barTone(s),
+                        flags.some((f) => f.startsWith("Past")) &&
+                          "ring-2 ring-critical/60",
+                      )}
+                      style={{
+                        left: `${left}%`,
+                        width: `${Math.max(right - left, 0.8)}%`,
+                      }}
+                      title={`${String(r.values.title)}: ${start} → ${end} · ${humanize(s)}`}
+                    >
+                      {humanize(s)}
+                    </div>
+                  ) : (
+                    <span className="absolute top-1/2 left-3 -translate-y-1/2 text-meta text-subtle-foreground">
+                      {start && end ? "Outside plan horizon" : "Undated"}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          {!rows.length && (
+            <p className="px-4 py-12 text-center text-dense text-muted-foreground">
+              No matching initiatives.
+            </p>
+          )}
+        </div>
+      </div>
+      {showToday && (
+        <p className="mt-2 flex items-center gap-1.5 text-meta text-muted-foreground">
+          <span aria-hidden="true" className="h-3 w-px bg-critical/50" />
+          Today ({today})
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Capability × existing technology coverage, with overlap called out. */
+function CoverageMatrix({
+  capabilities,
+  rows,
+}: {
+  capabilities: PlanningData["options"]["capabilities"];
+  rows: PlanningRow[];
+}) {
+  const existing = rows.filter(
+    (r) => r.kind === "technology" && r.values.state === "existing",
+  );
+  const covered = capabilities.filter((c) =>
+    existing.some((t) => (t.values.capabilityIds as string[]).includes(c.id)),
+  ).length;
+  const pctText = (v: unknown) =>
+    v === null || v === undefined || v === "" ? "unknown" : `${String(v)}%`;
+  return (
+    <Section
+      title="Existing coverage and overlap"
+      description={`${covered} of ${capabilities.length} capabilities have existing technology recorded. Coverage and utilization are as recorded on each technology.`}
+    >
+      <DataTable caption="Existing technology coverage by capability">
+        <thead>
+          <tr>
+            <Th className="w-[34%]">Capability</Th>
+            <Th>Existing technology (coverage · utilization)</Th>
+            <Th className="w-48">Planning note</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {capabilities.map((c) => {
+            const tools = existing.filter((t) =>
+              (t.values.capabilityIds as string[]).includes(c.id),
+            );
+            const { code, name } = splitLabel(c.label);
+            return (
+              <Tr key={c.id}>
+                <RowHeader>
+                  <span className="mr-2 font-mono text-meta text-muted-foreground">
+                    {code}
+                  </span>
+                  {name}
+                </RowHeader>
+                <Td>
+                  {tools.length ? (
+                    <ul className="flex flex-wrap gap-1.5">
+                      {tools.map((t) => (
+                        <li
+                          key={t.id}
+                          className="rounded-sm border border-hairline bg-muted/40 px-1.5 py-0.5 text-meta"
+                        >
+                          <span className="font-medium">
+                            {String(t.values.title)}
+                          </span>
+                          <span className="ml-1.5 text-muted-foreground tabular">
+                            coverage {pctText(t.values.coveragePercent)} ·
+                            utilization {pctText(t.values.utilizationPercent)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <span className="text-meta text-subtle-foreground">
+                      No existing technology recorded
+                    </span>
+                  )}
+                </Td>
+                <Td>
+                  {tools.length > 1 ? (
+                    <Badge tone="caution">
+                      Review overlap before acquisition
+                    </Badge>
+                  ) : tools.length === 0 ? (
+                    <span className="text-meta text-muted-foreground">
+                      Coverage gap
+                    </span>
+                  ) : (
+                    <span className="text-meta text-subtle-foreground">—</span>
+                  )}
+                </Td>
+              </Tr>
+            );
+          })}
+        </tbody>
+      </DataTable>
+    </Section>
+  );
+}
+
+function RowDetails({ row, data }: { row: PlanningRow; data: PlanningData }) {
+  const lookup = [
+    ...data.options.positions,
+    ...data.options.objectives,
+    ...data.options.functions,
+    ...data.options.requirements,
+    ...data.rows.map((x) => ({ id: x.id, label: String(x.values.title) })),
+  ];
+  return (
+    <details className="group">
+      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+        Details and relationships
+      </summary>
+      <dl className="mt-2 grid grid-cols-[minmax(120px,auto)_1fr] gap-x-4 gap-y-1 rounded-md border border-hairline bg-muted/30 p-3">
+        {Object.entries(row.values)
+          .filter(([k]) => !["title", "description"].includes(k))
+          .map(([key, value]) => (
+            <div key={key} className="contents">
+              <dt className="text-muted-foreground">{humanize(key)}</dt>
+              <dd className="min-w-0 break-words">
+                {Array.isArray(value)
+                  ? value.length
+                    ? value
+                        .map(
+                          (id) => lookup.find((o) => o.id === id)?.label ?? id,
+                        )
+                        .join("; ")
+                    : "—"
+                  : value === null
+                    ? "Unknown"
+                    : String(value)}
+              </dd>
+            </div>
+          ))}
+      </dl>
+    </details>
+  );
+}
+
 function Uplifts({
   row,
   data,
@@ -649,11 +1030,13 @@ function Uplifts({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   return (
-    <details className="mt-3">
-      <summary>Capability-specific expected uplift</summary>
+    <details>
+      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+        Capability-specific expected uplift
+      </summary>
       {row.uplifts?.map((u) => (
         <form
-          className="mt-2 space-y-2 rounded border p-2"
+          className="mt-2 grid grid-cols-[1fr_120px] gap-x-3 gap-y-2 rounded-md border border-hairline bg-muted/30 p-3"
           key={u.capabilityId}
           onSubmit={async (e) => {
             e.preventDefault();
@@ -681,13 +1064,24 @@ function Uplifts({
             }
           }}
         >
-          <p className="text-xs">
+          <p className="col-span-2 font-medium">
             {
               data.options.capabilities.find((c) => c.id === u.capabilityId)
                 ?.label
             }
           </p>
-          <label className="block text-xs">
+          <label className="block text-meta">
+            Uplift rationale
+            <textarea
+              name="rationale"
+              disabled={!canEdit || busy}
+              required
+              maxLength={4000}
+              defaultValue={u.rationale}
+              className="form-input mt-1"
+            />
+          </label>
+          <label className="block text-meta">
             Expected uplift (levels)
             <input
               name="uplift"
@@ -701,25 +1095,20 @@ function Uplifts({
               className="form-input mt-1"
             />
           </label>
-          <label className="block text-xs">
-            Uplift rationale
-            <textarea
-              name="rationale"
-              disabled={!canEdit || busy}
-              required
-              maxLength={4000}
-              defaultValue={u.rationale}
-              className="form-input mt-1"
-            />
-          </label>
           {canEdit && (
-            <Button type="submit" size="sm" disabled={busy}>
-              Save uplift
-            </Button>
+            <div className="col-span-2">
+              <Button type="submit" size="sm" disabled={busy}>
+                Save uplift
+              </Button>
+            </div>
           )}
         </form>
       ))}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-1 text-critical">
+          {error}
+        </p>
+      )}
     </details>
   );
 }

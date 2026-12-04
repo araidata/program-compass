@@ -89,8 +89,13 @@ export function UserAdministration() {
     }
   }
   return (
-    <section aria-labelledby="users-heading" className="space-y-4">
-      <h2 id="users-heading">Users and roles</h2>
+    <section
+      aria-labelledby="users-heading"
+      className="space-y-4 rounded-lg border bg-card p-5"
+    >
+      <h2 id="users-heading" className="text-section">
+        Users and roles
+      </h2>
       <form
         onSubmit={(event) => save(event)}
         className="grid max-w-3xl gap-3 sm:grid-cols-2"
@@ -120,7 +125,7 @@ export function UserAdministration() {
             autoComplete="new-password"
             required
           />
-          <span className="text-xs text-muted-foreground">
+          <span className="text-meta text-muted-foreground">
             15–128 characters. Share securely outside the application.
           </span>
         </label>
@@ -137,20 +142,20 @@ export function UserAdministration() {
       <p role="status" aria-live="polite">
         {status}
       </p>
-      <ul className="divide-y rounded-md border">
+      <ul className="divide-y divide-hairline rounded-md border">
         {users.map((user) => (
-          <li key={`${user.id}-${revision}`} className="p-3">
+          <li key={`${user.id}-${revision}`} className="px-4 py-3">
             <form
               onSubmit={(event) => save(event, user)}
               className="flex flex-wrap items-center gap-3"
             >
               <div className="min-w-0 flex-1 basis-48">
                 <p className="break-words font-medium">{user.name}</p>
-                <p className="break-all text-xs text-muted-foreground">
+                <p className="break-all text-meta text-muted-foreground">
                   {user.email}
                 </p>
               </div>
-              <label className="text-xs">
+              <label className="text-meta text-muted-foreground">
                 Role
                 <select
                   className="form-input"
@@ -186,7 +191,7 @@ export function UserAdministration() {
         >
           Previous
         </Button>
-        <span className="text-xs">
+        <span className="text-meta text-muted-foreground">
           Page {page} · {total} accounts
         </span>
         <Button

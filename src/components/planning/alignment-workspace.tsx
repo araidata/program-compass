@@ -3,7 +3,30 @@ import { Fragment, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RecordHistory } from "./record-history";
+import { Download, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge, type Tone } from "@/components/ui/badge";
+import { Metric, MetricStrip, ProgressBar } from "@/components/ui/metric";
+import { Section } from "@/components/ui/section";
+import { InlineNotice } from "@/components/ui/states";
+import {
+  DataTable,
+  EmptyRow,
+  RowHeader,
+  Td,
+  Th,
+  Tr,
+} from "@/components/ui/table";
+import {
+  Count,
+  FilterSelect,
+  SearchField,
+  Toolbar,
+  ViewTabs,
+} from "@/components/ui/toolbar";
+import { MaturityBar } from "@/components/analytics/visuals";
+import { humanize, stateTone } from "@/lib/presentation/labels";
+import { cn } from "@/lib/utils";
 import { RecordEditor, type FieldSpec } from "./record-editor";
 import { useMethods } from "./method-provider";
 import { useHistorical } from "./historical-provider";
@@ -31,6 +54,15 @@ export type AlignmentTrend = {
   applicable: number;
   unknown: number;
 };
+function coverageTone(status: string): Tone {
+  return status === "Covered (indicative)"
+    ? "positive"
+    : status === "Partly covered"
+      ? "caution"
+      : status === "Gap"
+        ? "critical"
+        : "muted";
+}
 export function AlignmentWorkspace({
   initial,
   capabilities,
@@ -300,123 +332,160 @@ export function AlignmentWorkspace({
       }),
     ]);
   }
+  const coverageOf = (r: RequirementView, caps = capabilities) =>
+    requirementCoverage(r, caps, methods.values.coverageThreshold);
+  const pct = (v: number | null) =>
+    v === null ? "Unknown" : `${v.toFixed(0)}%`;
+  const frameworkTrends = trends.filter((t) => t.frameworkId === framework?.id);
+  const statusOptions = [
+    "Unknown applicability",
+    "Not applicable",
+    "Unmapped",
+    "Incomplete",
+    "Covered (indicative)",
+    "Partly covered",
+    "Gap",
+  ];
   return (
     <fieldset
       disabled={!hydrated}
-      className="min-w-0 space-y-4"
+      className="min-w-0 space-y-6"
       aria-label="Framework alignment workspace"
     >
-      <p className="rounded-md border bg-card p-3 text-sm">
-        Maturity-based coverage and implementation observations support
-        planning. They do not establish verified regulatory compliance.
-        Requirement scores and shared capability scores are separate.
-      </p>
-      <div className="print-hidden flex flex-wrap items-center gap-3">
-        <label>
-          Framework
-          <select
-            className="form-input ml-2 w-80"
+      <header className="framework-heading flex items-end justify-between gap-6">
+        <div className="min-w-0">
+          <h2 className="text-section">
+            {framework?.name}{" "}
+            <span className="ml-1.5 text-dense font-normal text-muted-foreground">
+              Version {framework?.version}
+            </span>
+          </h2>
+          <p className="mt-0.5 text-dense text-muted-foreground">
+            {frameworkRows.length} reference items · {rows.length} match the
+            current filters
+            {framework?.sourceUrl ? (
+              <>
+                {" · "}
+                <a
+                  className="text-primary hover:underline"
+                  href={framework.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open official framework
+                </a>
+              </>
+            ) : null}
+          </p>
+        </div>
+        <div className="print-hidden flex shrink-0 items-center gap-2">
+          <FilterSelect
+            label="Framework"
             value={framework?.id ?? ""}
-            onChange={(e) =>
-              setFilters({ framework: e.target.value, group: "", status: "" })
+            onChange={(v) =>
+              setFilters({ framework: v, group: "", status: "" })
             }
+            className="[&_select]:max-w-80 [&_select]:min-w-64 [&_select]:border-input [&_select]:bg-card"
           >
             {data.frameworks.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name} {f.version}
               </option>
             ))}
-          </select>
-        </label>
-        <Button variant="outline" onClick={exportRows}>
-          Export CSV
-        </Button>
-        <Button variant="outline" onClick={() => window.print()}>
-          Print
-        </Button>
-      </div>
-      <header className="framework-heading">
-        <div>
-          <p className="executive-kicker">Framework reference</p>
-          <h2>
-            {framework?.name} <span>Version {framework?.version}</span>
-          </h2>
-          <p>
-            {frameworkRows.length} reference items · {rows.length} match the
-            current filters
-          </p>
+          </FilterSelect>
         </div>
-        {framework?.sourceUrl && (
-          <a
-            className="text-sm font-medium text-link underline"
-            href={framework.sourceUrl}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open official framework
-          </a>
-        )}
       </header>
-      <div className="grid grid-cols-6 gap-3">
-        {[
-          ["Applicable leaf requirements", summary.applicable],
-          [
-            "Indicative coverage",
-            summary.coverage === null
-              ? "Unknown"
-              : `${summary.coverage.toFixed(0)}%`,
-          ],
-          ["Unknown applicability", summary.unknown],
-          ["Not applicable", summary.notApplicable],
-          ["Unmapped applicable", summary.unmapped],
-          [
-            "Implementation observed",
-            `${summary.implemented}/${summary.applicable}`,
-          ],
-        ].map(([label, value]) => (
-          <div className="rounded-md border bg-card p-3" key={label}>
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="text-xl font-semibold">{value}</p>
-          </div>
-        ))}
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Coverage denominator: applicable leaf requirements; unknown
-        applicability is reported separately. Unmapped/unassessed applicable
-        requirements remain uncovered. Threshold{" "}
-        {methods.values.coverageThreshold}; method {methods.id}
-        {methods.provisional ? " · provisional" : ""}. Draft mappings do not
-        contribute.{" "}
-        {scope
-          ? "Pillar scope includes requirements mapped to this pillar; unmapped requirements are visible in Enterprise scope."
-          : "Enterprise scope includes all reference requirements."}
-      </p>
-      <div className="print-hidden flex gap-2 border-b pb-2">
-        {["requirements", "analysis", "trends", "projections"].map((v) => (
-          <Button
-            key={v}
-            variant={view === v ? "secondary" : "ghost"}
-            onClick={() => setFilters({ view: v })}
-          >
-            {v.charAt(0).toUpperCase() + v.slice(1)}
-          </Button>
-        ))}
-      </div>
-      <div className="print-hidden flex flex-wrap gap-3">
-        <label>
-          Search
-          <input
-            className="form-input ml-2 w-60"
-            value={params.get("search") ?? ""}
-            onChange={(e) => setFilters({ search: e.target.value })}
+
+      <MetricStrip columns={6}>
+        <Metric
+          label="Applicable leaf requirements"
+          value={summary.applicable}
+        />
+        <Metric
+          label="Indicative coverage"
+          value={pct(summary.coverage)}
+          detail={`Threshold ${methods.values.coverageThreshold}`}
+        >
+          {summary.coverage !== null && (
+            <ProgressBar
+              value={summary.coverage}
+              max={100}
+              label="Indicative coverage"
+            />
+          )}
+        </Metric>
+        <Metric label="Unknown applicability" value={summary.unknown} />
+        <Metric label="Not applicable" value={summary.notApplicable} />
+        <Metric label="Unmapped applicable" value={summary.unmapped} />
+        <Metric
+          label="Implementation observed"
+          value={summary.implemented}
+          unit={`/ ${summary.applicable}`}
+        />
+      </MetricStrip>
+
+      <InlineNotice>
+        Maturity-based coverage and implementation observations support
+        planning. They do not establish verified regulatory compliance.
+        Requirement scores and shared capability scores are separate.{" "}
+        <span className="text-subtle-foreground">
+          Coverage denominator: applicable leaf requirements; unknown
+          applicability is reported separately. Unmapped/unassessed applicable
+          requirements remain uncovered. Method {methods.id}
+          {methods.provisional ? " · provisional" : ""}. Draft mappings do not
+          contribute.{" "}
+          {scope
+            ? "Pillar scope includes requirements mapped to this pillar; unmapped requirements are visible in Enterprise scope."
+            : "Enterprise scope includes all reference requirements."}
+        </span>
+      </InlineNotice>
+
+      <div className="space-y-3">
+        <Toolbar
+          actions={
+            <>
+              <Button variant="outline" size="sm" onClick={exportRows}>
+                <Download aria-hidden="true" />
+                Export CSV
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.print()}
+              >
+                <Printer aria-hidden="true" />
+                Print
+              </Button>
+            </>
+          }
+        >
+          <ViewTabs
+            label="Alignment view"
+            value={
+              ["analysis", "trends", "projections"].includes(view)
+                ? view
+                : "requirements"
+            }
+            options={[
+              { value: "requirements", label: "Requirements" },
+              { value: "analysis", label: "Analysis" },
+              { value: "trends", label: "Trends" },
+              { value: "projections", label: "Projections" },
+            ]}
+            onChange={(v) => setFilters({ view: v })}
           />
-        </label>
-        <label>
-          Hierarchy
-          <select
-            className="form-input ml-2 w-72"
+        </Toolbar>
+        <Toolbar>
+          <SearchField
+            label="Search"
+            value={params.get("search") ?? ""}
+            onChange={(v) => setFilters({ search: v })}
+            placeholder="Search requirements"
+          />
+          <FilterSelect
+            label="Hierarchy"
             value={group}
-            onChange={(e) => setFilters({ group: e.target.value })}
+            onChange={(v) => setFilters({ group: v })}
           >
             <option value="">All functions/categories</option>
             {frameworkRows
@@ -426,183 +495,189 @@ export function AlignmentWorkspace({
                   {r.identifier} · {r.title}
                 </option>
               ))}
-          </select>
-        </label>
-        <label>
-          Coverage status
-          <select
-            className="form-input ml-2 w-52"
+          </FilterSelect>
+          <FilterSelect
+            label="Coverage status"
             value={filter}
-            onChange={(e) => setFilters({ status: e.target.value })}
+            onChange={(v) => setFilters({ status: v })}
           >
-            <option value="">All</option>
-            {[
-              "Unknown applicability",
-              "Not applicable",
-              "Unmapped",
-              "Incomplete",
-              "Covered (indicative)",
-              "Partly covered",
-              "Gap",
-            ].map((s) => (
-              <option key={s}>{s}</option>
+            <option value="">All coverage states</option>
+            {statusOptions.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
             ))}
-          </select>
-        </label>
+          </FilterSelect>
+          {(params.get("search") || group || filter) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setFilters({ search: "", group: "", status: "" })}
+            >
+              Clear filters
+            </Button>
+          )}
+          <Count>
+            {rows.length} of {frameworkRows.length}
+          </Count>
+          <p role="status" className="text-dense text-positive">
+            {status}
+          </p>
+        </Toolbar>
       </div>
-      <p role="status">{status}</p>
       <p className="print-only text-xs">
         {framework?.name} {framework?.version} · {scope?.name ?? "Enterprise"} ·
         method {methods.id}
       </p>
+
       {view === "trends" ? (
-        <section className="rounded-md border bg-card p-4">
-          <h2>Captured-cycle alignment trends</h2>
-          <p className="my-2 text-xs text-muted-foreground">
-            Latest 30 captured cycles. Each uses its captured applicability,
-            mappings, capability observations and threshold; method changes are
-            disclosed, never interpolated.
-          </p>
-          <table className="w-full text-left text-sm">
+        <Section
+          title="Captured-cycle alignment trends"
+          description="Latest 30 captured cycles. Each uses its captured applicability, mappings, capability observations and threshold; method changes are disclosed, never interpolated."
+        >
+          <DataTable caption="Captured-cycle alignment trends">
             <thead>
               <tr>
-                {[
-                  "Cycle",
-                  "Captured",
-                  "Method",
-                  "Covered/applicable",
-                  "Coverage",
-                  "Unknown applicability",
-                ].map((h) => (
-                  <th className="p-2" key={h}>
-                    {h}
-                  </th>
-                ))}
+                <Th>Cycle</Th>
+                <Th>Captured</Th>
+                <Th>Method</Th>
+                <Th align="right">Covered / applicable</Th>
+                <Th className="w-64">Coverage</Th>
+                <Th align="right">Unknown applicability</Th>
               </tr>
             </thead>
             <tbody>
-              {trends
-                .filter((t) => t.frameworkId === framework?.id)
-                .map((t) => (
-                  <tr className="border-t" key={t.id}>
-                    <td className="p-2">
-                      <Link
-                        className="text-link hover:underline"
-                        href={withScope(
-                          `/compliance?cycle=${t.id}&framework=${framework?.id}&view=analysis`,
-                          scope,
-                        )}
-                      >
-                        {t.name}
-                      </Link>
-                    </td>
-                    <td>{t.at.slice(0, 10)}</td>
-                    <td>{t.method}</td>
-                    <td>
-                      {t.covered}/{t.applicable}
-                    </td>
-                    <td>
-                      {t.coverage === null
-                        ? "Unknown"
-                        : `${t.coverage.toFixed(0)}%`}
-                    </td>
-                    <td>{t.unknown}</td>
-                  </tr>
-                ))}
+              {frameworkTrends.map((t) => (
+                <Tr key={t.id}>
+                  <RowHeader>
+                    <Link
+                      className="font-medium hover:underline"
+                      href={withScope(
+                        `/compliance?cycle=${t.id}&framework=${framework?.id}&view=analysis`,
+                        scope,
+                      )}
+                    >
+                      {t.name}
+                    </Link>
+                  </RowHeader>
+                  <Td className="whitespace-nowrap">{t.at.slice(0, 10)}</Td>
+                  <Td className="text-muted-foreground">{t.method}</Td>
+                  <Td align="right">
+                    {t.covered} / {t.applicable}
+                  </Td>
+                  <Td>
+                    <div className="flex items-center gap-3">
+                      <ProgressBar
+                        value={t.coverage ?? 0}
+                        max={100}
+                        label={`${t.name} coverage`}
+                        className="flex-1"
+                      />
+                      <span className="w-12 text-right font-medium">
+                        {pct(t.coverage)}
+                      </span>
+                    </div>
+                  </Td>
+                  <Td align="right">{t.unknown}</Td>
+                </Tr>
+              ))}
+              {!frameworkTrends.length && (
+                <EmptyRow
+                  colSpan={6}
+                  title="No framework assessments captured yet"
+                  description="Legacy capability-only cycles cannot supply framework trends. Capture a cycle to start the trend."
+                />
+              )}
             </tbody>
-          </table>
-          {!trends.some((t) => t.frameworkId === framework?.id) && (
-            <p className="mt-3 text-muted-foreground">
-              No framework assessments captured yet. Legacy capability-only
-              cycles cannot supply framework trends.
-            </p>
-          )}
-        </section>
+          </DataTable>
+        </Section>
       ) : view === "projections" ? (
-        <section className="space-y-3 rounded-md border bg-card p-4">
-          <h2>Indicative future-state alignment</h2>
-          <label>
-            Projection as of
-            <input
-              type="date"
-              className="form-input ml-2 w-48"
-              value={date}
-              onChange={(e) => setFilters({ asOf: e.target.value })}
-            />
-          </label>
-          <p>
-            Actual indicative coverage:{" "}
-            {summary.coverage === null
-              ? "Unknown"
-              : `${summary.coverage.toFixed(0)}%`}{" "}
-            · Projected:{" "}
-            {projection.coverage === null
-              ? "Unknown"
-              : `${projection.coverage.toFixed(0)}%`}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Initiatives eligible under the captured method version and finishing
-            by this date contribute their strongest capability-specific uplift,
-            capped by the configured limit, up to level 5. Unknown scores stay
-            unknown. Requirement-specific current scores and implementation
-            observations are never changed by projections.
-          </p>
-          <table className="w-full text-left text-sm">
+        <Section
+          title="Indicative future-state alignment"
+          description="Initiatives eligible under the captured method version and finishing by this date contribute their strongest capability-specific uplift, capped by the configured limit, up to level 5. Unknown scores stay unknown. Requirement-specific current scores and implementation observations are never changed by projections."
+        >
+          <div className="mb-4 flex items-end gap-8">
+            <label className="block text-meta text-muted-foreground">
+              Projection as of
+              <input
+                type="date"
+                className="form-input mt-1 block w-44"
+                value={date}
+                onChange={(e) => setFilters({ asOf: e.target.value })}
+              />
+            </label>
+            <MetricStrip columns={2} className="w-[420px]">
+              <Metric
+                label="Actual indicative coverage"
+                value={pct(summary.coverage)}
+              />
+              <Metric
+                label={`Projected · ${date}`}
+                value={pct(projection.coverage)}
+              />
+            </MetricStrip>
+          </div>
+          <DataTable caption="Projected requirement coverage">
             <thead>
               <tr>
-                <th className="p-2">Requirement</th>
-                <th>Actual mapped minimum</th>
-                <th>Projected mapped minimum</th>
-                <th>Projected coverage</th>
+                <Th>Requirement</Th>
+                <Th align="right">Actual mapped minimum</Th>
+                <Th align="right">Projected mapped minimum</Th>
+                <Th>Actual coverage</Th>
+                <Th>Projected coverage</Th>
               </tr>
             </thead>
             <tbody>
               {rows
                 .filter((r) => !parents.has(r.id))
                 .map((r) => {
-                  const actual = requirementCoverage(
-                    r,
-                    capabilities,
-                    methods.values.coverageThreshold,
-                  );
-                  const future = requirementCoverage(
-                    r,
-                    projected,
-                    methods.values.coverageThreshold,
-                  );
+                  const actual = coverageOf(r);
+                  const future = coverageOf(r, projected);
                   return (
-                    <tr className="border-t" key={r.id}>
-                      <th className="p-2 text-left font-normal">
-                        {r.identifier}
-                      </th>
-                      <td>{actual.min ?? "Unknown"}</td>
-                      <td>{future.min ?? "Unknown"}</td>
-                      <td>{future.status}</td>
-                    </tr>
+                    <Tr key={r.id}>
+                      <RowHeader>
+                        <span className="font-mono text-meta font-medium">
+                          {r.identifier}
+                        </span>
+                        <span className="ml-2 text-muted-foreground">
+                          {r.title}
+                        </span>
+                      </RowHeader>
+                      <Td align="right">{actual.min ?? "Unknown"}</Td>
+                      <Td align="right" className="font-medium">
+                        {future.min ?? "Unknown"}
+                      </Td>
+                      <Td>
+                        <Badge tone={coverageTone(actual.status)}>
+                          {actual.status}
+                        </Badge>
+                      </Td>
+                      <Td>
+                        <Badge tone={coverageTone(future.status)}>
+                          {future.status}
+                        </Badge>
+                      </Td>
+                    </Tr>
                   );
                 })}
             </tbody>
-          </table>
-        </section>
+          </DataTable>
+        </Section>
       ) : view === "analysis" ? (
-        <section className="space-y-4">
-          <h2>Function/category maturity and coverage heatmap</h2>
-          <div className="overflow-x-auto rounded-md border bg-card">
-            <table className="w-full text-left text-sm">
+        <div className="space-y-8">
+          <Section
+            title="Function/category maturity and coverage heatmap"
+            description="Unique reviewed capability mappings per group. Current and target means use shared capability assessments."
+          >
+            <DataTable caption="Function and category maturity and coverage">
               <thead>
                 <tr>
-                  {[
-                    "Group",
-                    "Unique mapped capabilities",
-                    "Current mean",
-                    "Target mean",
-                    "Applicable leaves",
-                    "Covered leaves",
-                  ].map((h) => (
-                    <th className="p-2" key={h}>
-                      {h}
-                    </th>
-                  ))}
+                  <Th>Group</Th>
+                  <Th align="right">Mapped capabilities</Th>
+                  <Th className="w-56">Current → target mean</Th>
+                  <Th align="right">Current</Th>
+                  <Th align="right">Target</Th>
+                  <Th className="w-56">Covered leaves</Th>
                 </tr>
               </thead>
               <tbody>
@@ -628,261 +703,329 @@ export function AlignmentWorkspace({
                       (c) => c.currentLevel !== null,
                     );
                     const target = unique.filter((c) => c.targetLevel !== null);
+                    const currentMean = current.length
+                      ? current.reduce((s, c) => s + c.currentLevel!, 0) /
+                        current.length
+                      : null;
+                    const targetMean = target.length
+                      ? target.reduce((s, c) => s + c.targetLevel!, 0) /
+                        target.length
+                      : null;
                     const leaves = descendants.filter(
                       (r) =>
                         !parents.has(r.id) &&
                         r.values.applicability === "applicable",
                     );
+                    const covered = leaves.filter(
+                      (r) => coverageOf(r).status === "Covered (indicative)",
+                    ).length;
                     return (
-                      <tr className="border-t" key={g.id}>
-                        <th className="p-2 text-left font-normal">
+                      <Tr key={g.id}>
+                        <RowHeader>
                           <button
-                            className="text-link hover:underline"
+                            type="button"
+                            className="text-left hover:text-primary hover:underline"
                             onClick={() =>
                               setFilters({ group: g.id, view: "requirements" })
                             }
                           >
-                            {g.identifier} · {g.title}
+                            <span className="font-mono text-meta font-medium text-muted-foreground">
+                              {g.identifier}
+                            </span>{" "}
+                            · {g.title}
                           </button>
-                        </th>
-                        <td>{unique.length}</td>
-                        <td>
-                          {current.length
-                            ? (
-                                current.reduce(
-                                  (s, c) => s + c.currentLevel!,
-                                  0,
-                                ) / current.length
-                              ).toFixed(1)
-                            : "Unknown"}
-                        </td>
-                        <td>
-                          {target.length
-                            ? (
-                                target.reduce((s, c) => s + c.targetLevel!, 0) /
-                                target.length
-                              ).toFixed(1)
-                            : "Unknown"}
-                        </td>
-                        <td>{leaves.length}</td>
-                        <td>
-                          {
-                            leaves.filter(
-                              (r) =>
-                                requirementCoverage(
-                                  r,
-                                  capabilities,
-                                  methods.values.coverageThreshold,
-                                ).status === "Covered (indicative)",
-                            ).length
-                          }
-                        </td>
-                      </tr>
+                        </RowHeader>
+                        <Td align="right">{unique.length}</Td>
+                        <Td className="align-middle">
+                          <MaturityBar
+                            current={
+                              currentMean === null
+                                ? null
+                                : Math.round(currentMean * 10) / 10
+                            }
+                            target={
+                              targetMean === null
+                                ? null
+                                : Math.round(targetMean * 10) / 10
+                            }
+                            size="sm"
+                          />
+                        </Td>
+                        <Td align="right">
+                          {currentMean?.toFixed(1) ?? "Unknown"}
+                        </Td>
+                        <Td align="right">
+                          {targetMean?.toFixed(1) ?? "Unknown"}
+                        </Td>
+                        <Td>
+                          <div className="flex items-center gap-3">
+                            <ProgressBar
+                              value={covered}
+                              max={leaves.length}
+                              tone="positive"
+                              label={`${g.identifier} covered leaves`}
+                              className="flex-1"
+                            />
+                            <span className="w-14 text-right tabular">
+                              {covered} / {leaves.length}
+                            </span>
+                          </div>
+                        </Td>
+                      </Tr>
                     );
                   })}
               </tbody>
-            </table>
-          </div>
-          <div className="grid grid-cols-4 gap-2">
-            {rows
-              .filter((r) => !parents.has(r.id))
-              .map((r) => {
-                const m = requirementCoverage(
-                  r,
-                  capabilities,
-                  methods.values.coverageThreshold,
-                );
-                const color =
-                  m.status === "Covered (indicative)"
-                    ? "bg-status-good/10"
-                    : m.status === "Gap"
-                      ? "bg-status-bad/10"
-                      : m.status === "Partly covered"
-                        ? "bg-status-warn/10"
-                        : "bg-muted";
-                return (
-                  <button
-                    key={r.id}
-                    className={`rounded-md border p-3 text-left ${color}`}
-                    onClick={() => setSelected(r)}
-                  >
-                    <span className="block text-sm font-medium">
-                      {r.identifier}
-                    </span>
-                    <span className="text-xs">
-                      {m.status} · min {m.min ?? "unknown"}
-                    </span>
-                  </button>
-                );
-              })}
-          </div>
-        </section>
-      ) : (
-        <div className="overflow-x-auto rounded-md border bg-card">
-          <table className="framework-requirements w-full text-left text-sm">
-            <colgroup>
-              <col style={{ width: "44%" }} />
-              <col style={{ width: "18%" }} />
-              <col style={{ width: "18%" }} />
-              <col style={{ width: "20%" }} />
-            </colgroup>
-            <thead>
-              <tr>
-                {[
-                  "Requirement and official reference",
-                  "Organization observations",
-                  "Shared capability alignment",
-                  "Resources and initiative traces",
-                ].map((h) => (
-                  <th className="px-4 py-2" key={h}>
-                    {h}
-                  </th>
+            </DataTable>
+          </Section>
+          <Section
+            title="Requirement coverage map"
+            description="Each tile is a leaf requirement in the current filter. Select one to review its assessment and mappings."
+            actions={
+              <span className="flex items-center gap-3 text-meta text-muted-foreground">
+                {(
+                  [
+                    ["Covered", "bg-positive"],
+                    ["Partly", "bg-caution"],
+                    ["Gap", "bg-critical"],
+                    ["Unknown / other", "bg-neutral"],
+                  ] as const
+                ).map(([l, c]) => (
+                  <span key={l} className="flex items-center gap-1.5">
+                    <span className={cn("size-2 rounded-full", c)} />
+                    {l}
+                  </span>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, index) => {
-                const section = sectionFor(r);
-                const startsSection =
-                  index === 0 || sectionFor(rows[index - 1]).id !== section.id;
-                const m = requirementCoverage(
-                  r,
-                  capabilities,
-                  methods.values.coverageThreshold,
-                );
-                const traces =
-                  planning?.rows.filter((p) =>
-                    (p.values.requirementIds as string[]).includes(r.id),
-                  ) ?? [];
-                return (
-                  <Fragment key={r.id}>
-                    {startsSection && (
-                      <tr className="framework-section-row">
-                        <th colSpan={4}>
-                          <p>
-                            {framework?.key === "cjis"
-                              ? "Policy section"
-                              : "Framework function"}{" "}
-                            · {section.identifier}
-                          </p>
-                          <h3>{section.title}</h3>
-                        </th>
-                      </tr>
-                    )}
-                    <tr className="border-t">
-                      <td className="max-w-xl px-4 py-3 align-top">
-                        <button
-                          className="text-left font-medium text-link hover:underline"
-                          onClick={() => setSelected(r)}
+              </span>
+            }
+          >
+            <div className="grid grid-cols-6 gap-1.5 min-[1600px]:grid-cols-8">
+              {rows
+                .filter((r) => !parents.has(r.id))
+                .map((r) => {
+                  const m = coverageOf(r);
+                  const tone = coverageTone(m.status);
+                  return (
+                    <button
+                      type="button"
+                      key={r.id}
+                      title={`${r.identifier} · ${r.title}`}
+                      className={cn(
+                        "rounded-md border px-2.5 py-2 text-left transition-colors hover:border-primary/50",
+                        tone === "positive" &&
+                          "border-positive/30 bg-positive-subtle",
+                        tone === "caution" &&
+                          "border-caution/30 bg-caution-subtle",
+                        tone === "critical" &&
+                          "border-critical/30 bg-critical-subtle",
+                        (tone === "muted" || tone === "neutral") &&
+                          "border-hairline bg-muted/50",
+                      )}
+                      onClick={() => setSelected(r)}
+                    >
+                      <span className="block font-mono text-meta font-medium">
+                        {r.identifier}
+                      </span>
+                      <span className="block truncate text-meta text-muted-foreground">
+                        {m.status} · min {m.min ?? "?"}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          </Section>
+        </div>
+      ) : (
+        <DataTable
+          caption={`${framework?.name ?? "Framework"} requirements`}
+          tableClassName="framework-requirements table-fixed [overflow-wrap:anywhere]"
+        >
+          <colgroup>
+            <col style={{ width: "44%" }} />
+            <col style={{ width: "18%" }} />
+            <col style={{ width: "18%" }} />
+            <col style={{ width: "20%" }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <Th>Requirement and official reference</Th>
+              <Th className="whitespace-normal">Organization observations</Th>
+              <Th className="whitespace-normal">Shared capability alignment</Th>
+              <Th className="whitespace-normal">
+                Resources and initiative traces
+              </Th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, index) => {
+              const section = sectionFor(r);
+              const startsSection =
+                index === 0 || sectionFor(rows[index - 1]).id !== section.id;
+              const m = coverageOf(r);
+              const traces =
+                planning?.rows.filter((p) =>
+                  (p.values.requirementIds as string[]).includes(r.id),
+                ) ?? [];
+              return (
+                <Fragment key={r.id}>
+                  {startsSection && (
+                    <tr className="framework-section-row">
+                      <th
+                        colSpan={4}
+                        className="border-b bg-muted/60 px-4 py-2 text-left"
+                      >
+                        <p className="text-meta font-medium text-muted-foreground">
+                          {framework?.key === "cjis"
+                            ? "Policy section"
+                            : "Framework function"}{" "}
+                          · {section.identifier}
+                        </p>
+                        <h3 className="text-dense font-semibold">
+                          {section.title}
+                        </h3>
+                      </th>
+                    </tr>
+                  )}
+                  <Tr>
+                    <Td>
+                      <button
+                        type="button"
+                        className="text-left font-medium text-foreground hover:text-primary hover:underline"
+                        onClick={() => setSelected(r)}
+                      >
+                        {r.identifier} · {r.title}
+                      </button>
+                      <p
+                        className={
+                          framework?.key === "cjis"
+                            ? "requirement-policy-text my-2 text-dense leading-relaxed whitespace-pre-wrap"
+                            : "mt-1 line-clamp-3 text-meta whitespace-pre-wrap text-muted-foreground"
+                        }
+                      >
+                        {r.description}
+                      </p>
+                      {r.sourceUrl && (
+                        <a
+                          className="text-meta text-primary hover:underline"
+                          href={r.sourceUrl}
+                          target="_blank"
+                          rel="noreferrer"
                         >
-                          {r.identifier} · {r.title}
-                        </button>
-                        <p
-                          className={
-                            framework?.key === "cjis"
-                              ? "requirement-policy-text"
-                              : "mt-2 whitespace-pre-wrap text-sm text-muted-foreground"
+                          Official source
+                          {r.sourcePage ? ` · PDF page ${r.sourcePage}` : ""}
+                        </a>
+                      )}
+                    </Td>
+                    <Td>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge
+                          tone={
+                            r.values.applicability === "applicable"
+                              ? "neutral"
+                              : "muted"
                           }
                         >
-                          {r.description}
-                        </p>
-                        {r.sourceUrl && (
-                          <a
-                            className="text-xs text-link hover:underline"
-                            href={r.sourceUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Official source
-                            {r.sourcePage ? ` · PDF page ${r.sourcePage}` : ""}
-                          </a>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 align-top text-xs">
-                        <p>
-                          {r.values.applicability} · {r.values.implementation}
-                        </p>
-                        <p>
-                          Requirement maturity{" "}
+                          {humanize(r.values.applicability)}
+                        </Badge>
+                        <Badge tone={stateTone(r.values.implementation)}>
+                          {humanize(r.values.implementation)}
+                        </Badge>
+                      </div>
+                      <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 text-meta">
+                        <dt className="text-muted-foreground">Maturity</dt>
+                        <dd className="tabular">
                           {r.values.currentLevel ?? "Unknown"} →{" "}
                           {r.values.targetLevel ?? "Unknown"}
-                        </p>
-                        <p>
-                          Deadline:{" "}
+                        </dd>
+                        <dt className="text-muted-foreground">Deadline</dt>
+                        <dd className="tabular">
                           {r.values.applicableDeadline ??
                             r.sourceDeadline ??
                             "Not recorded"}
-                        </p>
-                        <p>
+                        </dd>
+                        <dt className="text-muted-foreground">Owner</dt>
+                        <dd>
                           {r.values.ownerGroup ??
                             data.people.find((p) => p.id === r.values.ownerId)
                               ?.label ??
                             "Unassigned owner"}
-                        </p>
-                      </td>
-                      <td className="max-w-64 px-4 py-3 align-top text-xs">
-                        <p>
-                          {m.status} · min {m.min ?? "Unknown"} · mean{" "}
-                          {m.mean?.toFixed(1) ?? "Unknown"}
-                        </p>
-                        <p>
-                          {r.values.reviewed
-                            ? "Organization-reviewed mappings"
-                            : "Draft/unreviewed mappings"}
-                        </p>
-                        <ul>
-                          {r.values.capabilityIds.map((id) => {
-                            const c = capabilities.find((c) => c.id === id);
-                            return (
-                              <li key={id}>
-                                <Link
-                                  className="text-link hover:underline"
-                                  href={link(`/capabilities?topic=${id}`)}
-                                >
-                                  {c?.code} · {c?.name}
-                                </Link>
-                              </li>
-                            );
-                          })}
+                        </dd>
+                      </dl>
+                    </Td>
+                    <Td>
+                      <Badge tone={coverageTone(m.status)}>{m.status}</Badge>
+                      <p className="mt-1 text-meta text-muted-foreground tabular">
+                        min {m.min ?? "Unknown"} · mean{" "}
+                        {m.mean?.toFixed(1) ?? "Unknown"}
+                      </p>
+                      <p className="text-meta text-muted-foreground">
+                        {r.values.reviewed
+                          ? "Organization-reviewed mappings"
+                          : "Draft/unreviewed mappings"}
+                      </p>
+                      <ul className="mt-1 space-y-0.5">
+                        {r.values.capabilityIds.map((id) => {
+                          const c = capabilities.find((c) => c.id === id);
+                          return (
+                            <li key={id} className="truncate text-meta">
+                              <Link
+                                className="hover:underline"
+                                href={link(`/capabilities?topic=${id}`)}
+                                title={c?.name}
+                              >
+                                <span className="font-mono text-muted-foreground">
+                                  {c?.code}
+                                </span>{" "}
+                                {c?.name}
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </Td>
+                    <Td className="text-meta">
+                      <Link
+                        href={link(`/workforce/planning?requirement=${r.id}`)}
+                        className="mb-1.5 block text-primary hover:underline"
+                      >
+                        Workload / workforce drivers
+                      </Link>
+                      {traces.length ? (
+                        <ul className="space-y-0.5">
+                          {traces.map((t) => (
+                            <li key={t.id}>
+                              <Link
+                                className="hover:underline"
+                                href={link(
+                                  `${t.kind === "initiative" ? "/roadmap" : t.kind === "technology" ? "/technology" : "/capabilities/planning"}?view=${t.kind}&search=${encodeURIComponent(String(t.values.title))}`,
+                                )}
+                              >
+                                {String(t.values.title)}{" "}
+                                <span className="text-muted-foreground">
+                                  · {t.kind}
+                                </span>
+                              </Link>
+                            </li>
+                          ))}
                         </ul>
-                      </td>
-                      <td className="max-w-64 px-4 py-3 align-top text-xs">
-                        <Link
-                          href={link(`/workforce/planning?requirement=${r.id}`)}
-                          className="mb-2 block text-link underline"
-                        >
-                          Workload / workforce drivers
-                        </Link>
-                        {traces.length
-                          ? traces.map((t) => (
-                              <p key={t.id}>
-                                <Link
-                                  className="text-link hover:underline"
-                                  href={link(
-                                    `${t.kind === "initiative" ? "/roadmap" : t.kind === "technology" ? "/technology" : "/capabilities/planning"}?view=${t.kind}&search=${encodeURIComponent(String(t.values.title))}`,
-                                  )}
-                                >
-                                  {String(t.values.title)} · {t.kind}
-                                </Link>
-                              </p>
-                            ))
-                          : "No linked resource/initiative recorded"}
-                      </td>
-                    </tr>
-                  </Fragment>
-                );
-              })}
-              {!rows.length && (
-                <tr>
-                  <td colSpan={4} className="p-6 text-muted-foreground">
-                    No matching requirements. Clear filters or select Enterprise
-                    to inspect unmapped requirements.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                      ) : (
+                        <span className="text-subtle-foreground">
+                          No linked resource/initiative recorded
+                        </span>
+                      )}
+                    </Td>
+                  </Tr>
+                </Fragment>
+              );
+            })}
+            {!rows.length && (
+              <EmptyRow
+                colSpan={4}
+                title="No matching requirements"
+                description="Clear filters or select Enterprise to inspect unmapped requirements."
+              />
+            )}
+          </tbody>
+        </DataTable>
       )}
       {selected && (
         <RecordEditor
@@ -904,7 +1047,7 @@ export function AlignmentWorkspace({
           onSaved={() => void saved()}
         >
           {selected.values.ownerId && (
-            <p className="rounded border p-3 text-sm">
+            <p className="rounded-md border p-3 text-dense">
               Existing individual assignment:{" "}
               {data.people.find((p) => p.id === selected.values.ownerId)
                 ?.label ?? "Previously assigned person"}
@@ -913,17 +1056,19 @@ export function AlignmentWorkspace({
           )}
           <details
             open={framework?.key === "cjis"}
-            className="rounded border p-2 text-sm"
+            className="rounded-md border p-3 text-dense"
           >
-            <summary>Official requirement text and provenance</summary>
+            <summary className="cursor-pointer font-medium">
+              Official requirement text and provenance
+            </summary>
             <p className="mt-2 whitespace-pre-wrap">{selected.description}</p>
-            <p className="mt-2 text-xs">
+            <p className="mt-2 text-meta text-muted-foreground">
               Reference source is immutable; organizational applicability,
               observations and mappings are maintained separately.
             </p>
             {selected.sourceUrl && (
               <a
-                className="text-link hover:underline"
+                className="text-primary hover:underline"
                 href={selected.sourceUrl}
                 target="_blank"
                 rel="noreferrer"

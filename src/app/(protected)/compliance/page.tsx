@@ -63,7 +63,7 @@ export default async function Page({
           <SchemaPending />
         )
       ) : alignment.frameworks.length === 0 ? (
-        <section className="rounded-md border p-6">
+        <section className="rounded-lg border bg-card p-6">
           <h2>Reference import pending</h2>
           <p>
             Load the reviewed, checksum-pinned NIST CSF 2.0 and FBI CJIS 6.0

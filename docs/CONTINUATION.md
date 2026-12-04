@@ -1,5 +1,9 @@
 # Continuation handoff
 
+## Cobalt UI modernization — Phase 4 (2026-12-03)
+
+Aaron authorized Phase 4 ("Start Phase 4"). All 14 routes are on the Cobalt component system; `.legacy-workspace` is gone and page-specific CSS lives in `src/app/styles/pages.css`. Changes are local and uncommitted; commits and pushes need Aaron's direct go in this thread. Open item: `navigation.spec.ts` main navigation test times out waiting for `/reports` after a click (server capture about 4.5–5 s against a 5 s budget); everything else in the desktop suite passed or was fixed and re-verified (see PROJECT_STATUS). Phase 5 (1920/2560 QA, axe, print/PDF) remains. DESIGN_SYSTEM documents the new table/toolbar primitives, ViewTabs toggle mode and labels helpers.
+
 ## Cobalt UI modernization — Phase 3 checkpoint (2026-12-03)
 
 Aaron approved a staged modernization (light shell, Cobalt light default plus dark theme, domain navigation, Ctrl/⌘K palette, no synthetic-data notices) and asked to push to main when complete. Phase 3 (design system, shell, Overview, Capabilities) is implemented; required credential-free checks, 64 units and the full desktop suite (28 passed, 6 auth skips) pass. DESIGN_SYSTEM is the visual authority; PROJECT_STATUS records the exact checks and gaps. Phase 4 (migrate the other 11 pages and delete `.legacy-workspace` CSS page by page) and Phase 5 (QA at 1280/1440/1920/2560, axe, print) are not authorized until Aaron reviews Phase 3. Do not re-add demo notices; keep test-facing labels listed in the plan.

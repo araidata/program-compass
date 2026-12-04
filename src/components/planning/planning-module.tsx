@@ -15,19 +15,21 @@ export async function PlanningModule({
   title,
   description,
   kinds,
+  actions,
 }: {
   searchParams: Promise<{ cycle?: string }>;
   title: string;
   description: string;
   kinds: PlanningKind[];
+  actions?: React.ReactNode;
 }) {
   const user = await requirePage();
   const cycle = await readPageCycle((await searchParams).cycle);
   const data = cycle ? (cycle.dataset?.planning ?? null) : await loadPlanning();
   const methods = cycle?.methods ?? (await loadMethods());
   const content = (
-    <div className="space-y-4">
-      <PageHeader title={title} description={description} />
+    <div>
+      <PageHeader title={title} description={description} actions={actions} />
       {data ? (
         <Suspense>
           <PlanningWorkspace

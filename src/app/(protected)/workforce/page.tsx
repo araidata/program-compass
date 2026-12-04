@@ -22,23 +22,27 @@ export default async function WorkforcePage({
     ? (cycle.dataset?.workforce ?? null)
     : await loadWorkforce();
   const content = (
-    <div className="space-y-4">
+    <div>
       <PageHeader
         title="Workforce"
         description="People, reporting relationships, position allocation and capability accountability."
+        actions={
+          <>
+            <ScopedLink
+              href="/capabilities/planning?view=responsibility"
+              className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
+            >
+              Responsibility ownership
+            </ScopedLink>
+            <ScopedLink
+              href="/workforce/planning"
+              className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
+            >
+              Workload &amp; capacity
+            </ScopedLink>
+          </>
+        }
       />
-      <ScopedLink
-        href="/workforce/planning"
-        className="mr-5 text-sm text-link hover:underline"
-      >
-        Workload, capacity, NICE, skills and position justifications
-      </ScopedLink>
-      <ScopedLink
-        href="/capabilities/planning?view=responsibility"
-        className="text-sm text-link hover:underline"
-      >
-        Responsibility ownership and position links
-      </ScopedLink>
       {cycle && !cycle.dataset ? (
         <HistoricalUnavailable />
       ) : data ? (

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "./styles/legacy-pages.css";
+@import "./styles/pages.css";
 
 /*
  * Program Compass design system — "Cobalt".
@@ -335,6 +335,37 @@
   select.form-input {
     @apply pr-7;
   }
+  /* Simple analytical table for nested or secondary content. Primary record
+     tables use <DataTable> (src/components/ui/table.tsx). */
+  .pc-table {
+    @apply w-full border-separate border-spacing-0 text-left text-dense;
+    font-variant-numeric: tabular-nums;
+  }
+  .pc-table caption {
+    @apply px-3 pt-3 pb-2 text-left text-meta text-muted-foreground;
+  }
+  .pc-table :where(th, td) {
+    @apply border-b border-hairline px-3 py-2 align-top;
+  }
+  .pc-table :where(thead th) {
+    @apply border-border bg-card align-bottom text-meta font-medium text-muted-foreground;
+  }
+  .pc-table :where(tbody th) {
+    @apply font-normal;
+  }
+  .pc-table :where(tbody tr:hover) {
+    background: color-mix(in oklch, var(--hover) 60%, transparent);
+  }
+  .pc-table :where(tbody tr:last-child > *) {
+    border-bottom-width: 0;
+  }
+  /* Bordered disclosure used for secondary detail inside a workspace. */
+  .pc-disclosure {
+    @apply rounded-lg border bg-card px-4 py-3;
+  }
+  .pc-disclosure > summary {
+    @apply cursor-pointer text-dense font-medium text-foreground;
+  }
 }
 
 @utility tabular {
@@ -417,7 +448,6 @@
   .app-topbar,
   .page-guidance,
   .page-help,
-  .cycle-toolbar,
   .report-toolbar,
   .board-section-links,
   .chart-values,

@@ -1,7 +1,10 @@
 "use client";
 import { useScope } from "@/components/use-scope";
 import { useUrlFilters, useHydrated } from "@/components/use-url-filters";
+import { Download, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { Toolbar, ViewTabs } from "@/components/ui/toolbar";
 import { ScopedLink } from "@/components/scoped-link";
 import {
   buildReport,
@@ -19,28 +22,34 @@ function ReportTable({ section }: { section: ReportSection }) {
   return (
     <section
       id={`report-${section.id}`}
-      className="report-section overflow-x-auto rounded border bg-card p-4"
+      className="report-section overflow-x-auto rounded-lg border bg-card p-4"
     >
       <h2 className="report-heading">{section.title}</h2>
-      <p className="mb-3 mt-1 text-xs text-muted-foreground">{section.note}</p>
-      <table className="w-full text-left text-sm">
+      <p className="mt-1 mb-3 text-meta text-muted-foreground">
+        {section.note}
+      </p>
+      <table className="pc-table">
         <thead>
           <tr>
             {section.columns.map((c) => (
-              <th className="border-b p-2 align-bottom" key={c}>
-                {c}
-              </th>
+              <th key={c}>{c}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {section.rows.map((row, i) => (
-            <tr className="border-b align-top last:border-b-0" key={i}>
+            <tr key={i}>
               {row.map((cell, k) => (
-                <td className="p-2 whitespace-pre-wrap break-words" key={k}>
+                <td
+                  className={cn(
+                    "whitespace-pre-wrap [overflow-wrap:anywhere]",
+                    k === 0 && "min-w-36",
+                  )}
+                  key={k}
+                >
                   {typeof cell === "object" && cell !== null ? (
                     <ScopedLink
-                      className="text-link underline"
+                      className="text-primary hover:underline"
                       href={cell.href}
                     >
                       {cell.label}
@@ -55,7 +64,7 @@ function ReportTable({ section }: { section: ReportSection }) {
         </tbody>
       </table>
       {section.rows.length === 0 && (
-        <p className="mt-3 text-sm">
+        <p className="mt-3 text-dense text-muted-foreground">
           No records in this scope/filter. This does not establish that
           requirements are satisfied.
         </p>
@@ -146,74 +155,85 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
     >
       <fieldset
         disabled={!hydrated}
-        className="report-toolbar print-hidden min-w-0 flex flex-wrap items-end gap-3"
+        className="report-toolbar print-hidden min-w-0 space-y-3"
       >
-        <label>
-          Leadership pack
-          <select
-            className="form-input"
-            value={pack}
-            onChange={(e) => setFilters({ pack: e.target.value })}
-          >
-            <option value="executive">Executive</option>
-            <option value="management">Management</option>
-          </select>
-        </label>
-        <label>
-          Compare scenario
-          <select
-            className="form-input"
-            value={comparisonId ?? ""}
-            onChange={(e) => setFilters({ compare: e.target.value })}
-          >
-            <option value="">No comparison</option>
-            {scenarios
-              .filter((s) => s.id !== scenarioId)
-              .map((s) => (
+        <Toolbar
+          actions={
+            <>
+              <Button variant="outline" size="sm" onClick={exportPack}>
+                <Download aria-hidden="true" />
+                Export report CSV
+              </Button>
+              <Button size="sm" onClick={() => window.print()}>
+                <Printer aria-hidden="true" />
+                Print leadership pack
+              </Button>
+            </>
+          }
+        >
+          <ViewTabs
+            label="Leadership pack"
+            value={pack === "management" ? "management" : "executive"}
+            options={[
+              { value: "executive", label: "Executive brief" },
+              { value: "management", label: "Management pack" },
+            ]}
+            onChange={(v) => setFilters({ pack: v })}
+          />
+        </Toolbar>
+        <div className="flex flex-wrap items-end gap-3 [&_label]:text-meta [&_label]:text-muted-foreground">
+          <label>
+            Funding scenario
+            <select
+              className="form-input mt-1 w-64"
+              value={scenarioId ?? "none"}
+              onChange={(e) => setFilters({ scenario: e.target.value })}
+            >
+              <option value="none">No selected scenario</option>
+              {scenarios.map((s) => (
                 <option key={s.id} value={s.id}>
                   {String(s.values.title)}
                 </option>
               ))}
-          </select>
-        </label>
-        <label>
-          Planning year
-          <input
-            className="form-input"
-            type="number"
-            min="2000"
-            max="2200"
-            value={safeYear}
-            onChange={(e) => setFilters({ year: e.target.value })}
-          />
-        </label>
-        <label>
-          Funding scenario
-          <select
-            className="form-input"
-            value={scenarioId ?? "none"}
-            onChange={(e) => setFilters({ scenario: e.target.value })}
-          >
-            <option value="none">No selected scenario</option>
-            {scenarios.map((s) => (
-              <option key={s.id} value={s.id}>
-                {String(s.values.title)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Filter detail rows
-          <input
-            className="form-input"
-            value={query}
-            onChange={(e) => setFilters({ search: e.target.value })}
-          />
-        </label>
-        <Button variant="outline" onClick={exportPack}>
-          Export report CSV
-        </Button>
-        <Button onClick={() => window.print()}>Print leadership pack</Button>
+            </select>
+          </label>
+          <label>
+            Compare scenario
+            <select
+              className="form-input mt-1 w-56"
+              value={comparisonId ?? ""}
+              onChange={(e) => setFilters({ compare: e.target.value })}
+            >
+              <option value="">No comparison</option>
+              {scenarios
+                .filter((s) => s.id !== scenarioId)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {String(s.values.title)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Planning year
+            <input
+              className="form-input mt-1 w-24 tabular"
+              type="number"
+              min="2000"
+              max="2200"
+              value={safeYear}
+              onChange={(e) => setFilters({ year: e.target.value })}
+            />
+          </label>
+          <label>
+            Filter detail rows
+            <input
+              className="form-input mt-1 w-56"
+              value={query}
+              onChange={(e) => setFilters({ search: e.target.value })}
+            />
+          </label>
+        </div>
       </fieldset>
       {pack === "executive" ? (
         <>
@@ -249,20 +269,24 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
         </>
       ) : (
         <>
-          <div className="rounded border bg-card p-6">
-            <h2>Management leadership planning pack</h2>
-            <p>
+          <div className="rounded-lg border bg-card p-5">
+            <h2 className="text-section">
+              Management leadership planning pack
+            </h2>
+            <p className="mt-0.5 text-dense text-muted-foreground">
               {scope?.name ?? "Enterprise"} · Year {safeYear} ·{" "}
               {readableDate(data.capturedAt)}
             </p>
-            <details className="mt-3 text-xs">
-              <summary>Source and method details</summary>
+            <details className="mt-3 text-meta text-muted-foreground">
+              <summary className="cursor-pointer">
+                Source and method details
+              </summary>
               <p>
                 Captured/generated UTC: {data.capturedAt} · Method{" "}
                 {data.methods.id}
               </p>
             </details>
-            <p className="mt-2 text-xs">
+            <p className="mt-2 text-meta text-muted-foreground">
               Filter: {query || "All detail rows"}. Summary totals cover the
               selected pillar/Enterprise; text search filters detail rows only.
               Financial sections retain Enterprise costs. Source links lead to
@@ -286,11 +310,11 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
           </div>
           <nav
             aria-label="Report sections"
-            className="print-hidden flex flex-wrap gap-3 text-sm"
+            className="print-hidden flex flex-wrap gap-x-4 gap-y-1 text-dense"
           >
             {sections.map((s) => (
               <a
-                className="text-link underline"
+                className="text-primary hover:underline"
                 key={s.id}
                 href={`#report-${s.id}`}
               >
@@ -301,7 +325,7 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
           {sections.map((s) => (
             <ReportTable section={s} key={s.id} />
           ))}
-          <p className="text-xs">
+          <p className="text-meta text-muted-foreground">
             Program Compass strategic planning · {data.capturedAt} · {pack} pack
             · {scope?.name ?? "Enterprise"}. Source observations, estimates,
             dates and unknowns retain their distinct meaning.

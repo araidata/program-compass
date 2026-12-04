@@ -55,26 +55,31 @@ export function SettingsForms({
     }
   }
   return (
-    <section className="space-y-5" aria-labelledby="configuration-heading">
-      <h2 id="configuration-heading">Application configuration</h2>
+    <section
+      className="space-y-5 rounded-lg border bg-card p-5"
+      aria-labelledby="configuration-heading"
+    >
+      <h2 id="configuration-heading" className="text-section">
+        Application configuration
+      </h2>
       <form
         className="max-w-lg space-y-3"
         onSubmit={(event) => save(event, "/api/settings", "PATCH")}
       >
-        <label className="block">
+        <label className="block text-dense font-medium">
           Organization name
           <input
-            className="form-input"
+            className="form-input mt-1 block w-full"
             name="name"
             defaultValue={name}
             maxLength={150}
             required
           />
         </label>
-        <label className="block">
+        <label className="block text-dense font-medium">
           Date display preference
           <select
-            className="form-input"
+            className="form-input mt-1 block w-full"
             name="dateFormat"
             defaultValue={dateFormat}
           >
@@ -82,10 +87,10 @@ export function SettingsForms({
             <option>MM/DD/YYYY</option>
           </select>
         </label>
-        <label className="block">
+        <label className="block text-dense font-medium">
           Current assessment name
           <input
-            className="form-input"
+            className="form-input mt-1 block w-full"
             name="currentAssessmentName"
             defaultValue={assessmentName ?? ""}
             maxLength={150}
@@ -94,20 +99,25 @@ export function SettingsForms({
         </label>
         <Button disabled={busy}>Save settings</Button>
       </form>
-      <h2>Pillars and functions</h2>
+      <h2 className="border-t border-hairline pt-5 text-section">
+        Pillars and functions
+      </h2>
       <div className="grid gap-4 xl:grid-cols-3">
         {pillars.map((pillar) => (
-          <section key={pillar.id} className="space-y-3 rounded-md border p-4">
+          <section
+            key={pillar.id}
+            className="space-y-3 rounded-md border bg-background p-4"
+          >
             <form
               onSubmit={(event) =>
                 save(event, `/api/pillars/${pillar.id}`, "PATCH")
               }
               className="space-y-2"
             >
-              <label className="block">
+              <label className="block text-dense font-medium">
                 Pillar name
                 <input
-                  className="form-input"
+                  className="form-input mt-1 block w-full"
                   aria-label={`Name for ${pillar.name}`}
                   name="name"
                   defaultValue={pillar.name}
@@ -119,7 +129,7 @@ export function SettingsForms({
                 Save pillar
               </Button>
             </form>
-            <ul className="list-inside list-disc text-sm">
+            <ul className="list-inside list-disc text-dense text-muted-foreground">
               {pillar.functions.map((fn) => (
                 <li key={fn.id}>{fn.name}</li>
               ))}
@@ -129,10 +139,10 @@ export function SettingsForms({
               className="space-y-2"
             >
               <input name="pillarId" type="hidden" value={pillar.id} />
-              <label className="block">
+              <label className="block text-dense font-medium">
                 New function
                 <input
-                  className="form-input"
+                  className="form-input mt-1 block w-full"
                   name="name"
                   aria-label={`New function in ${pillar.name}`}
                   maxLength={100}
@@ -146,7 +156,7 @@ export function SettingsForms({
           </section>
         ))}
       </div>
-      <p role="status" aria-live="polite">
+      <p role="status" aria-live="polite" className="text-dense">
         {status}
       </p>
     </section>

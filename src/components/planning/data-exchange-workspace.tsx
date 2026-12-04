@@ -109,10 +109,10 @@ export function DataExchangeWorkspace({ canAdmin }: { canAdmin: boolean }) {
     }
   }
   return (
-    <div className="space-y-4">
-      <section className="rounded border bg-card p-4">
-        <h2>Relational JSON export</h2>
-        <p className="mt-2 text-sm">
+    <div className="grid max-w-5xl gap-6">
+      <section className="rounded-lg border bg-card p-5">
+        <h2 className="text-section">Relational JSON export</h2>
+        <p className="mt-1 max-w-[72ch] text-dense text-muted-foreground">
           Export the current Enterprise workspace, including captured cycles,
           reference versions, relationships and history. Credentials, sessions
           and login-account records are excluded. Assessor/actor display
@@ -120,19 +120,21 @@ export function DataExchangeWorkspace({ canAdmin }: { canAdmin: boolean }) {
         </p>
         {canAdmin ? (
           <a
-            className="mt-3 inline-block text-link underline"
+            className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-md border bg-card px-3 text-dense font-medium hover:bg-muted"
             href="/api/data-exchange"
             download
           >
             Download relational JSON
           </a>
         ) : (
-          <p>Administrator access is required for data exchange.</p>
+          <p className="mt-3 text-dense text-muted-foreground">
+            Administrator access is required for data exchange.
+          </p>
         )}
       </section>
-      <section className="space-y-3 rounded border bg-card p-4">
-        <h2>Preview and restore / merge</h2>
-        <p className="text-sm">
+      <section className="space-y-4 rounded-lg border bg-card p-5">
+        <h2 className="text-section">Preview and restore / merge</h2>
+        <p className="max-w-[72ch] text-dense text-muted-foreground">
           Choose an exported JSON file (maximum 128 MiB). Preview validates its
           schema, identities, pinned official content, relationships and
           business rules without persisting changes. Applying merges the
@@ -141,10 +143,10 @@ export function DataExchangeWorkspace({ canAdmin }: { canAdmin: boolean }) {
           history/reference identities cannot be rewritten. Older revisions and
           workspace changes after preview are rejected.
         </p>
-        <label className="block">
+        <label className="block text-dense font-medium">
           Relational JSON file
           <input
-            className="form-input mt-1"
+            className="form-input mt-1 block w-full max-w-md"
             type="file"
             accept=".json,application/json"
             disabled={!canAdmin || busy}
@@ -162,18 +164,20 @@ export function DataExchangeWorkspace({ canAdmin }: { canAdmin: boolean }) {
         >
           Upload and preview changes
         </Button>
-        <p role="status" aria-live="polite" className="text-sm">
+        <p role="status" aria-live="polite" className="text-dense">
           {status}
         </p>
         {error && (
-          <p role="alert" className="text-sm">
+          <p role="alert" className="text-dense text-critical">
             {error} Your file selection is retained for retry.
           </p>
         )}
         {preview && (
-          <div className="space-y-3 border-t pt-3">
-            <h3>Reviewable change preview</h3>
-            <p>
+          <div className="space-y-3 border-t border-hairline pt-4">
+            <h3 className="text-body font-semibold">
+              Reviewable change preview
+            </h3>
+            <p className="text-dense text-muted-foreground tabular">
               {preview.counts.create} create · {preview.counts.update} update ·{" "}
               {preview.counts.relationships} relationship changes. Expires{" "}
               {preview.expiresAt} UTC.
@@ -181,26 +185,30 @@ export function DataExchangeWorkspace({ canAdmin }: { canAdmin: boolean }) {
             <Button disabled={busy || !canAdmin} onClick={() => void apply()}>
               Apply reviewed import atomically
             </Button>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="pc-table">
                 <thead>
                   <tr>
-                    <th className="p-2">Action / table</th>
+                    <th>Action / table</th>
                     <th>Identity</th>
                     <th>Changed fields / values</th>
                   </tr>
                 </thead>
                 <tbody>
                   {preview.changes.slice(0, limit).map((c, i) => (
-                    <tr className="border-t align-top" key={i}>
-                      <td className="p-2">
+                    <tr className="align-top" key={i}>
+                      <td className="whitespace-nowrap">
                         {c.action} · {c.table}
                       </td>
-                      <td className="max-w-sm break-all p-2">{c.identity}</td>
-                      <td className="p-2">
+                      <td className="max-w-sm break-all font-mono text-meta">
+                        {c.identity}
+                      </td>
+                      <td>
                         <details>
-                          <summary>{c.fields.join(", ")}</summary>
-                          <pre className="max-w-xl whitespace-pre-wrap break-all text-xs">
+                          <summary className="cursor-pointer">
+                            {c.fields.join(", ")}
+                          </summary>
+                          <pre className="mt-2 max-w-xl whitespace-pre-wrap break-all rounded-md bg-muted p-2 font-mono text-meta">
                             {JSON.stringify(
                               { before: c.before, after: c.after },
                               null,
@@ -215,7 +223,7 @@ export function DataExchangeWorkspace({ canAdmin }: { canAdmin: boolean }) {
               </table>
             </div>
             {preview.changes.length === 0 && (
-              <p>
+              <p className="text-dense text-muted-foreground">
                 No differences found. All included identities and relationships
                 passed validation.
               </p>

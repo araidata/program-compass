@@ -1,86 +1,11 @@
 /*
- * Page-specific styles for workspaces not yet migrated to the Cobalt
- * component system (Phase 4). Token-based so they follow light/dark themes.
- * Retire each block as its page migrates; see docs/DESIGN_SYSTEM.md.
+ * Page-specific styles that do not map to a shared component: page guidance,
+ * record-editor footers, the plan builder and the print-first leadership
+ * report pages (.board-*, .report-*). Token-based so they follow light/dark
+ * themes. Shared surfaces live in components; see docs/DESIGN_SYSTEM.md.
  */
 
-/* Un-migrated workspaces keep their previous table and surface treatment. */
-.legacy-workspace :where(table) {
-  font-variant-numeric: tabular-nums;
-}
-.legacy-workspace :where(table th) {
-  font-weight: 500;
-}
-.legacy-workspace :where(table thead) {
-  background: var(--muted);
-  color: var(--muted-foreground);
-}
-.legacy-workspace :where(table th, table td) {
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-.legacy-workspace :where(table tbody tr:hover) {
-  background: var(--hover);
-}
-.legacy-workspace h2 + p {
-  line-height: 1.55;
-}
-
-/* Framework Alignment */
-.framework-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 16px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--card);
-}
-.framework-heading h2 {
-  margin: 4px 0 6px;
-  font-size: 18px;
-  font-weight: 600;
-}
-.framework-heading h2 span {
-  margin-left: 12px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--muted-foreground);
-}
-.framework-heading > div > p:last-child {
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
-.framework-requirements {
-  table-layout: fixed;
-  overflow-wrap: anywhere;
-}
-.framework-section-row > th {
-  padding: 14px 16px;
-  background: var(--accent);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-.framework-section-row p {
-  color: var(--accent-foreground);
-  font-size: 12px;
-  font-weight: 500;
-}
-.framework-section-row h3 {
-  margin-top: 4px;
-  color: var(--foreground);
-  font-size: 15px;
-  font-weight: 600;
-}
-.requirement-policy-text {
-  margin: 12px 0;
-  white-space: pre-wrap;
-  font-size: 14px;
-  line-height: 1.65;
-}
-
-/* Page guidance and cycle toolbar (legacy callers) */
+/* Page guidance */
 .page-guidance {
   display: flex;
   flex-wrap: wrap;
@@ -98,13 +23,6 @@
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-}
-.cycle-toolbar {
-  margin-bottom: 16px;
-}
-.cycle-toolbar label {
-  font-size: 12px;
-  color: var(--muted-foreground);
 }
 
 /* Record editors */
@@ -314,15 +232,6 @@
 }
 
 /* Reports */
-.report-toolbar {
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  border-radius: var(--radius-lg);
-}
-.report-detail-heading {
-  padding: 24px 0 8px;
-}
 .board-book {
   display: grid;
   gap: 32px;
@@ -394,6 +303,8 @@
   padding: 10px;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
+  /* Source hashes and identifiers must wrap rather than widen the page. */
+  overflow-wrap: anywhere;
 }
 .board-table thead th {
   font-size: 12px;
@@ -415,12 +326,19 @@
 }
 .board-section-links a {
   display: block;
-  padding: 6px 12px;
+  padding: 4px 10px;
   border: 1px solid var(--border);
   background: var(--card);
   border-radius: var(--radius-md);
-  color: var(--link);
+  color: var(--muted-foreground);
   font-size: 12px;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+.board-section-links a:hover {
+  background: var(--hover);
+  color: var(--foreground);
 }
 
 /* Guided plan builder */

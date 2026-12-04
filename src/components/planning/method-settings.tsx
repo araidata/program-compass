@@ -133,19 +133,19 @@ export function MethodSettings({ initial }: { initial: Methods }) {
     }
   }
   return (
-    <section className="space-y-4 rounded-md border bg-card p-4">
-      <h2>Planning assumptions and methods</h2>
-      <p className="text-sm text-muted-foreground">
+    <section className="space-y-4 rounded-lg border bg-card p-5">
+      <h2 className="text-section">Planning assumptions and methods</h2>
+      <p className="max-w-[72ch] text-dense text-muted-foreground">
         Versioned organizational estimates. These settings are not staffing
         benchmarks, threat probabilities or verified compliance standards.
         Paid/productive hours and prices must be entered from a source in their
         planning records.
       </p>
-      <p className="text-xs">
+      <p className="text-meta text-muted-foreground">
         Current version: {methods.id} ·{" "}
         {methods.provisional ? "Provisional" : "Organization approved"}
       </p>
-      <details className="rounded border p-3">
+      <details className="pc-disclosure">
         <summary>Saved assumption / scale versions</summary>
         <Button
           type="button"
@@ -166,13 +166,13 @@ export function MethodSettings({ initial }: { initial: Methods }) {
           Load saved versions
         </Button>
         {versions.map((v) => (
-          <details className="mt-2 border-t pt-2" key={v.id}>
+          <details className="mt-2 border-t border-hairline pt-2" key={v.id}>
             <summary>
               {v.effectiveDate} � {v.id} �{" "}
               {v.provisional ? "provisional" : "approved"}
             </summary>
-            <p className="text-xs">{v.basis}</p>
-            <dl className="mt-2 space-y-1 text-xs">
+            <p className="text-meta text-muted-foreground">{v.basis}</p>
+            <dl className="mt-2 space-y-1 text-meta text-muted-foreground">
               {v.values.levels.map((l) => (
                 <div key={l.level}>
                   <dt>
@@ -182,7 +182,7 @@ export function MethodSettings({ initial }: { initial: Methods }) {
                 </div>
               ))}
             </dl>
-            <pre className="mt-2 whitespace-pre-wrap text-xs">
+            <pre className="mt-2 whitespace-pre-wrap text-meta text-muted-foreground">
               {JSON.stringify({ ...v.values, levels: undefined }, null, 2)}
             </pre>
           </details>
@@ -197,7 +197,7 @@ export function MethodSettings({ initial }: { initial: Methods }) {
         <fieldset disabled={busy || !hydrated} className="space-y-4 min-w-0">
           <div className="grid grid-cols-3 gap-4">
             {numericFields.map((f) => (
-              <label className="block text-sm" key={f.key}>
+              <label className="block text-dense font-medium" key={f.key}>
                 {f.label}
                 <input
                   required
@@ -294,7 +294,7 @@ export function MethodSettings({ initial }: { initial: Methods }) {
                 {status}
               </label>
             ))}
-            <p className="text-xs">
+            <p className="text-meta text-muted-foreground">
               Strongest eligible uplift, never summed; completed/cancelled work
               and unknown actual maturity add no unvalidated uplift. Captures
               retain the prior version.
@@ -352,7 +352,7 @@ export function MethodSettings({ initial }: { initial: Methods }) {
               </div>
             ))}
           </fieldset>
-          <label className="block">
+          <label className="block text-dense font-medium">
             Source/basis and rationale
             <textarea
               required
@@ -368,7 +368,7 @@ export function MethodSettings({ initial }: { initial: Methods }) {
           </Button>
         </fieldset>
       </form>
-      <p role="status" className="text-sm">
+      <p role="status" className="text-dense">
         {status}
       </p>
     </section>

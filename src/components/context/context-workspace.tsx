@@ -10,7 +10,22 @@ import {
   type RecordDraft,
   type FieldSpec,
 } from "@/components/planning/record-editor";
+import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge, type Tone } from "@/components/ui/badge";
+import { Metric, MetricStrip } from "@/components/ui/metric";
+import { Section } from "@/components/ui/section";
+import { EmptyState } from "@/components/ui/states";
+import {
+  DataTable,
+  EmptyRow,
+  RowHeader,
+  Td,
+  Th,
+  Tr,
+} from "@/components/ui/table";
+import { SearchField, Toolbar, ViewTabs } from "@/components/ui/toolbar";
+import { cn } from "@/lib/utils";
 import { useScope } from "@/components/use-scope";
 import { withScope } from "@/lib/pillars";
 import {
@@ -223,21 +238,36 @@ export function ContextWorkspace({
     }
   }
   function links(ids: string[]) {
+    const items = capabilities.filter((c) => ids.includes(c.id));
+    if (!items.length)
+      return <span className="text-meta text-subtle-foreground">—</span>;
     return (
-      <ul className="flex flex-wrap gap-2">
-        {capabilities
-          .filter((c) => ids.includes(c.id))
-          .map((c) => (
+      <ul className="flex flex-wrap gap-1.5">
+        {items.map((c) => {
+          const behind =
+            c.currentLevel !== null &&
+            c.targetLevel !== null &&
+            c.currentLevel < c.targetLevel;
+          return (
             <li key={c.id}>
               <Link
-                className="inline-block rounded border px-2 py-1 text-xs text-link hover:underline"
+                className="inline-flex h-6 items-center gap-1.5 rounded-sm border border-hairline bg-muted/40 px-1.5 text-meta hover:border-primary/40 hover:bg-selected"
                 href={withScope(`/capabilities?topic=${c.id}`, scope)}
                 title={c.name}
               >
-                {c.code} · {c.currentLevel ?? "?"} → {c.targetLevel ?? "?"}
+                <span className="font-mono font-medium">{c.code}</span>
+                <span
+                  className={cn(
+                    "tabular",
+                    behind ? "text-caution" : "text-muted-foreground",
+                  )}
+                >
+                  {c.currentLevel ?? "?"} → {c.targetLevel ?? "?"}
+                </span>
               </Link>
             </li>
-          ))}
+          );
+        })}
       </ul>
     );
   }
@@ -344,289 +374,392 @@ export function ContextWorkspace({
         }),
       ]);
   }
+  const readinessTone = (state: string): Tone =>
+    state === "Defended (indicative)"
+      ? "positive"
+      : state === "Partly defended"
+        ? "caution"
+        : state === "Exposed"
+          ? "critical"
+          : "muted";
+  const needsAttention = objectives.filter(
+    (o) =>
+      ready(objectiveCapabilities(o, data.threats), capabilities).state !==
+      "Defended (indicative)",
+  ).length;
+  const exposed = objectives.filter(
+    (o) =>
+      ready(objectiveCapabilities(o, data.threats), capabilities).state ===
+      "Exposed",
+  ).length;
   return (
     <fieldset
       disabled={!hydrated}
       aria-label="Context workspace"
-      className="min-w-0 space-y-4 [overflow-wrap:anywhere]"
+      className="min-w-0 space-y-6 [overflow-wrap:anywhere]"
     >
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          ["Business objectives", objectives.length],
-          ["Business threats", threats.length],
-          [
-            "Objectives needing attention",
-            objectives.filter(
-              (o) =>
-                ready(objectiveCapabilities(o, data.threats), capabilities)
-                  .state !== "Defended (indicative)",
-            ).length,
-          ],
-        ].map(([label, value]) => (
-          <div className="rounded-md border bg-card p-3" key={label}>
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="text-xl font-semibold">{value}</p>
-          </div>
-        ))}
-      </div>
-      <div className="print-hidden flex items-center gap-2 border-b pb-2">
-        {[
-          ["objectives", "Objectives"],
-          ["threats", "Business threats"],
-          ["matrix", "Dependencies"],
-          ["profile", "Organization profile"],
-        ].map(([key, label]) => (
-          <Button
-            variant={view === key ? "secondary" : "ghost"}
-            key={key}
-            aria-pressed={view === key}
-            onClick={() => filter("view", key)}
-          >
-            {label}
-          </Button>
-        ))}
-        <div className="ml-auto flex gap-2">
-          <Button variant="outline" onClick={exportView}>
-            Export CSV
-          </Button>
-          <Button variant="outline" onClick={() => window.print()}>
-            Print
-          </Button>
-          {canEdit && view !== "matrix" && (
-            <Button
-              onClick={() =>
-                view === "profile"
-                  ? editProfile()
-                  : view === "threats"
-                    ? editThreat()
-                    : editObjective()
-              }
-            >
-              {view === "profile"
-                ? "Edit profile"
-                : view === "threats"
-                  ? "Add threat"
-                  : "Add objective"}
-            </Button>
-          )}
-        </div>
-      </div>
-      <div className="print-hidden flex items-center gap-4">
-        <label>
-          Search
-          <input
-            className="form-input ml-2 w-64"
-            value={params.get("search") ?? ""}
-            onChange={(e) => filter("search", e.target.value)}
+      <MetricStrip columns={4} className="print-hidden">
+        <Metric label="Business objectives" value={objectives.length} />
+        <Metric label="Business threats" value={threats.length} />
+        <Metric
+          label="Objectives needing attention"
+          value={needsAttention}
+          detail="Not indicatively defended"
+        />
+        <Metric
+          label="Exposed objectives"
+          value={exposed}
+          detail={`Weakest capability below ${methods.values.readinessPartial}`}
+        />
+      </MetricStrip>
+      <div className="space-y-3">
+        <Toolbar
+          actions={
+            <>
+              <Button variant="outline" size="sm" onClick={exportView}>
+                <Download aria-hidden="true" />
+                Export CSV
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.print()}
+              >
+                <Printer aria-hidden="true" />
+                Print
+              </Button>
+              {canEdit && view !== "matrix" && (
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    view === "profile"
+                      ? editProfile()
+                      : view === "threats"
+                        ? editThreat()
+                        : editObjective()
+                  }
+                >
+                  {view === "profile" ? null : <Plus aria-hidden="true" />}
+                  {view === "profile"
+                    ? "Edit profile"
+                    : view === "threats"
+                      ? "Add threat"
+                      : "Add objective"}
+                </Button>
+              )}
+            </>
+          }
+        >
+          <ViewTabs
+            label="Context view"
+            value={view}
+            options={[
+              { value: "objectives", label: "Objectives" },
+              { value: "threats", label: "Business threats" },
+              { value: "matrix", label: "Dependencies" },
+              { value: "profile", label: "Organization profile" },
+            ]}
+            onChange={(v) => filter("view", v)}
           />
-        </label>
-        <label className="flex gap-2">
-          <input
-            type="checkbox"
-            checked={archived}
-            onChange={(e) => filter("archived", e.target.checked ? "true" : "")}
-          />
-          Include inactive
-        </label>
+        </Toolbar>
+        {view !== "profile" && (
+          <Toolbar>
+            <SearchField
+              label="Search"
+              value={params.get("search") ?? ""}
+              onChange={(v) => filter("search", v)}
+              placeholder="Search objectives and threats"
+            />
+            <label className="flex items-center gap-2 text-dense text-muted-foreground">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={archived}
+                onChange={(e) =>
+                  filter("archived", e.target.checked ? "true" : "")
+                }
+              />
+              Include inactive
+            </label>
+            <p className="text-dense text-positive" role="status">
+              {status}
+            </p>
+          </Toolbar>
+        )}
       </div>
-      <p className="text-xs text-muted-foreground" role="status">
-        {status}
-      </p>
       <p className="print-only text-xs">
         View: {view} · Scope: {scope?.name ?? "Enterprise"} · Search:{" "}
         {params.get("search") || "All"} ·{" "}
         {archived ? "Includes inactive" : "Active records"}
       </p>
       {view === "profile" ? (
-        <section className="rounded-md border bg-card p-4">
-          <h2>Organization profile</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Enterprise context. Record sources and planning assumptions; no
-            synthetic organizational facts are generated.
-          </p>
-          <dl className="mt-4 grid grid-cols-[240px_1fr] gap-4">
-            {Object.entries(profileLabels).map(([key, label]) => (
-              <div className="contents" key={key}>
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="whitespace-pre-wrap">
-                  {data.profile?.[key as keyof typeof profileLabels] ??
-                    "Not recorded"}
-                </dd>
-              </div>
-            ))}
+        <Section
+          title="Organization profile"
+          description="Enterprise context. Record sources and planning assumptions; no synthetic organizational facts are generated."
+        >
+          <dl className="divide-y divide-hairline rounded-lg border bg-card">
+            {Object.entries(profileLabels).map(([key, label]) => {
+              const value = data.profile?.[key as keyof typeof profileLabels];
+              return (
+                <div
+                  className="grid grid-cols-[260px_1fr] gap-6 px-4 py-3"
+                  key={key}
+                >
+                  <dt className="text-dense text-muted-foreground">{label}</dt>
+                  <dd
+                    className={cn(
+                      "max-w-[80ch] text-body whitespace-pre-wrap",
+                      !value && "text-subtle-foreground",
+                    )}
+                  >
+                    {value ?? "Not recorded"}
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
-        </section>
+        </Section>
       ) : view === "objectives" ? (
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-4 min-[1600px]:grid-cols-3">
           {objectives.map((o) => {
             const ids = objectiveCapabilities(o, data.threats);
             const r = ready(ids, capabilities);
+            const linkedThreats = data.threats.filter(
+              (t) => t.active && t.objectiveIds.includes(o.id),
+            );
             return (
-              <section
-                className="space-y-3 rounded-md border bg-card p-4"
+              <article
+                className="flex flex-col gap-3 rounded-lg border bg-card p-4"
                 key={o.id}
               >
-                <div className="flex flex-wrap gap-3 text-xs">
-                  {ids.map((id) => (
-                    <ScopedLink
-                      key={id}
-                      href={`/capabilities/planning?view=issue&capability=${id}`}
-                      className="text-link underline"
-                    >
-                      {capabilities.find((c) => c.id === id)?.code ?? id}{" "}
-                      planning deficiencies / responsibilities
-                    </ScopedLink>
-                  ))}
-                </div>
-                <header className="flex justify-between gap-3">
-                  <h2>
-                    {o.title}
-                    {!o.active ? " · inactive" : ""}
-                  </h2>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                      <Badge tone={readinessTone(r.state)}>{r.state}</Badge>
+                      <Badge tone="muted">Priority {o.priority}/5</Badge>
+                      {!o.active && <Badge tone="muted">Inactive</Badge>}
+                    </div>
+                    <h2 className="text-section">{o.title}</h2>
+                  </div>
                   {canEdit && (
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       onClick={() => editObjective(o)}
                     >
                       Edit objective
                     </Button>
                   )}
-                </header>
-                <p className="whitespace-pre-wrap text-sm">{o.rationale}</p>
-                <p className="text-xs text-muted-foreground">
-                  Priority {o.priority}/5 ·{" "}
-                  {data.people.find((p) => p.id === o.ownerId)?.name ??
-                    "Unassigned owner"}
+                </div>
+                <p className="line-clamp-4 text-dense whitespace-pre-wrap text-muted-foreground">
+                  {o.rationale}
                 </p>
-                <p className="text-sm">
-                  {r.state} · weakest {r.minimum ?? "unknown"} · mean{" "}
-                  {r.mean?.toFixed(1) ?? "unknown"}
-                  {r.missing ? ` · ${r.missing} unassessed` : ""}
-                </p>
-                {links(ids)}
-                <p className="text-xs text-muted-foreground">
-                  {data.threats
-                    .filter((t) => t.active && t.objectiveIds.includes(o.id))
-                    .map((t) => t.title)
-                    .join(" · ") || "No linked business threats"}
-                </p>
-              </section>
+                <dl className="grid grid-cols-3 gap-3 border-y border-hairline py-2.5 text-dense">
+                  <div>
+                    <dt className="text-meta text-muted-foreground">Weakest</dt>
+                    <dd className="font-medium tabular">
+                      {r.minimum ?? "Not assessed"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-meta text-muted-foreground">Mean</dt>
+                    <dd className="font-medium tabular">
+                      {r.mean?.toFixed(1) ?? "Not assessed"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-meta text-muted-foreground">
+                      Unassessed
+                    </dt>
+                    <dd className="font-medium tabular">
+                      {r.missing} of {r.total}
+                    </dd>
+                  </div>
+                </dl>
+                <div>
+                  <p className="mb-1.5 text-meta text-muted-foreground">
+                    Required capabilities
+                  </p>
+                  {links(ids)}
+                </div>
+                <div className="mt-auto space-y-1 text-meta text-muted-foreground">
+                  <p>
+                    Owner:{" "}
+                    <span className="text-foreground">
+                      {data.people.find((p) => p.id === o.ownerId)?.name ??
+                        "Unassigned owner"}
+                    </span>
+                  </p>
+                  <p>
+                    Threats:{" "}
+                    <span className="text-foreground">
+                      {linkedThreats.map((t) => t.title).join(" · ") ||
+                        "No linked business threats"}
+                    </span>
+                  </p>
+                  {ids.length ? (
+                    <p className="flex flex-wrap items-baseline gap-x-2">
+                      Planning issues:
+                      {ids.map((id) => {
+                        const code =
+                          capabilities.find((c) => c.id === id)?.code ?? id;
+                        return (
+                          <ScopedLink
+                            key={id}
+                            href={`/capabilities/planning?view=issue&capability=${id}`}
+                            className="font-mono text-primary hover:underline"
+                            aria-label={`${code} planning deficiencies / responsibilities`}
+                          >
+                            {code}
+                          </ScopedLink>
+                        );
+                      })}
+                    </p>
+                  ) : null}
+                </div>
+              </article>
             );
           })}
           {!objectives.length && (
-            <p className="col-span-2 rounded-md border p-6 text-muted-foreground">
-              No matching objectives. Add a business objective and the
-              capabilities it needs to establish investment priorities.
-            </p>
+            <div className="col-span-full">
+              <EmptyState
+                title="No matching objectives"
+                description="Add a business objective and the capabilities it needs to establish investment priorities."
+              />
+            </div>
           )}
         </div>
       ) : view === "threats" ? (
-        <div className="overflow-x-auto rounded-md border bg-card">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-muted/40">
+        <DataTable caption="Business threats">
+          <thead>
+            <tr>
+              <Th className="w-[34%]">Business threat</Th>
+              <Th align="center">Likelihood</Th>
+              <Th align="center">Impact</Th>
+              <Th>Readiness</Th>
+              <Th>Defending capabilities</Th>
+              <Th>Objectives</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {threats.map((t) => {
+              const r = ready(t.capabilityIds, capabilities);
+              return (
+                <Tr key={t.id}>
+                  <Td>
+                    <button
+                      type="button"
+                      disabled={!canEdit}
+                      className="text-left font-medium text-foreground hover:text-primary hover:underline disabled:no-underline disabled:hover:text-foreground"
+                      onClick={() => editThreat(t)}
+                    >
+                      {t.title}
+                      {!t.active ? " · inactive" : ""}
+                    </button>
+                    <p className="mt-0.5 text-meta text-muted-foreground">
+                      {t.scenario}
+                    </p>
+                    <p className="mt-1 text-meta">
+                      <span className="text-muted-foreground">Basis: </span>
+                      {t.basis}
+                    </p>
+                  </Td>
+                  <Td align="center" className="font-medium">
+                    {t.likelihood ?? "Unknown"}
+                  </Td>
+                  <Td align="center" className="font-medium">
+                    {t.impact ?? "Unknown"}
+                  </Td>
+                  <Td>
+                    <Badge tone={readinessTone(r.state)}>{r.state}</Badge>
+                    <p className="mt-1 text-meta whitespace-nowrap text-muted-foreground">
+                      Min {r.minimum ?? "?"} · mean {r.mean?.toFixed(1) ?? "?"}{" "}
+                      · missing {r.missing}
+                    </p>
+                  </Td>
+                  <Td className="max-w-64">{links(t.capabilityIds)}</Td>
+                  <Td className="text-meta">
+                    {data.objectives
+                      .filter((o) => t.objectiveIds.includes(o.id))
+                      .map((o) => o.title)
+                      .join("; ") || (
+                      <span className="text-subtle-foreground">None</span>
+                    )}
+                  </Td>
+                </Tr>
+              );
+            })}
+            {!threats.length && (
+              <EmptyRow
+                colSpan={6}
+                title="No matching business threats"
+                description="Link scenarios to objectives and defending capabilities to explain planning consequences."
+              />
+            )}
+          </tbody>
+        </DataTable>
+      ) : (
+        <Section
+          title="Threat-to-objective dependencies"
+          description="Which business objectives each threat scenario would affect."
+        >
+          <DataTable caption="Threat-to-objective dependency matrix">
+            <thead>
               <tr>
-                {[
-                  "Business threat",
-                  "Likelihood / impact",
-                  "Readiness",
-                  "Defending capabilities",
-                  "Objectives",
-                ].map((x) => (
-                  <th className="px-4 py-2" key={x}>
-                    {x}
-                  </th>
+                <Th className="sticky left-0 z-10 min-w-56">Business threat</Th>
+                {objectives.map((o) => (
+                  <Th
+                    className="max-w-40 min-w-28 align-bottom whitespace-normal"
+                    key={o.id}
+                    align="center"
+                  >
+                    <span className="line-clamp-3" title={o.title}>
+                      {o.title}
+                    </span>
+                  </Th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {threats.map((t) => {
-                const r = ready(t.capabilityIds, capabilities);
-                return (
-                  <tr className="border-b last:border-0" key={t.id}>
-                    <td className="max-w-72 px-4 py-3">
-                      <button
-                        disabled={!canEdit}
-                        className="text-link hover:underline"
-                        onClick={() => editThreat(t)}
+              {threats.map((t) => (
+                <Tr key={t.id}>
+                  <RowHeader className="sticky left-0 bg-card font-medium">
+                    {t.title}
+                  </RowHeader>
+                  {objectives.map((o) =>
+                    t.objectiveIds.includes(o.id) ? (
+                      <Td
+                        key={o.id}
+                        align="center"
+                        className="bg-selected text-meta font-medium text-primary"
                       >
-                        {t.title}
-                        {!t.active ? " · inactive" : ""}
-                      </button>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {t.scenario}
-                      </p>
-                      <p className="mt-1 text-xs">Basis: {t.basis}</p>
-                    </td>
-                    <td className="px-4">
-                      {t.likelihood ?? "Unknown"} / {t.impact ?? "Unknown"}
-                    </td>
-                    <td className="px-4">
-                      {r.state}
-                      <p className="text-xs text-muted-foreground">
-                        Min {r.minimum ?? "?"} · mean{" "}
-                        {r.mean?.toFixed(1) ?? "?"} · missing {r.missing}
-                      </p>
-                    </td>
-                    <td className="max-w-64 px-4">{links(t.capabilityIds)}</td>
-                    <td className="px-4">
-                      {data.objectives
-                        .filter((o) => t.objectiveIds.includes(o.id))
-                        .map((o) => o.title)
-                        .join("; ") || "None"}
-                    </td>
-                  </tr>
-                );
-              })}
-              {!threats.length && (
-                <tr>
-                  <td colSpan={5} className="p-6 text-muted-foreground">
-                    No matching business threats. Link scenarios to objectives
-                    and defending capabilities to explain planning consequences.
-                  </td>
-                </tr>
+                        Linked
+                      </Td>
+                    ) : (
+                      <Td
+                        key={o.id}
+                        align="center"
+                        className="text-subtle-foreground"
+                      >
+                        —
+                      </Td>
+                    ),
+                  )}
+                </Tr>
+              ))}
+              {(!objectives.length || !threats.length) && (
+                <EmptyRow
+                  colSpan={objectives.length + 1}
+                  title="Nothing to compare yet"
+                  description="Create objectives and linked threats to populate the matrix."
+                />
               )}
             </tbody>
-          </table>
-        </div>
-      ) : (
-        <section className="space-y-3">
-          <h2>Threat-to-objective dependencies</h2>
-          <div className="overflow-x-auto rounded-md border bg-card">
-            <table className="w-full text-sm">
-              <thead>
-                <tr>
-                  <th className="p-3 text-left">Business threat</th>
-                  {objectives.map((o) => (
-                    <th className="min-w-40 p-3 text-left" key={o.id}>
-                      {o.title}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {threats.map((t) => (
-                  <tr className="border-t" key={t.id}>
-                    <th className="p-3 text-left font-medium">{t.title}</th>
-                    {objectives.map((o) => (
-                      <td className="p-3" key={o.id}>
-                        {t.objectiveIds.includes(o.id) ? "Linked" : "—"}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {(!objectives.length || !threats.length) && (
-            <p className="text-muted-foreground">
-              Create objectives and linked threats to populate the matrix.
-            </p>
-          )}
-        </section>
+          </DataTable>
+        </Section>
       )}
       {view !== "profile" && (
-        <p className="text-xs text-muted-foreground">
+        <p className="max-w-[110ch] text-meta text-muted-foreground">
           Provisional readiness method {methods.id}: unique applicable mapped
           capabilities, weakest score {methods.values.readinessDefended}+
           indicates defended, {methods.values.readinessPartial} partly defended,

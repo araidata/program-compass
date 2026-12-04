@@ -38,8 +38,8 @@ export function PageHeader({
 }) {
   return (
     <header className={cn("page-header mb-6", className)}>
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
+      <div className="flex items-end justify-between gap-6">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
             <h1>{title}</h1>
             <span className="flex h-5 items-center rounded-sm border px-1.5">

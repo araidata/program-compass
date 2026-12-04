@@ -11,9 +11,9 @@ Reconciled 2026-12-03 against `src/lib/navigation.ts` and explicit route entry p
 | Assessment | Framework Alignment       | `/compliance`            | Official hierarchy, separate requirement assessments, mappings and coverage/gap/trend/projection analytics         |
 | Assessment | Responsibilities & issues | `/capabilities/planning` | Accountable responsibilities and lightweight planning deficiencies                                                 |
 | Strategy   | Business Context          | `/context`               | Profile, objectives/threats, readiness and dependency relationships                                                |
-| Strategy   | Roadmap                   | `/roadmap`               | Linked initiatives, dependencies, expected uplift and timeline/list                                                |
+| Strategy   | Roadmap                   | `/roadmap`               | Linked initiatives, dependencies, expected uplift; list, five-year timeline and gap-coverage views                 |
 | Strategy   | Five-year plan & funding  | `/roadmap/plan`          | Detailed three-year plan/directional years 4–5, scenarios, annual targets/budgets/costs and constraints            |
-| Resources  | Workforce                 | `/workforce`             | People, positions, reporting hierarchy and ownership/worklists                                                     |
+| Resources  | Workforce                 | `/workforce`             | Positions, people/reporting lines, assigned capabilities and the source model & sensitivity view                   |
 | Resources  | Workload & capacity       | `/workforce/planning`    | Sourced demand/capacity, assignments, skills, constraints and justification                                        |
 | Resources  | Technology                | `/technology`            | Portfolio, coverage/utilization, lifecycle and investment alternatives                                             |
 | Reporting  | Reports                   | `/reports`               | Executive/management reports, narrative, source details, CSV and print                                             |
@@ -22,6 +22,8 @@ Reconciled 2026-12-03 against `src/lib/navigation.ts` and explicit route entry p
 | Footer     | Settings                  | `/settings`              | Organization/pillars/functions, accounts, preferences/history and versioned planning methods                       |
 
 All 14 destinations have explicit page implementations. A legacy generic placeholder route remains in the codebase but does not represent a missing sidebar workspace. Navigation metadata's phase/view labels describe original organization, not an active completion ledger.
+
+In-page views are URL state (`view=`): Roadmap/Technology/Responsibilities `list` · `timeline` · `gaps`; Business Context `objectives` · `threats` · `matrix` · `profile`; Framework Alignment `requirements` · `analysis` · `trends` · `projections`; Workforce `positions` · `people` · `ownership` · `source` (the staffing source model and sensitivity analysis, formerly a collapsed disclosure). Related destinations appear as page-header links (for example Roadmap → Five-year plan, Workforce → Responsibility ownership and Workload & capacity, Reports → Data export & restore).
 
 ## Compatibility and scope
 

@@ -24,17 +24,20 @@ export default async function Page({
         maxWait: 10_000,
       });
   const content = (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageHeader
         title="Leadership reports"
         description="A clear investment story for leadership, with the source detail to defend every decision."
+        className="mb-0"
+        actions={
+          <ScopedLink
+            href="/reports/data"
+            className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
+          >
+            Data export &amp; restore
+          </ScopedLink>
+        }
       />
-      <ScopedLink
-        href="/reports/data"
-        className="print-hidden text-sm text-link underline"
-      >
-        Data export & restore
-      </ScopedLink>
       {data ? (
         <Suspense>
           <ReportsWorkspace key={cycle?.id ?? "current"} data={data} />

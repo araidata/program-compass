@@ -2,7 +2,21 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Metric, MetricStrip } from "@/components/ui/metric";
+import { Section } from "@/components/ui/section";
+import { EmptyState, InlineNotice } from "@/components/ui/states";
+import { DataTable, RowHeader, Td, Th, Tr } from "@/components/ui/table";
+import {
+  FilterSelect,
+  SearchField,
+  Toolbar,
+  ViewTabs,
+} from "@/components/ui/toolbar";
+import { humanize } from "@/lib/presentation/labels";
+import { cn } from "@/lib/utils";
 import { RecordEditor, type RecordDraft } from "./record-editor";
 import { RecordHistory } from "./record-history";
 import { PlanBuilder } from "./plan-builder";
@@ -208,75 +222,114 @@ export function FinanceWorkspace({
         onChange={setData}
       />
     );
+  const fmt = (v: unknown) => {
+    if (v === null || v === undefined || v === "") return "—";
+    const n = Number(v);
+    return Number.isFinite(n)
+      ? n.toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })
+      : String(v);
+  };
+  const viewLabels: Record<string, string> = {
+    plan: "Plan",
+    resources: "Resources",
+    targets: "Targets",
+    costs: "Costs",
+    constraints: "Constraints",
+  };
   return (
-    <fieldset disabled={!hydrated} className="min-w-0 space-y-4">
+    <fieldset disabled={!hydrated} className="min-w-0 space-y-6">
       {(workforce.assessments?.length ?? 0) > 0 && (
-        <p className="rounded border bg-card p-3 text-sm">
+        <InlineNotice>
           Revised workforce staffing alternatives and the editable
           three-/five-year hiring plan are available in{" "}
           <Link
-            className="text-link underline"
-            href={link("/workforce?view=assessment")}
+            className="text-primary hover:underline"
+            href={link("/workforce?view=source")}
           >
             Workforce planning assessments
           </Link>
           . Their baseline budget and incremental staffing costs are alternative
           forecasts; reconcile their scope before adding them to shared
           investment costs. Management reports retain both with separate totals.
-        </p>
+        </InlineNotice>
       )}
-      <p role="status" aria-live="polite">
-        {status}
-      </p>
-      <div className="print-hidden flex flex-wrap items-end gap-3">
-        <label>
-          Scenario
-          <select
-            className="form-input"
-            value={selected?.id ?? ""}
-            onChange={(e) => setFilters({ scenario: e.target.value })}
-          >
-            <option value="">Select scenario</option>
-            {scenarios.map((s) => (
+      <Toolbar
+        actions={
+          <>
+            {selected && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => edit(selected)}
+              >
+                Scenario assumptions
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={exportPlan}
+              disabled={!report}
+            >
+              <Download aria-hidden="true" />
+              Export planning CSV
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => window.print()}>
+              <Printer aria-hidden="true" />
+              Print plan
+            </Button>
+          </>
+        }
+      >
+        <FilterSelect
+          label="Scenario"
+          value={selected?.id ?? ""}
+          onChange={(v) => setFilters({ scenario: v })}
+          className="[&_select]:max-w-72 [&_select]:border-input [&_select]:bg-card"
+        >
+          <option value="">Select scenario</option>
+          {scenarios.map((s) => (
+            <option key={s.id} value={s.id}>
+              {String(s.values.title)}
+              {!s.values.active ? " (archived)" : ""}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect
+          label="Compare with"
+          value={compare?.id ?? ""}
+          onChange={(v) => setFilters({ compare: v })}
+        >
+          <option value="">Compare with…</option>
+          {scenarios
+            .filter((s) => s.id !== selected?.id)
+            .map((s) => (
               <option key={s.id} value={s.id}>
                 {String(s.values.title)}
-                {!s.values.active ? " (archived)" : ""}
               </option>
             ))}
-          </select>
-        </label>
-        <label>
-          Compare with
-          <select
-            className="form-input"
-            value={compare?.id ?? ""}
-            onChange={(e) => setFilters({ compare: e.target.value })}
-          >
-            <option value="">None</option>
-            {scenarios
-              .filter((s) => s.id !== selected?.id)
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {String(s.values.title)}
-                </option>
-              ))}
-          </select>
-        </label>
+        </FilterSelect>
         {canEdit && (
           <>
             <Button
+              size="sm"
               onClick={() =>
                 setFilters({ view: "builder", step: "1", scenario: "new" })
               }
             >
+              <Plus aria-hidden="true" />
               Create three-year plan
             </Button>
-            <Button variant="outline" onClick={() => add("scenario")}>
+            <Button variant="outline" size="sm" onClick={() => add("scenario")}>
               Add scenario
             </Button>
             {selected && (
               <Button
                 variant="outline"
+                size="sm"
                 onClick={() =>
                   setFilters({
                     view: "builder",
@@ -290,186 +343,249 @@ export function FinanceWorkspace({
             )}
           </>
         )}
-        {selected && (
-          <Button variant="outline" onClick={() => edit(selected)}>
-            Scenario assumptions
-          </Button>
-        )}
-        <Button variant="outline" onClick={exportPlan} disabled={!report}>
-          Export planning CSV
-        </Button>
-        <Button variant="outline" onClick={() => window.print()}>
-          Print plan
-        </Button>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Enterprise financial scope · Five years with detailed years 1–3 and
-        directional years 4–5. Scenario membership changes inclusion/timing
-        only; assessed maturity and shared resource estimates stay unchanged.
-        Unknown costs produce incomplete known subtotals, never an assumed zero.
-        No automatic currency conversion or optimization.
-      </p>
-      {!report ? (
-        <p className="rounded border bg-card p-5">
-          Create an editable scenario for existing funding, minimum
-          requirements, risk-prioritized investment, target maturity or
-          alternative funding. Enter sourced budgets and shared resource
-          inclusion; no funding is invented.
+        <p
+          role="status"
+          aria-live="polite"
+          className="text-dense text-positive"
+        >
+          {status}
         </p>
+      </Toolbar>
+      {!report ? (
+        <EmptyState
+          title="No funding scenario yet"
+          description="Create an editable scenario for existing funding, minimum requirements, risk-prioritized investment, target maturity or alternative funding. Enter sourced budgets and shared resource inclusion; no funding is invented."
+        />
       ) : (
         <>
-          <section className="rounded border bg-card p-4">
-            <h2>{report.scenario.title}</h2>
-            <p>
-              {report.scenario.kind} · {report.scenario.startYear}–
-              {report.scenario.startYear + 4} · {report.scenario.currency} ·
-              fiscal month {report.scenario.fiscalStartMonth}
-            </p>
-            <p className="text-xs">
-              Assumption version {report.methods.id} ·{" "}
-              {report.methods.provisional
-                ? "Provisional"
-                : "Organization approved"}{" "}
-              · {report.methods.basis}
-            </p>
-            <p className="mt-2 text-sm">
-              Evidence status: {report.scenario.evidenceStatus ?? "proposed"}
-              {report.scenario.conditional ? " · conditional alternative" : ""}
-            </p>
-            <details className="mt-2 text-sm [overflow-wrap:anywhere]">
+          <section className="space-y-4">
+            <div className="flex items-start justify-between gap-6">
+              <div className="min-w-0">
+                <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                  <Badge tone="neutral">{humanize(report.scenario.kind)}</Badge>
+                  <Badge tone="muted">
+                    {humanize(report.scenario.evidenceStatus ?? "proposed")}
+                  </Badge>
+                  {report.scenario.conditional && (
+                    <Badge tone="caution">Conditional alternative</Badge>
+                  )}
+                </div>
+                <h2 className="text-section">{report.scenario.title}</h2>
+                <p className="mt-0.5 text-dense text-muted-foreground">
+                  {report.scenario.startYear}–{report.scenario.startYear + 4} ·{" "}
+                  {report.scenario.currency} · fiscal month{" "}
+                  {report.scenario.fiscalStartMonth} · Assumption version{" "}
+                  {report.methods.id} ·{" "}
+                  {report.methods.provisional
+                    ? "Provisional"
+                    : "Organization approved"}{" "}
+                  · {report.methods.basis}
+                </p>
+              </div>
+            </div>
+            <MetricStrip columns={4}>
+              <Metric
+                label={
+                  report.complete
+                    ? "Five-year total"
+                    : "Five-year known subtotal (incomplete)"
+                }
+                value={fmt(report.cumulative)}
+                unit={report.scenario.currency}
+              />
+              <Metric
+                label="Remaining capability deficiencies"
+                value={report.remainingDeficiencies.length}
+              />
+              <Metric
+                label="Years over budget"
+                value={report.annual.filter((a) => a.overBudget).length}
+                detail={`of ${report.annual.length}`}
+              />
+              <Metric
+                label="Constraints / warnings"
+                value={report.constraints.length}
+                onSelect={() => setFilters({ view: "constraints" })}
+                active={view === "constraints"}
+              />
+            </MetricStrip>
+            <details className="pc-disclosure [overflow-wrap:anywhere]">
               <summary>Cost scope, sources and exclusions</summary>
-              <p className="mt-2 whitespace-pre-line">
+              <p className="mt-2 text-dense whitespace-pre-line text-muted-foreground">
                 {report.scenario.source}
               </p>
               {report.scenario.baselineSource && (
-                <p className="mt-2">{report.scenario.baselineSource}</p>
+                <p className="mt-2 text-dense text-muted-foreground">
+                  {report.scenario.baselineSource}
+                </p>
               )}
             </details>
-            <p className="mt-2">
-              Five-year{" "}
-              {report.complete ? "total" : "known subtotal (incomplete)"}:{" "}
-              {report.scenario.currency} {report.cumulative}. Remaining
-              capability deficiencies: {report.remainingDeficiencies.length}.
+            <p className="text-meta text-muted-foreground">
+              Enterprise financial scope · Five years with detailed years 1–3
+              and directional years 4–5. Scenario membership changes
+              inclusion/timing only; assessed maturity and shared resource
+              estimates stay unchanged. Unknown costs produce incomplete known
+              subtotals, never an assumed zero. No automatic currency conversion
+              or optimization.
             </p>
           </section>
-          <div className="print-hidden flex flex-wrap gap-2">
-            {["plan", "resources", "targets", "costs", "constraints"].map(
-              (v) => (
-                <Button
-                  key={v}
-                  variant={view === v ? "secondary" : "ghost"}
-                  onClick={() => setFilters({ view: v })}
-                >
-                  {v[0].toUpperCase() + v.slice(1)}
-                </Button>
-              ),
-            )}
-            {canEdit && (
-              <>
-                <Button variant="outline" onClick={() => add("item")}>
-                  Include / defer resource
-                </Button>
-                <Button variant="outline" onClick={() => add("target")}>
-                  Add annual target
-                </Button>
-                <Button variant="outline" onClick={() => add("budget")}>
-                  Set annual budget
-                </Button>
-                <Button variant="outline" onClick={() => add("cost")}>
-                  Add distinct cost / savings
-                </Button>
-              </>
-            )}
-          </div>
+
+          <Toolbar
+            actions={
+              canEdit ? (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => add("item")}
+                  >
+                    Include / defer resource
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => add("target")}
+                  >
+                    Add annual target
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => add("budget")}
+                  >
+                    Set annual budget
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => add("cost")}
+                  >
+                    Add distinct cost / savings
+                  </Button>
+                </>
+              ) : null
+            }
+          >
+            <ViewTabs
+              mode="toggle"
+              label="Plan view"
+              value={view in viewLabels ? view : "plan"}
+              options={Object.entries(viewLabels).map(([value, label]) => ({
+                value,
+                label,
+              }))}
+              onChange={(v) => setFilters({ view: v })}
+            />
+            <SearchField
+              label="Filter displayed records"
+              value={params.get("search") ?? ""}
+              onChange={(v) => setFilters({ search: v })}
+              placeholder="Filter records"
+            />
+          </Toolbar>
+
           {view === "plan" && report.lines.length > 0 && (
-            <section className="decision-panel">
-              <header>
-                <div>
-                  <p className="executive-kicker">Investment composition</p>
-                  <h2 className="mt-2">Funding the next five years</h2>
-                </div>
-              </header>
-              <div className="max-w-3xl">
+            <Section
+              title="Funding the next five years"
+              description="Investment composition by year; budget shown where supplied."
+            >
+              <div className="max-w-4xl rounded-lg border bg-card p-4">
                 <InvestmentChart
                   years={investmentYears(report)}
                   currency={report.scenario.currency}
                 />
               </div>
-            </section>
+            </Section>
           )}
-          <section className="overflow-x-auto rounded border bg-card">
-            <table className="w-full text-left text-sm">
-              <caption className="p-3 text-left">
-                Annual finances · Decimal arithmetic, calendar-month proration
-                and anniversary escalation. Round each line annually to cents;
-                totals reconcile to those displayed lines.
-              </caption>
-              <thead className="bg-muted">
+          <Section
+            title="Annual finances"
+            description="Decimal arithmetic, calendar-month proration and anniversary escalation. Each line is rounded annually to cents; totals reconcile to the displayed lines."
+          >
+            <DataTable caption="Annual finances">
+              <thead>
                 <tr>
-                  <th className="p-3">Year</th>
-                  <th>Baseline</th>
-                  <th>Incremental / savings</th>
-                  <th>Scenario total</th>
-                  <th>Budget</th>
-                  <th>Input status</th>
+                  <Th>Year</Th>
+                  <Th align="right">Baseline</Th>
+                  <Th align="right">Incremental / savings</Th>
+                  <Th align="right">Scenario total</Th>
+                  <Th align="right">Budget</Th>
+                  <Th>Input status</Th>
                   {comparison && (
-                    <th>
+                    <Th align="right">
                       {comparison.scenario.title} (
                       {comparison.scenario.currency})
-                    </th>
+                    </Th>
                   )}
                 </tr>
               </thead>
               <tbody>
                 {report.annual.map((a, i) => (
-                  <tr className="border-t" key={a.year}>
-                    <th className="p-3">
-                      {a.year} · {a.detail}
-                    </th>
-                    <td>{a.baseline}</td>
-                    <td>{a.incremental}</td>
-                    <td>{a.total}</td>
-                    <td>
-                      {a.budget ?? "Not supplied"}
-                      {a.overBudget ? " · EXCEEDED" : ""}
-                    </td>
-                    <td>
-                      {a.missing.length
-                        ? `${a.missing.length} incomplete lines`
-                        : "Complete inputs"}
-                    </td>
+                  <Tr key={a.year}>
+                    <RowHeader className="whitespace-nowrap">
+                      <span className="font-medium tabular">{a.year}</span>{" "}
+                      <span className="text-meta text-muted-foreground">
+                        · {a.detail}
+                      </span>
+                    </RowHeader>
+                    <Td align="right">{fmt(a.baseline)}</Td>
+                    <Td align="right">{fmt(a.incremental)}</Td>
+                    <Td align="right" className="font-medium">
+                      {fmt(a.total)}
+                    </Td>
+                    <Td align="right">
+                      {a.budget != null ? (
+                        fmt(a.budget)
+                      ) : (
+                        <span className="text-subtle-foreground">
+                          Not supplied
+                        </span>
+                      )}
+                      {a.overBudget ? (
+                        <Badge tone="critical" className="ml-2">
+                          Exceeded
+                        </Badge>
+                      ) : null}
+                    </Td>
+                    <Td>
+                      {a.missing.length ? (
+                        <span className="text-caution">
+                          {a.missing.length} incomplete lines
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          Complete inputs
+                        </span>
+                      )}
+                    </Td>
                     {comparison && (
-                      <td>
+                      <Td align="right">
                         {comparison.annual[i].year}:{" "}
-                        {comparison.annual[i].total}
+                        {fmt(comparison.annual[i].total)}
                         {comparison.annual[i].missing.length
                           ? " · incomplete"
                           : ""}
-                      </td>
+                      </Td>
                     )}
-                  </tr>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
-          </section>
+            </DataTable>
+          </Section>
           {view === "costs" ? (
-            <section className="overflow-x-auto rounded border bg-card">
-              <h2 className="p-3">Unique cost identities</h2>
-              <p className="px-3 text-xs">
-                Primary lines derive from shared positions, technology and
-                initiatives. Financial overrides replace that identity once;
-                they do not duplicate the underlying amount. Additional lines
-                require a distinct sourced identity. Unselected proposals are
-                shown for review and excluded from totals.
-              </p>
-              <table className="w-full text-left text-sm">
+            <Section
+              title="Unique cost identities"
+              description="Primary lines derive from shared positions, technology and initiatives. Financial overrides replace that identity once; they do not duplicate the underlying amount. Additional lines require a distinct sourced identity. Unselected proposals are shown for review and excluded from totals."
+            >
+              <DataTable caption="Unique cost identities">
                 <thead>
                   <tr>
-                    <th className="p-3">Identity / source</th>
-                    <th>Amount</th>
-                    <th>Timing / baseline</th>
+                    <Th className="w-[28%]">Identity / source</Th>
+                    <Th>Amount</Th>
+                    <Th>Timing / baseline</Th>
                     {report.annual.map((a) => (
-                      <th key={a.year}>{a.year}</th>
+                      <Th key={a.year} align="right">
+                        {a.year}
+                      </Th>
                     ))}
                   </tr>
                 </thead>
@@ -479,137 +595,168 @@ export function FinanceWorkspace({
                       `${l.title} ${l.identity}`.toLowerCase().includes(query),
                     )
                     .map((l) => (
-                      <tr key={l.identity} className="border-t align-top">
-                        <td className="max-w-sm p-3">
+                      <Tr key={l.identity}>
+                        <Td>
                           <button
-                            className="text-left text-link underline"
+                            type="button"
+                            className="text-left font-medium text-foreground hover:text-primary hover:underline"
                             onClick={() => editCost(l)}
                           >
                             {l.title}
                           </button>
-                          <p className="break-all text-xs">
+                          <p className="text-meta break-all text-muted-foreground">
                             {l.identity} ·{" "}
                             {l.derived
                               ? "Shared resource estimate"
                               : "Financial override / distinct line"}
                           </p>
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-meta text-subtle-foreground">
                             {l.source}
                           </p>
-                        </td>
-                        <td>
+                        </Td>
+                        <Td className="whitespace-nowrap">
                           {l.amount ?? "Unknown"} {l.currency} / {l.frequency}
                           {l.saving ? " savings" : ""}
-                        </td>
-                        <td>
+                        </Td>
+                        <Td className="text-meta">
                           {l.startDate ?? "Unscheduled"} →{" "}
                           {l.endDate ?? "ongoing"} ·{" "}
                           {l.baseline ? "Baseline" : "Incremental"}
-                        </td>
+                        </Td>
                         {report.annual.map((a) => {
                           const d = a.details.find(
                             (d) => d.identity === l.identity,
                           );
                           return (
-                            <td key={a.year}>
+                            <Td
+                              key={a.year}
+                              align="right"
+                              className={cn(!d && "text-subtle-foreground")}
+                            >
                               {d ? (d.total ?? "Incomplete") : "Not included"}
-                            </td>
+                            </Td>
                           );
                         })}
-                      </tr>
+                      </Tr>
                     ))}
                 </tbody>
-              </table>
-            </section>
+              </DataTable>
+            </Section>
           ) : view === "constraints" ? (
-            <section className="rounded border bg-card p-4">
-              <h2>
-                Infeasibility, incomplete inputs and unfunded requirements
-              </h2>
-              <p className="text-xs">
-                Constraints remain explicit; funding limits do not silently
-                remove mandatory requirements or dependencies.
-              </p>
-              <ul className="mt-3 space-y-2">
-                {report.constraints.map((c, i) => (
-                  <li key={`${c.type}-${c.recordId}-${i}`}>
-                    <strong>{c.type}</strong>: {c.message}
-                  </li>
-                ))}
-              </ul>
-              {report.annual.map(
-                (a) =>
-                  a.missing.length > 0 && (
-                    <details className="mt-3" key={a.year}>
-                      <summary>{a.year} missing cost inputs</summary>
-                      {a.missing.map((m) => (
-                        <p className="text-sm" key={m.identity}>
-                          {m.title} ({m.identity}): {m.fields.join(", ")}
-                        </p>
-                      ))}
-                    </details>
-                  ),
+            <Section
+              title="Infeasibility, incomplete inputs and unfunded requirements"
+              description="Constraints remain explicit; funding limits do not silently remove mandatory requirements or dependencies."
+            >
+              {report.constraints.length ? (
+                <ul className="divide-y divide-hairline rounded-lg border bg-card">
+                  {report.constraints.map((c, i) => (
+                    <li
+                      key={`${c.type}-${c.recordId}-${i}`}
+                      className="flex gap-3 px-4 py-2.5 text-dense"
+                    >
+                      <Badge tone="caution" className="shrink-0">
+                        {humanize(c.type)}
+                      </Badge>
+                      <span>{c.message}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-dense text-muted-foreground">
+                  No constraints recorded for this scenario.
+                </p>
               )}
-            </section>
+              <div className="mt-3 space-y-1.5">
+                {report.annual.map(
+                  (a) =>
+                    a.missing.length > 0 && (
+                      <details className="pc-disclosure" key={a.year}>
+                        <summary>{a.year} missing cost inputs</summary>
+                        {a.missing.map((m) => (
+                          <p
+                            className="mt-1 text-dense text-muted-foreground"
+                            key={m.identity}
+                          >
+                            {m.title} ({m.identity}): {m.fields.join(", ")}
+                          </p>
+                        ))}
+                      </details>
+                    ),
+                )}
+              </div>
+            </Section>
           ) : view === "resources" ? (
-            <section className="rounded border bg-card p-4">
-              <h2>Scenario inclusion and timing</h2>
-              {rows
-                .filter((r) => r.kind === "item")
-                .map((r) => (
-                  <div className="mt-3 border-t pt-3" key={r.id}>
-                    <button
-                      className="text-link underline"
-                      onClick={() => edit(r)}
-                    >
-                      {String(r.values.title)}
-                    </button>
-                    <p className="text-sm">
-                      {r.values.included ? "Included" : "Excluded / deferred"} ·{" "}
-                      {String(r.values.startDate ?? "shared activation date")} →{" "}
-                      {String(r.values.endDate ?? "shared end / ongoing")} ·
-                      Consequence: {String(r.values.deferral)}
-                    </p>
-                  </div>
-                ))}
-              <h3 className="mt-5">Shared initiative schedule</h3>
-              {report.planningRows
-                .filter((r) => r.kind === "initiative")
-                .map((r) => (
-                  <p className="mt-2 text-sm" key={r.id}>
-                    <Link
-                      className="text-link underline"
-                      href={link(
-                        `/roadmap?search=${encodeURIComponent(String(r.values.title))}`,
-                      )}
-                    >
-                      {String(r.values.title)}
-                    </Link>{" "}
-                    · {String(r.values.investmentState)} /{" "}
-                    {String(r.values.status)} ·{" "}
-                    {String(r.values.startDate ?? "undated")} →{" "}
-                    {String(r.values.endDate ?? "undated")}
-                  </p>
-                ))}
-            </section>
+            <div className="space-y-8">
+              <Section title="Scenario inclusion and timing">
+                <ul className="divide-y divide-hairline rounded-lg border bg-card">
+                  {rows
+                    .filter((r) => r.kind === "item")
+                    .map((r) => (
+                      <li className="px-4 py-2.5" key={r.id}>
+                        <button
+                          type="button"
+                          className="text-left font-medium text-foreground hover:text-primary hover:underline"
+                          onClick={() => edit(r)}
+                        >
+                          {String(r.values.title)}
+                        </button>
+                        <p className="text-meta text-muted-foreground">
+                          {r.values.included
+                            ? "Included"
+                            : "Excluded / deferred"}{" "}
+                          ·{" "}
+                          {String(
+                            r.values.startDate ?? "shared activation date",
+                          )}{" "}
+                          → {String(r.values.endDate ?? "shared end / ongoing")}{" "}
+                          · Consequence: {String(r.values.deferral)}
+                        </p>
+                      </li>
+                    ))}
+                </ul>
+              </Section>
+              <Section title="Shared initiative schedule">
+                <ul className="divide-y divide-hairline rounded-lg border bg-card">
+                  {report.planningRows
+                    .filter((r) => r.kind === "initiative")
+                    .map((r) => (
+                      <li className="px-4 py-2.5 text-dense" key={r.id}>
+                        <Link
+                          className="font-medium hover:underline"
+                          href={link(
+                            `/roadmap?search=${encodeURIComponent(String(r.values.title))}`,
+                          )}
+                        >
+                          {String(r.values.title)}
+                        </Link>{" "}
+                        <span className="text-meta text-muted-foreground">
+                          · {humanize(r.values.investmentState)} /{" "}
+                          {humanize(r.values.status)} ·{" "}
+                          {String(r.values.startDate ?? "undated")} →{" "}
+                          {String(r.values.endDate ?? "undated")}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              </Section>
+            </div>
           ) : (
-            <section className="overflow-x-auto rounded border bg-card">
-              <h2 className="p-3">
-                Annual capability targets and projected deficiencies
-              </h2>
-              <p className="px-3 text-xs">
-                Actual observations never change from initiative completion.
-                Projection uses the strongest uplift eligible under the scenario
-                method version, capped at{" "}
-                {report.methods.values.projectionCap ?? 5}; unknown actual
-                maturity remains unknown.
-              </p>
-              <table className="w-full text-left text-sm">
+            <Section
+              title="Annual capability targets and projected deficiencies"
+              description={`Actual observations never change from initiative completion. Projection uses the strongest uplift eligible under the scenario method version, capped at ${report.methods.values.projectionCap ?? 5}; unknown actual maturity remains unknown.`}
+            >
+              <DataTable caption="Annual capability targets">
                 <thead>
                   <tr>
-                    <th className="p-3">Capability / actual</th>
+                    <Th className="w-[30%]">Capability</Th>
+                    <Th align="right">Actual</Th>
                     {report.annual.map((a) => (
-                      <th key={a.year}>{a.year} projected → target</th>
+                      <Th key={a.year} align="center">
+                        {a.year}
+                        <span className="block font-normal text-subtle-foreground">
+                          projected → target
+                        </span>
+                      </Th>
                     ))}
                   </tr>
                 </thead>
@@ -621,16 +768,19 @@ export function FinanceWorkspace({
                         `${c.code} ${c.name}`.toLowerCase().includes(query),
                     )
                     .map((c) => (
-                      <tr className="border-t" key={c.id}>
-                        <th className="max-w-sm p-3 font-normal">
+                      <Tr key={c.id}>
+                        <RowHeader>
                           <Link
-                            className="text-link underline"
+                            className="hover:underline"
                             href={link(`/capabilities?topic=${c.id}`)}
                           >
-                            {c.code} · {c.name}
-                          </Link>{" "}
-                          · {c.currentLevel ?? "unknown"}
-                        </th>
+                            <span className="font-mono text-meta text-muted-foreground">
+                              {c.code}
+                            </span>{" "}
+                            · {c.name}
+                          </Link>
+                        </RowHeader>
+                        <Td align="right">{c.currentLevel ?? "Unknown"}</Td>
                         {report.annual.map((a) => {
                           const g = a.gaps.find((g) => g.id === c.id)!;
                           const t = rows.find(
@@ -639,64 +789,70 @@ export function FinanceWorkspace({
                               r.values.capabilityId === c.id &&
                               r.values.year === a.year,
                           );
+                          const gap =
+                            g.target !== null &&
+                            (g.projected === null || g.projected < g.target);
+                          const text = `${g.projected ?? "?"} → ${g.target ?? "?"}`;
                           return (
-                            <td key={a.year}>
+                            <Td
+                              key={a.year}
+                              align="center"
+                              className={cn(
+                                "whitespace-nowrap",
+                                gap && "bg-caution-subtle/60",
+                              )}
+                            >
                               {t ? (
                                 <button
-                                  className="text-link underline"
+                                  type="button"
+                                  className="text-primary hover:underline"
                                   onClick={() => edit(t)}
                                 >
-                                  {g.projected ?? "?"} → {g.target ?? "?"}
+                                  {text}
                                 </button>
                               ) : (
-                                <span>
-                                  {g.projected ?? "?"} → {g.target ?? "?"}
-                                </span>
+                                <span>{text}</span>
                               )}
-                              {g.target !== null &&
-                              (g.projected === null || g.projected < g.target)
-                                ? " · gap"
-                                : ""}
-                            </td>
+                              {gap ? (
+                                <span className="ml-1 text-meta text-caution">
+                                  · gap
+                                </span>
+                              ) : null}
+                            </Td>
                           );
                         })}
-                      </tr>
+                      </Tr>
                     ))}
                 </tbody>
-              </table>
-            </section>
+              </DataTable>
+            </Section>
           )}
           {view !== "constraints" && report.constraints.length > 0 && (
-            <p className="rounded border border-status-warn p-3">
+            <InlineNotice tone="caution">
               {report.constraints.length} constraints / missing-input warnings.
               Open Constraints to review dependency, deadline, funding and
               completeness problems.
-            </p>
+            </InlineNotice>
           )}
-          <label className="print-hidden block max-w-sm">
-            Filter displayed records
-            <input
-              className="form-input"
-              value={query}
-              onChange={(e) => setFilters({ search: e.target.value })}
-            />
-          </label>
-          <details className="rounded border bg-card p-3">
+          <details className="pc-disclosure">
             <summary>
               Saved annual budgets, targets and financial records
             </summary>
-            {rows
-              .filter((r) => r.kind !== "item")
-              .map((r) => (
-                <p className="mt-2 text-sm" key={r.id}>
-                  <button
-                    className="text-link underline"
-                    onClick={() => edit(r)}
-                  >
-                    {r.kind} · {String(r.values.title)}
-                  </button>
-                </p>
-              ))}
+            <ul className="mt-2 space-y-1">
+              {rows
+                .filter((r) => r.kind !== "item")
+                .map((r) => (
+                  <li className="text-dense" key={r.id}>
+                    <button
+                      type="button"
+                      className="text-primary hover:underline"
+                      onClick={() => edit(r)}
+                    >
+                      {r.kind} · {String(r.values.title)}
+                    </button>
+                  </li>
+                ))}
+            </ul>
           </details>
         </>
       )}

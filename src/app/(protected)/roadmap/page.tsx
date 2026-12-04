@@ -7,16 +7,19 @@ export default async function Page({
   searchParams: Promise<{ cycle?: string }>;
 }) {
   return (
-    <div className="space-y-4">
-      <ScopedLink href="/roadmap/plan" className="text-sm text-link underline">
-        Five-year strategic plan, scenarios and finances
-      </ScopedLink>
-      <PlanningModule
-        searchParams={searchParams}
-        title="Roadmap"
-        description="Sequence initiatives, resource requirements and expected capability improvement without changing observed maturity."
-        kinds={["initiative"]}
-      />
-    </div>
+    <PlanningModule
+      searchParams={searchParams}
+      title="Roadmap"
+      description="Sequence initiatives, resource requirements and expected capability improvement without changing observed maturity."
+      kinds={["initiative"]}
+      actions={
+        <ScopedLink
+          href="/roadmap/plan"
+          className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
+        >
+          Five-year plan, scenarios and finances
+        </ScopedLink>
+      }
+    />
   );
 }

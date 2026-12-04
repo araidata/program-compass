@@ -6,7 +6,21 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useUrlFilters, useHydrated } from "@/components/use-url-filters";
+import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Metric, MetricStrip } from "@/components/ui/metric";
+import { Section } from "@/components/ui/section";
+import { DataTable, EmptyRow, Td, Th, Tr } from "@/components/ui/table";
+import {
+  Count,
+  FilterSelect,
+  SearchField,
+  Toolbar,
+  ViewTabs,
+} from "@/components/ui/toolbar";
+import { MaturityBar } from "@/components/analytics/visuals";
+import { humanize } from "@/lib/presentation/labels";
 import {
   Sheet,
   SheetContent,
@@ -204,134 +218,169 @@ export function WorkforceWorkspace({
         ]),
       ]);
   }
+  const stateLabel = (p: PositionView) =>
+    p.state === "authorized" && !p.personId ? "Vacant" : humanize(p.state);
+  const positionTone = (p: PositionView) =>
+    p.state === "authorized" && !p.personId
+      ? ("caution" as const)
+      : p.state === "authorized"
+        ? ("positive" as const)
+        : p.state === "proposed"
+          ? ("accent" as const)
+          : p.state === "retired"
+            ? ("muted" as const)
+            : ("neutral" as const);
+  const isSource = params.get("view") === "source";
+  const tab = isSource ? "source" : view;
+  const rowsShown = (
+    view === "people" ? people : view === "positions" ? visiblePositions : owned
+  ).length;
   return (
     <fieldset
       disabled={!hydrated}
       aria-label="Workforce workspace"
-      className="min-w-0 space-y-4"
+      className="min-w-0 space-y-8"
     >
       <StaffingDecisionBrief data={data} />
-      <details
-        className="mb-5 rounded-lg border bg-card p-4"
-        open={params.get("view") === "source"}
-      >
-        <summary className="cursor-pointer font-semibold">
-          Source assumptions and illustrative sensitivity calculations
-        </summary>
-        <div className="mt-4">
-          <WorkforceAssessmentPanel
-            initial={data.assessments ?? []}
-            canEdit={canEdit}
-            capabilities={data.ownership}
-            people={data.people}
+      <div className="space-y-4">
+        <MetricStrip columns={4}>
+          <Metric
+            label="People"
+            value={people.filter((p) => p.active).length}
+            detail="Active"
           />
-        </div>
-      </details>
-      <p className="text-sm text-muted-foreground">
-        Plan ownership and authorized, vacant or proposed positions. FTE
-        allocation describes positions; workload demand and productive capacity
-        are separate planning measures.
-      </p>
-      <div className="grid grid-cols-4 gap-3">
-        {[
-          ["People", people.filter((p) => p.active).length],
-          [
-            "Authorized FTE",
-            visiblePositions
+          <Metric
+            label="Authorized FTE"
+            value={visiblePositions
               .filter((p) => p.state === "authorized")
               .reduce((s, p) => s + p.fte, 0)
-              .toFixed(2),
-          ],
-          [
-            "Vacant positions",
-            visiblePositions.filter(
-              (p) => p.state === "authorized" && !p.personId,
-            ).length,
-          ],
-          [
-            "Proposed positions",
-            visiblePositions.filter((p) => p.state === "proposed").length,
-          ],
-        ].map(([label, value]) => (
-          <div className="rounded-md border bg-card p-3" key={label}>
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="text-xl font-semibold">{value}</p>
-          </div>
-        ))}
-      </div>
-      <div className="print-hidden flex items-center gap-2 border-b pb-2">
-        {(
-          [
-            ["positions", "Positions"],
-            ["people", "People and reporting lines"],
-            ["ownership", "Assigned capabilities"],
-          ] as const
-        ).map(([key, label]) => (
-          <Button
-            key={key}
-            variant={key === view ? "secondary" : "ghost"}
-            onClick={() => filter("view", key)}
-            aria-pressed={key === view}
-          >
-            {label}
-          </Button>
-        ))}
-        <div className="ml-auto flex gap-2">
-          <Button variant="outline" onClick={exportView}>
-            Export CSV
-          </Button>
-          <Button variant="outline" onClick={() => window.print()}>
-            Print
-          </Button>
-          {canEdit && (
-            <Button
-              onClick={() => add(view === "people" ? "person" : "position")}
-            >
-              {view === "people" ? "Add person" : "Add position"}
-            </Button>
-          )}
-        </div>
-      </div>
-      <div className="print-hidden flex items-center gap-3">
-        <label>
-          Search
-          <input
-            className="form-input ml-2 w-64"
-            value={search}
-            onChange={(e) => filter("search", e.target.value)}
+              .toFixed(2)}
           />
-        </label>
-        {view === "ownership" && (
-          <>
-            <label>
-              Person
-              <select
-                className="form-input ml-2 w-56"
-                value={personId}
-                onChange={(e) => filter("person", e.target.value)}
-              >
-                <option value="">All people and unassigned</option>
-                {data.people.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={rollup}
-                onChange={(e) =>
-                  filter("rollup", e.target.checked ? "true" : "")
-                }
-              />
-              Include reports
-            </label>
-          </>
+          <Metric
+            label="Vacant positions"
+            value={
+              visiblePositions.filter(
+                (p) => p.state === "authorized" && !p.personId,
+              ).length
+            }
+            detail="Authorized, no incumbent"
+          />
+          <Metric
+            label="Proposed positions"
+            value={
+              visiblePositions.filter((p) => p.state === "proposed").length
+            }
+          />
+        </MetricStrip>
+        <p className="text-meta text-muted-foreground">
+          Plan ownership and authorized, vacant or proposed positions. FTE
+          allocation describes positions; workload demand and productive
+          capacity are separate planning measures.
+        </p>
+      </div>
+      <div className="space-y-3">
+        <Toolbar
+          actions={
+            isSource ? null : (
+              <>
+                <Button variant="outline" size="sm" onClick={exportView}>
+                  <Download aria-hidden="true" />
+                  Export CSV
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => window.print()}
+                >
+                  <Printer aria-hidden="true" />
+                  Print
+                </Button>
+                {canEdit && view !== "ownership" && (
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      add(view === "people" ? "person" : "position")
+                    }
+                  >
+                    <Plus aria-hidden="true" />
+                    {view === "people" ? "Add person" : "Add position"}
+                  </Button>
+                )}
+                {canEdit && view === "ownership" && (
+                  <Button size="sm" onClick={() => add("position")}>
+                    <Plus aria-hidden="true" />
+                    Add position
+                  </Button>
+                )}
+              </>
+            )
+          }
+        >
+          <ViewTabs
+            label="Workforce view"
+            value={tab}
+            options={[
+              { value: "positions", label: "Positions" },
+              { value: "people", label: "People and reporting lines" },
+              { value: "ownership", label: "Assigned capabilities" },
+              { value: "source", label: "Source model & sensitivity" },
+            ]}
+            onChange={(v) => filter("view", v)}
+          />
+        </Toolbar>
+        {!isSource && (
+          <Toolbar>
+            <SearchField
+              label="Search"
+              value={search}
+              onChange={(v) => filter("search", v)}
+              placeholder={
+                view === "people"
+                  ? "Search people"
+                  : view === "ownership"
+                    ? "Search capabilities"
+                    : "Search positions"
+              }
+            />
+            {view === "ownership" && (
+              <>
+                <FilterSelect
+                  label="Person"
+                  value={personId}
+                  onChange={(v) => filter("person", v)}
+                >
+                  <option value="">All people and unassigned</option>
+                  {data.people.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </FilterSelect>
+                <label className="flex items-center gap-2 text-dense text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={rollup}
+                    onChange={(e) =>
+                      filter("rollup", e.target.checked ? "true" : "")
+                    }
+                  />
+                  Include reports
+                </label>
+              </>
+            )}
+            <Count>{rowsShown} shown</Count>
+            <p role="status" className="text-dense text-positive">
+              {saved}
+            </p>
+          </Toolbar>
         )}
       </div>
-      {!draft && error && <p role="alert">{error}</p>}
+      {!draft && error && (
+        <p role="alert" className="text-dense text-critical">
+          {error}
+        </p>
+      )}
       <p className="print-only text-xs">
         View: {view} · Scope: {scope?.name ?? "Enterprise"} · Search:{" "}
         {search || "All"}
@@ -339,185 +388,233 @@ export function WorkforceWorkspace({
           ? ` · Person: ${data.people.find((p) => p.id === personId)?.name ?? "Unknown"} · ${rollup ? "Includes reports" : "Direct assignments"}`
           : ""}
       </p>
-      <p role="status" className="text-xs text-muted-foreground">
-        {saved}
-      </p>
-      <div className="overflow-x-auto rounded-md border bg-card">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b bg-muted/40">
+      {isSource ? (
+        <Section
+          title="Source assumptions and illustrative sensitivity calculations"
+          description="The imported staffing model and its sensitivity calculations. Connected positions, responsibilities, technology and funding are edited in the main planning views."
+        >
+          <WorkforceAssessmentPanel
+            initial={data.assessments ?? []}
+            canEdit={canEdit}
+            capabilities={data.ownership}
+            people={data.people}
+          />
+        </Section>
+      ) : view === "positions" ? (
+        <DataTable caption="Positions">
+          <thead>
             <tr>
-              {(view === "positions"
-                ? [
-                    "Position",
-                    "Pillar",
-                    "State",
-                    "Incumbent",
-                    "FTE",
-                    "Annual cost",
-                  ]
-                : view === "people"
-                  ? [
-                      "Person",
-                      "Title",
-                      "Reports to",
-                      "State",
-                      "Assigned capabilities",
-                    ]
-                  : ["Capability", "Owner", "Current → target", "Due"]
-              ).map((x) => (
-                <th className="px-4 py-2" key={x}>
-                  {x}
-                </th>
-              ))}
+              <Th className="w-[34%]">Position</Th>
+              <Th>Pillar</Th>
+              <Th>State</Th>
+              <Th>Incumbent</Th>
+              <Th align="right">FTE</Th>
+              <Th align="right">Annual cost</Th>
             </tr>
           </thead>
           <tbody>
-            {view === "positions"
-              ? visiblePositions.map((p) => (
-                  <tr className="border-b last:border-0" key={p.id}>
-                    <td className="px-4 py-3">
-                      <button
-                        className="text-link hover:underline"
-                        disabled={!canEdit}
-                        onClick={() => {
-                          setError("");
-                          setDraft({ kind: "position", value: { ...p } });
-                        }}
-                      >
-                        {p.title}
-                      </button>
-                      <ScopedLink
-                        className="mt-1 block text-xs text-link underline"
-                        href={`/workforce/planning?view=justifications#position-${p.id}`}
-                      >
-                        Read staffing case and linked responsibilities
-                      </ScopedLink>
-                      {p.managerPositionId && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Reports to{" "}
-                          {data.positions.find(
-                            (x) => x.id === p.managerPositionId,
-                          )?.title ?? "unassigned position"}
-                        </p>
-                      )}
-                    </td>
-                    <td>
-                      {data.pillars.find((x) => x.id === p.pillarId)?.name ??
-                        "Enterprise leadership"}
-                    </td>
-                    <td>
-                      {p.state}
-                      {p.state === "authorized" && !p.personId
-                        ? " · vacant"
-                        : ""}
-                    </td>
-                    <td>
-                      {data.people.find((x) => x.id === p.personId)?.name ??
-                        (p.state === "reconstructed"
-                          ? "Occupancy unverified"
-                          : p.state === "conditional"
-                            ? "Not committed"
-                            : "Unassigned")}
-                    </td>
-                    <td>{p.fte.toFixed(2)}</td>
-                    <td>
-                      {p.annualCost == null
-                        ? "Unknown"
-                        : `${p.annualCost.toLocaleString("en-US")} ${p.currency}`}
-                    </td>
-                  </tr>
-                ))
-              : view === "people"
-                ? people.map((p) => (
-                    <tr className="border-b last:border-0" key={p.id}>
-                      <td className="px-4 py-3">
-                        <button
-                          className="text-link hover:underline"
-                          disabled={!canEdit}
-                          onClick={() => {
-                            setError("");
-                            setDraft({ kind: "person", value: { ...p } });
-                          }}
-                        >
-                          {p.name}
-                        </button>
-                        <ScopedLink
-                          className="mt-1 block text-xs text-link underline"
-                          href={`/capabilities/planning?view=responsibility&owner=${p.id}`}
-                        >
-                          Responsibilities and planning issues
-                        </ScopedLink>
-                      </td>
-                      <td>{p.title}</td>
-                      <td>
-                        {data.people.find((x) => x.id === p.managerId)?.name ??
-                          "No manager"}
-                      </td>
-                      <td>{p.active ? "Active" : "Inactive"}</td>
-                      <td>
-                        <button
-                          className="text-link hover:underline"
-                          onClick={() => {
-                            setFilters({ view: "ownership", person: p.id });
-                          }}
-                        >
-                          {
-                            data.ownership.filter(
-                              (c) => c.ownerPersonId === p.id,
-                            ).length
-                          }{" "}
-                          direct
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                : owned.map((c) => (
-                    <tr className="border-b last:border-0" key={c.id}>
-                      <td className="px-4 py-3">
-                        <Link
-                          className="text-link hover:underline"
-                          href={withScope(`/capabilities?topic=${c.id}`, scope)}
-                        >
-                          {c.code} · {c.name}
-                        </Link>
-                      </td>
-                      <td>
-                        {data.people.find((p) => p.id === c.ownerPersonId)
-                          ?.name ?? "Unassigned"}
-                      </td>
-                      <td>
-                        {c.currentLevel ?? "Unknown"} →{" "}
-                        {c.targetLevel ?? "No target"}
-                      </td>
-                      <td>{c.targetDate ?? "No date"}</td>
-                    </tr>
-                  ))}
-            {(view === "people"
-              ? people
-              : view === "positions"
-                ? visiblePositions
-                : owned
-            ).length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-muted-foreground">
-                  No matching records.{" "}
-                  {view === "people"
-                    ? "Add personnel to assign accountability."
-                    : view === "positions"
-                      ? "Add authorized or proposed positions to begin resource planning."
-                      : "Assign people from capability details to build this worklist."}
-                </td>
-              </tr>
+            {visiblePositions.map((p) => (
+              <Tr key={p.id}>
+                <Td>
+                  <button
+                    type="button"
+                    className="text-left font-medium text-foreground hover:text-primary hover:underline disabled:no-underline disabled:hover:text-foreground"
+                    disabled={!canEdit}
+                    onClick={() => {
+                      setError("");
+                      setDraft({ kind: "position", value: { ...p } });
+                    }}
+                  >
+                    {p.title}
+                  </button>
+                  {p.managerPositionId && (
+                    <p className="mt-0.5 text-meta text-muted-foreground">
+                      Reports to{" "}
+                      {data.positions.find((x) => x.id === p.managerPositionId)
+                        ?.title ?? "unassigned position"}
+                    </p>
+                  )}
+                  <ScopedLink
+                    className="mt-0.5 block text-meta text-primary hover:underline"
+                    href={`/workforce/planning?view=justifications#position-${p.id}`}
+                  >
+                    Read staffing case and linked responsibilities
+                  </ScopedLink>
+                </Td>
+                <Td className="text-muted-foreground">
+                  {data.pillars.find((x) => x.id === p.pillarId)?.name ??
+                    "Enterprise leadership"}
+                </Td>
+                <Td>
+                  <Badge tone={positionTone(p)}>{stateLabel(p)}</Badge>
+                </Td>
+                <Td>
+                  {data.people.find((x) => x.id === p.personId)?.name ?? (
+                    <span className="text-subtle-foreground">
+                      {p.state === "reconstructed"
+                        ? "Occupancy unverified"
+                        : p.state === "conditional"
+                          ? "Not committed"
+                          : "Unassigned"}
+                    </span>
+                  )}
+                </Td>
+                <Td align="right">{p.fte.toFixed(2)}</Td>
+                <Td align="right" className="whitespace-nowrap">
+                  {p.annualCost == null ? (
+                    <span className="text-subtle-foreground">Unknown</span>
+                  ) : (
+                    `${p.annualCost.toLocaleString("en-US")} ${p.currency}`
+                  )}
+                </Td>
+              </Tr>
+            ))}
+            {!visiblePositions.length && (
+              <EmptyRow
+                colSpan={6}
+                title="No matching positions"
+                description="Add authorized or proposed positions to begin resource planning."
+              />
             )}
           </tbody>
-        </table>
-      </div>
-      {view === "ownership" && (
-        <p className="text-xs text-muted-foreground">
-          Assigned record counts describe accountability, not hours or staffing
-          demand. Rollup counts each capability once across the reporting
-          subtree.
-        </p>
+        </DataTable>
+      ) : view === "people" ? (
+        <DataTable caption="People and reporting lines">
+          <thead>
+            <tr>
+              <Th className="w-[28%]">Person</Th>
+              <Th>Title</Th>
+              <Th>Reports to</Th>
+              <Th>State</Th>
+              <Th>Assigned capabilities</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {people.map((p) => (
+              <Tr key={p.id}>
+                <Td>
+                  <button
+                    type="button"
+                    className="text-left font-medium text-foreground hover:text-primary hover:underline disabled:no-underline disabled:hover:text-foreground"
+                    disabled={!canEdit}
+                    onClick={() => {
+                      setError("");
+                      setDraft({ kind: "person", value: { ...p } });
+                    }}
+                  >
+                    {p.name}
+                  </button>
+                  <ScopedLink
+                    className="mt-0.5 block text-meta text-primary hover:underline"
+                    href={`/capabilities/planning?view=responsibility&owner=${p.id}`}
+                  >
+                    Responsibilities and planning issues
+                  </ScopedLink>
+                </Td>
+                <Td className="text-muted-foreground">{p.title}</Td>
+                <Td>
+                  {data.people.find((x) => x.id === p.managerId)?.name ?? (
+                    <span className="text-subtle-foreground">No manager</span>
+                  )}
+                </Td>
+                <Td>
+                  <Badge tone={p.active ? "positive" : "muted"}>
+                    {p.active ? "Active" : "Inactive"}
+                  </Badge>
+                </Td>
+                <Td>
+                  <button
+                    type="button"
+                    className="text-primary hover:underline"
+                    onClick={() => {
+                      setFilters({ view: "ownership", person: p.id });
+                    }}
+                  >
+                    {
+                      data.ownership.filter((c) => c.ownerPersonId === p.id)
+                        .length
+                    }{" "}
+                    direct
+                  </button>
+                </Td>
+              </Tr>
+            ))}
+            {!people.length && (
+              <EmptyRow
+                colSpan={5}
+                title="No matching people"
+                description="Add personnel to assign accountability."
+              />
+            )}
+          </tbody>
+        </DataTable>
+      ) : (
+        <>
+          <DataTable caption="Assigned capabilities">
+            <thead>
+              <tr>
+                <Th className="w-[38%]">Capability</Th>
+                <Th>Owner</Th>
+                <Th className="w-56">Current → target</Th>
+                <Th>Due</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {owned.map((c) => (
+                <Tr key={c.id}>
+                  <Td>
+                    <Link
+                      className="hover:underline"
+                      href={withScope(`/capabilities?topic=${c.id}`, scope)}
+                    >
+                      <span className="font-mono text-meta text-muted-foreground">
+                        {c.code}
+                      </span>{" "}
+                      · {c.name}
+                    </Link>
+                  </Td>
+                  <Td>
+                    {data.people.find((p) => p.id === c.ownerPersonId)
+                      ?.name ?? (
+                      <span className="text-subtle-foreground">Unassigned</span>
+                    )}
+                  </Td>
+                  <Td>
+                    <div className="flex items-center gap-3">
+                      <MaturityBar
+                        current={c.currentLevel}
+                        target={c.targetLevel}
+                        size="sm"
+                        className="flex-1"
+                      />
+                      <span className="w-20 text-right text-meta whitespace-nowrap text-muted-foreground tabular">
+                        {c.currentLevel ?? "Unknown"} →{" "}
+                        {c.targetLevel ?? "No target"}
+                      </span>
+                    </div>
+                  </Td>
+                  <Td className="whitespace-nowrap">
+                    {c.targetDate ?? (
+                      <span className="text-subtle-foreground">No date</span>
+                    )}
+                  </Td>
+                </Tr>
+              ))}
+              {!owned.length && (
+                <EmptyRow
+                  colSpan={4}
+                  title="No matching capabilities"
+                  description="Assign people from capability details to build this worklist."
+                />
+              )}
+            </tbody>
+          </DataTable>
+          <p className="text-meta text-muted-foreground">
+            Assigned record counts describe accountability, not hours or
+            staffing demand. Rollup counts each capability once across the
+            reporting subtree.
+          </p>
+        </>
       )}
       <Sheet
         open={draft !== null}
@@ -535,7 +632,7 @@ export function WorkforceWorkspace({
           </SheetDescription>
           {draft && (
             <form
-              className="space-y-4"
+              className="mt-5 space-y-4 text-dense [&_label]:font-medium [&_label>span]:font-normal"
               onSubmit={(e) => {
                 e.preventDefault();
                 void save();
@@ -712,7 +809,7 @@ export function WorkforceWorkspace({
                   <label className="block">
                     Reports to position
                     <select
-                      className="form-input"
+                      className="form-input mt-1"
                       value={draft.value.managerPositionId ?? ""}
                       onChange={(e) =>
                         setDraft({
@@ -823,7 +920,7 @@ export function WorkforceWorkspace({
                       />
                     </label>
                   ))}
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-meta text-muted-foreground">
                     When salary and benefits are entered, loaded annual cost is
                     salary × position FTE × (1 + benefits). Both are editable
                     planning assumptions; unknown inputs stay incomplete. Clear
@@ -890,7 +987,7 @@ export function WorkforceWorkspace({
                         })
                       }
                     />
-                    <span className="text-xs text-muted-foreground">
+                    <span className="mt-1 block text-meta text-muted-foreground">
                       Explain workload, capability, risk or leadership need,
                       existing coverage, alternatives and evidence still needed.
                       Required for proposed and conditional positions.
@@ -899,11 +996,11 @@ export function WorkforceWorkspace({
                 </>
               )}
               {error && (
-                <p role="alert" className="text-status-bad">
+                <p role="alert" className="text-critical">
                   {error}
                 </p>
               )}
-              <div className="flex gap-2">
+              <div className="sticky bottom-0 -mx-5 flex gap-2 border-t bg-popover px-5 py-3">
                 <Button type="submit" disabled={busy}>
                   {busy ? "Saving…" : "Save"}
                 </Button>

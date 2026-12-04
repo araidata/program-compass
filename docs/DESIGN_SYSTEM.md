@@ -1,4 +1,4 @@
-# Design system — Cobalt (Phase 3 checkpoint, 2026-12-03)
+# Design system — Cobalt (Phase 4, 2026-12-03)
 
 Authoritative visual and interaction conventions for the desktop interface. Technical boundaries stay in ARCHITECTURE; behaviour stays in FUNCTIONAL_REQUIREMENTS. Desktop only, 1280 px and above.
 
@@ -29,7 +29,7 @@ shadcn token names are kept so existing components resolve: `background`, `card`
 | `chart-1…6`, `chart-investment-1…7`                           | Ordered categorical series; fixed investment mapping            |
 | Pillar colours                                                | SecOps violet, SA&E teal, GRC rose; pillar tags and series only |
 
-No component uses hex values, `bg-white` or light-only utilities. Un-migrated pages use the scoped `.legacy-workspace` wrapper (`src/app/styles/legacy-pages.css`), which is also tokenised so it works in both themes.
+No component uses hex values, `bg-white` or light-only utilities. Every route is on the component system; the former `.legacy-workspace` wrapper is retired. `src/app/styles/pages.css` keeps only tokenised page-specific styles that have no shared component: page guidance, record-editor footers, the plan builder and the print-first leadership report pages (`.board-*`, `.report-*`).
 
 ## Typography
 
@@ -64,6 +64,13 @@ Inter Variable, bundled locally through `next/font/local`. Tabular numerals in t
 
 Button (default, outline, secondary, ghost, destructive, link), Tooltip, Popover, Menu, Badge and StatusDot, Kbd, Skeleton, Segmented, Toast (`notify`), ConfirmDialog, Sheet, Metric / MetricStrip / ProgressBar, Section, EmptyState, ErrorState, InlineNotice, SaveIndicator.
 
+Workspace primitives:
+
+- `ui/table.tsx`: `DataTable` (bordered, horizontally scrollable wrapper with optional `caption`, `minWidth`, `tableClassName`), `Th`, `Td`, `Tr`, `RowHeader`, `EmptyRow`. Plain tables that cannot use the components (report tables, the workforce source model, the skills matrix) use the `.pc-table` class, which carries the same rules: hairline rows, 12 px sentence-case muted headers, row hover, tabular numerals.
+- `ui/toolbar.tsx`: `Toolbar` (controls left, actions right), `ViewTabs`, `SearchField`, `FilterSelect`, `Count`. `ViewTabs` defaults to `mode="tabs"` (tablist, arrow keys). Use `mode="toggle"` (a group of `aria-pressed` buttons, every one tabbable) where a view switch must stay a set of buttons, for example where accessible names or tests depend on button roles.
+- `.pc-disclosure`: bordered `<details>` for secondary detail (sources, method notes, saved records).
+- `src/lib/presentation/labels.ts`: `humanize()` turns stored values into sentence-case labels ("in-progress" → "In progress", empty → "—"). `stateTone()` maps record states to Badge tones: positive (completed, active, approved, funded, filled…), accent (in progress), caution (open, pending, conditional, vacant, at risk, blocked, unfunded), muted (cancelled, retired, deferred…), neutral otherwise (planned and proposed are neutral, not warnings).
+
 Rules:
 
 - Every autosaving surface uses `SaveIndicator` ("Saving…", "All changes saved", error text). Failed saves revert to the last confirmed value and raise an error toast.
@@ -86,6 +93,14 @@ Native SVG with tokens and an accessible text label or values table:
 - Keyboard: Ctrl/⌘K palette; `/` focuses Capabilities search; in the assessment table 0–5 sets current, Shift+0–5 sets target, ↑/↓ move rows, Backspace clears, Enter opens detail; in the panel J/K step capabilities and Esc closes.
 - Clicking the selected maturity level keeps it; clearing is explicit (the "—" cell or Backspace).
 
+## Page patterns
+
+- Workspace pages open with the page header (title, scope, description, related links as header actions), a `MetricStrip` of the decision figures, then one `Toolbar` with the view switch, filters and actions, then the content.
+- Roadmap shows a true timeline (bars across five years, directional years shaded) alongside the list and gap-coverage views. Technology adds an alternatives comparison and an existing coverage/overlap matrix.
+- Framework Alignment keeps the `.framework-heading`, `.framework-requirements`, `.framework-section-row` and `.requirement-policy-text` hooks; full policy text is never clamped.
+- Workforce's source model and sensitivity analysis is a first-class view (`/workforce?view=source`), not a hidden disclosure.
+- Leadership reports restyle screen chrome only. The print layout (`.board-page`, executive board brief) is unchanged; report table cells break long tokens (source hashes) so no section scrolls horizontally at 1280 px.
+
 ## Phase status
 
-Phase 3 covers tokens, themes, shell, navigation, palette/search, Overview and Capabilities. Phases 4–5 (the remaining 11 pages, removal of `.legacy-workspace`, full QA at 1280/1440/1920/2560) are pending owner review.
+Phases 3 and 4 are complete: tokens, themes, shell, navigation, palette/search, and all 14 routes on the component system, with `.legacy-workspace` retired. Phase 5 (systematic QA at 1920/2560, axe scan, print/PDF re-inspection) remains.

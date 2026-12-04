@@ -3,7 +3,21 @@ import { useState } from "react";
 import { SkillsMatrix } from "./skills-matrix";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Metric, MetricStrip } from "@/components/ui/metric";
+import { Section } from "@/components/ui/section";
+import { InlineNotice } from "@/components/ui/states";
+import { DataTable, EmptyRow, Td, Th, Tr } from "@/components/ui/table";
+import {
+  FilterSelect,
+  SearchField,
+  Toolbar,
+  ViewTabs,
+} from "@/components/ui/toolbar";
+import { humanize } from "@/lib/presentation/labels";
+import { cn } from "@/lib/utils";
 import { RecordEditor, type RecordDraft } from "./record-editor";
 import { RecordHistory } from "./record-history";
 import { capacityFields, newCapacityDraft } from "./capacity-fields";
@@ -188,7 +202,7 @@ export function CapacityWorkspace({
     seen = new Set<string>(),
   ): React.ReactNode {
     return (
-      <ol className="ml-5 space-y-2 border-l pl-4">
+      <ol className="ml-3 space-y-1.5 border-l border-hairline pl-4">
         {workforce.people
           .filter(
             (p) =>
@@ -203,13 +217,15 @@ export function CapacityWorkspace({
             <li key={p.id}>
               <p>
                 <Link
-                  className="text-link underline"
+                  className="font-medium text-primary hover:underline"
                   href={href(`/workforce?view=ownership&person=${p.id}`)}
                 >
                   {p.name}
                 </Link>{" "}
-                · {p.title}
-                {!p.active ? " · inactive" : ""}
+                <span className="text-muted-foreground">
+                  · {p.title}
+                  {!p.active ? " · inactive" : ""}
+                </span>
               </p>
               {!seen.has(p.id) && personTree(p.id, new Set([...seen, p.id]))}
             </li>
@@ -217,123 +233,190 @@ export function CapacityWorkspace({
       </ol>
     );
   }
+  const nothingEntered =
+    !report.activities.length &&
+    !report.capacity.some((entry) => entry.fraction > 0);
+  const metric = (v: number | null) =>
+    nothingEntered ? "Not entered" : display(v);
+  const viewLabels: Record<string, string> = {
+    workload: "Workload",
+    assignments: "Assignments",
+    coverage: "Coverage",
+    skills: "Skills",
+    chart: "Chart",
+    nice: "Nice",
+    justifications: "Justifications",
+  };
+  const demandMax = Math.max(report.knownHours ?? 0, report.knownCapacity ?? 0);
   return (
-    <fieldset disabled={!hydrated} className="min-w-0 space-y-4">
-      <p role="status" aria-live="polite" className="text-sm">
-        {status}
-      </p>
-      <div className="print-hidden flex flex-wrap gap-2">
-        {[
-          "workload",
-          "assignments",
-          "coverage",
-          "skills",
-          "chart",
-          "nice",
-          "justifications",
-        ].map((v) => (
-          <Button
-            key={v}
-            variant={view === v ? "secondary" : "ghost"}
-            onClick={() => setFilters({ view: v })}
-          >
-            {v[0].toUpperCase() + v.slice(1)}
-          </Button>
-        ))}
+    <fieldset disabled={!hydrated} className="min-w-0 space-y-6">
+      <MetricStrip columns={6}>
+        <Metric label="Known demand hours" value={metric(report.knownHours)} />
+        <Metric
+          label="Known productive hours"
+          value={metric(report.knownCapacity)}
+        />
+        <Metric
+          label="Required workload FTE"
+          value={metric(report.requiredFte)}
+        />
+        <Metric
+          label="Actual allocated FTE-years"
+          value={metric(report.availableFte)}
+        />
+        <Metric label="Paid hours" value={metric(report.paidHours)} />
+        <Metric
+          label="Demand shortfall hours"
+          value={metric(report.shortfall)}
+        />
+      </MetricStrip>
+
+      {!nothingEntered && demandMax > 0 && (
+        <div
+          className="grid max-w-3xl grid-cols-[150px_1fr_110px] items-center gap-x-4 gap-y-2 text-dense"
+          role="img"
+          aria-label={`Known demand ${display(report.knownHours)} hours versus known productive capacity ${display(report.knownCapacity)} hours`}
+        >
+          {(
+            [
+              ["Known demand", report.knownHours, "bg-caution"],
+              ["Productive capacity", report.knownCapacity, "bg-primary"],
+            ] as const
+          ).map(([label, value, color]) => (
+            <div key={label} className="contents">
+              <span className="text-muted-foreground">{label}</span>
+              <span className="h-2.5 overflow-hidden rounded-full bg-track">
+                <span
+                  className={cn("block h-full rounded-full", color)}
+                  style={{
+                    width: `${demandMax ? ((value ?? 0) / demandMax) * 100 : 0}%`,
+                  }}
+                />
+              </span>
+              <span className="text-right tabular">{display(value)} h</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {(report.missingDemand.length > 0 ||
+        report.missingCapacity.length > 0) && (
+        <InlineNotice tone="caution">
+          Incomplete inputs: {report.missingDemand.length} activities and{" "}
+          {report.missingCapacity.length} actual capacity assignments. Known
+          subtotals above exclude these records.
+        </InlineNotice>
+      )}
+      <div className="space-y-1 text-meta text-muted-foreground">
+        <p>
+          {nothingEntered
+            ? "Enter sourced activities and assignments to establish demand, capacity and shortfall. "
+            : ""}
+          Run demand/capacity: {display(report.runDemand)} /{" "}
+          {display(report.runCapacity)} hours · Change demand/capacity:{" "}
+          {display(report.changeDemand)} / {display(report.changeCapacity)}{" "}
+          hours. Dated capacity uses actual calendar-day fractions, including
+          leap years.
+        </p>
+        <p>
+          Year {safeYear} · {scope?.id ?? "Enterprise"} · method {methods.id}.
+          Sourced estimates, no staffing benchmark. Workload counts unique
+          activities once; mapping counts never multiply demand. Unknown inputs
+          remain incomplete. Coverage constraints are separate, not added to
+          workload FTE.
+        </p>
       </div>
-      <div className="print-hidden flex flex-wrap items-end gap-3">
-        <label>
-          Planning year
-          <input
-            aria-label="Planning year"
-            className="form-input"
-            type="number"
-            min="2000"
-            max="2200"
-            value={safeYear}
-            onChange={(e) => setFilters({ year: e.target.value })}
+
+      <div className="space-y-3">
+        <Toolbar
+          actions={
+            <>
+              <Button variant="outline" size="sm" onClick={exportRows}>
+                <Download aria-hidden="true" />
+                Export CSV
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.print()}
+              >
+                <Printer aria-hidden="true" />
+                Print
+              </Button>
+              {kind && canEdit && (
+                <Button
+                  size="sm"
+                  onClick={() => setDraft(newCapacityDraft(kind, safeYear))}
+                >
+                  <Plus aria-hidden="true" />
+                  Add {kind}
+                </Button>
+              )}
+            </>
+          }
+        >
+          <ViewTabs
+            mode="toggle"
+            label="Capacity view"
+            value={view in viewLabels ? view : "workload"}
+            options={Object.entries(viewLabels).map(([value, label]) => ({
+              value,
+              label,
+            }))}
+            onChange={(v) => setFilters({ view: v })}
           />
-        </label>
-        <label>
-          Search
-          <input
-            className="form-input"
+        </Toolbar>
+        <Toolbar>
+          <label className="flex items-center gap-2 text-dense text-muted-foreground">
+            Planning year
+            <input
+              aria-label="Planning year"
+              className="h-8 w-20 rounded-md border border-input bg-card px-2 text-dense text-foreground tabular"
+              type="number"
+              min="2000"
+              max="2200"
+              value={safeYear}
+              onChange={(e) => setFilters({ year: e.target.value })}
+            />
+          </label>
+          <SearchField
+            label="Search"
             value={query}
-            onChange={(e) => setFilters({ search: e.target.value })}
+            onChange={(v) => setFilters({ search: v })}
           />
-        </label>
-        <label>
-          Responsibility
-          <select
-            className="form-input"
+          <FilterSelect
+            label="Responsibility"
             value={selectedResponsibility}
-            onChange={(e) => setFilters({ responsibility: e.target.value })}
+            onChange={(v) => setFilters({ responsibility: v })}
           >
-            <option value="">All in scope</option>
+            <option value="">All responsibilities in scope</option>
             {scopedResponsibilities.map((r) => (
               <option value={r.id} key={r.id}>
                 {String(r.values.title)}
               </option>
             ))}
-          </select>
-        </label>
-        {kind && canEdit && (
-          <Button onClick={() => setDraft(newCapacityDraft(kind, safeYear))}>
-            Add {kind}
-          </Button>
-        )}
-        <Button variant="outline" onClick={exportRows}>
-          Export CSV
-        </Button>
-        <Button variant="outline" onClick={() => window.print()}>
-          Print
-        </Button>
+          </FilterSelect>
+          {view === "coverage" && (
+            <label className="flex items-center gap-2 text-dense text-muted-foreground">
+              Coverage as of
+              <input
+                className="h-8 rounded-md border border-input bg-card px-2 text-dense text-foreground"
+                type="date"
+                value={asOf}
+                onChange={(e) => setFilters({ asOf: e.target.value })}
+              />
+            </label>
+          )}
+          <p
+            role="status"
+            aria-live="polite"
+            className="text-dense text-positive"
+          >
+            {status}
+          </p>
+        </Toolbar>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Year {safeYear} · {scope?.id ?? "Enterprise"} · method {methods.id}.
-        Sourced estimates, no staffing benchmark. Workload counts unique
-        activities once; mapping counts never multiply demand. Unknown inputs
-        remain incomplete. Coverage constraints are separate, not added to
-        workload FTE.
-      </p>
-      <div className="grid grid-cols-6 gap-3">
-        {[
-          ["Known demand hours", report.knownHours],
-          ["Known productive hours", report.knownCapacity],
-          ["Required workload FTE", report.requiredFte],
-          ["Actual allocated FTE-years", report.availableFte],
-          ["Paid hours", report.paidHours],
-          ["Demand shortfall hours", report.shortfall],
-        ].map(([title, v]) => (
-          <div className="rounded border bg-card p-3" key={String(title)}>
-            <p className="text-xs text-muted-foreground">{title}</p>
-            <p className="text-xl">
-              {!report.activities.length &&
-              !report.capacity.some((entry) => entry.fraction > 0)
-                ? "Not entered"
-                : display(v as number | null)}
-            </p>
-          </div>
-        ))}
-      </div>
-      {(report.missingDemand.length > 0 ||
-        report.missingCapacity.length > 0) && (
-        <p className="rounded border border-status-warn p-3 text-sm">
-          Incomplete inputs: {report.missingDemand.length} activities and{" "}
-          {report.missingCapacity.length} actual capacity assignments. Known
-          subtotals above exclude these records.
-        </p>
-      )}
-      <p className="text-sm">
-        {!report.activities.length &&
-        !report.capacity.some((entry) => entry.fraction > 0)
-          ? "Enter sourced activities and assignments to establish demand, capacity and shortfall. "
-          : ""}
-        Run demand/capacity: {display(report.runDemand)} /{" "}
-        {display(report.runCapacity)} hours · Change demand/capacity:{" "}
-        {display(report.changeDemand)} / {display(report.changeCapacity)} hours.
-        Dated capacity uses actual calendar-day fractions, including leap years.
-      </p>
+
       {view === "skills" && (
         <SkillsMatrix
           data={scopedData}
@@ -349,23 +432,20 @@ export function CapacityWorkspace({
         />
       )}
       {view === "chart" ? (
-        <section className="rounded border bg-card p-4">
-          <h2>Organization chart / accessible reporting tree</h2>
-          {personTree(null)}
-          <p className="mt-3 text-xs">
-            Shared personnel records; this hierarchy assigns no additional
-            workload or headcount.
-          </p>
-        </section>
+        <Section
+          title="Organization chart / accessible reporting tree"
+          description="Shared personnel records; this hierarchy assigns no additional workload or headcount."
+        >
+          <div className="rounded-lg border bg-card p-4 text-dense">
+            {personTree(null)}
+          </div>
+        </Section>
       ) : view === "nice" ? (
-        <section className="rounded border bg-card p-4">
-          <h2>NICE Framework Components 2.2.0</h2>
-          <p className="text-xs">
-            Official workforce reference, not a staffing ratio. Roles may span
-            positions; a role is not automatically one job. Showing first 150
-            matches; narrow Search.
-          </p>
-          <div className="mt-3 space-y-3">
+        <Section
+          title="NICE Framework Components 2.2.0"
+          description="Official workforce reference, not a staffing ratio. Roles may span positions; a role is not automatically one job. Showing first 150 matches; narrow Search."
+        >
+          <div className="space-y-1.5">
             {data.nice
               .filter((n) =>
                 `${n.identifier} ${n.title} ${n.description}`
@@ -374,17 +454,23 @@ export function CapacityWorkspace({
               )
               .slice(0, 150)
               .map((n) => (
-                <details className="rounded border p-3" key={n.id}>
+                <details className="pc-disclosure" key={n.id}>
                   <summary>
-                    {n.identifier} · {n.kind} · {n.title}
+                    <span className="font-mono text-meta text-muted-foreground">
+                      {n.identifier}
+                    </span>{" "}
+                    · {humanize(n.kind)} · {n.title}
                   </summary>
-                  <p className="mt-2 whitespace-pre-wrap text-sm">
+                  <p className="mt-2 text-dense whitespace-pre-wrap text-muted-foreground">
                     {n.description}
                   </p>
-                  <a className="text-xs text-link underline" href={n.sourceUrl}>
+                  <a
+                    className="text-meta text-primary hover:underline"
+                    href={n.sourceUrl}
+                  >
                     Official {n.version} source
                   </a>
-                  <ul className="mt-2 text-xs">
+                  <ul className="mt-2 space-y-0.5 text-meta">
                     {data.niceRelations
                       .filter((r) => r.sourceId === n.id || r.targetId === n.id)
                       .map((r) => {
@@ -403,7 +489,7 @@ export function CapacityWorkspace({
                 </details>
               ))}
           </div>
-        </section>
+        </Section>
       ) : view === "justifications" ? (
         <div className="space-y-4">
           {workforce.positions
@@ -447,67 +533,98 @@ export function CapacityWorkspace({
               return (
                 <section
                   id={`position-${p.id}`}
-                  className="rounded border bg-card p-4"
+                  className="scroll-mt-20 space-y-3 rounded-lg border bg-card p-5"
                   key={p.id}
                 >
-                  <h2>{p.title} · position justification</h2>
-                  <p className="mt-2 whitespace-pre-line">
+                  <div className="flex items-start justify-between gap-4">
+                    <h2 className="text-section">
+                      {p.title} · position justification
+                    </h2>
+                    <Badge tone={p.state === "proposed" ? "accent" : "neutral"}>
+                      {humanize(p.state)} {p.startYear ?? "· unscheduled"}
+                    </Badge>
+                  </div>
+                  <p className="max-w-[90ch] text-dense whitespace-pre-line text-muted-foreground">
                     {p.justification ?? "Business justification not supplied"}
                   </p>
-                  <p>
-                    Implementation year: {p.startYear ?? "Unscheduled"} ·
-                    Proposed {p.fte} FTE · Annual cost:{" "}
-                    {p.annualCost === null
-                      ? "Missing financial input"
-                      : `${p.currency} ${display(p.annualCost)}`}
-                  </p>
-                  <p>
-                    Unique workload: {display(result.knownHours)} hours ·
-                    Available productive capacity:{" "}
-                    {display(result.knownCapacity)} · Shortfall:{" "}
-                    {display(result.shortfall)} · Workload FTE:{" "}
-                    {display(result.requiredFte)}
-                  </p>
-                  <p className="text-xs">
+                  <dl className="grid grid-cols-4 gap-4 border-y border-hairline py-3 text-dense min-[1440px]:grid-cols-7">
+                    {(
+                      [
+                        ["Implementation year", p.startYear ?? "Unscheduled"],
+                        ["Proposed FTE", p.fte],
+                        [
+                          "Annual cost",
+                          p.annualCost === null
+                            ? "Missing financial input"
+                            : `${p.currency} ${display(p.annualCost)}`,
+                        ],
+                        ["Unique workload", `${display(result.knownHours)} h`],
+                        [
+                          "Available productive capacity",
+                          display(result.knownCapacity),
+                        ],
+                        ["Shortfall", display(result.shortfall)],
+                        ["Workload FTE", display(result.requiredFte)],
+                      ] as const
+                    ).map(([k, v]) => (
+                      <div key={k}>
+                        <dt className="text-meta text-muted-foreground">{k}</dt>
+                        <dd className="font-medium tabular">{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="text-meta text-muted-foreground">
                     This is a linked-service shortfall, not a claim that this
                     position alone supplies every listed skill or covers every
                     gap. Shared responsibilities are not additive across
                     position proposals.
                   </p>
-                  <ul className="mt-2 text-sm">
-                    {linked.map((r) => (
-                      <li key={r.id}>
-                        <Link
-                          className="text-link underline"
-                          href={href(
-                            `/capabilities/planning?view=responsibility&search=${encodeURIComponent(String(r.values.title))}`,
-                          )}
-                        >
-                          {String(r.values.title)}
-                        </Link>{" "}
-                        · Capability/requirement drivers:{" "}
-                        {[
-                          ...(r.values.capabilityIds as string[]),
-                          ...(r.values.requirementIds as string[]),
-                        ]
-                          .map(
-                            (id) =>
-                              planning.options.capabilities.find(
-                                (c) => c.id === id,
-                              )?.label ??
-                              planning.options.requirements.find(
-                                (c) => c.id === id,
-                              )?.label ??
-                              id,
-                          )
-                          .join("; ")}
-                      </li>
-                    ))}
-                  </ul>
-                  <details className="mt-2">
+                  {linked.length ? (
+                    <div>
+                      <p className="mb-1 text-meta font-medium text-muted-foreground">
+                        Linked responsibilities
+                      </p>
+                      <ul className="space-y-1 text-dense">
+                        {linked.map((r) => (
+                          <li key={r.id}>
+                            <Link
+                              className="text-primary hover:underline"
+                              href={href(
+                                `/capabilities/planning?view=responsibility&search=${encodeURIComponent(String(r.values.title))}`,
+                              )}
+                            >
+                              {String(r.values.title)}
+                            </Link>{" "}
+                            <span className="text-meta text-muted-foreground">
+                              · Capability/requirement drivers:{" "}
+                              {[
+                                ...(r.values.capabilityIds as string[]),
+                                ...(r.values.requirementIds as string[]),
+                              ]
+                                .map(
+                                  (id) =>
+                                    planning.options.capabilities.find(
+                                      (c) => c.id === id,
+                                    )?.label ??
+                                    planning.options.requirements.find(
+                                      (c) => c.id === id,
+                                    )?.label ??
+                                    id,
+                                )
+                                .join("; ")}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  <details className="pc-disclosure">
                     <summary>Workload calculation and inputs</summary>
                     {result.activities.map((a) => (
-                      <p className="text-xs" key={a.id}>
+                      <p
+                        className="mt-1.5 text-meta break-words text-muted-foreground"
+                        key={a.id}
+                      >
                         {String(a.values.title)} · {String(a.values.source)} ·{" "}
                         {JSON.stringify(a.values)} · Result{" "}
                         {display(activityDemand(a.values as Activity).hours)}{" "}
@@ -515,195 +632,193 @@ export function CapacityWorkspace({
                       </p>
                     ))}
                   </details>
-                  <p className="mt-2 text-sm">
-                    Alternatives / deferral consequences:{" "}
-                    {constraints.length === 0 && initiatives.length === 0
-                      ? "Not supplied — complete the linked coverage constraints or initiatives before relying on this justification."
-                      : null}
-                  </p>
-                  {constraints.map((c) => (
-                    <p key={c.id} className="text-sm">
-                      {String(c.values.alternatives)} · Deferral:{" "}
-                      {String(c.values.consequence)}
+                  <div className="text-dense">
+                    <p className="text-meta font-medium text-muted-foreground">
+                      Alternatives / deferral consequences:{" "}
+                      {constraints.length === 0 && initiatives.length === 0 ? (
+                        <span className="font-normal">
+                          Not supplied — complete the linked coverage
+                          constraints or initiatives before relying on this
+                          justification.
+                        </span>
+                      ) : null}
                     </p>
-                  ))}
-                  {initiatives.map((i) => (
-                    <p key={i.id} className="text-sm">
-                      <Link
-                        className="text-link underline"
-                        href={href(
-                          `/roadmap?search=${encodeURIComponent(String(i.values.title))}`,
-                        )}
-                      >
-                        {String(i.values.title)}
-                      </Link>{" "}
-                      · Deferral: {String(i.values.deferral)}
-                    </p>
-                  ))}
+                    {constraints.map((c) => (
+                      <p key={c.id} className="mt-1">
+                        {String(c.values.alternatives)} · Deferral:{" "}
+                        {String(c.values.consequence)}
+                      </p>
+                    ))}
+                    {initiatives.map((i) => (
+                      <p key={i.id} className="mt-1">
+                        <Link
+                          className="text-primary hover:underline"
+                          href={href(
+                            `/roadmap?search=${encodeURIComponent(String(i.values.title))}`,
+                          )}
+                        >
+                          {String(i.values.title)}
+                        </Link>{" "}
+                        · Deferral: {String(i.values.deferral)}
+                      </p>
+                    ))}
+                  </div>
                 </section>
               );
             })}
         </div>
       ) : (
-        <section className="overflow-x-auto rounded border bg-card">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-muted">
-              <tr>
-                <th className="p-3">Record / source</th>
-                <th>Relationship</th>
-                <th>
-                  {view === "workload"
-                    ? "Demand / calculation"
-                    : "Planning observation"}
-                </th>
-                <th>State</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const demand =
-                  r.kind === "activity"
-                    ? activityDemand(r.values as Activity)
-                    : null;
-                const coverage =
-                  r.kind === "constraint"
-                    ? constraintStatus(
-                        r.values as Constraint,
-                        data,
-                        workforce,
-                        asOf,
-                      )
-                    : null;
-                return (
-                  <tr className="border-t align-top" key={r.id}>
-                    <td className="max-w-md p-3">
-                      <button
-                        className="text-left text-link underline"
-                        onClick={() =>
-                          setDraft({
-                            kind: r.kind,
-                            id: r.id,
-                            revision: r.revision,
-                            values: r.values,
-                          })
-                        }
-                      >
-                        {String(r.values.title)}
-                      </button>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {String(r.values.source)}
+        <DataTable caption={`${viewLabels[view] ?? "Workload"} records`}>
+          <thead>
+            <tr>
+              <Th className="w-[30%]">Record / source</Th>
+              <Th className="w-[24%]">Relationship</Th>
+              <Th>
+                {view === "workload"
+                  ? "Demand / calculation"
+                  : "Planning observation"}
+              </Th>
+              <Th>State</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const demand =
+                r.kind === "activity"
+                  ? activityDemand(r.values as Activity)
+                  : null;
+              const coverage =
+                r.kind === "constraint"
+                  ? constraintStatus(
+                      r.values as Constraint,
+                      data,
+                      workforce,
+                      asOf,
+                    )
+                  : null;
+              return (
+                <Tr key={r.id}>
+                  <Td>
+                    <button
+                      type="button"
+                      className="text-left font-medium text-foreground hover:text-primary hover:underline"
+                      onClick={() =>
+                        setDraft({
+                          kind: r.kind,
+                          id: r.id,
+                          revision: r.revision,
+                          values: r.values,
+                        })
+                      }
+                    >
+                      {String(r.values.title)}
+                    </button>
+                    <p className="mt-0.5 text-meta text-muted-foreground">
+                      {String(r.values.source)}
+                    </p>
+                    {r.kind === "activity" && (
+                      <p className="text-meta text-muted-foreground">
+                        {String(r.values.workKey)} · {String(r.values.year)} ·{" "}
+                        {r.values.provisional
+                          ? "provisional"
+                          : "organization approved"}{" "}
+                        · effective {String(r.values.effectiveDate)}
                       </p>
-                      {r.kind === "activity" && (
-                        <p className="text-xs">
-                          {String(r.values.workKey)} · {String(r.values.year)} ·{" "}
-                          {r.values.provisional
-                            ? "provisional"
-                            : "organization approved"}{" "}
-                          · effective {String(r.values.effectiveDate)}
+                    )}
+                  </Td>
+                  <Td>
+                    {String(
+                      label(r.values.responsibilityId ?? r.values.personId),
+                    )}
+                    {r.kind === "assignment" && (
+                      <p className="text-meta text-muted-foreground">
+                        {String(label(r.values.positionId))} ·{" "}
+                        {r.values.personId
+                          ? String(label(r.values.personId))
+                          : "Vacancy/proposal — no actual capacity"}
+                      </p>
+                    )}
+                    {r.kind === "skill" && (
+                      <p className="text-meta text-muted-foreground">
+                        {String(label(r.values.niceElementId))}
+                      </p>
+                    )}
+                    {r.kind === "activity" && (
+                      <ul className="mt-0.5 text-meta text-muted-foreground">
+                        {(r.values.niceIds as string[]).map((id) => (
+                          <li key={id}>{String(label(id))}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </Td>
+                  <Td>
+                    {demand ? (
+                      <>
+                        <p className="font-medium">
+                          {display(demand.hours)} hours · {display(demand.fte)}{" "}
+                          FTE
                         </p>
-                      )}
-                    </td>
-                    <td className="max-w-md p-3">
-                      {String(
-                        label(r.values.responsibilityId ?? r.values.personId),
-                      )}
-                      {r.kind === "assignment" && (
-                        <p>
-                          {String(label(r.values.positionId))} ·{" "}
-                          {r.values.personId
-                            ? String(label(r.values.personId))
-                            : "Vacancy/proposal — no actual capacity"}
+                        <p className="text-meta text-muted-foreground tabular">
+                          ({String(r.values.volume ?? "?")} ×{" "}
+                          {String(r.values.frequency ?? "?")} ×{" "}
+                          {String(r.values.hoursPerUnit ?? "?")} +{" "}
+                          {String(r.values.fixedHours ?? "?")} +{" "}
+                          {String(r.values.projectHours ?? "?")}) ×{" "}
+                          {String(r.values.growth ?? "?")} −{" "}
+                          {String(r.values.outsourcedHours ?? "?")} −{" "}
+                          {String(r.values.automatedHours ?? "?")}
                         </p>
-                      )}
-                      {r.kind === "skill" && (
-                        <p>{String(label(r.values.niceElementId))}</p>
-                      )}
-                      {r.kind === "activity" && (
-                        <ul className="text-xs">
-                          {(r.values.niceIds as string[]).map((id) => (
-                            <li key={id}>{String(label(id))}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </td>
-                    <td className="max-w-xl p-3">
-                      {demand ? (
-                        <>
-                          <p>
-                            {display(demand.hours)} hours ·{" "}
-                            {display(demand.fte)} FTE
+                        {demand.missing.length > 0 && (
+                          <p className="text-meta text-caution">
+                            Missing: {demand.missing.join(", ")}
                           </p>
-                          <p className="text-xs">
-                            ({String(r.values.volume ?? "?")} ×{" "}
-                            {String(r.values.frequency ?? "?")} ×{" "}
-                            {String(r.values.hoursPerUnit ?? "?")} +{" "}
-                            {String(r.values.fixedHours ?? "?")} +{" "}
-                            {String(r.values.projectHours ?? "?")}) ×{" "}
-                            {String(r.values.growth ?? "?")} −{" "}
-                            {String(r.values.outsourcedHours ?? "?")} −{" "}
-                            {String(r.values.automatedHours ?? "?")}
-                          </p>
-                          {demand.missing.length > 0 && (
-                            <p className="text-xs">
-                              Missing: {demand.missing.join(", ")}
-                            </p>
-                          )}
-                        </>
-                      ) : coverage ? (
-                        <>
-                          <p>
-                            {coverage.status} · {coverage.people}{" "}
-                            qualified/distinct people · {display(coverage.fte)}{" "}
-                            allocated FTE
-                          </p>
-                          <p className="text-xs">
-                            {coverage.detail} · {String(r.values.consequence)}
-                          </p>
-                        </>
-                      ) : r.kind === "skill" ? (
-                        <p>
-                          Current {String(r.values.currentLevel ?? "unknown")} →
-                          target {String(r.values.targetLevel ?? "unknown")} ·
-                          Observed {String(r.values.assessedDate)}
+                        )}
+                      </>
+                    ) : coverage ? (
+                      <>
+                        <p className="font-medium">
+                          {coverage.status} · {coverage.people}{" "}
+                          qualified/distinct people · {display(coverage.fte)}{" "}
+                          allocated FTE
                         </p>
-                      ) : (
-                        <p>
-                          {String(r.values.startDate)} →{" "}
-                          {String(r.values.endDate ?? "ongoing")} ·{" "}
-                          {String(r.values.allocatedFte)} FTE · Paid/productive
-                          hours per FTE:{" "}
-                          {String(r.values.paidHours ?? "unknown")} /{" "}
-                          {String(r.values.productiveHours ?? "unknown")} · Run
-                          share {String(r.values.runShare)}
+                        <p className="text-meta text-muted-foreground">
+                          {coverage.detail} · {String(r.values.consequence)}
                         </p>
-                      )}
-                    </td>
-                    <td className="p-3">
+                      </>
+                    ) : r.kind === "skill" ? (
+                      <p>
+                        Current {String(r.values.currentLevel ?? "unknown")} →
+                        target {String(r.values.targetLevel ?? "unknown")} ·
+                        Observed {String(r.values.assessedDate)}
+                      </p>
+                    ) : (
+                      <p>
+                        {String(r.values.startDate)} →{" "}
+                        {String(r.values.endDate ?? "ongoing")} ·{" "}
+                        {String(r.values.allocatedFte)} FTE · Paid/productive
+                        hours per FTE: {String(r.values.paidHours ?? "unknown")}{" "}
+                        / {String(r.values.productiveHours ?? "unknown")} · Run
+                        share {String(r.values.runShare)}
+                      </p>
+                    )}
+                  </Td>
+                  <Td>
+                    <Badge tone={r.values.active ? "positive" : "muted"}>
                       {r.values.active ? "Active" : "Archived"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {rows.length === 0 && (
-            <p className="p-4">
-              No matching records. Enter sourced planning inputs to calculate
-              this view.
-            </p>
-          )}
-        </section>
-      )}
-      {view === "coverage" && (
-        <label className="print-hidden block max-w-xs">
-          Coverage as of
-          <input
-            className="form-input"
-            type="date"
-            value={asOf}
-            onChange={(e) => setFilters({ asOf: e.target.value })}
-          />
-        </label>
+                    </Badge>
+                  </Td>
+                </Tr>
+              );
+            })}
+            {rows.length === 0 && (
+              <EmptyRow
+                colSpan={4}
+                title="No matching records"
+                description="Enter sourced planning inputs to calculate this view."
+              />
+            )}
+          </tbody>
+        </DataTable>
       )}
       {draft && (
         <RecordEditor

@@ -2,16 +2,18 @@ import { PageHeader } from "@/components/page-header";
 import { ScopedLink } from "@/components/scoped-link";
 import { planningSteps } from "@/lib/planning-guide";
 
+export const metadata = { title: "How to use Program Compass" };
+
 export default function GuidePage() {
   return (
-    <div className="space-y-6">
+    <div className="max-w-5xl space-y-6">
       <PageHeader
         title="How to use Program Compass"
         description="Build an explainable security plan: what the business needs, what is missing, who will do the work, and what to fund."
       />
       <section className="rounded-lg border bg-card p-5">
-        <h2>Your first pass</h2>
-        <p className="mt-2 max-w-4xl text-sm">
+        <h2 className="text-section">Your first pass</h2>
+        <p className="mt-2 max-w-4xl text-dense">
           Start by assessing one capability: record current maturity and set a
           target. Use business objectives and framework requirements to
           prioritize the gap, then propose an initiative. Add workforce,
@@ -20,11 +22,11 @@ export default function GuidePage() {
         </p>
         <ScopedLink
           href="/capabilities"
-          className="mt-3 inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+          className="mt-4 inline-flex h-8 items-center rounded-md bg-primary px-3 text-dense font-medium text-primary-foreground hover:bg-primary/90"
         >
           Assess capabilities →
         </ScopedLink>
-        <div className="mt-5 grid grid-cols-3 gap-5 border-t pt-4 text-sm">
+        <div className="mt-5 grid grid-cols-3 gap-6 border-t border-hairline pt-4 text-dense text-muted-foreground">
           <p>
             <strong>Scope:</strong> Enterprise shows the whole program. A pillar
             filters shared records. If something seems missing, check the scope
@@ -48,20 +50,20 @@ export default function GuidePage() {
           <a
             key={step.id}
             href={`#${step.id}`}
-            className="rounded-md border px-3 py-2 text-sm text-link hover:bg-muted"
+            className="rounded-md border bg-card px-3 py-1.5 text-dense text-foreground hover:bg-muted"
           >
             {i + 1}. {step.area}
           </a>
         ))}
         <a
           href="#example"
-          className="rounded-md border px-3 py-2 text-sm text-link hover:bg-muted"
+          className="rounded-md border bg-card px-3 py-1.5 text-dense text-foreground hover:bg-muted"
         >
           Worked example
         </a>
         <a
           href="#terms"
-          className="rounded-md border px-3 py-2 text-sm text-link hover:bg-muted"
+          className="rounded-md border bg-card px-3 py-1.5 text-dense text-foreground hover:bg-muted"
         >
           What the numbers mean
         </a>
@@ -75,25 +77,25 @@ export default function GuidePage() {
           >
             <div className="flex items-start justify-between gap-5">
               <div>
-                <p className="text-xs font-medium text-muted-foreground">
+                <p className="text-meta font-medium text-muted-foreground">
                   Step {index + 1} · {step.area}
                 </p>
-                <h2 className="mt-1">{step.title}</h2>
+                <h2 className="mt-0.5 text-section">{step.title}</h2>
               </div>
               <ScopedLink
                 href={step.href}
-                className="shrink-0 text-sm font-medium text-link underline"
+                className="shrink-0 text-dense font-medium text-primary hover:underline"
               >
                 Open {step.area} →
               </ScopedLink>
             </div>
-            <p className="mt-3 text-sm font-medium">{step.first}</p>
-            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
+            <p className="mt-3 text-dense font-medium">{step.first}</p>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-dense">
               {step.steps.map((text) => (
                 <li key={text}>{text}</li>
               ))}
             </ol>
-            <p className="mt-3 border-t pt-3 text-sm">
+            <p className="mt-3 border-t border-hairline pt-3 text-dense">
               <strong>What you get:</strong> {step.result}
             </p>
           </section>
@@ -103,13 +105,15 @@ export default function GuidePage() {
         id="example"
         className="scroll-mt-20 rounded-lg border bg-card p-5"
       >
-        <h2>Worked example: improve incident response</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <h2 className="text-section">
+          Worked example: improve incident response
+        </h2>
+        <p className="mt-2 text-dense text-muted-foreground">
           Illustrative only. These are not assessments, benchmarks, or
           recommendations for your organization. Nothing is inserted into your
           records.
         </p>
-        <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm">
+        <ol className="mt-4 list-decimal space-y-3 pl-5 text-dense">
           <li>
             <strong>Capabilities:</strong> after assessing your actual
             practices, you might record current level 2 and target level 3, with
@@ -153,8 +157,8 @@ export default function GuidePage() {
         id="terms"
         className="scroll-mt-20 rounded-lg border bg-card p-5"
       >
-        <h2>What the numbers and records mean</h2>
-        <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-5 text-sm">
+        <h2 className="text-section">What the numbers and records mean</h2>
+        <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-5 text-dense">
           {[
             [
               "Capability / requirement",
@@ -197,7 +201,7 @@ export default function GuidePage() {
         </dl>
         <ScopedLink
           href="/settings"
-          className="mt-5 inline-block text-sm text-link underline"
+          className="mt-5 inline-block text-dense text-primary hover:underline"
         >
           Review planning assumptions in Settings →
         </ScopedLink>

@@ -54,9 +54,6 @@ function subscribeCollapsed(listener: () => void) {
   return () => collapseListeners.delete(listener);
 }
 
-/** Routes already rebuilt on the Cobalt component system (Phase 3). */
-const migrated = new Set(["/", "/capabilities"]);
-
 function CompassMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true" className={className}>
@@ -256,7 +253,6 @@ export function AppShell({
   );
   const item = findNavItem(pathname);
   const group = item ? findNavGroupLabel(item) : null;
-  const legacy = !migrated.has(pathname);
 
   return (
     <TooltipProvider delay={400}>
@@ -353,10 +349,7 @@ export function AppShell({
             <main
               id="main-content"
               tabIndex={-1}
-              className={cn(
-                "px-8 pt-6 pb-12 outline-none",
-                legacy && "legacy-workspace",
-              )}
+              className="px-8 pt-6 pb-12 outline-none"
             >
               {children}
             </main>
