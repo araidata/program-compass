@@ -4,22 +4,22 @@ Reconciled 2026-12-02 against `src/lib/navigation.ts` and explicit route entry p
 
 ## Sidebar destinations
 
-| Group              | Destination               | Route                    | Implemented purpose                                                                                        |
-| ------------------ | ------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| Entry              | Overview                  | `/`                      | Assessment-first task entry points and connected planning summaries                                        |
-| Entry              | How to use                | `/guide`                 | Workflow, illustrative example and glossary                                                                |
-| 1. Assess          | Capabilities              | `/capabilities`          | Cards/grid, maturity, KPIs, targets, gaps, ownership and cycles                                            |
-| 1. Assess          | Framework Alignment       | `/compliance`            | Official hierarchy, separate requirement assessments, mappings and coverage/gap/trend/projection analytics |
-| 2. Prioritize      | Business Context          | `/context`               | Profile, objectives/threats, readiness and dependency relationships                                        |
-| 2. Prioritize      | Responsibilities & issues | `/capabilities/planning` | Accountable responsibilities and lightweight planning deficiencies                                         |
-| 3. Resources       | Workforce                 | `/workforce`             | People, positions, reporting hierarchy and ownership/worklists                                             |
-| 3. Resources       | Workload & capacity       | `/workforce/planning`    | Sourced demand/capacity, assignments, skills, constraints and justification                                |
-| 3. Resources       | Technology                | `/technology`            | Portfolio, coverage/utilization, lifecycle and investment alternatives                                     |
-| 4. Plan & fund     | Roadmap                   | `/roadmap`               | Linked initiatives, dependencies, expected uplift and timeline/list                                        |
-| 4. Plan & fund     | Five-year plan & funding  | `/roadmap/plan`          | Detailed three-year plan/directional years 4–5, scenarios, annual targets/budgets/costs and constraints    |
-| 5. Report & review | Reports                   | `/reports`               | Executive/management reports, narrative, source details, CSV and print                                     |
-| 5. Report & review | Data export & restore     | `/reports/data`          | Current Enterprise business export including captures, validated import preview and atomic restore         |
-| Pinned             | Settings                  | `/settings`              | Organization/pillars/functions, accounts, preferences/history and versioned planning methods               |
+| Group              | Destination               | Route                    | Implemented purpose                                                                                                |
+| ------------------ | ------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Entry              | Overview                  | `/`                      | Assessment-first task entry points and connected planning summaries                                                |
+| Entry              | How to use                | `/guide`                 | Workflow, illustrative example and glossary                                                                        |
+| 1. Assess          | Capabilities              | `/capabilities`          | 44 standard capabilities; maturity, coverage, risk, priority, planning decisions, components, ownership and cycles |
+| 1. Assess          | Framework Alignment       | `/compliance`            | Official hierarchy, separate requirement assessments, mappings and coverage/gap/trend/projection analytics         |
+| 2. Prioritize      | Business Context          | `/context`               | Profile, objectives/threats, readiness and dependency relationships                                                |
+| 2. Prioritize      | Responsibilities & issues | `/capabilities/planning` | Accountable responsibilities and lightweight planning deficiencies                                                 |
+| 3. Resources       | Workforce                 | `/workforce`             | People, positions, reporting hierarchy and ownership/worklists                                                     |
+| 3. Resources       | Workload & capacity       | `/workforce/planning`    | Sourced demand/capacity, assignments, skills, constraints and justification                                        |
+| 3. Resources       | Technology                | `/technology`            | Portfolio, coverage/utilization, lifecycle and investment alternatives                                             |
+| 4. Plan & fund     | Roadmap                   | `/roadmap`               | Linked initiatives, dependencies, expected uplift and timeline/list                                                |
+| 4. Plan & fund     | Five-year plan & funding  | `/roadmap/plan`          | Detailed three-year plan/directional years 4–5, scenarios, annual targets/budgets/costs and constraints            |
+| 5. Report & review | Reports                   | `/reports`               | Executive/management reports, narrative, source details, CSV and print                                             |
+| 5. Report & review | Data export & restore     | `/reports/data`          | Current Enterprise business export including captures, validated import preview and atomic restore                 |
+| Pinned             | Settings                  | `/settings`              | Organization/pillars/functions, accounts, preferences/history and versioned planning methods                       |
 
 All 14 destinations have explicit page implementations. A legacy generic placeholder route remains in the codebase but does not represent a missing sidebar workspace. Navigation metadata's phase/view labels describe original organization, not an active completion ledger.
 

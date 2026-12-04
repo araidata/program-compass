@@ -1,5 +1,9 @@
 # Implementation plan — delivered baseline
 
+## Current owner task — capability revision (2026-12-03)
+
+Implement the supplied 44-capability strategic assessment model through the existing application, with additive database transitions, exact 0–5 definitions, independent planning dimensions, optional component editing, preserved historical data and desktop acceptance. Production deployment is excluded. CAPABILITY_REVISION records the migration map and reassessment decisions; PROJECT_STATUS records actual completion/verification. Older redesign-only statements about no schema changes apply to that historical release, not this authorized revision.
+
 ## Approved premium experience — 2026-12-02
 
 The owner approved Dark Shell + Light Workspace, reports-first implementation, equal screen/PDF quality, a six-page executive brief with a complete management pack, and a six-step three-year planning guide. This is an additional presentation/workflow improvement to the delivered baseline below. The strategic objective is to make funding decisions understandable and defensible, and make a three-year plan practical to assemble from existing assessments and resource records.

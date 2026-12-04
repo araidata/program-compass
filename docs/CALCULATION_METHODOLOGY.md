@@ -1,5 +1,9 @@
 # Calculation methodology — implemented planning methods
 
+## Approved capability maturity scale — 2026-12-03
+
+Use the exact owner-approved 0–5 definitions in `src/lib/domain/maturity.ts`; these labels/definitions supersede the earlier editable provisional scale. Zero is an assessed Nonexistent capability and contributes to means and distributions. Null is independently unassessed and contributes no value or denominator. Target minus current produces a positive improvement gap, zero achievement or a negative excess; missing either input means no gap. Below, meeting and exceeding target are separate counts. Coverage, exposure, priority, planning decision and component statuses never calculate a maturity or composite score. New captures use the approved method; original captures and stored definitions remain unchanged and cross-version limitations remain disclosed. Non-maturity assumptions retain the saved version policy below. Capability review cadence uses explicit Last reviewed when recorded, otherwise the prior assessment timestamp.
+
 ## Revised workforce planning assessment — 2026-12-02
 
 Productive hours are gross hours minus holidays, vacation, sick/unplanned leave, training and administration/meetings; redundant source totals never override deductions. Scenario FTE adds each uniquely selected proposed/conditional role allocation to reconstructed current FTE once. Added salary is salary per FTE times selected FTE, summed with Decimal arithmetic; apply editable incremental benefits and round to cents. Missing salaries make projections incomplete. Add only incremental loaded costs to the reported baseline budget; disclose fixed/expanded IT denominators. Full-budget alternatives remain separate from existing itemized investment totals.

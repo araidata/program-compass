@@ -40,7 +40,7 @@ export function ReviewBadge({
       <span className="text-xs text-muted-foreground">Not applicable</span>
     );
   const status = reviewStatus(capability, now);
-  const age = ageLabel(capability.assessedAt, now);
+  const age = ageLabel(capability.lastReviewed ?? capability.assessedAt, now);
   if (status === "never")
     return <StatusBadge tone="none">Not assessed</StatusBadge>;
   if (status === "overdue")
@@ -55,7 +55,7 @@ export function GapValue({ value }: { value: number | null }) {
   if (value <= 0)
     return (
       <span className="text-muted-foreground" title="Meets or exceeds target">
-        {value === 0 ? "0" : `+${-value} over`}
+        {value}
       </span>
     );
   return (
@@ -63,7 +63,7 @@ export function GapValue({ value }: { value: number | null }) {
       className="font-semibold"
       title={`${value} level${value > 1 ? "s" : ""} below target`}
     >
-      −{value}
+      +{value}
     </span>
   );
 }

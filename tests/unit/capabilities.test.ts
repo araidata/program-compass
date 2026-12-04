@@ -62,7 +62,7 @@ function topic(partial: Partial<CapabilityView> = {}): CapabilityView {
   };
 }
 
-test("catalogue preserves the 30 reference topics and 60 KPIs", () => {
+test("historical catalogue preserves the 30 reference topics and 60 KPIs", () => {
   assert.equal(catalogueTopics.length, 30);
   assert.equal(catalogueTopics.flatMap((entry) => entry.kpis).length, 60);
   assert.equal(new Set(catalogueTopics.map((entry) => entry.code)).size, 30);
@@ -190,7 +190,7 @@ test("summary excludes unknowns from means and reconciles counts", () => {
   });
 
   const counts = distribution(items);
-  assert.deepEqual(counts.current, [1, 1, 0, 1, 0]);
+  assert.deepEqual(counts.current, [0, 1, 1, 0, 1, 0]);
   assert.equal(counts.unassessed, 1);
   assert.equal(counts.noTarget, 1);
   assert.equal(
@@ -265,7 +265,7 @@ test("assessment and KPI inputs are strictly validated", () => {
   assert.ok(capabilityUpdateSchema.safeParse({ currentLevel: null }).success);
   assert.equal(
     capabilityUpdateSchema.safeParse({ currentLevel: 0 }).success,
-    false,
+    true,
   );
   assert.equal(
     capabilityUpdateSchema.safeParse({ currentLevel: 6 }).success,

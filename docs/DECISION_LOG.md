@@ -1,5 +1,15 @@
 # Decision log
 
+## 2026-12-03 — Publish the accepted capability revision
+
+Aaron explicitly requested push to main after implementation and local acceptance. This supersedes the earlier deployment exclusion for this revision. Use the existing native GitHub/Vercel workflow, including its reviewed additive migration/idempotent seed preparation. Preserve user spreadsheets/outputs/environment files and existing records; do not introduce infrastructure changes or production test mutations. Record the actual application commit, deployment state and read-only verification in PROJECT_STATUS.
+
+## 2026-12-03 — Revise strategic capability assessment without deployment
+
+Owner supplied the complete 44-capability catalogue, exact six-level definitions and independent planning dimensions. This explicitly authorizes the catalogue/schema/UI migration, replacing the historical 30-live-topic and editable-scale requirements. Keep Program Compass strategic: optional component statuses identify deficiencies but do not score maturity, create compliance assessments or manufacture resource commitments. Preserve existing person/function records, KPI APIs/reporting, source artifacts and workforce scenarios. Seventeen FTE remains an evidence-dependent scenario.
+
+Use stable IDs with explicit code translation, full pre-change assessment events and immutable captures. Reset seven materially changed assessments; fifteen new capabilities start unassessed. Retire the standalone SOC assessment into a visible legacy archive without deleting its links/KPIs/history. Keep unrelated user capabilities, including original-default-catalogue local codes. Source imports authored against old display codes translate explicitly; existing relational links retain IDs. Optional ordered components live within the existing capability transaction, with strict validation and no separate assessment workflow. Technical choices are authoritative in ARCHITECTURE; CAPABILITY_REVISION records the map/reassessment list. Apply/test Development migrations only; no push or automatic deployment is authorized by this request.
+
 ## 2026-12-03 — Correct Acme integration and staffing decision context
 
 Owner rejected the source-only release. Supersede the prior decision that no global capture was needed. Reuse the single editable relational workspace with configurable current name and immutable PlanningCycle captures: pre-import preservation and complete Acme capture. Populate existing modules from the unchanged source authority. Retain WorkforceAssessment JSON only as secondary provenance/sensitivity data; editing it does not overwrite main records.

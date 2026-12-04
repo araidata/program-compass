@@ -74,7 +74,7 @@ export const targetInput = z
     scenarioId: id,
     capabilityId: id,
     year: z.number().int(),
-    level: z.number().int().min(1).max(5),
+    level: z.number().int().min(0).max(5),
     source,
   })
   .strict();

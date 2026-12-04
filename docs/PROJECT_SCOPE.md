@@ -11,7 +11,7 @@ Reference parity applies only to strategic-planning objectives, not every featur
 ## Delivered core scope
 
 - Organization profile/business context, configurable three pillars/functions and shared responsibilities.
-- Original 30 capabilities/60 KPIs, maturity/performance/targets/reviews, person ownership, contextual relationships and history.
+- Owner-approved 44-capability strategic catalogue (2026-12-03), independent maturity/coverage/exposure/priority/decisions and optional component statuses; preserve the original records/60 KPIs, ownership, relationships and history. KPI assessment controls are outside the Capabilities interface. See CAPABILITY_REVISION.
 - Dedicated Framework Alignment using authoritative NIST CSF 2.0 and actual FBI CJIS Security Policy 6.0, with requirement applicability/implementation, independent current/target assessments, notes/history, reviewed mappings, deadlines and coverage/gap/trend/projection analytics.
 - Authoritative NICE workforce roles/tasks/knowledge/skills, people/positions/reporting, sourced workload/productive capacity, skills/coverage constraints and position justification. NICE is not a staffing-ratio standard.
 - Technology portfolio, coverage/utilization/lifecycle, alternatives and investment/resource relationships.

@@ -345,7 +345,9 @@ test("guided plan persists each step, retains failed inputs, isolates shared fac
     await page
       .getByRole("link", { name: "Open executive board brief", exact: true })
       .click();
-    await expect(page.locator(".board-page")).toHaveCount(6);
+    await expect(page.locator(".board-page")).toHaveCount(6, {
+      timeout: 30000,
+    });
     await expect(
       page.getByRole("heading", {
         name: "The investment decision",

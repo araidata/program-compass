@@ -303,15 +303,17 @@ export function parseBundle(
           continue;
         }
         const valid =
-          c.type === "bool"
-            ? typeof v === "boolean"
-            : ["int2", "int4"].includes(c.type)
-              ? typeof v === "number" && Number.isSafeInteger(v)
-              : c.type === "numeric"
-                ? typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v)
-                : ["json", "jsonb"].includes(c.type)
-                  ? true
-                  : typeof v === "string";
+          c.type === "_text"
+            ? Array.isArray(v) && v.every((item) => typeof item === "string")
+            : c.type === "bool"
+              ? typeof v === "boolean"
+              : ["int2", "int4"].includes(c.type)
+                ? typeof v === "number" && Number.isSafeInteger(v)
+                : c.type === "numeric"
+                  ? typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v)
+                  : ["json", "jsonb"].includes(c.type)
+                    ? true
+                    : typeof v === "string";
         if (
           c.type === "numeric" &&
           typeof v === "string" &&

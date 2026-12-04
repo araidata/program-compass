@@ -1,9 +1,10 @@
 import type { PillarId } from "@/lib/pillars";
 
 /**
- * Reference baseline catalogue: the original 30 security topics and 60
+ * Historical reference baseline: the original 30 security topics and 60
  * operational KPIs inventoried in docs/REFERENCE_APPLICATION_REVIEW.md.
- * Topic codes are preserved as stable identifiers. Topic prose is not copied
+ * Retained for legacy migration/seed compatibility and KPI provenance. The
+ * current standard catalogue is capability-catalogue.ts. Topic prose is not copied
  * (provenance review pending). Display groups follow the reference, which
  * combines Respond and Recover; they are NOT the official NIST CSF 2.0
  * functions. Official framework hierarchies are linked later through

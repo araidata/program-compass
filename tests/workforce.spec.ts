@@ -186,7 +186,7 @@ test("captured cycles preserve scores and KPI values and remain read only", asyn
       include: { snapshots: true },
     });
     cycleId = cycle.id;
-    expect(cycle.snapshots).toHaveLength(30);
+    expect(cycle.snapshots).toHaveLength(44);
     const snapshot = cycle.snapshots.find((s) => s.capabilityId === before.id)!
       .assessment as {
       currentLevel: number | null;

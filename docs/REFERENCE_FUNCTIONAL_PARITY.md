@@ -1,5 +1,7 @@
 # Reference functional parity — current implementation
 
+Owner-approved 2026-12-03 revision: the live catalogue now has 44 standard capabilities with exact 0–5 maturity, independent qualitative planning dimensions and optional component assessments. The original 30 records/60 KPIs and history remain preserved through the explicit mapping. KPI assessment controls are removed from Capabilities; KPI APIs and management reporting remain. This supersedes the corresponding historical-release rows below. See CAPABILITY_REVISION and PROJECT_STATUS for current scope and acceptance.
+
 Reconciled 2026-12-02 against source/schema, the approved strategic scope and recorded completion evidence. The full eight-milestone implementation and guidance/sidebar follow-ups are delivered. This document replaces the obsolete partial overlay; the original feature-by-feature reference observations and missing/placeholder classifications are preserved in [history/REFERENCE_FUNCTIONAL_PARITY.md](history/REFERENCE_FUNCTIONAL_PARITY.md) as historical evidence only.
 
 Reference parity applies only to strategic-planning objectives. [REFERENCE_APPLICATION_REVIEW.md](REFERENCE_APPLICATION_REVIEW.md) describes what was observed in the external reference, not current Program Compass behavior. External review limits and sample figures do not imply missing application functionality.

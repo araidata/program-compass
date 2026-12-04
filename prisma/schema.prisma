@@ -165,6 +165,20 @@ enum IndicatorDirection {
 // framework function come from reference data; assessment fields are observations.
 // currentLevel/targetLevel null means unassessed or no target, never zero.
 model Capability {
+  archived Boolean @default(false)
+  reassessmentRequired Boolean @default(false)
+  primaryFunction String?
+  functionalOwner String?
+  supportingFunctions String[] @default([])
+  operationalOwner String @default("Unassigned")
+  coverage String?
+  riskExposure String @default("Not Assessed")
+  planningPriority String @default("Not Assigned")
+  planningDecision String @default("Not Determined")
+  businessRationale String?
+  planningAction String?
+  lastReviewed DateTime? @db.Date
+  components Json @default("[]")
  annualTargets AnnualCapabilityTarget[]
  financialCosts FinancialCost[]
  workActivities WorkActivity[]
@@ -178,7 +192,7 @@ model Capability {
   applicable            Boolean                        @default(true)
   currentLevel          Int?
   targetLevel           Int?
-  scaleVersion          String                         @default("provisional-1")
+  scaleVersion          String                         @default("strategic-maturity-2")
   confidence            Confidence?
   rationale             String?
   reviewState           ReviewState                    @default(draft)

@@ -28,10 +28,11 @@ export default async function CapabilitiesPage({
 }) {
   const { cycle: cycleId } = await searchParams;
   const user = await requirePage();
-  const [live, functions, workforce] = await Promise.all([
+  const [live, functions, workforce, archived] = await Promise.all([
     loadCapabilities(),
     listFunctionOptions(),
     loadWorkforce(),
+    loadCapabilities(true),
   ]);
   const cycles = workforce
     ? await db().planningCycle.findMany({
@@ -51,7 +52,7 @@ export default async function CapabilitiesPage({
     <div className="space-y-4">
       <PageHeader
         title="Capabilities"
-        description="Current and target maturity, operational KPIs and gaps for each security topic."
+        description="Assess capability maturity, coverage, risk and priority to guide strategic investment decisions."
       />
       <ScopedLink
         href="/capabilities/planning"
@@ -89,8 +90,8 @@ export default async function CapabilitiesPage({
         <section className="rounded-md border bg-card px-4 py-8">
           <h2>The topic catalogue is not loaded</h2>
           <p className="mt-1 max-w-2xl text-muted-foreground">
-            An operator loads the 30 reference topics and 60 KPIs with the
-            database seed command. No assessment data is created by the seed.
+            The database migration establishes the 44 standard capabilities.
+            Organizational assessments remain unassessed until reviewed.
           </p>
         </section>
       ) : (
@@ -98,6 +99,11 @@ export default async function CapabilitiesPage({
           <CapabilityWorkspace
             key={cycleId ?? "live"}
             initial={capabilities}
+            archived={
+              cycle
+                ? (cycle.dataset?.legacyCapabilities ?? [])
+                : (archived ?? [])
+            }
             synthetic={synthetic}
             functions={
               cycle ? (cycle.dataset?.functionOptions ?? []) : functions

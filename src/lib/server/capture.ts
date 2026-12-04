@@ -29,6 +29,7 @@ export type SnapshotDataset = {
   capturedAt: string;
   methods: Methods;
   capabilities: CapabilityView[];
+  legacyCapabilities?: CapabilityView[];
   context: ContextData | null;
   workforce: WorkforceData | null;
   references: unknown;
@@ -116,7 +117,12 @@ export async function captureDataset(
       alignment,
       capturedAt: new Date().toISOString(),
       methods,
-      capabilities: caps.map((c) => toView(c, methods)),
+      capabilities: caps
+        .filter((c) => !c.archived)
+        .map((c) => toView(c, methods)),
+      legacyCapabilities: caps
+        .filter((c) => c.archived)
+        .map((c) => toView(c, methods)),
       context,
       workforce,
       functionOptions,

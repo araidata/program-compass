@@ -34,7 +34,21 @@ test("method versions, captured context/people and shared cycle selection preser
     });
     objectiveId = objective.id;
     const values = structuredClone(initial.values);
-    values.levels[0].name = `Captured initial ${run.slice(0, 8)}`;
+    const invalidScale = structuredClone(values);
+    invalidScale.levels[0].name = "Changed definition";
+    expect(
+      (
+        await request.post("/api/methods", {
+          data: {
+            values: invalidScale,
+            basis: "Invalid scale fixture",
+            effectiveDate: "2026-12-03",
+            provisional: true,
+            revision: initial.id,
+          },
+        })
+      ).status(),
+    ).toBe(400);
     values.reviewDueMonths = 2;
     values.reviewOverdueMonths = 4;
     const saved = await request.post("/api/methods", {
@@ -65,7 +79,8 @@ test("method versions, captured context/people and shared cycle selection preser
     expect(capture.status()).toBe(201);
     cycleId = (await capture.json()).data.id;
     const secondValues = structuredClone(values);
-    secondValues.levels[0].name = "Changed live definition";
+    secondValues.reviewDueMonths = 3;
+    secondValues.reviewOverdueMonths = 5;
     const changed = await request.post("/api/methods", {
       data: {
         values: secondValues,
@@ -87,18 +102,25 @@ test("method versions, captured context/people and shared cycle selection preser
     });
     await page.goto(`/capabilities?cycle=${cycleId}`);
     await expect(
-      page
-        .getByRole("cell", { name: `1 ${values.levels[0].name}`, exact: true })
-        .first(),
+      page.getByRole("heading", { name: "Capabilities", exact: true }),
     ).toBeVisible();
+    await expect(page.getByRole("radiogroup")).toHaveCount(0);
     const cycle = await client.planningCycle.findUniqueOrThrow({
       where: { id: cycleId },
     });
     const dataset = cycle.dataset as {
-      methods: { id: string; values: { levels: { name: string }[] } };
+      methods: {
+        id: string;
+        values: { levels: { name: string }[]; reviewDueMonths: number };
+      };
     };
     expect(dataset.methods.id).toBe(first);
     expect(dataset.methods.values.levels[0].name).toBe(values.levels[0].name);
+    expect(dataset.methods.values.reviewDueMonths).toBe(2);
+    expect(
+      (await (await request.get("/api/methods")).json()).data.values
+        .reviewDueMonths,
+    ).toBe(3);
     await page
       .getByRole("navigation", { name: "Main navigation" })
       .getByRole("link", { name: "Business Context", exact: true })
@@ -124,7 +146,10 @@ test("method versions, captured context/people and shared cycle selection preser
     await page.goto("/settings");
     await expect(
       page.getByRole("textbox", { name: "Level 1 name", exact: true }),
-    ).toHaveValue("Changed live definition");
+    ).toHaveValue("Initial");
+    await expect(
+      page.getByRole("textbox", { name: "Level 1 name", exact: true }),
+    ).toHaveAttribute("readonly", "");
   } finally {
     if (cycleId) {
       await client.changeEvent.deleteMany({

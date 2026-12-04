@@ -1,3 +1,4 @@
+import { maturityLevels } from "@/lib/domain/maturity";
 import "server-only";
 import { cache } from "react";
 import { db } from "./db";
@@ -41,6 +42,8 @@ export async function saveMethods(
     if (input.revision !== (current?.id ?? defaultMethods.id))
       throw new HttpError(409, "Methods changed. Reload before saving.");
     const { revision, ...fields } = input;
+    if (JSON.stringify(fields.values.levels) !== JSON.stringify(maturityLevels))
+      throw new HttpError(400, "Use the approved maturity definitions");
     const record = await tx.planningMethodVersion.create({
       data: {
         ...fields,

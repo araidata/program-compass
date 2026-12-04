@@ -1,3 +1,5 @@
+import { componentsSchema } from "@/lib/domain/capability-assessment";
+import { SCALE_VERSION } from "@/lib/domain/maturity";
 import "server-only";
 import { loadMethods } from "./methods";
 import { defaultMethods, type Methods } from "@/lib/domain/methods";
@@ -48,6 +50,20 @@ export function toView(
 ): CapabilityView {
   return {
     methods,
+    archived: record.archived,
+    reassessmentRequired: record.reassessmentRequired,
+    primaryFunction: record.primaryFunction,
+    functionalOwner: record.functionalOwner,
+    supportingFunctions: record.supportingFunctions,
+    operationalOwner: record.operationalOwner,
+    coverage: record.coverage,
+    riskExposure: record.riskExposure,
+    planningPriority: record.planningPriority,
+    planningDecision: record.planningDecision,
+    businessRationale: record.businessRationale,
+    planningAction: record.planningAction,
+    lastReviewed: day(record.lastReviewed),
+    components: componentsSchema.parse(record.components),
     id: record.id,
     code: record.code,
     catalogue: record.catalogue,
@@ -82,9 +98,12 @@ export class SchemaPendingError extends Error {}
 const isMissingTable = (error: unknown) =>
   ["P2021", "P2022"].includes((error as { code?: string })?.code ?? "");
 
-export async function listCapabilities(): Promise<CapabilityView[]> {
+export async function listCapabilities(
+  archived = false,
+): Promise<CapabilityView[]> {
   try {
     const records = await db().capability.findMany({
+      where: { archived },
       include: capabilityInclude,
       orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
     });
@@ -100,9 +119,11 @@ export async function listCapabilities(): Promise<CapabilityView[]> {
  * Capabilities, or null when the database has not been migrated yet, so
  * pages can explain the pending update instead of failing.
  */
-export async function loadCapabilities(): Promise<CapabilityView[] | null> {
+export async function loadCapabilities(
+  archived = false,
+): Promise<CapabilityView[] | null> {
   try {
-    return await listCapabilities();
+    return await listCapabilities(archived);
   } catch (error) {
     if (error instanceof SchemaPendingError) return null;
     throw error;
@@ -174,13 +195,23 @@ export async function updateCapability(
       });
       if (!exists) throw new HttpError(400, "Invalid request");
     }
-    const { pillarKeys, targetDate, ...fields } = input;
+    const { pillarKeys, targetDate, lastReviewed, components, ...fields } =
+      input;
     const data: Prisma.CapabilityUncheckedUpdateInput = { ...fields };
+    if (components !== undefined) data.components = components;
+    if (lastReviewed !== undefined)
+      data.lastReviewed = lastReviewed
+        ? new Date(lastReviewed + "T00:00:00Z")
+        : null;
     if (targetDate !== undefined)
       data.targetDate = targetDate ? new Date(`${targetDate}T00:00:00Z`) : null;
     const rated = ratingFields.some((field) => field in input);
     if (rated) {
-      data.scaleVersion = methods.id;
+      if ("currentLevel" in input) {
+        data.scaleVersion = SCALE_VERSION;
+        data.reassessmentRequired = input.currentLevel == null;
+      }
+      if (lastReviewed === undefined) data.lastReviewed = new Date();
       const current =
         input.currentLevel !== undefined
           ? input.currentLevel

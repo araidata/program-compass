@@ -7,16 +7,17 @@ export const methodValuesSchema = z
       .array(
         z
           .object({
-            level: ordinal,
+            level: z.number().int().min(0).max(5),
             name: z.string().trim().min(1).max(60),
             definition: z.string().trim().min(1).max(1000),
           })
           .strict(),
       )
-      .length(5)
+      .min(5)
+      .max(6)
       .refine(
-        (v) => v.every((l, i) => l.level === i + 1),
-        "Preserve levels 1–5 in order",
+        (v) => v.every((l, i) => l.level === i + (v.length === 5 ? 1 : 0)),
+        "Preserve historical 1–5 or approved 0–5 levels in order",
       ),
     reviewDueMonths: z.number().int().min(1).max(120),
     reviewOverdueMonths: z.number().int().min(1).max(240),
@@ -70,13 +71,13 @@ export const defaultMethodValues: MethodValues = {
   licensingEscalation: 0,
 };
 export const defaultMethods: Methods = {
-  id: "provisional-1",
+  id: "strategic-maturity-2",
   values: defaultMethodValues,
   basis:
-    "Existing reference baseline; editable organizational planning estimates. Zero escalation means no assumed change, not a market forecast.",
-  effectiveDate: "2026-11-24",
+    "Owner-approved 0–5 capability maturity scale; editable organizational planning estimates. Zero escalation means no assumed change, not a market forecast.",
+  effectiveDate: "2026-12-03",
   provisional: true,
-  createdAt: "2026-11-24T00:00:00.000Z",
+  createdAt: "2026-12-03T00:00:00.000Z",
 };
 export const methodInput = z
   .object({

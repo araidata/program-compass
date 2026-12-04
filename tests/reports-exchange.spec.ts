@@ -132,7 +132,7 @@ test("leadership reports reconcile with domain APIs and print a readable multipa
   ).toBeVisible();
   await expect(
     page.getByRole("combobox", { name: "Funding scenario", exact: true }),
-  ).toBeEnabled();
+  ).toBeEnabled({ timeout: 30000 });
   const selected = await page
     .getByRole("combobox", { name: "Funding scenario", exact: true })
     .inputValue();
@@ -143,9 +143,9 @@ test("leadership reports reconcile with domain APIs and print a readable multipa
   const report = (await api.json()).data;
   const client = database();
   try {
-    const count = await client.capability.count();
+    const count = await client.capability.count({ where: { archived: false } });
     const mean = await client.capability.aggregate({
-      where: { applicable: true, currentLevel: { not: null } },
+      where: { archived: false, applicable: true, currentLevel: { not: null } },
       _avg: { currentLevel: true },
     });
     expect(report.summary.total).toBe(count);

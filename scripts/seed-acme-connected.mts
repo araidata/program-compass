@@ -1,4 +1,5 @@
 import { database } from "./database";
+import { legacyCapabilityCodes } from "../src/lib/domain/legacy-capability-codes";
 import { acmeCases, acmeObjectives, acmeTechnologies } from "./acme-content";
 import {
   assessmentValues,
@@ -154,11 +155,24 @@ try {
         select: { id: true, code: true },
       });
       const caps = (codes: readonly string[]) =>
-        codes.map((code) => {
-          const c = capabilities.find((c) => c.code === code);
-          if (!c) throw Error(`Capability ${code} missing`);
-          return { id: c.id };
-        });
+        [
+          ...new Set(
+            codes.map((code) => {
+              // The supplied source uses original catalogue codes. Preserve an
+              // existing retired SOC identity; on fresh installs, its monitoring
+              // responsibility belongs to Threat Detection & Monitoring.
+              const c =
+                (code === "RR.01"
+                  ? capabilities.find((c) => c.code === "legacy-30:RR.01")
+                  : undefined) ??
+                capabilities.find(
+                  (c) => c.code === (legacyCapabilityCodes[code] ?? code),
+                );
+              if (!c) throw Error(`Capability ${code} missing`);
+              return c.id;
+            }),
+          ),
+        ].map((id) => ({ id }));
       const pillars = await tx.pillar.findMany();
       const pillar = (key: string) => pillars.find((p) => p.key === key)!.id;
       const functions: Record<string, string> = {};

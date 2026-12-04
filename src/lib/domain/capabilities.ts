@@ -1,3 +1,4 @@
+import type { CapabilityComponent } from "./capability-assessment";
 /**
  * Capability assessment calculations. Pure and deterministic so they are tested
  * independently of React and the database (CALCULATION_METHODOLOGY.md).
@@ -23,6 +24,20 @@ export type IndicatorView = {
 };
 
 export type CapabilityView = {
+  archived?: boolean;
+  reassessmentRequired?: boolean;
+  primaryFunction?: string | null;
+  functionalOwner?: string | null;
+  supportingFunctions?: string[];
+  operationalOwner?: string;
+  coverage?: string | null;
+  riskExposure?: string;
+  planningPriority?: string;
+  planningDecision?: string;
+  businessRationale?: string | null;
+  planningAction?: string | null;
+  lastReviewed?: string | null;
+  components?: CapabilityComponent[];
   id: string;
   code: string;
   catalogue?: string;
@@ -72,11 +87,12 @@ function addMonths(date: Date, months: number): Date {
 }
 
 export function reviewStatus(
-  capability: Pick<CapabilityView, "assessedAt" | "methods">,
+  capability: Pick<CapabilityView, "assessedAt" | "methods" | "lastReviewed">,
   now: Date,
 ): ReviewStatus {
-  if (!capability.assessedAt) return "never";
-  const assessed = new Date(capability.assessedAt);
+  const reviewed = capability.lastReviewed ?? capability.assessedAt;
+  if (!reviewed) return "never";
+  const assessed = new Date(reviewed);
   if (
     addMonths(
       assessed,
@@ -136,6 +152,9 @@ export type Summary = {
   /** Sum of positive gaps: maturity levels still to close. */
   levelsToClose: number;
   meetsTarget: number;
+  exceedsTarget: number;
+  highRisk: number;
+  highPriority: number;
   noTarget: number;
   noOwner: number;
   reviewDue: number;
@@ -178,7 +197,14 @@ export function summarize(
     levelsToClose: gaps
       .filter((value) => value > 0)
       .reduce((sum, value) => sum + value, 0),
-    meetsTarget: gaps.filter((value) => value <= 0).length,
+    meetsTarget: gaps.filter((value) => value === 0).length,
+    exceedsTarget: gaps.filter((value) => value < 0).length,
+    highRisk: applicable.filter((c) =>
+      ["High", "Critical"].includes(c.riskExposure ?? ""),
+    ).length,
+    highPriority: applicable.filter((c) =>
+      ["High", "Critical"].includes(c.planningPriority ?? ""),
+    ).length,
     noTarget: applicable.filter((item) => item.targetLevel == null).length,
     noOwner: applicable.filter(
       (item) => !item.ownerPersonId && !item.accountableFunctionId,
@@ -202,20 +228,20 @@ export type Distribution = {
   noTarget: number;
 };
 
-/** Counts per level 1..5 (index 0 is level 1) for applicable capabilities. */
+/** Counts per level 0..5 (index equals level) for applicable capabilities. */
 export function distribution(
   capabilities: readonly CapabilityView[],
 ): Distribution {
-  const current = [0, 0, 0, 0, 0];
-  const target = [0, 0, 0, 0, 0];
+  const current = [0, 0, 0, 0, 0, 0];
+  const target = [0, 0, 0, 0, 0, 0];
   let unassessed = 0;
   let noTarget = 0;
   for (const item of capabilities) {
     if (!item.applicable) continue;
     if (item.currentLevel == null) unassessed += 1;
-    else current[item.currentLevel - 1] += 1;
+    else current[item.currentLevel] += 1;
     if (item.targetLevel == null) noTarget += 1;
-    else target[item.targetLevel - 1] += 1;
+    else target[item.targetLevel] += 1;
   }
   return { current, target, unassessed, noTarget };
 }

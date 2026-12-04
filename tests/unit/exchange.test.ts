@@ -63,6 +63,33 @@ test("relational parsing rejects duplicate identities, dangling references, auth
   assert.throws(() => parseBundle(version, meta), /schema\/version/);
   assert.throws(() => quoted('Person"; DROP TABLE User'), ExchangeError);
 });
+
+test("relational text arrays preserve supporting functions and reject nested or non-string values", () => {
+  const arrayMeta: TableMeta[] = [
+    {
+      name: "Capability",
+      columns: [
+        column("id"),
+        { ...column("supportingFunctions", "_text"), dataType: "ARRAY" },
+      ],
+      keys: ["id"],
+      references: [],
+    },
+  ];
+  const b: RelationalBundle = {
+    ...bundle(),
+    schemaHash: sha256(canonical(arrayMeta)),
+    tables: { Capability: [{ id: "c", supportingFunctions: ["SA&E", "GRC"] }] },
+  };
+  assert.deepEqual(
+    parseBundle(b, arrayMeta).tables.Capability[0].supportingFunctions,
+    ["SA&E", "GRC"],
+  );
+  for (const value of ["SA&E", [1], [["GRC"]]]) {
+    b.tables.Capability[0].supportingFunctions = value;
+    assert.throws(() => parseBundle(b, arrayMeta), /Invalid value type/);
+  }
+});
 test("import preview rejects stale and immutable replacements and shows actual changed fields", () => {
   const current = bundle(),
     incoming = bundle();

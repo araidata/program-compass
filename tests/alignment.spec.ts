@@ -198,8 +198,8 @@ test("framework observations, reviewed mappings and captured analytical denomina
         .evaluateAll((options) =>
           options.map((o) => (o as HTMLOptionElement).value),
         ),
-    ).toEqual(["", "1", "2", "3", "4", "5"]);
-    expect(await target.locator("option").count()).toBe(6);
+    ).toEqual(["", "0", "1", "2", "3", "4", "5"]);
+    expect(await target.locator("option").count()).toBe(7);
     expect(await owner.locator("option").allTextContents()).toEqual([
       "Unspecified",
       "IT Security",

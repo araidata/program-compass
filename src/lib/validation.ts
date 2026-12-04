@@ -1,3 +1,12 @@
+import {
+  coverageOptions,
+  riskOptions,
+  priorityOptions,
+  decisionOptions,
+  functionalOwners,
+  operationalOwners,
+  componentsSchema,
+} from "./domain/capability-assessment";
 import { z } from "zod";
 import { roles } from "./permissions";
 
@@ -40,7 +49,7 @@ export const listSchema = z.object({
   direction: z.enum(["asc", "desc"]).default("asc"),
 });
 
-const level = z.number().int().min(1).max(5).nullable();
+const level = z.number().int().min(0).max(5).nullable();
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -52,6 +61,25 @@ const isoDate = z
   });
 export const capabilityUpdateSchema = z
   .object({
+    name: z.string().trim().min(1).max(200),
+    groupCode: z.enum(["GV", "ID", "PR", "DE", "RR"]),
+    primaryFunction: z
+      .enum(functionalOwners.filter((o) => o !== "Shared ownership"))
+      .nullable(),
+    functionalOwner: z.enum(functionalOwners).nullable(),
+    supportingFunctions: z
+      .array(z.enum(functionalOwners.filter((o) => o !== "Shared ownership")))
+      .max(6)
+      .refine((v) => new Set(v).size === v.length),
+    operationalOwner: z.enum(operationalOwners),
+    coverage: z.enum(coverageOptions.map((o) => o.value)).nullable(),
+    riskExposure: z.enum(riskOptions.map((o) => o.value)),
+    planningPriority: z.enum(priorityOptions.map((o) => o.value)),
+    planningDecision: z.enum(decisionOptions.map((o) => o.value)),
+    businessRationale: z.string().trim().max(4000).nullable(),
+    planningAction: z.string().trim().max(4000).nullable(),
+    lastReviewed: isoDate.nullable(),
+    components: componentsSchema,
     currentLevel: level,
     targetLevel: level,
     applicable: z.boolean(),

@@ -29,6 +29,10 @@ async function restore(
     targetLevel: number | null;
     assessedAt: Date | null;
     assessedById: string | null;
+    lastReviewed: Date | null;
+    scaleVersion: string;
+    reassessmentRequired: boolean;
+    updatedAt: Date;
   },
 ) {
   const client = database();
@@ -40,6 +44,10 @@ async function restore(
         targetLevel: data.targetLevel,
         assessedAt: data.assessedAt,
         assessedById: data.assessedById,
+        lastReviewed: data.lastReviewed,
+        scaleVersion: data.scaleVersion,
+        reassessmentRequired: data.reassessmentRequired,
+        updatedAt: data.updatedAt,
       },
     });
     // Remove only history for the topic this fixture changed.
@@ -64,18 +72,16 @@ async function restore(
   }
 }
 
-test("catalogue is loaded with 30 topics and 60 KPIs", async ({ page }) => {
+test("catalogue has 44 capabilities and no KPI assessment interface", async ({
+  page,
+}) => {
   await login(page);
   await page.goto("/capabilities?view=gaps");
-  await expect(
-    page.getByRole("heading", { name: "Capabilities", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByText("30 of 30 topics")).toBeVisible();
-  await page.goto("/capabilities?view=performance");
-  await expect(
-    page.getByRole("tab", { name: "KPI performance" }),
-  ).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("tbody tr")).toHaveCount(60);
+  await expect(page.getByText("44 of 44 topics")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "KPI performance" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("columnheader", { name: /KPI/ })).toHaveCount(0);
 });
 
 test("keyboard rating autosaves, survives reload and records history", async ({
@@ -107,7 +113,9 @@ test("keyboard rating autosaves, survives reload and records history", async ({
       .first()
       .click();
     const panel = page.getByRole("dialog");
-    await expect(panel.getByRole("heading", { name: "History" })).toBeVisible();
+    await expect(
+      panel.getByRole("heading", { name: "Live record history" }),
+    ).toBeVisible();
     await expect(
       panel.getByText(new RegExp(`current → ${next}`)),
     ).toBeVisible();
@@ -158,7 +166,7 @@ test("assessment API enforces roles, validation and KPI rules", async ({
   }
   for (const data of [
     { currentLevel: 6 },
-    { currentLevel: 0 },
+    { currentLevel: -1 },
     {},
     { assessedById: "x" },
     { targetDate: "2027-02-30" },
@@ -330,32 +338,28 @@ test("setting a target does not make an old assessment look current", async ({
   }
 });
 
-test("KPI filters survive reload and exports match the displayed rows", async ({
+test("capability filters survive reload and exports contain independent planning dimensions", async ({
   page,
 }) => {
   await login(page);
-  await page.goto("/capabilities?view=performance");
-  await page
-    .getByRole("group", { name: "KPI status" })
-    .getByRole("button", { name: "No data", exact: true })
-    .click();
-  await expect(page).toHaveURL(/kpiStatus=missing/);
+  await page.goto("/capabilities?group=GV&view=gaps");
   await page.reload();
-  await expect(
-    page.getByRole("button", { name: "No data", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  const count = await page
-    .locator("tbody tr")
-    .filter({ hasNotText: "No KPIs match" })
-    .count();
+  await expect(page.getByText("9 of 44 topics")).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
   const stream = await (await download).createReadStream();
   let csv = "";
   for await (const chunk of stream!) csv += chunk.toString();
-  expect(csv.split("\r\n")).toHaveLength(count + 1);
-  expect(csv).toContain('"Data source"');
-  expect(csv).toContain('"Measured"');
+  expect(csv.split("\r\n")).toHaveLength(10);
+  for (const field of [
+    "Coverage",
+    "Risk exposure",
+    "Planning priority",
+    "Planning decision",
+    "Business rationale",
+  ])
+    expect(csv).toContain(field);
+  expect(csv).not.toContain("KPI 1");
 });
 
 test("open access saves without canonical Origin restrictions", async ({

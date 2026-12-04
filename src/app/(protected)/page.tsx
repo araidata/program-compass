@@ -186,7 +186,7 @@ export default async function Overview({
             <Stat
               label="Deficiencies"
               value={deficient.length}
-              detail="Assessed at level 1 or 2"
+              detail="Assessed at level 0, 1 or 2"
               tone={deficient.length ? "bad" : "neutral"}
               href={to("view=analysis")}
             />
@@ -209,7 +209,10 @@ export default async function Overview({
                     ? "warn"
                     : "neutral"
               }
-              href={to("view=performance")}
+              href={withScope(
+                `/reports?pack=management${cycle ? `&cycle=${cycle.id}` : ""}#report-kpis`,
+                scope,
+              )}
             />
             <Stat
               label="Review due"

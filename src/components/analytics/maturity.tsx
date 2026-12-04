@@ -4,12 +4,12 @@ import { levelFill, levelInk } from "@/lib/domain/maturity";
 import { useMethods } from "@/components/planning/method-provider";
 export { levelFill, levelInk } from "@/lib/domain/maturity";
 
-const position = (level: number) => ((level - 1) / 4) * 100;
+const position = (level: number) => (level / 5) * 100;
 const show = (value: number) =>
   Number.isInteger(value) ? String(value) : value.toFixed(1);
 
 /**
- * Current-to-target maturity on the 1–5 scale. Filled dot is the assessed
+ * Current-to-target maturity on the 0–5 scale. Filled dot is the assessed
  * level, the dark tick is the target, the band between them is the gap.
  * Always paired with an accessible text label.
  */
@@ -43,7 +43,7 @@ export function MaturityTrack({
       <div role="img" aria-label={label} title={label} className="relative h-4">
         <div className="absolute inset-x-1.5 top-1/2 h-1 -translate-y-1/2 rounded-full bg-track" />
         <div className="absolute inset-x-1.5 top-1/2 -translate-y-1/2">
-          {[1, 2, 3, 4, 5].map((tick) => (
+          {[0, 1, 2, 3, 4, 5].map((tick) => (
             <span
               key={tick}
               className="absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border"
@@ -81,7 +81,7 @@ export function MaturityTrack({
       </div>
       {showScale ? (
         <div className="relative mx-1.5 mt-0.5 h-3 text-[10px] text-muted-foreground tabular">
-          {[1, 2, 3, 4, 5].map((tick) => (
+          {[0, 1, 2, 3, 4, 5].map((tick) => (
             <span
               key={tick}
               className="absolute -translate-x-1/2"
@@ -133,7 +133,7 @@ export function LevelChip({
 export function MaturityLegend({ className }: { className?: string }) {
   const { levels: maturityLevels } = useMethods();
   return (
-    <dl className={cn("grid gap-2 sm:grid-cols-5", className)}>
+    <dl className={cn("grid gap-2 sm:grid-cols-6", className)}>
       {maturityLevels.map((entry) => (
         <div key={entry.level} className="flex gap-2">
           <dt className="shrink-0">
@@ -151,7 +151,7 @@ export function MaturityLegend({ className }: { className?: string }) {
   );
 }
 
-/** Stacked distribution across levels 1–5 plus unassessed. */
+/** Stacked distribution across levels 0–5 plus unassessed. */
 export function DistributionBar({
   counts,
   unassessed,
@@ -165,10 +165,10 @@ export function DistributionBar({
   const total = counts.reduce((sum, value) => sum + value, 0) + unassessed;
   const segments = [
     ...counts.map((count, index) => ({
-      key: `l${index + 1}`,
+      key: `l${index}`,
       count,
-      className: levelFill[index + 1],
-      name: `${index + 1} ${levelName(index + 1)}`,
+      className: levelFill[index],
+      name: `${index} ${levelName(index)}`,
     })),
     {
       key: "none",

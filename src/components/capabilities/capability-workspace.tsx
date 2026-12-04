@@ -20,15 +20,12 @@ import {
   summarize,
   type CapabilityView,
   type IndicatorView,
-  performanceRows,
-  type IndicatorStatus,
   type QuickFilter,
 } from "@/lib/domain/capabilities";
 import { displayGroups } from "@/lib/domain/catalogue";
 import { useMethods } from "@/components/planning/method-provider";
 import { AssessmentView } from "./assessment-view";
 import { GapsView } from "./gaps-view";
-import { PerformanceView } from "./performance-view";
 import { AnalysisView } from "./analysis-view";
 import { CardsView } from "./cards-view";
 import { CapabilityPanel, type FunctionGroup } from "./capability-panel";
@@ -37,7 +34,6 @@ export const views = [
   { id: "assessment", label: "Assessment" },
   { id: "cards", label: "Cards" },
   { id: "gaps", label: "Targets and gaps" },
-  { id: "performance", label: "KPI performance" },
   { id: "analysis", label: "Analysis" },
 ] as const;
 type ViewId = (typeof views)[number]["id"];
@@ -51,6 +47,20 @@ export type SaveState =
 export type CapabilityPatch = Partial<
   Pick<
     CapabilityView,
+    | "name"
+    | "groupCode"
+    | "primaryFunction"
+    | "functionalOwner"
+    | "supportingFunctions"
+    | "operationalOwner"
+    | "coverage"
+    | "riskExposure"
+    | "planningPriority"
+    | "planningDecision"
+    | "businessRationale"
+    | "planningAction"
+    | "lastReviewed"
+    | "components"
     | "currentLevel"
     | "targetLevel"
     | "applicable"
@@ -106,6 +116,7 @@ function csvCell(value: unknown) {
 
 export function CapabilityWorkspace({
   initial,
+  archived = [],
   synthetic,
   functions,
   people,
@@ -113,13 +124,15 @@ export function CapabilityWorkspace({
   now: nowIso,
 }: {
   initial: CapabilityView[];
+  archived?: CapabilityView[];
   synthetic: boolean;
   functions: FunctionGroup[];
   people: { id: string; name: string }[];
   canEdit: boolean;
   now: string;
 }) {
-  const { levelName, id: methodId } = useMethods();
+  const { levelName } = useMethods();
+  const methodId = "strategic-maturity-2";
   const now = useMemo(() => new Date(nowIso), [nowIso]);
   const router = useRouter();
   const pathname = usePathname();
@@ -131,13 +144,6 @@ export function CapabilityWorkspace({
   const pending = useRef(0);
   const versions = useRef(new Map<string, number>());
   const confirmed = useRef(new Map(initial.map((item) => [item.id, item])));
-  const confirmedIndicators = useRef(
-    new Map(
-      initial.flatMap((item) =>
-        item.indicators.map((kpi) => [kpi.id, kpi] as const),
-      ),
-    ),
-  );
   const enqueueRequest = useCallback(
     <T,>(url: string, method: string, body?: unknown) => {
       pending.current += 1;
@@ -170,15 +176,6 @@ export function CapabilityWorkspace({
   const group = params.get("group") ?? "";
   const query = params.get("q") ?? "";
   const selectedId = params.get("topic");
-  const kpiStatus = (
-    ["fail", "at-risk", "missing", "pass"].includes(
-      params.get("kpiStatus") ?? "",
-    )
-      ? params.get("kpiStatus")
-      : "all"
-  ) as "all" | IndicatorStatus;
-  const worstFirst = params.get("worst") === "1";
-
   const setParams = useCallback(
     (updates: Record<string, string | null>) => {
       const next = new URLSearchParams(params.toString());
@@ -210,14 +207,12 @@ export function CapabilityWorkspace({
         (!group || item.groupCode === group) &&
         (!needle ||
           item.name.toLowerCase().includes(needle) ||
-          item.code.toLowerCase().includes(needle) ||
-          item.indicators.some((kpi) =>
-            kpi.name.toLowerCase().includes(needle),
-          )),
+          item.code.toLowerCase().includes(needle)),
     );
   }, [scoped, filter, group, query, now]);
 
-  const selected = items.find((item) => item.id === selectedId) ?? null;
+  const selected =
+    [...items, ...archived].find((item) => item.id === selectedId) ?? null;
   const open = useCallback(
     (id: string | null) => setParams({ topic: id }),
     [setParams],
@@ -270,106 +265,8 @@ export function CapabilityWorkspace({
     [items, handleFailure, enqueueRequest, saved],
   );
 
-  const replaceIndicator = useCallback(
-    (capabilityId: string, map: (list: IndicatorView[]) => IndicatorView[]) =>
-      setItems((list) =>
-        list.map((item) =>
-          item.id === capabilityId
-            ? { ...item, indicators: map(item.indicators) }
-            : item,
-        ),
-      ),
-    [],
-  );
-
-  const updateIndicator = useCallback(
-    async (
-      capabilityId: string,
-      indicatorId: string,
-      patch: IndicatorPatch,
-    ) => {
-      const owner = items.find((item) => item.id === capabilityId);
-      const before = owner?.indicators.find((kpi) => kpi.id === indicatorId);
-      if (!before) return false;
-      const version = (versions.current.get(indicatorId) ?? 0) + 1;
-      versions.current.set(indicatorId, version);
-      replaceIndicator(capabilityId, (list) =>
-        list.map((kpi) =>
-          kpi.id === indicatorId ? { ...kpi, ...patch } : kpi,
-        ),
-      );
-      setSave({ state: "saving" });
-      const result = await enqueueRequest<IndicatorView>(
-        `/api/indicators/${indicatorId}`,
-        "PATCH",
-        patch,
-      );
-      if (result.ok) {
-        confirmedIndicators.current.set(indicatorId, result.data);
-        if (versions.current.get(indicatorId) !== version) return true;
-        replaceIndicator(capabilityId, (list) =>
-          list.map((kpi) => (kpi.id === indicatorId ? result.data : kpi)),
-        );
-        saved();
-        return true;
-      }
-      if (versions.current.get(indicatorId) === version)
-        replaceIndicator(capabilityId, (list) =>
-          list.map((kpi) =>
-            kpi.id === indicatorId
-              ? confirmedIndicators.current.get(indicatorId)!
-              : kpi,
-          ),
-        );
-      handleFailure(result);
-      return false;
-    },
-    [items, replaceIndicator, handleFailure, enqueueRequest, saved],
-  );
-
-  const createIndicator = useCallback(
-    async (
-      capabilityId: string,
-      body: Omit<IndicatorView, "id" | "catalogueKey">,
-    ) => {
-      setSave({ state: "saving" });
-      const result = await enqueueRequest<IndicatorView>(
-        `/api/capabilities/${capabilityId}/indicators`,
-        "POST",
-        body,
-      );
-      if (result.ok) {
-        confirmedIndicators.current.set(result.data.id, result.data);
-        replaceIndicator(capabilityId, (list) => [...list, result.data]);
-        saved();
-        return true;
-      }
-      handleFailure(result);
-      return false;
-    },
-    [replaceIndicator, handleFailure, enqueueRequest, saved],
-  );
-
-  const deleteIndicator = useCallback(
-    async (capabilityId: string, indicatorId: string) => {
-      setSave({ state: "saving" });
-      const result = await enqueueRequest<{ id: string }>(
-        `/api/indicators/${indicatorId}`,
-        "DELETE",
-        {},
-      );
-      if (result.ok) {
-        replaceIndicator(capabilityId, (list) =>
-          list.filter((kpi) => kpi.id !== indicatorId),
-        );
-        saved();
-      } else handleFailure(result);
-    },
-    [replaceIndicator, handleFailure, enqueueRequest, saved],
-  );
-
   function exportCsv() {
-    let header = [
+    const header = [
       "Code",
       "Topic",
       "Group",
@@ -386,14 +283,18 @@ export function CapabilityWorkspace({
       "Accountable person",
       "Accountable function",
       "Data source",
-      ...Array.from(
-        {
-          length: Math.max(0, ...visible.map((item) => item.indicators.length)),
-        },
-        (_, index) => [`KPI ${index + 1}`, `KPI ${index + 1} value`],
-      ).flat(),
+      "Coverage",
+      "Risk exposure",
+      "Planning priority",
+      "Planning decision",
+      "Business rationale",
+      "Planning action",
+      "Functional owner",
+      "Supporting functions",
+      "Operational owner",
+      "Last reviewed",
     ];
-    let rows: unknown[][] = visible.map((item) => [
+    const rows: unknown[][] = visible.map((item) => [
       item.code,
       item.name,
       displayGroups.find((entry) => entry.code === item.groupCode)?.name,
@@ -410,41 +311,17 @@ export function CapabilityWorkspace({
       item.ownerPersonName,
       item.accountableFunctionName,
       synthetic ? "Contains synthetic demo data" : "Recorded assessments",
-      ...Array.from({ length: (header.length - 16) / 2 }, (_, index) => [
-        item.indicators[index]?.name,
-        item.indicators[index]?.value,
-      ]).flat(),
+      item.coverage,
+      item.riskExposure,
+      item.planningPriority,
+      item.planningDecision,
+      item.businessRationale,
+      item.planningAction,
+      item.functionalOwner,
+      item.supportingFunctions?.join("; "),
+      item.operationalOwner,
+      item.lastReviewed,
     ]);
-    if (view === "performance") {
-      header = [
-        "Code",
-        "Topic",
-        "KPI",
-        "Value",
-        "Unit",
-        "Direction",
-        "Pass boundary",
-        "Fail boundary",
-        "Status",
-        "Measured",
-        "Data source",
-      ];
-      rows = performanceRows(visible, kpiStatus, worstFirst).map(
-        ({ item, kpi, status }) => [
-          item.code,
-          item.name,
-          kpi.name,
-          kpi.value,
-          kpi.unit,
-          kpi.direction,
-          kpi.passThreshold,
-          kpi.failThreshold,
-          status,
-          kpi.measuredAt,
-          synthetic ? "Contains synthetic demo data" : "Recorded assessments",
-        ],
-      );
-    }
     const csv = [header, ...rows]
       .map((row) => row.map(csvCell).join(","))
       .join("\r\n");
@@ -461,7 +338,7 @@ export function CapabilityWorkspace({
   const toggleFilter = (next: QuickFilter) =>
     setParams({
       filter: filter === next ? null : next,
-      view: view === "performance" || view === "analysis" ? null : view,
+      view: view === "analysis" ? null : view,
     });
 
   return (
@@ -528,29 +405,10 @@ export function CapabilityWorkspace({
           active={filter === "below"}
         />
         <Stat
-          label="KPIs passing"
-          value={
-            <>
-              {summary.indicators.pass}
-              <span className="text-sm font-normal text-muted-foreground">
-                {" "}
-                / {summary.indicators.total}
-              </span>
-            </>
-          }
-          detail={`${summary.indicators.atRisk} at risk · ${summary.indicators.fail} fail · ${summary.indicators.missing} no data`}
-          tone={
-            summary.indicators.fail
-              ? "bad"
-              : summary.indicators.atRisk
-                ? "warn"
-                : "neutral"
-          }
-          onSelect={() => setParams({ view: "performance", filter: null })}
-          active={view === "performance"}
-        >
-          <KpiMix summary={summary.indicators} />
-        </Stat>
+          label="High / Critical risk"
+          value={summary.highRisk}
+          detail={String(summary.highPriority) + " High / Critical priority"}
+        />
         <Stat
           label="Review due"
           value={summary.reviewDue + summary.reviewOverdue}
@@ -617,7 +475,7 @@ export function CapabilityWorkspace({
       {view !== "analysis" ? (
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative">
-            <span className="sr-only">Search topics and KPIs</span>
+            <span className="sr-only">Search capabilities</span>
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -626,7 +484,7 @@ export function CapabilityWorkspace({
               type="search"
               defaultValue={query}
               onChange={(event) => setParams({ q: event.target.value })}
-              placeholder="Search topics and KPIs"
+              placeholder="Search capabilities"
               className="h-8 w-60 rounded-md border bg-card pl-8 pr-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </label>
@@ -646,7 +504,7 @@ export function CapabilityWorkspace({
               </option>
             ))}
           </select>
-          {view !== "performance" ? (
+          {true ? (
             <div
               role="group"
               aria-label="Quick filters"
@@ -692,71 +550,45 @@ export function CapabilityWorkspace({
       {view === "gaps" ? (
         <GapsView items={visible} now={now} onOpen={open} />
       ) : null}
-      {view === "performance" ? (
-        <PerformanceView
-          items={visible}
-          canEdit={canEdit}
-          onOpen={open}
-          onUpdate={updateIndicator}
-          status={kpiStatus}
-          worstFirst={worstFirst}
-          onStatus={(status) =>
-            setParams({ kpiStatus: status === "all" ? null : status })
-          }
-          onWorstFirst={(worst) => setParams({ worst: worst ? "1" : null })}
-        />
-      ) : null}
       {view === "analysis" ? (
         <AnalysisView items={scoped} enterprise={!scope} onOpen={open} />
       ) : null}
 
+      {archived.length > 0 && (
+        <details className="rounded border bg-card p-3 text-xs">
+          <summary className="cursor-pointer">
+            Preserved legacy records ({archived.length})
+          </summary>
+          <p className="my-2 text-muted-foreground">
+            These retired catalogue records retain their history and
+            relationships. They are excluded from current assessment totals.
+            Review their links in the connected planning and framework
+            workspaces.
+          </p>
+          {archived
+            .filter((c) => !scope || c.pillarKeys.includes(scope.id))
+            .map((c) => (
+              <button
+                type="button"
+                key={c.id}
+                className="block text-link underline"
+                onClick={() => open(c.id)}
+              >
+                {c.name}
+              </button>
+            ))}
+        </details>
+      )}
       <CapabilityPanel
         capability={selected}
         functions={functions}
         people={people}
-        canEdit={canEdit}
+        canEdit={canEdit && !selected?.archived}
         now={now}
         onClose={() => open(null)}
         onUpdate={update}
-        onUpdateIndicator={updateIndicator}
-        onCreateIndicator={createIndicator}
-        onDeleteIndicator={deleteIndicator}
       />
     </div>
-  );
-}
-
-function KpiMix({
-  summary,
-}: {
-  summary: {
-    total: number;
-    pass: number;
-    atRisk: number;
-    fail: number;
-    missing: number;
-  };
-}) {
-  if (summary.total === 0) return null;
-  const parts = [
-    { key: "pass", count: summary.pass, className: "bg-status-good" },
-    { key: "risk", count: summary.atRisk, className: "bg-status-warn" },
-    { key: "fail", count: summary.fail, className: "bg-status-bad" },
-    { key: "none", count: summary.missing, className: "bg-status-none/50" },
-  ].filter((part) => part.count > 0);
-  return (
-    <span
-      aria-hidden="true"
-      className="flex h-1 gap-px overflow-hidden rounded-full"
-    >
-      {parts.map((part) => (
-        <span
-          key={part.key}
-          className={part.className}
-          style={{ flexGrow: part.count }}
-        />
-      ))}
-    </span>
   );
 }
 

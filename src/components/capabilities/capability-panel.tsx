@@ -1,15 +1,13 @@
 "use client";
+import { FrameworkLinks } from "./framework-links";
 
 import { useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
-import { KpiBand } from "@/components/analytics/kpi-band";
 import {
   LevelChip,
   MaturityLegend,
@@ -20,23 +18,13 @@ import { groupName } from "@/lib/domain/catalogue";
 import { levelName as defaultLevelName } from "@/lib/domain/maturity";
 import { useHistorical } from "@/components/planning/historical-provider";
 import { useMethods } from "@/components/planning/method-provider";
-import {
-  gap,
-  type CapabilityView,
-  type IndicatorView,
-} from "@/lib/domain/capabilities";
+import { gap, type CapabilityView } from "@/lib/domain/capabilities";
 import { PlanningLinks } from "./planning-links";
 import { ContextLinks } from "./context-links";
 import { RatingInput } from "./rating-input";
-import {
-  GapValue,
-  IndicatorBadge,
-  PillarDots,
-  ReviewBadge,
-  indicatorRule,
-} from "./format";
-import { KpiValueInput } from "./performance-view";
-import type { CapabilityPatch, IndicatorPatch } from "./capability-workspace";
+import { GapValue, PillarDots, ReviewBadge } from "./format";
+import { AssessmentFields } from "./assessment-fields";
+import type { CapabilityPatch } from "./capability-workspace";
 
 export type FunctionGroup = {
   key: string;
@@ -68,6 +56,11 @@ const fieldLabels: Record<string, string> = {
 
 function describe(entry: HistoryEntry, levelName = defaultLevelName): string {
   const d = entry.details;
+  if (entry.action === "catalogue.revised") {
+    const before = d.before as Record<string, unknown> | undefined;
+    if (before)
+      return `Catalogue revision: previous ${before.code} ${before.name}; current ${before.currentLevel ?? "Not Assessed"}, target ${before.targetLevel ?? "Not Assessed"}; scale ${before.scaleVersion}. ${before.rationale ?? ""} ${d.reassessmentRequired ? "Manual reassessment required." : "Assessment retained."}`;
+  }
   if (entry.action === "catalogue.seeded")
     return `Added from catalogue ${String(d.catalogue ?? "")}`;
   if (entry.action.startsWith("indicator.")) {
@@ -174,9 +167,6 @@ export function CapabilityPanel({
   now,
   onClose,
   onUpdate,
-  onUpdateIndicator,
-  onCreateIndicator,
-  onDeleteIndicator,
 }: {
   capability: CapabilityView | null;
   functions: FunctionGroup[];
@@ -185,16 +175,6 @@ export function CapabilityPanel({
   now: Date;
   onClose: () => void;
   onUpdate: (id: string, patch: CapabilityPatch) => void;
-  onUpdateIndicator: (
-    capabilityId: string,
-    indicatorId: string,
-    patch: IndicatorPatch,
-  ) => Promise<boolean>;
-  onCreateIndicator: (
-    capabilityId: string,
-    body: Omit<IndicatorView, "id" | "catalogueKey">,
-  ) => Promise<boolean>;
-  onDeleteIndicator: (capabilityId: string, indicatorId: string) => void;
 }) {
   return (
     <Sheet
@@ -214,11 +194,6 @@ export function CapabilityPanel({
             canEdit={canEdit}
             now={now}
             onUpdate={(patch) => onUpdate(capability.id, patch)}
-            onUpdateIndicator={(id, patch) =>
-              onUpdateIndicator(capability.id, id, patch)
-            }
-            onCreateIndicator={(body) => onCreateIndicator(capability.id, body)}
-            onDeleteIndicator={(id) => onDeleteIndicator(capability.id, id)}
           />
         ) : null}
       </SheetContent>
@@ -233,9 +208,6 @@ function PanelBody({
   canEdit,
   now,
   onUpdate,
-  onUpdateIndicator,
-  onCreateIndicator,
-  onDeleteIndicator,
 }: {
   capability: CapabilityView;
   functions: FunctionGroup[];
@@ -243,11 +215,6 @@ function PanelBody({
   canEdit: boolean;
   now: Date;
   onUpdate: (patch: CapabilityPatch) => void;
-  onUpdateIndicator: (id: string, patch: IndicatorPatch) => Promise<boolean>;
-  onCreateIndicator: (
-    body: Omit<IndicatorView, "id" | "catalogueKey">,
-  ) => Promise<boolean>;
-  onDeleteIndicator: (id: string) => void;
 }) {
   const historical = useHistorical();
   const { levelName } = useMethods();
@@ -255,6 +222,18 @@ function PanelBody({
   const [showLegend, setShowLegend] = useState(false);
   const version = JSON.stringify([
     item.assessedAt,
+    item.lastReviewed,
+    item.components,
+    item.coverage,
+    item.riskExposure,
+    item.planningPriority,
+    item.planningDecision,
+    item.functionalOwner,
+    item.operationalOwner,
+    item.businessRationale,
+    item.planningAction,
+    item.name,
+    item.description,
     item.indicators,
     item.reviewState,
     item.rationale,
@@ -563,28 +542,9 @@ function PanelBody({
         </div>
       </Section>
 
-      <Section title={`Operational KPIs (${item.indicators.length})`}>
-        <ul className="space-y-3">
-          {item.indicators.map((kpi) => (
-            <IndicatorRow
-              key={kpi.id}
-              indicator={kpi}
-              canEdit={canEdit}
-              onUpdate={(patch) => onUpdateIndicator(kpi.id, patch)}
-              onDelete={() => onDeleteIndicator(kpi.id)}
-            />
-          ))}
-        </ul>
-        {canEdit ? <NewIndicator onCreate={onCreateIndicator} /> : null}
-      </Section>
+      <AssessmentFields item={item} disabled={disabled} onUpdate={onUpdate} />
 
-      <Section title="Framework references">
-        <p className="text-xs text-muted-foreground">
-          NIST CSF 2.0 and CJIS Security Policy 6.0 mappings appear here once
-          the authoritative framework references are loaded. A topic is assessed
-          once and shared across every requirement it maps to.
-        </p>
-      </Section>
+      <FrameworkLinks capabilityId={item.id} />
 
       <Section
         title={historical ? "Captured record history" : "Live record history"}
@@ -619,247 +579,5 @@ function PanelBody({
         )}
       </Section>
     </div>
-  );
-}
-
-function IndicatorRow({
-  indicator,
-  canEdit,
-  onUpdate,
-  onDelete,
-}: {
-  indicator: IndicatorView;
-  canEdit: boolean;
-  onUpdate: (patch: IndicatorPatch) => Promise<boolean>;
-  onDelete: () => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [pass, setPass] = useState(String(indicator.passThreshold));
-  const [fail, setFail] = useState(String(indicator.failThreshold));
-  return (
-    <li className="rounded-md border px-3 py-2.5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[13px] font-medium">{indicator.name}</p>
-          <p className="text-[11px] text-muted-foreground tabular">
-            {indicatorRule(indicator)} ·{" "}
-            {indicator.direction === "higher"
-              ? "higher is better"
-              : "lower is better"}
-            {indicator.catalogueKey
-              ? ` · ${indicator.catalogueKey}`
-              : " · local KPI"}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {canEdit ? (
-            <KpiValueInput
-              indicator={indicator}
-              label={`${indicator.name} value`}
-              onSave={onUpdate}
-            />
-          ) : (
-            <span className="text-[13px] tabular">
-              {indicator.value ?? "—"}
-            </span>
-          )}
-          <span className="w-16">
-            <IndicatorBadge indicator={indicator} />
-          </span>
-        </div>
-      </div>
-      <KpiBand indicator={indicator} className="mt-2" />
-      <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
-        <span>
-          {indicator.measuredAt
-            ? `Measured ${indicator.measuredAt}`
-            : "No measurement recorded"}
-        </span>
-        {canEdit ? (
-          <span className="flex items-center gap-3">
-            <button
-              type="button"
-              className="text-link hover:underline"
-              onClick={() => setEditing((value) => !value)}
-              aria-expanded={editing}
-            >
-              {editing ? "Close" : "Edit boundaries"}
-            </button>
-            {indicator.catalogueKey ? null : (
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 text-destructive hover:underline"
-                onClick={onDelete}
-              >
-                <Trash2 aria-hidden="true" className="size-3" />
-                Delete
-              </button>
-            )}
-          </span>
-        ) : null}
-      </div>
-      {editing ? (
-        <form
-          className="mt-2 flex items-end gap-2"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            if (
-              await onUpdate({
-                passThreshold: Number(pass),
-                failThreshold: Number(fail),
-              })
-            )
-              setEditing(false);
-          }}
-        >
-          <Field
-            label={`Pass ${indicator.direction === "higher" ? "at or above" : "at or below"}`}
-          >
-            <input
-              value={pass}
-              onChange={(event) => setPass(event.target.value)}
-              inputMode="decimal"
-              required
-              className="form-input h-7 w-24 py-0 text-[13px]"
-            />
-          </Field>
-          <Field
-            label={`Fail ${indicator.direction === "higher" ? "below" : "above"}`}
-          >
-            <input
-              value={fail}
-              onChange={(event) => setFail(event.target.value)}
-              inputMode="decimal"
-              required
-              className="form-input h-7 w-24 py-0 text-[13px]"
-            />
-          </Field>
-          <Button type="submit" size="sm" variant="outline">
-            Save
-          </Button>
-        </form>
-      ) : null}
-    </li>
-  );
-}
-
-function NewIndicator({
-  onCreate,
-}: {
-  onCreate: (
-    body: Omit<IndicatorView, "id" | "catalogueKey">,
-  ) => Promise<boolean>;
-}) {
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({
-    name: "",
-    unit: "%",
-    direction: "higher" as "higher" | "lower",
-    pass: "",
-    fail: "",
-  });
-  if (!open)
-    return (
-      <Button
-        variant="ghost"
-        size="sm"
-        className="mt-2 text-link"
-        onClick={() => setOpen(true)}
-      >
-        <Plus aria-hidden="true" />
-        Add local KPI
-      </Button>
-    );
-  return (
-    <form
-      className="mt-3 grid grid-cols-2 gap-3 rounded-md border bg-muted/30 p-3"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const ok = await onCreate({
-          name: form.name,
-          unit: form.unit,
-          direction: form.direction,
-          passThreshold: Number(form.pass),
-          failThreshold: Number(form.fail),
-          value: null,
-          measuredAt: null,
-        });
-        if (ok) {
-          setOpen(false);
-          setForm({
-            name: "",
-            unit: "%",
-            direction: "higher",
-            pass: "",
-            fail: "",
-          });
-        }
-      }}
-    >
-      <Field label="KPI name" wide>
-        <input
-          required
-          maxLength={120}
-          value={form.name}
-          onChange={(event) => setForm({ ...form, name: event.target.value })}
-          className="form-input h-8 py-0 text-[13px]"
-        />
-      </Field>
-      <Field label="Favourable direction">
-        <select
-          value={form.direction}
-          onChange={(event) =>
-            setForm({
-              ...form,
-              direction: event.target.value as "higher" | "lower",
-            })
-          }
-          className={selectClass}
-        >
-          <option value="higher">Higher is better</option>
-          <option value="lower">Lower is better</option>
-        </select>
-      </Field>
-      <Field label="Unit">
-        <input
-          required
-          maxLength={30}
-          value={form.unit}
-          onChange={(event) => setForm({ ...form, unit: event.target.value })}
-          className="form-input h-8 py-0 text-[13px]"
-        />
-      </Field>
-      <Field label="Pass boundary">
-        <input
-          required
-          inputMode="decimal"
-          value={form.pass}
-          onChange={(event) => setForm({ ...form, pass: event.target.value })}
-          className="form-input h-8 py-0 text-[13px]"
-        />
-      </Field>
-      <Field label="Fail boundary">
-        <input
-          required
-          inputMode="decimal"
-          value={form.fail}
-          onChange={(event) => setForm({ ...form, fail: event.target.value })}
-          className="form-input h-8 py-0 text-[13px]"
-        />
-      </Field>
-      <div className="col-span-2 flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => setOpen(false)}
-        >
-          Cancel
-        </Button>
-        <Button type="submit" size="sm">
-          Add KPI
-        </Button>
-      </div>
-    </form>
   );
 }

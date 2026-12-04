@@ -727,7 +727,7 @@ export function PlanBuilder({
                                       <option value="">
                                         Inherit {c.targetLevel ?? "unknown"}
                                       </option>
-                                      {[1, 2, 3, 4, 5].map((n) => (
+                                      {[0, 1, 2, 3, 4, 5].map((n) => (
                                         <option key={n} value={n}>
                                           {n}
                                         </option>

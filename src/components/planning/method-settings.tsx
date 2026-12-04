@@ -301,7 +301,7 @@ export function MethodSettings({ initial }: { initial: Methods }) {
             </p>
           </fieldset>
           <fieldset className="space-y-2">
-            <legend>Maturity scale definitions (levels 1–5 retained)</legend>
+            <legend>Maturity scale definitions (approved levels 0–5)</legend>
             {values.levels.map((l, i) => (
               <div
                 className="grid grid-cols-[40px_180px_1fr] gap-3"
@@ -316,6 +316,7 @@ export function MethodSettings({ initial }: { initial: Methods }) {
                   className="form-input"
                   required
                   maxLength={60}
+                  readOnly
                   value={l.name}
                   onChange={(e) =>
                     setValues({
@@ -337,6 +338,7 @@ export function MethodSettings({ initial }: { initial: Methods }) {
                   className="form-input"
                   required
                   maxLength={1000}
+                  readOnly
                   value={l.definition}
                   onChange={(e) =>
                     setValues({

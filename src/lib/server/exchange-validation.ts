@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { capabilityUpdateSchema } from "@/lib/validation";
 import { assessmentValues } from "@/lib/domain/workforce-assessment";
 import { loadWorkforce } from "./workforce";
 import { loadPlanning } from "./planning";
@@ -165,10 +166,21 @@ export async function validateRestoredData(
     if (
       c.pillars.length === 0 ||
       [c.currentLevel, c.targetLevel].some(
-        (v) => v !== null && (v < 1 || v > 5),
+        (v) => v !== null && (v < 0 || v > 5),
       )
     )
       throw new ExchangeError(400, "Capability maturity/scope is invalid");
+    capabilityUpdateSchema.parse({
+      functionalOwner: c.functionalOwner,
+      primaryFunction: c.primaryFunction,
+      supportingFunctions: c.supportingFunctions,
+      operationalOwner: c.operationalOwner,
+      coverage: c.coverage,
+      riskExposure: c.riskExposure,
+      planningPriority: c.planningPriority,
+      planningDecision: c.planningDecision,
+      components: c.components,
+    });
     for (const k of c.indicators)
       if (
         k.direction === "higher"

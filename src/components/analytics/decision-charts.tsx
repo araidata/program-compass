@@ -294,17 +294,17 @@ export function MaturityChart({ model }: { model: ReportPresentation }) {
           means, diamonds are target means; denominators are disclosed in the
           table.
         </title>
-        {[1, 2, 3, 4, 5].map((v) => (
+        {[0, 1, 2, 3, 4, 5].map((v) => (
           <g key={v}>
             <line
-              x1={210 + (v - 1) * 78}
-              x2={210 + (v - 1) * 78}
+              x1={210 + v * 62.4}
+              x2={210 + v * 62.4}
               y1="12"
               y2={model.groups.length * 43 + 5}
               stroke="var(--border)"
             />
             <text
-              x={210 + (v - 1) * 78}
+              x={210 + v * 62.4}
               y={model.groups.length * 43 + 29}
               textAnchor="middle"
               className="chart-label"
@@ -315,7 +315,7 @@ export function MaturityChart({ model }: { model: ReportPresentation }) {
         ))}
         {model.groups.map((g, i) => {
           const y = 27 + i * 43;
-          const x = (n: number) => 210 + (n - 1) * 78;
+          const x = (n: number) => 210 + n * 62.4;
           return (
             <g key={g.key}>
               <text x="0" y={y + 4} className="chart-value">
@@ -354,7 +354,7 @@ export function MaturityChart({ model }: { model: ReportPresentation }) {
           <i style={{ background: "var(--primary)" }} />
           Assessed current
         </span>
-        <span>◆ Target · scale 1–5</span>
+        <span>◆ Target · scale 0–5</span>
       </div>
       <details className="chart-values">
         <summary>Maturity values and denominators</summary>
@@ -403,14 +403,14 @@ export function TrajectoryChart({ model }: { model: ReportPresentation }) {
     ...model.trajectory,
   ];
   const x = (i: number) => 55 + i * 86;
-  const y = (n: number) => 180 - (n - 1) * 36;
+  const y = (n: number) => 180 - n * 28.8;
   return (
     <div className="decision-chart">
       <svg viewBox="0 0 560 235" role="img" aria-labelledby={id}>
         <title
           id={id}
         >{`Current assessed maturity and year-end scenario projections for ${model.cohortCount} assessed capabilities. Projections do not change observations.`}</title>
-        {[1, 2, 3, 4, 5].map((v) => (
+        {[0, 1, 2, 3, 4, 5].map((v) => (
           <g key={v}>
             <line x1="45" x2="510" y1={y(v)} y2={y(v)} stroke="var(--border)" />
             <text x="28" y={y(v) + 4} className="chart-label">

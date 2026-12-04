@@ -6,8 +6,8 @@ import { useMethods } from "@/components/planning/method-provider";
 import { levelFill, levelInk } from "@/components/analytics/maturity";
 
 /**
- * Keyboard-driven 1–5 rating (P-13). Left/Right or 1–5 set the level,
- * 0/Backspace/Delete clear it, Up/Down move to the same column in the
+ * Keyboard-driven 0–5 rating (P-13). Left/Right or 1–5 set the level,
+ * Backspace/Delete clear it, Up/Down move to the same column in the
  * adjacent row, Enter opens the detail panel.
  */
 export function RatingInput({
@@ -49,19 +49,19 @@ export function RatingInput({
   function onKeyDown(event: React.KeyboardEvent) {
     if (disabled) return;
     const key = event.key;
-    if (/^[1-5]$/.test(key)) {
+    if (/^[0-5]$/.test(key)) {
       event.preventDefault();
       onChange(Number(key));
       focusLevel(Number(key));
-    } else if (key === "0" || key === "Backspace" || key === "Delete") {
+    } else if (key === "Backspace" || key === "Delete") {
       event.preventDefault();
       onChange(null);
     } else if (key === "ArrowRight" || key === "ArrowLeft") {
       event.preventDefault();
-      const base = value ?? (key === "ArrowRight" ? 0 : 6);
+      const base = value ?? (key === "ArrowRight" ? -1 : 6);
       const next = Math.min(
         5,
-        Math.max(1, base + (key === "ArrowRight" ? 1 : -1)),
+        Math.max(0, base + (key === "ArrowRight" ? 1 : -1)),
       );
       onChange(next);
       focusLevel(next);
@@ -87,7 +87,7 @@ export function RatingInput({
     >
       {maturityLevels.map((entry) => {
         const selected = value === entry.level;
-        const focusable = value == null ? entry.level === 1 : selected;
+        const focusable = selected;
         return (
           <button
             key={entry.level}
@@ -112,8 +112,23 @@ export function RatingInput({
           </button>
         );
       })}
+      <button
+        type="button"
+        role="radio"
+        aria-label="Not Assessed"
+        aria-checked={value == null}
+        title="Not Assessed: separate, unscored state"
+        disabled={disabled}
+        tabIndex={value == null ? 0 : -1}
+        className="flex h-6 w-6 items-center justify-center rounded text-[11px] text-muted-foreground hover:bg-muted"
+        onClick={() => onChange(null)}
+      >
+        —
+      </button>
       <span className="sr-only">
-        {value == null ? "Not set" : `Selected ${value} ${levelName(value)}`}
+        {value == null
+          ? "Not Assessed"
+          : `Selected ${value} ${levelName(value)}`}
       </span>
     </div>
   );

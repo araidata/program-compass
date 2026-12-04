@@ -1,46 +1,47 @@
-/**
- * Maturity scale. PROVISIONAL: the scale is an open decision (UX_REVIEW section 8).
- * Version is stored with every assessment so a later approved scale can be
- * distinguished from ratings made against this one.
- */
-export const SCALE_VERSION = "provisional-1";
-export const MIN_LEVEL = 1;
+/** Owner-approved 0–5 maturity scale; null is independently unassessed. */
+export const SCALE_VERSION = "strategic-maturity-2";
+export const MIN_LEVEL = 0;
 export const MAX_LEVEL = 5;
 
 export const maturityLevels = [
   {
+    level: 0,
+    name: "Nonexistent",
+    definition: "The capability has not been established or implemented.",
+  },
+  {
     level: 1,
     name: "Initial",
     definition:
-      "Ad hoc and reactive. Outcomes depend on individuals; little documentation.",
+      "The capability is informal, reactive, and dependent on individual effort. Outcomes are unpredictable.",
   },
   {
     level: 2,
     name: "Developing",
     definition:
-      "Partly documented and repeatable in places, but applied inconsistently.",
+      "The capability is established but lacks consistent processes, execution, or effectiveness.",
   },
   {
     level: 3,
     name: "Defined",
     definition:
-      "Documented, standardized and consistently applied across the scope.",
+      "The capability is formally established, standardized, repeatable, and supported by defined responsibilities and procedures.",
   },
   {
     level: 4,
     name: "Managed",
     definition:
-      "Measured with indicators, monitored, and corrected when it drifts.",
+      "The capability is actively monitored, measured, and validated against defined performance and effectiveness objectives.",
   },
   {
     level: 5,
     name: "Optimized",
     definition:
-      "Continuously improved from measurement, lessons learned and threat change.",
+      "The capability is proactively improved, adapted to changing risks, and optimized for effectiveness, efficiency, and sustainability.",
   },
 ] as const;
 
-export type Level = 1 | 2 | 3 | 4 | 5;
+export type Level = 0 | 1 | 2 | 3 | 4 | 5;
 
 export function levelName(level: number | null | undefined): string {
   if (level == null) return "Not assessed";
@@ -64,6 +65,7 @@ export const REVIEW_DUE_MONTHS = 6;
 export const REVIEW_OVERDUE_MONTHS = 12;
 
 export const levelFill: Record<number, string> = {
+  0: "bg-slate-300",
   1: "bg-level-1",
   2: "bg-level-2",
   3: "bg-level-3",
@@ -73,6 +75,7 @@ export const levelFill: Record<number, string> = {
 
 /** Ink that keeps AA contrast on each level fill. */
 export const levelInk: Record<number, string> = {
+  0: "text-slate-950",
   1: "text-foreground",
   2: "text-foreground",
   3: "text-white",

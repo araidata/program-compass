@@ -1,5 +1,5 @@
 import type { SnapshotDataset } from "../server/snapshots";
-import { summarize, indicatorStatus } from "./capabilities";
+import { summarize, indicatorStatus, gap } from "./capabilities";
 import { alignmentSummary } from "./alignment";
 import { objectiveCapabilities, readiness } from "./context";
 import {
@@ -164,6 +164,7 @@ export function buildReport(
     ["Measure", "Value"],
     [
       ["Applicable capabilities", summary.applicable],
+      ["Total capabilities", summary.total],
       ["Assessed capabilities", summary.assessed],
       [
         "KPIs passing / at risk",
@@ -176,12 +177,62 @@ export function buildReport(
       ["Unknown maturity", summary.unassessed],
       ["Mean current maturity", n(summary.averageCurrent)],
       ["Mean target maturity", n(summary.averageTarget)],
+      ["Below target", summary.belowTarget],
+      ["Meeting target", summary.meetsTarget],
+      ["Exceeding target", summary.exceedsTarget],
+      ["High / Critical risk", summary.highRisk],
+      ["High / Critical priority", summary.highPriority],
+      [
+        "Review due / overdue",
+        `${summary.reviewDue} / ${summary.reviewOverdue}`,
+      ],
       ["Selected year", options.year],
       ["Captured / generated UTC", data.capturedAt],
       ["Method version", data.methods.id],
       ["Method basis", data.methods.basis],
     ],
   );
+  add(
+    "capability-planning",
+    "Capability planning decisions",
+    "Independent strategic judgments; coverage, risk and priority do not calculate maturity. No automatic staffing or financial commitments.",
+    [
+      "Capability",
+      "Gap",
+      "Coverage",
+      "Risk / priority",
+      "Decision / rationale",
+    ],
+    caps.map((c) => [
+      link(`${c.code} · ${c.name}`, `/capabilities?topic=${c.id}`),
+      !c.applicable ? "Not Applicable" : (gap(c) ?? "Not Assessed"),
+      c.coverage ?? "Not recorded",
+      `${c.riskExposure ?? "Not Assessed"} / ${c.planningPriority ?? "Not Assigned"}`,
+      `${c.planningDecision ?? "Not Determined"}; ${c.businessRationale ?? "No business rationale recorded"}${c.planningAction ? `; ${c.planningAction}` : ""}`,
+    ]),
+  );
+  if (options.pack === "management")
+    add(
+      "capability-components",
+      "Optional capability component assessments",
+      "Assessed or annotated components only; omitted components remain Not Assessed. Component statuses do not calculate overall maturity.",
+      ["Capability / component", "Status", "Description", "Deficiency notes"],
+      caps.flatMap((c) =>
+        (c.components ?? [])
+          .filter(
+            (component) =>
+              component.status !== "Not Assessed" ||
+              component.notes ||
+              component.description,
+          )
+          .map((component) => [
+            `${c.code} · ${component.name}`,
+            component.status,
+            component.description,
+            component.notes,
+          ]),
+      ),
+    );
   if (data.context) {
     const profile = data.context.profile;
     add(
@@ -250,7 +301,12 @@ export function buildReport(
         "Result",
         "Measured date",
       ],
-      caps.flatMap((c) =>
+      [
+        ...caps,
+        ...(data.legacyCapabilities ?? []).filter(
+          (c) => !options.scope || c.pillarKeys.includes(options.scope),
+        ),
+      ].flatMap((c) =>
         c.indicators.map((k) => [
           link(`${c.code} · ${k.name}`, `/capabilities?topic=${c.id}`),
           k.value === null ? null : `${k.value} ${k.unit}`,

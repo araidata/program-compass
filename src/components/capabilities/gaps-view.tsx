@@ -4,7 +4,6 @@ import { useState } from "react";
 import { LevelChip, MaturityTrack } from "@/components/analytics/maturity";
 import {
   gap,
-  indicatorStatus,
   reviewStatus,
   type CapabilityView,
 } from "@/lib/domain/capabilities";
@@ -121,7 +120,7 @@ export function GapsView({
               By
             </th>
             <th scope="col" className="h-8 px-2 font-medium">
-              KPIs passing
+              Planning priority
             </th>
             <th scope="col" className="h-8 px-2 font-medium">
               Accountable
@@ -136,9 +135,6 @@ export function GapsView({
         ) : (
           <tbody className="divide-y">
             {sorted.map((item) => {
-              const passing = item.indicators.filter(
-                (kpi) => indicatorStatus(kpi) === "pass",
-              ).length;
               return (
                 <tr
                   key={item.id}
@@ -197,7 +193,7 @@ export function GapsView({
                     )}
                   </td>
                   <td className="px-2 py-2 text-xs tabular">
-                    {passing} / {item.indicators.length}
+                    {item.planningPriority ?? "Not Assigned"}
                   </td>
                   <td className="max-w-[160px] truncate px-2 py-2 text-xs">
                     {item.ownerPersonName ?? item.accountableFunctionName ?? (

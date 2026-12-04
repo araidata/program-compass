@@ -1,9 +1,6 @@
+import { standardCapabilities } from "../src/lib/domain/capability-catalogue";
 import { defaultMethods } from "../src/lib/domain/methods";
 import type { PrismaClient } from "../src/generated/prisma/client";
-import {
-  CATALOGUE_VERSION,
-  catalogueTopics,
-} from "../src/lib/domain/catalogue";
 
 export async function seedFoundation(client: PrismaClient) {
   await client.$transaction(
@@ -73,73 +70,53 @@ export async function seedFoundation(client: PrismaClient) {
 
 type Transaction = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 
-/**
- * Adds missing reference-baseline topics and KPIs. Existing records and any
- * organizational edits are kept, so the seed is idempotent.
- */
+/** Seed missing approved catalogue records and scopes, preserving every edit. */
 async function seedCapabilityCatalogue(tx: Transaction) {
-  const pillars = await tx.pillar.findMany({ select: { id: true, key: true } });
-  const pillarId = new Map(pillars.map((pillar) => [pillar.key, pillar.id]));
-  // Two bulk lookups avoid ninety sequential reads on every deployment/test run.
-  const [existing, indicators] = await Promise.all([
-    tx.capability.findMany({
-      where: { code: { in: catalogueTopics.map((t) => t.code) } },
-    }),
-    tx.capabilityIndicator.findMany({
-      where: {
-        catalogueKey: {
-          in: catalogueTopics.flatMap((t) =>
-            t.kpis.map((_, i) => `${t.code}-${i + 1}`),
-          ),
-        },
-      },
-      select: { catalogueKey: true },
-    }),
-  ]);
-  const existingCapabilities = new Map(existing.map((c) => [c.code, c]));
-  const existingIndicators = new Set(indicators.map((i) => i.catalogueKey));
-  for (const [index, topic] of catalogueTopics.entries()) {
-    let capability = existingCapabilities.get(topic.code);
+  const pillars = await tx.pillar.findMany();
+  for (const [index, topic] of standardCapabilities.entries()) {
+    let capability = await tx.capability.findUnique({
+      where: { code: topic.code },
+      include: { pillars: true },
+    });
     if (!capability) {
+      const owners = topic.owner
+        .split(" / ")
+        .map((owner) => (owner === "IT" ? "IT Operations" : owner));
       capability = await tx.capability.create({
         data: {
+          id: `strategic-44:${topic.code}`,
           code: topic.code,
           groupCode: topic.code.slice(0, 2),
           name: topic.name,
-          catalogue: CATALOGUE_VERSION,
+          description: topic.description,
+          catalogue: "strategic-44-2026-12",
           sortOrder: index,
-          pillars: {
-            create: topic.pillars
-              .filter((key) => pillarId.has(key))
-              .map((key) => ({ pillarId: pillarId.get(key)! })),
-          },
+          functionalOwner: owners.length > 1 ? "Shared ownership" : owners[0],
+          primaryFunction: owners.length > 1 ? owners[0] : null,
+          supportingFunctions: owners.length > 1 ? owners.slice(1) : [],
+          components: topic.components.map((c) => ({ ...c })),
+          reassessmentRequired: true,
+          scaleVersion: defaultMethods.id,
         },
+        include: { pillars: true },
       });
       await tx.changeEvent.create({
         data: {
           action: "catalogue.seeded",
           entityType: "Capability",
           entityId: capability.id,
-          details: { code: topic.code, catalogue: CATALOGUE_VERSION },
+          details: { code: topic.code, catalogue: "strategic-44-2026-12" },
         },
       });
     }
-    for (const [position, kpi] of topic.kpis.entries()) {
-      const catalogueKey = `${topic.code}-${position + 1}`;
-      if (existingIndicators.has(catalogueKey)) continue;
-      const [name, pass, fail, direction] = kpi;
-      await tx.capabilityIndicator.create({
-        data: {
-          capabilityId: capability.id,
-          catalogueKey,
-          sortOrder: position,
-          name,
-          unit: "%",
-          direction: direction ?? "higher",
-          passThreshold: pass,
-          failThreshold: fail,
-        },
+    if (capability.catalogue !== "strategic-44-2026-12")
+      throw new Error("Standard capability code conflicts with a local record");
+    if (capability.pillars.length === 0)
+      await tx.capabilityPillar.createMany({
+        data: pillars
+          .filter((p) => (topic.pillars as readonly string[]).includes(p.key))
+          .map((p) => ({ capabilityId: capability.id, pillarId: p.id })),
+        skipDuplicates: true,
       });
-    }
   }
 }
