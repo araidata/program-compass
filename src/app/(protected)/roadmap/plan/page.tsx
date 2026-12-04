@@ -1,3 +1,4 @@
+import { SettingsLink } from "@/components/settings-link";
 import { Suspense } from "react";
 import { requirePage } from "@/lib/server/access";
 import { permits } from "@/lib/permissions";
@@ -34,6 +35,7 @@ export default async function Page({
       <PageHeader
         title="Strategic plan and finances"
         description="Compare shared initiatives and resource investments over three detailed years and a five-year outlook."
+        actions={<SettingsLink tab="methods" label="Planning assumptions" />}
       />
       {data && planning && workforce && capabilities && alignment ? (
         <Suspense>

@@ -1,5 +1,31 @@
 # Project status
 
+## Settings page: edit team names and workforce assumptions in one place (2026-12-04)
+
+Aaron asked for a settings page, under Workforce and other pages, where team names, source assumptions and everything else can be edited. Decision recorded in DECISION_LOG. Not committed or pushed.
+
+Completed:
+
+- `/settings` is tabbed: General (organization name, date format, assessment name), Pillars & teams, Workforce assumptions, Planning methods and Users (existing components moved to tabs).
+- Pillars & teams (`src/components/settings/team-settings.tsx`): rename pillars; per team edit name, pillar, lead, description and active flag, see its position count, add or delete it. Saves use `/api/pillars/[id]` and `/api/workforce` (kind `team`, revision-checked). Delete is refused while the team still has dependents.
+- Workforce assumptions (`src/components/settings/workforce-assumption-settings.tsx`): the active source model's name and active flag, plus working hours and deductions, organization profile, budget, staffing policy, governance/technology context and source/effective date. A live line shows productive hours = gross − deductions. Saves through `/api/workforce/assessments`.
+- `loadWorkforce` takes the team-capacity default from the calculated productive hours, so editing deductions changes capacity (1,500 h before and after).
+- `SettingsLink` header shortcuts: Workforce → Team settings, Workload & capacity → Workforce assumptions, Objectives → Settings, Capabilities → Maturity settings, Five-year plan → Planning assumptions.
+- Fixed: the General tab's Save settings and Rename pillar buttons rendered `type="button"`, so clicking them did not submit.
+- Tests: `methods.spec.ts` and `security.spec.ts` now open the methods/users tabs.
+
+Checks: typecheck, eslint, prettier, 69 unit tests and production build all pass. Verified in a production build at 1280 px with no page or table overflow and no server errors:
+
+- A team rename saved and appeared on Workforce, then was restored.
+- A pillar rename by button click saved, then was restored.
+- General settings saved.
+- Vacation 120 → 140 saved, and productive hours and the team-capacity default became 1,480; restored to 120 and 1,500.
+- All five tabs and all five linked pages returned 200 with their links.
+
+The Development dev server on port 3001 (another session's) returns 500 on Objectives, Workload & capacity and the five-year plan because its Prisma client predates the deficiencies migration; restarting it fixes this. E2E: navigation passed. `methods.spec.ts` still fails at its objective-heading check (line 131), the same Objectives-table breakage noted for `context.spec.ts`, before reaching the edited settings step.
+
+Next: rewrite the objective-heading checks in `context.spec.ts`/`methods.spec.ts` for the Objectives table.
+
 ## Deficiencies replace component assessments; wider capability panel (2026-12-04)
 
 Aaron asked for a wider capability slide-out and for optional component assessments to become Deficiencies that objectives and planning can address. Decision recorded in DECISION_LOG. Not committed or pushed.

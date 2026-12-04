@@ -1,5 +1,8 @@
 import "server-only";
-import { assessmentValues } from "@/lib/domain/workforce-assessment";
+import {
+  assessmentValues,
+  productiveHours,
+} from "@/lib/domain/workforce-assessment";
 import { allocationExceeded } from "@/lib/domain/capacity";
 import {
   effectiveEffortDates,
@@ -71,8 +74,10 @@ export async function loadWorkforce(
       createdAt: undefined,
       updatedAt: undefined,
     }));
-    const assessed = parsedAssessments.find((a) => a.active)?.values.capacity
-      .productive_hours;
+    // Gross hours minus deductions, so editing the assumptions changes team capacity.
+    const activeCapacity = parsedAssessments.find((a) => a.active)?.values
+      .capacity;
+    const assessed = activeCapacity ? productiveHours(activeCapacity) : null;
     return {
       defaultProductiveHours:
         assessed && assessed > 0 ? assessed : FALLBACK_PRODUCTIVE_HOURS,

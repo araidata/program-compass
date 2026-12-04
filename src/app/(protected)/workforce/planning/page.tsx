@@ -1,3 +1,4 @@
+import { SettingsLink } from "@/components/settings-link";
 import { Suspense } from "react";
 import { requirePage } from "@/lib/server/access";
 import { permits } from "@/lib/permissions";
@@ -29,6 +30,7 @@ export default async function Page({
       <PageHeader
         title="Workforce planning"
         description="Justify workforce investments from unique workload, dated productive capacity and separate coverage constraints."
+        actions={<SettingsLink tab="workforce" label="Workforce assumptions" />}
       />
       {data && workforce && planning ? (
         <Suspense>

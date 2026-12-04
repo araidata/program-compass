@@ -1,3 +1,4 @@
+import { SettingsLink } from "@/components/settings-link";
 import { readPageCycle } from "@/lib/server/snapshots";
 import { MethodProvider } from "@/components/planning/method-provider";
 import { HistoricalProvider } from "@/components/planning/historical-provider";
@@ -40,6 +41,7 @@ export default async function WorkforcePage({
             >
               Workload &amp; capacity
             </ScopedLink>
+            <SettingsLink tab="teams" label="Team settings" />
           </>
         }
       />

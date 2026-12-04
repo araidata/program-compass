@@ -1,3 +1,4 @@
+import { SettingsLink } from "@/components/settings-link";
 import { readPageCycle } from "@/lib/server/snapshots";
 import { MethodProvider } from "@/components/planning/method-provider";
 import { HistoricalProvider } from "@/components/planning/historical-provider";
@@ -36,6 +37,7 @@ export default async function ObjectivesPage({
       <PageHeader
         title="Objectives"
         description="What the business needs, the capabilities each objective depends on, and the work, hours and teams planned to close the gap."
+        actions={<SettingsLink tab="methods" />}
       />
       {cycle && !cycle.dataset ? (
         <HistoricalUnavailable />

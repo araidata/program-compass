@@ -239,7 +239,7 @@ test("login, settings and logout work through the browser", async ({
   page,
 }, testInfo) => {
   await loginPage(page);
-  await page.goto("/settings");
+  await page.goto("/settings?tab=users");
   await expect(
     page.getByRole("heading", { name: "Users and roles" }),
   ).toBeVisible();

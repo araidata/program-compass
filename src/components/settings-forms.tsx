@@ -3,21 +3,14 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 
-type Pillar = {
-  id: string;
-  name: string;
-  functions: { id: string; name: string }[];
-};
 export function SettingsForms({
   name,
   dateFormat,
   assessmentName,
-  pillars,
 }: {
   name: string;
   dateFormat: string;
   assessmentName?: string;
-  pillars: Pillar[];
 }) {
   const router = useRouter();
   const [status, setStatus] = useState("");
@@ -97,65 +90,13 @@ export function SettingsForms({
             placeholder="Name this working assessment"
           />
         </label>
-        <Button disabled={busy}>Save settings</Button>
+        <Button type="submit" disabled={busy}>
+          Save settings
+        </Button>
       </form>
-      <h2 className="border-t border-hairline pt-5 text-section">
-        Pillars and teams
-      </h2>
-      <div className="grid gap-4 xl:grid-cols-3">
-        {pillars.map((pillar) => (
-          <section
-            key={pillar.id}
-            className="space-y-3 rounded-md border bg-background p-4"
-          >
-            <form
-              onSubmit={(event) =>
-                save(event, `/api/pillars/${pillar.id}`, "PATCH")
-              }
-              className="space-y-2"
-            >
-              <label className="block text-dense font-medium">
-                Pillar name
-                <input
-                  className="form-input mt-1 block w-full"
-                  aria-label={`Name for ${pillar.name}`}
-                  name="name"
-                  defaultValue={pillar.name}
-                  maxLength={100}
-                  required
-                />
-              </label>
-              <Button size="sm" variant="outline" disabled={busy}>
-                Save pillar
-              </Button>
-            </form>
-            <ul className="list-inside list-disc text-dense text-muted-foreground">
-              {pillar.functions.map((fn) => (
-                <li key={fn.id}>{fn.name}</li>
-              ))}
-            </ul>
-            <form
-              onSubmit={(event) => save(event, "/api/functions", "POST")}
-              className="space-y-2"
-            >
-              <input name="pillarId" type="hidden" value={pillar.id} />
-              <label className="block text-dense font-medium">
-                New team
-                <input
-                  className="form-input mt-1 block w-full"
-                  name="name"
-                  aria-label={`New team in ${pillar.name}`}
-                  maxLength={100}
-                  required
-                />
-              </label>
-              <Button size="sm" variant="outline" disabled={busy}>
-                Add team
-              </Button>
-            </form>
-          </section>
-        ))}
-      </div>
+      <p className="text-meta text-muted-foreground">
+        Pillar and team names are edited under Pillars &amp; teams.
+      </p>
       <p role="status" aria-live="polite" className="text-dense">
         {status}
       </p>

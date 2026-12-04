@@ -143,7 +143,7 @@ test("method versions, captured context/people and shared cycle selection preser
     await expect(
       page.getByRole("button", { name: person.name, exact: true }),
     ).toBeDisabled();
-    await page.goto("/settings");
+    await page.goto("/settings?tab=methods");
     await expect(
       page.getByRole("textbox", { name: "Level 1 name", exact: true }),
     ).toHaveValue("Initial");

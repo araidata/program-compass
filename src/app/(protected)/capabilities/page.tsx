@@ -1,3 +1,4 @@
+import { SettingsLink } from "@/components/settings-link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/page-header";
 import { CapabilityWorkspace } from "@/components/capabilities/capability-workspace";
@@ -49,6 +50,7 @@ export default async function CapabilitiesPage({
             ? `${capabilities.length} capabilities · ${assessed} of ${applicable.length} assessed${cycle ? ` · captured ${cycle.createdAt.toISOString().slice(0, 10)}` : ""}`
             : undefined
         }
+        actions={<SettingsLink tab="methods" label="Maturity settings" />}
       />
       {cycle && live && (
         <div className="mb-5">

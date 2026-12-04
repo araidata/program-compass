@@ -1,40 +1,110 @@
+import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { MethodSettings } from "@/components/planning/method-settings";
 import { loadMethods } from "@/lib/server/methods";
 import { requirePage } from "@/lib/server/access";
 import { db } from "@/lib/server/db";
+import { loadWorkforce } from "@/lib/server/workforce";
 import { SettingsForms } from "@/components/settings-forms";
 import { UserAdministration } from "@/components/user-administration";
+import { TeamSettings } from "@/components/settings/team-settings";
+import { WorkforceAssumptionSettings } from "@/components/settings/workforce-assumption-settings";
+import { SchemaPending } from "@/components/schema-pending";
+import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Settings" };
-export default async function SettingsPage() {
+
+const tabs = [
+  { id: "general", label: "General" },
+  { id: "teams", label: "Pillars & teams" },
+  { id: "workforce", label: "Workforce assumptions" },
+  { id: "methods", label: "Planning methods" },
+  { id: "users", label: "Users" },
+] as const;
+type Tab = (typeof tabs)[number]["id"];
+
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   await requirePage("administer");
-  const organization = await db().organization.findUnique({
-    where: { id: "organization" },
-    include: {
-      pillars: {
-        orderBy: { sortOrder: "asc" },
-        include: { functions: { orderBy: { name: "asc" } } },
-      },
-    },
-  });
-  const settings = await db().applicationSettings.findUnique({
-    where: { id: "application" },
-  });
+  const requested = (await searchParams).tab;
+  const tab: Tab = tabs.some((t) => t.id === requested)
+    ? (requested as Tab)
+    : "general";
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="max-w-6xl space-y-6">
       <PageHeader
         title="Settings"
-        description="Organization configuration, planning methods and user access."
-      />
-      <SettingsForms
-        name={organization?.name ?? ""}
-        dateFormat={settings?.dateFormat ?? "YYYY-MM-DD"}
-        assessmentName={settings?.currentAssessmentName ?? undefined}
-        pillars={organization?.pillars ?? []}
-      />
-      <MethodSettings initial={await loadMethods()} />
-      <UserAdministration />
+        description="Every editable name, assumption and method used across Program Compass."
+      >
+        <nav aria-label="Settings sections" className="flex gap-1 border-b">
+          {tabs.map((t) => (
+            <Link
+              key={t.id}
+              href={`/settings?tab=${t.id}`}
+              aria-current={t.id === tab ? "page" : undefined}
+              className={cn(
+                "-mb-px border-b-2 px-3 py-2 text-dense font-medium transition-colors",
+                t.id === tab
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.label}
+            </Link>
+          ))}
+        </nav>
+      </PageHeader>
+      {tab === "general" && <General />}
+      {(tab === "teams" || tab === "workforce") && <Workforce tab={tab} />}
+      {tab === "methods" && <MethodSettings initial={await loadMethods()} />}
+      {tab === "users" && <UserAdministration />}
     </div>
+  );
+}
+
+async function General() {
+  const [organization, settings] = await Promise.all([
+    db().organization.findUnique({ where: { id: "organization" } }),
+    db().applicationSettings.findUnique({ where: { id: "application" } }),
+  ]);
+  return (
+    <SettingsForms
+      name={organization?.name ?? ""}
+      dateFormat={settings?.dateFormat ?? "YYYY-MM-DD"}
+      assessmentName={settings?.currentAssessmentName ?? undefined}
+    />
+  );
+}
+
+async function Workforce({ tab }: { tab: "teams" | "workforce" }) {
+  const data = await loadWorkforce();
+  if (!data) return <SchemaPending />;
+  if (tab === "workforce")
+    return <WorkforceAssumptionSettings initial={data.assessments ?? []} />;
+  const positions = new Map<string, number>();
+  for (const p of data.positions)
+    if (p.teamId) positions.set(p.teamId, (positions.get(p.teamId) ?? 0) + 1);
+  return (
+    <TeamSettings
+      pillars={data.pillars}
+      people={data.people
+        .map((p) => ({ id: p.id, name: p.name }))
+        .sort((a, b) => a.name.localeCompare(b.name))}
+      teams={(data.teams ?? [])
+        .map((t) => ({
+          id: t.id,
+          name: t.name,
+          pillarId: t.pillarId,
+          leadPersonId: t.leadPersonId,
+          description: t.description,
+          active: t.active,
+          revision: t.revision,
+          positionCount: positions.get(t.id) ?? 0,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name))}
+    />
   );
 }
