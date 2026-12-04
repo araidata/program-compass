@@ -1,0 +1,132 @@
+import {
+  forecastSchedule,
+  improvementFromRow,
+  improvementLabor,
+  quarterOf,
+  readiness,
+  teamPlans,
+  technologyFromRow,
+  parsePeriod,
+  quarterPeriod,
+  type ImprovementInput,
+  type Forecast,
+  type ImprovementPlan,
+} from "./improvements";
+import { teamCapacity } from "./team-capacity";
+import type { PlanningData } from "./planning";
+import type { WorkforceData } from "./workforce";
+import type { Methods } from "./methods";
+
+/** A bar uses one timing basis; partial commitments remain separately disclosed. */
+export function improvementTiming(
+  improvement: Pick<ImprovementInput, "startDate" | "endDate" | "targetPeriod">,
+  forecast: Forecast | undefined,
+  fiscalStartMonth: number,
+) {
+  if (improvement.startDate && improvement.endDate)
+    return {
+      start: improvement.startDate,
+      end: improvement.endDate,
+      basis: "Committed",
+    };
+  if (forecast?.startQ != null && forecast.endQ != null)
+    return {
+      start: quarterPeriod(forecast.startQ, fiscalStartMonth).start,
+      end: quarterPeriod(forecast.endQ, fiscalStartMonth).end,
+      basis: "Forecast",
+    };
+  const desired = parsePeriod(improvement.targetPeriod, fiscalStartMonth);
+  return {
+    start: desired?.start ?? null,
+    end: desired?.end ?? null,
+    basis: desired ? "Desired" : "Unscheduled",
+  };
+}
+
+/** Pure projection: historical callers supply the captured inputs and date. */
+export function buildImprovementPlan(
+  planning: PlanningData,
+  workforce: WorkforceData | null,
+  methods: Methods,
+  today: string,
+): ImprovementPlan {
+  const fsm = methods.values.fiscalStartMonth;
+  const currentQ = quarterOf(today, fsm);
+  const firstFy = Math.floor(currentQ / 4);
+  const improvements = planning.rows
+    .filter((r) => r.kind === "initiative")
+    .map(improvementFromRow);
+  const technologies = planning.rows
+    .filter((r) => r.kind === "technology")
+    .map(technologyFromRow);
+  const defaultHoursPerFte = workforce?.defaultProductiveHours ?? 1500;
+  const teams = (workforce?.teams ?? []).map((team) => {
+    const cap = teamCapacity(
+      team,
+      {
+        positions: workforce?.positions ?? [],
+        bauWork: workforce?.bauWork ?? [],
+        efforts: [],
+        defaultProductiveHours: defaultHoursPerFte,
+      },
+      firstFy,
+    );
+    const operational = improvements
+      .filter((i) => i.status === "completed" && i.teamId === team.id)
+      .reduce((s, i) => s + (i.recurringHoursPerMonth ?? 0) * 12, 0);
+    return {
+      id: team.id,
+      name: team.name,
+      availableHours:
+        cap.capacityHours > 0 ? cap.availableHours - operational : null,
+      filledFte: cap.filledFte,
+    };
+  });
+  const schedule = forecastSchedule({
+    improvements,
+    startQ: currentQ,
+    fiscalStartMonth: fsm,
+    teamCapacity: Object.fromEntries(
+      teams.map((t) => [t.id, t.availableHours]),
+    ),
+    teamNames: Object.fromEntries(teams.map((t) => [t.id, t.name])),
+  });
+  const plans = teamPlans({
+    improvements,
+    teams,
+    forecasts: schedule.forecasts,
+    firstFy,
+    fiscalStartMonth: fsm,
+    defaultHoursPerFte,
+  });
+  let unassignedHours = 0;
+  let missingEstimates = 0;
+  for (const i of improvements) {
+    if (["completed", "deferred", "cancelled"].includes(i.status)) continue;
+    const labor = improvementLabor(i);
+    if (labor.totalHours == null) missingEstimates++;
+    unassignedHours += labor.lines
+      .filter((l) => !l.teamId)
+      .reduce((s, l) => s + l.hours, 0);
+  }
+  return {
+    fiscalStartMonth: fsm,
+    currentQ,
+    firstFy,
+    defaultHoursPerFte,
+    forecasts: schedule.forecasts,
+    readiness: Object.fromEntries(
+      improvements.map((i) => {
+        const r = readiness(i, technologies);
+        return [i.id, { level: r.level, missing: r.missing }];
+      }),
+    ),
+    teams: plans.map((p) => ({
+      ...p,
+      quarterCapacity: schedule.quarterCapacity[p.id] ?? null,
+      allocated: schedule.allocated[p.id] ?? [],
+    })),
+    unassignedHours,
+    missingEstimates,
+  };
+}

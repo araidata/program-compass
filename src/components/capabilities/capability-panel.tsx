@@ -399,6 +399,15 @@ function PanelBody({
               {saveLabel}
             </span>
           )}
+          {planning.saveState === "error" && (
+            <button
+              type="button"
+              className="shrink-0 text-link underline"
+              onClick={() => void planning.retry()}
+            >
+              Retry unsaved changes
+            </button>
+          )}
           <span className="ml-auto flex items-center gap-1">
             {onStep && position ? (
               <>

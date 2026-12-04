@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { requirePage } from "@/lib/server/access";
 import { loadPlanning } from "@/lib/server/planning";
 import { readPageCycle } from "@/lib/server/snapshots";
+import { loadWorkforce } from "@/lib/server/workforce";
 import { loadMethods } from "@/lib/server/methods";
 import { PageHeader } from "@/components/page-header";
 import { PlanningWorkspace } from "./planning-workspace";
@@ -30,6 +31,11 @@ export async function PlanningModule({
   const cycle = await readPageCycle((await searchParams).cycle);
   const data = cycle ? (cycle.dataset?.planning ?? null) : await loadPlanning();
   const methods = cycle?.methods ?? (await loadMethods());
+  const workforce = kinds.includes("initiative")
+    ? cycle
+      ? (cycle.dataset?.workforce ?? null)
+      : await loadWorkforce()
+    : null;
   const content = (
     <div>
       <PageHeader title={title} description={description} actions={actions} />
@@ -38,6 +44,7 @@ export async function PlanningModule({
           <PlanningWorkspace
             key={cycle?.id ?? "current"}
             initial={data}
+            workforce={workforce}
             kinds={kinds}
             canEdit={!cycle && permits(user.role, "write")}
             now={cycle?.createdAt.toISOString() ?? new Date().toISOString()}

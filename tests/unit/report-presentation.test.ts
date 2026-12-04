@@ -1,3 +1,4 @@
+import { improvementTiming } from "../../src/lib/domain/improvement-plan";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -234,4 +235,152 @@ test("executive priorities honor the application's 5-highest priority scale", ()
   const model = buildPresentation(data, { ...options, scenarioId: null });
   assert.equal(model.priorities[0].id, "high");
   assert.equal(model.priorities.at(-1)?.id, "low");
+});
+
+test("all improvements remain in reports while funding selection stays explicit", () => {
+  const source = fixture();
+  const original = source.planning!.rows[0];
+  source.planning!.rows.push({
+    ...structuredClone(original),
+    id: "unfunded",
+    values: {
+      ...original.values,
+      title: "Unfunded role effort",
+      startDate: null,
+      endDate: null,
+      targetPeriod: "Q2 2027",
+      effortHours: 9999,
+    },
+    teamEfforts: [
+      {
+        teamId: "team",
+        role: "Architect",
+        hours: 80,
+        startDate: null,
+        endDate: null,
+        notes: "",
+      },
+      {
+        teamId: "team",
+        role: "Engineer",
+        hours: 120,
+        startDate: null,
+        endDate: null,
+        notes: "",
+      },
+    ],
+  });
+  source.planning!.options.teams = [
+    { id: "team", label: "Architecture", active: true },
+  ];
+  const before = JSON.stringify(source);
+  const report = buildReport(source, options);
+  const register = report.sections.find((s) => s.id === "initiatives")!;
+  assert.equal(register.rows.length, 2);
+  assert.match(String(register.rows[1][1]), /Outside Synthetic plan/);
+  assert.match(String(register.rows[1][2]), /Desired: Q2 2027/);
+  assert.match(String(register.rows[1][2]), /Capacity unknown/);
+  assert.match(String(register.rows[1][3]), /200 h/);
+  assert.match(String(register.rows[1][3]), /Architect: 80 h/);
+  assert.match(String(register.rows[1][3]), /Engineer: 120 h/);
+  const presentation = buildPresentation(source, options);
+  assert.deepEqual(
+    presentation.excludedImprovements.map((i) => i.id),
+    ["unfunded"],
+  );
+  assert.equal(
+    presentation.priorities.some((i) => i.id === "unfunded"),
+    false,
+  );
+  assert.equal(JSON.stringify(source), before);
+  assert.equal(report.improvementPlan!.currentQ, 2026 * 4 + 3);
+});
+
+test("historical improvement projections use captured fiscal methods and date", () => {
+  const source = fixture();
+  source.capturedAt = "2025-11-01T00:00:00Z";
+  source.methods = {
+    ...source.methods,
+    values: { ...source.methods.values, fiscalStartMonth: 10 },
+  };
+  const result = buildReport(source, options);
+  assert.equal(result.improvementPlan!.currentQ, 2026 * 4);
+  assert.match(
+    result.sections.find((s) => s.id === "initiatives")!.note,
+    /inputs were not captured/,
+  );
+});
+
+test("timeline bars distinguish desired, forecast and committed dates", () => {
+  const row = { startDate: null, endDate: null, targetPeriod: "Q1 2028" };
+  const forecast = {
+    state: "scheduled" as const,
+    startQ: 2028 * 4 + 1,
+    endQ: 2028 * 4 + 2,
+    desiredEndQ: 2028 * 4,
+    varianceQuarters: 2,
+    reasons: [],
+  };
+  assert.deepEqual(improvementTiming(row, undefined, 10), {
+    start: "2027-10-01",
+    end: "2027-12-31",
+    basis: "Desired",
+  });
+  assert.deepEqual(improvementTiming(row, forecast, 10), {
+    start: "2028-01-01",
+    end: "2028-06-30",
+    basis: "Forecast",
+  });
+  assert.equal(
+    improvementTiming(
+      { ...row, startDate: "2028-07-01", endDate: "2028-08-01" },
+      forecast,
+      10,
+    ).basis,
+    "Committed",
+  );
+  assert.equal(
+    improvementTiming({ ...row, startDate: "2028-07-01" }, forecast, 10).basis,
+    "Forecast",
+  );
+});
+
+test("reports reconcile shared selected technology once and retain both improvements", () => {
+  const source = fixture();
+  const original = source.planning!.rows[0];
+  original.values.technologyIds = ["technology"];
+  source.planning!.rows.push({ ...structuredClone(original), id: "second" });
+  source.planning!.rows.push({
+    id: "technology",
+    kind: "technology",
+    revision: "1",
+    values: {
+      title: "Shared platform",
+      state: "proposed",
+      capabilityIds: ["c1"],
+      oneTimeCost: 999,
+      annualCost: 999,
+      productOptions: [
+        { name: "Selected", oneTimeCost: 100, annualCost: 200, notes: "" },
+        { name: "Alternative", oneTimeCost: 500, annualCost: 600, notes: "" },
+      ],
+      selectedOption: "Selected",
+      currency: "USD",
+    },
+  });
+  const result = buildReport(source, options);
+  const reconciliation = result.sections.find(
+    (s) => s.id === "improvement-technology",
+  )!;
+  assert.equal(reconciliation.rows.length, 1);
+  assert.deepEqual(reconciliation.rows[0].slice(0, 4), [
+    "Shared platform",
+    "Selected",
+    100,
+    200,
+  ]);
+  assert.equal(
+    result.sections.find((s) => s.id === "initiatives")!.rows.length,
+    2,
+  );
 });

@@ -11,25 +11,27 @@ import {
 import { HttpError } from "./errors";
 import type { Prisma } from "@/generated/prisma/client";
 import type { z } from "zod";
-export const loadMethods = cache(async (): Promise<Methods> => {
-  try {
-    const record = await db().planningMethodVersion.findFirst({
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    });
-    return record
-      ? {
-          ...record,
-          values: methodValuesSchema.parse(record.values),
-          effectiveDate: record.effectiveDate.toISOString().slice(0, 10),
-          createdAt: record.createdAt.toISOString(),
-        }
-      : defaultMethods;
-  } catch (error) {
-    if (["P2021", "P2022"].includes((error as { code?: string }).code ?? ""))
-      return defaultMethods;
-    throw error;
-  }
-});
+export const loadMethods = cache(
+  async (client: Prisma.TransactionClient = db()): Promise<Methods> => {
+    try {
+      const record = await client.planningMethodVersion.findFirst({
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      });
+      return record
+        ? {
+            ...record,
+            values: methodValuesSchema.parse(record.values),
+            effectiveDate: record.effectiveDate.toISOString().slice(0, 10),
+            createdAt: record.createdAt.toISOString(),
+          }
+        : defaultMethods;
+    } catch (error) {
+      if (["P2021", "P2022"].includes((error as { code?: string }).code ?? ""))
+        return defaultMethods;
+      throw error;
+    }
+  },
+);
 export async function saveMethods(
   actorId: string | null,
   input: z.infer<typeof methodInput>,

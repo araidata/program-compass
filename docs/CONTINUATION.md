@@ -1,5 +1,9 @@
 # Continuation handoff
 
+## Connected improvement repair (2026-12-04)
+
+Current local work fixes multi-role labor validation on both client and server, uses one draft editor in Capabilities/Roadmap, preserves queued edits on refresh/failure, simplifies details, and connects the timeline/reports to a pure improvement projection. Funding remains explicit. A report-capture transaction leak in workforce method loading is also fixed. Aaron subsequently authorized push to main. No migrations or external database data edits; commit/push and release verification are the current task. See PROJECT_STATUS's repair entry for final verification and next task; older statements that scenarios/reports are connected only in the forecast footer are superseded by this repair.
+
 ## Position Status (2026-12-04)
 
 Position State and Incumbent are replaced by Position Status across the app (commit 3f8014f; see PROJECT_STATUS). Migration `202612040004_position_status` is applied to Development (backup `outputs/backups/pre-position-status-2026-12-04.json`) and verified against real data. Pushed and deployed (`4391414`); Production migrated and its 11 positions set to Filled. Review items resolved and all synthetic data removed from Development on 2026-12-04 (PROJECT_STATUS top section; backups in `outputs/backups/`). Resume: run the workforce/acme e2e specs.

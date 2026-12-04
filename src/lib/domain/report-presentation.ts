@@ -1,3 +1,9 @@
+import { improvementTiming } from "./improvement-plan";
+import {
+  closedStatuses,
+  improvementFromRow,
+  improvementLabor,
+} from "./improvements";
 import { Prisma } from "../../generated/prisma/browser";
 import { buildReport } from "./reports";
 import { byGroup, summarize } from "./capabilities";
@@ -101,8 +107,18 @@ export function buildPresentation(
       owner:
         data.planning?.options.people.find((p) => p.id === r.values.ownerId)
           ?.label ?? "Unassigned",
-      start: r.values.startDate as string | null,
-      end: r.values.endDate as string | null,
+      ...(() => {
+        const timing = improvementTiming(
+          improvementFromRow(r),
+          report.improvementPlan?.forecasts[r.id],
+          data.methods.values.fiscalStartMonth,
+        );
+        return {
+          start: timing.start,
+          end: timing.end,
+          timingBasis: timing.basis,
+        };
+      })(),
       state: String(r.values.status),
       approval: String(r.values.investmentState),
       outcome: String(r.values.outcomes ?? ""),
@@ -162,6 +178,26 @@ export function buildPresentation(
       : null;
   return {
     report,
+    excludedImprovements: finance
+      ? (data.planning?.rows ?? [])
+          .filter(
+            (r) =>
+              r.kind === "initiative" &&
+              !closedStatuses.has(String(r.values.status)) &&
+              (!options.scope ||
+                (r.values.capabilityIds as string[]).some((id) =>
+                  ids.has(id),
+                )) &&
+              !finance.members.some(
+                (m) => m.initiativeId === r.id && m.included,
+              ),
+          )
+          .map((r) => ({
+            id: r.id,
+            title: String(r.values.title),
+            hours: improvementLabor(improvementFromRow(r)).totalHours,
+          }))
+      : [],
     annual,
     priorities,
     trajectory,

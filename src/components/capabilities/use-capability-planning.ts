@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useHistorical } from "@/components/planning/historical-provider";
 import type {
   FieldValue,
@@ -8,6 +9,12 @@ import type {
   PlanningRow,
   TeamEffort,
 } from "@/lib/domain/planning";
+import { buildImprovementPlan } from "@/lib/domain/improvement-plan";
+import {
+  PlanningSaveQueue,
+  checkpointWrites,
+  type PlanningEdit,
+} from "@/lib/domain/planning-save-queue";
 import type { ImprovementPlan } from "@/lib/domain/improvements";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
@@ -28,73 +35,60 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
  */
 export function useCapabilityPlanning() {
   const historical = useHistorical();
-  const [live, setLive] = useState<PlanningData | null>(null);
+  const router = useRouter();
+  const planVersion = useRef(0);
   const [plan, setPlan] = useState<ImprovementPlan | null>(null);
-  const [error, setError] = useState("");
-  const [saveState, setSaveState] = useState<SaveState>("idle");
-  const dataRef = useRef<PlanningData | null>(null);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const pending = useRef(0);
-
-  const refresh = useCallback(async () => {
-    const [data, nextPlan] = await Promise.all([
-      getJson<PlanningData>("/api/planning"),
-      getJson<ImprovementPlan>("/api/improvements/plan").catch(() => null),
-    ]);
-    dataRef.current = data;
-    setLive(data);
-    if (nextPlan) setPlan(nextPlan);
-    return data;
+  const [store] = useState(
+    () => new PlanningSaveQueue(() => getJson<PlanningData>("/api/planning")),
+  );
+  const [view, setView] = useState({
+    data: store.data,
+    error: store.error,
+    state: store.state,
+  });
+  const refreshPlan = useCallback(async () => {
+    const version = ++planVersion.current;
+    try {
+      const next = await getJson<ImprovementPlan>("/api/improvements/plan");
+      if (version === planVersion.current) setPlan(next);
+    } catch {
+      if (version === planVersion.current) setPlan(null);
+    }
   }, []);
-
+  const refresh = useCallback(async () => {
+    const data = await store.refresh();
+    await refreshPlan();
+    return data;
+  }, [store, refreshPlan]);
   useEffect(() => {
     if (historical) return;
-    const controller = new AbortController();
-    Promise.all([
-      getJson<PlanningData>("/api/planning", controller.signal),
-      getJson<ImprovementPlan>(
-        "/api/improvements/plan",
-        controller.signal,
-      ).catch(() => null),
-    ])
-      .then(([data, nextPlan]) => {
-        dataRef.current = data;
-        setLive(data);
-        setPlan(nextPlan);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      });
-    return () => controller.abort();
-  }, [historical]);
-
+    let active = true;
+    store.subscribe(() => {
+      if (active)
+        setView({ data: store.data, error: store.error, state: store.state });
+    });
+    Promise.resolve()
+      .then(refresh)
+      .catch((e) => store.fail(e));
+    const onFocus = () => {
+      if (store.state !== "saving" && store.state !== "error")
+        void refresh().catch(() => undefined);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [historical, store, refresh]);
   const enqueue = useCallback(
-    (op: Op) => {
-      pending.current++;
-      setSaveState("saving");
-      setError("");
-      const run = queue.current.then(async () => {
-        try {
-          const result = await op();
-          await refresh();
-          return result;
-        } catch (e) {
-          setError(e instanceof Error ? e.message : "Save failed");
-          setSaveState("error");
-          await refresh().catch(() => undefined);
-          return undefined;
-        } finally {
-          pending.current--;
-          if (pending.current === 0)
-            setSaveState((s) => (s === "error" ? s : "saved"));
-        }
-      });
-      queue.current = run.catch(() => undefined);
-      return run;
-    },
-    [refresh],
+    (op: Op, edits: PlanningEdit[] = []) =>
+      store.enqueue(op, edits).then(async (result) => {
+        await refreshPlan();
+        if (store.state !== "error") router.refresh();
+        return result;
+      }),
+    [store, refreshPlan, router],
   );
-
   async function send(url: string, method: string, body: unknown) {
     const r = await fetch(url, {
       method,
@@ -106,26 +100,6 @@ export function useCapabilityPlanning() {
     return result.data as { id: string };
   }
 
-  /** Show an edit immediately; the queued save confirms or reverts it. */
-  function optimistic(id: string, patch: Patch, efforts?: TeamEffort[]) {
-    setLive((d) =>
-      d
-        ? {
-            ...d,
-            rows: d.rows.map((r) =>
-              r.id === id
-                ? {
-                    ...r,
-                    values: { ...r.values, ...patch },
-                    ...(efforts ? { teamEfforts: efforts } : {}),
-                  }
-                : r,
-            ),
-          }
-        : d,
-    );
-  }
-
   const update = useCallback(
     (
       kind: PlanningKind,
@@ -133,9 +107,8 @@ export function useCapabilityPlanning() {
       patch: Patch,
       teamEfforts?: TeamEffort[],
     ) => {
-      optimistic(id, patch, teamEfforts);
       return enqueue(async () => {
-        const row = dataRef.current?.rows.find((r) => r.id === id);
+        const row = store.confirmed?.rows.find((r) => r.id === id);
         if (!row) throw new Error("Record no longer exists. Reload.");
         return send(`/api/planning/${id}`, "PATCH", {
           kind,
@@ -143,10 +116,10 @@ export function useCapabilityPlanning() {
           revision: row.revision,
           ...(teamEfforts ? { teamEfforts } : {}),
         });
-      });
+      }, [{ id, patch, teamEfforts }]);
     },
 
-    [enqueue],
+    [enqueue, store],
   );
 
   const create = useCallback(
@@ -164,19 +137,16 @@ export function useCapabilityPlanning() {
 
   const remove = useCallback(
     (kind: PlanningKind, id: string) => {
-      setLive((d) =>
-        d ? { ...d, rows: d.rows.filter((r) => r.id !== id) } : d,
-      );
       return enqueue(() => {
-        const row = dataRef.current?.rows.find((r) => r.id === id);
+        const row = store.confirmed?.rows.find((r) => r.id === id);
         return send(`/api/planning/${id}`, "DELETE", {
           kind,
           revision: row?.revision,
         });
-      });
+      }, [{ id, patch: {}, remove: true }]);
     },
 
-    [enqueue],
+    [enqueue, store],
   );
 
   /** Run several writes as one queued step (bulk edits, paste). */
@@ -188,20 +158,38 @@ export function useCapabilityPlanning() {
       }) => Promise<unknown>,
       preview: { id: string; patch: Patch }[] = [],
     ) => {
-      for (const p of preview) optimistic(p.id, p.patch);
-      return enqueue(() => op({ send, latest: () => dataRef.current }));
+      const resume = checkpointWrites(send);
+      return enqueue(
+        () =>
+          resume((write) => op({ send: write, latest: () => store.confirmed })),
+        preview,
+      );
     },
-    [enqueue],
+    [enqueue, store],
   );
 
   const data = historical
     ? ((historical.dataset?.planning as PlanningData | undefined) ?? null)
-    : live;
+    : view.data;
   return {
     data,
-    plan: historical ? null : plan,
-    error,
-    saveState,
+    plan: historical
+      ? historical.dataset?.planning
+        ? buildImprovementPlan(
+            historical.dataset.planning,
+            historical.dataset.workforce,
+            historical.dataset.methods,
+            historical.dataset.capturedAt.slice(0, 10),
+          )
+        : null
+      : plan,
+    error: view.error,
+    saveState: view.state,
+    retry: async () => {
+      await store.retry();
+      await refreshPlan();
+      if (store.state !== "error") router.refresh();
+    },
     readOnly: !!historical,
     update,
     create,

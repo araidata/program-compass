@@ -344,7 +344,7 @@ export async function savePlanning(
           }),
         });
         if (teamEfforts) {
-          const teamIds = teamEfforts.map((e) => e.teamId);
+          const teamIds = [...new Set(teamEfforts.map((e) => e.teamId))];
           if (
             (await tx.organizationalFunction.count({
               where: { id: { in: teamIds } },

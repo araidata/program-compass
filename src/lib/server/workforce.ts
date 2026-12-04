@@ -69,7 +69,8 @@ export async function loadWorkforce(
         },
       }),
     ]);
-    const fiscalStartMonth = (await loadMethods()).values.fiscalStartMonth;
+    const fiscalStartMonth = (await loadMethods(client)).values
+      .fiscalStartMonth;
     const date = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
     const parsedAssessments = assessments.map((a) => ({
       ...a,

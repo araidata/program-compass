@@ -1,7 +1,7 @@
 import { DataTable, Th, Td } from "@/components/ui/table";
 import { Section } from "@/components/ui/section";
-import { loadImprovementPlan } from "@/lib/server/improvements";
-import { loadPlanning } from "@/lib/server/planning";
+import type { ImprovementPlan } from "@/lib/domain/improvements";
+import type { PlanningData } from "@/lib/domain/planning";
 import {
   forecastLabels,
   improvementFromRow,
@@ -23,11 +23,13 @@ const tone: Record<string, string> = {
  * team demand against improvement capacity and the staffing it implies.
  * Nothing here is entered directly.
  */
-export async function ImprovementForecast() {
-  const [plan, planning] = await Promise.all([
-    loadImprovementPlan(),
-    loadPlanning(),
-  ]);
+export function ImprovementForecast({
+  plan,
+  planning,
+}: {
+  plan: ImprovementPlan;
+  planning: PlanningData;
+}) {
   const teamName = new Map(
     (planning.options.teams ?? []).map((t) => [
       t.id,

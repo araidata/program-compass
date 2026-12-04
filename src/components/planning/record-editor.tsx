@@ -82,6 +82,7 @@ export function RecordEditor({
   onDeleted,
   extra,
   extraBody,
+  saveDisabledReason,
 }: {
   draft: RecordDraft;
   fields: FieldSpec[];
@@ -97,6 +98,7 @@ export function RecordEditor({
   /** Additional controls rendered inside the form after the standard fields. */
   extra?: React.ReactNode;
   /** Additional top-level properties sent with the save request. */
+  saveDisabledReason?: string;
   extraBody?: Record<string, unknown>;
 }) {
   const fieldPrefix = useId();
@@ -109,6 +111,10 @@ export function RecordEditor({
     setValues((v) => ({ ...v, [key]: value }));
   }
   async function save() {
+    if (saveDisabledReason) {
+      setError(saveDisabledReason);
+      return;
+    }
     setSaving(true);
     setError("");
     try {
@@ -337,9 +343,12 @@ export function RecordEditor({
             {extra}
           </fieldset>
           {error && <p role="alert">{error}</p>}
+          {saveDisabledReason && (
+            <p className="text-dense text-caution">{saveDisabledReason}</p>
+          )}
           <div className="editor-actions">
             {!readOnly && (
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy || !!saveDisabledReason}>
                 {saving ? "Saving…" : "Save"}
               </Button>
             )}

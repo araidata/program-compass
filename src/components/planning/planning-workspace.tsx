@@ -1,6 +1,20 @@
 "use client";
+import {
+  buildImprovementPlan,
+  improvementTiming,
+} from "@/lib/domain/improvement-plan";
+import {
+  improvementFromRow,
+  improvementLabor,
+  forecastLabels,
+  quarterLabel,
+  parsePeriod,
+  type ImprovementPlan,
+} from "@/lib/domain/improvements";
+import type { WorkforceData } from "@/lib/domain/workforce";
+import { ImprovementForecast } from "./improvement-forecast";
 import { RecordHistory } from "./record-history";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, Plus, Printer } from "lucide-react";
@@ -69,18 +83,26 @@ const money = (value: unknown, currency: unknown) =>
 
 export function PlanningWorkspace({
   initial,
+  workforce,
   kinds,
   canEdit,
   now,
 }: {
   initial: PlanningData;
+  workforce: WorkforceData | null;
   kinds: PlanningKind[];
   canEdit: boolean;
   now: string;
 }) {
   const [data, setData] = useState(initial);
+  const [previousInitial, setPreviousInitial] = useState(initial);
+  if (initial !== previousInitial) {
+    setPreviousInitial(initial);
+    setData(initial);
+  }
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const [teamEfforts, setTeamEfforts] = useState<TeamEffort[]>([]);
+  const [laborDraftOpen, setLaborDraftOpen] = useState(false);
   const [status, setStatus] = useState("");
   const methods = useMethods();
   const historical = useHistorical();
@@ -120,6 +142,38 @@ export function PlanningWorkspace({
   const link = (href: string) =>
     withCycle(withScope(href, scope), historical?.cycleId ?? null);
   const today = now.slice(0, 10);
+  const improvementPlan = kinds.includes("initiative")
+    ? buildImprovementPlan(
+        data,
+        workforce,
+        { ...methods, values: methods.values },
+        today,
+      )
+    : null;
+  useEffect(() => {
+    if (historical) return;
+    let active = true;
+    const reload = () => {
+      void fetch("/api/planning", { cache: "no-store" })
+        .then((r) => {
+          if (!r.ok) throw new Error();
+          return r.json();
+        })
+        .then((r) => {
+          if (active) setData(r.data);
+        })
+        .catch(() => {
+          if (active)
+            setStatus("Unable to refresh planning records. Reload to retry.");
+        });
+    };
+    reload();
+    window.addEventListener("focus", reload);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", reload);
+    };
+  }, [historical]);
   async function refresh(message = "Saved") {
     setDraft(null);
     setStatus(message);
@@ -136,6 +190,7 @@ export function PlanningWorkspace({
   function edit(row?: PlanningRow) {
     setStatus("");
     setTeamEfforts(row?.teamEfforts ?? []);
+    setLaborDraftOpen(false);
     setDraft(
       row
         ? {
@@ -160,7 +215,8 @@ export function PlanningWorkspace({
     if (overdue(r)) found.push("Overdue");
     if (!r.values.ownerId) found.push("No owner");
     if (r.kind === "initiative") {
-      if (!r.values.startDate || !r.values.endDate) found.push("Undated");
+      if (!r.values.startDate || !r.values.endDate)
+        found.push("No committed dates");
       if (
         r.values.status !== "completed" &&
         r.values.status !== "cancelled" &&
@@ -434,6 +490,7 @@ export function PlanningWorkspace({
         </Section>
       ) : isTimeline ? (
         <Timeline
+          plan={improvementPlan!}
           rows={rows}
           startYear={methods.values.planStartYear}
           today={today}
@@ -481,6 +538,22 @@ export function PlanningWorkspace({
                     ) : null}
                     <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-meta">
                       <RowDetails row={r} data={data} />
+                      {r.kind === "initiative" && improvementPlan && (
+                        <p className="mt-1 text-meta text-muted-foreground">
+                          Desired:{" "}
+                          {String(r.values.targetPeriod ?? "Not entered")} ·
+                          Forecast:{" "}
+                          {improvementPlan.forecasts[r.id]?.endQ != null
+                            ? quarterLabel(
+                                improvementPlan.forecasts[r.id].endQ!,
+                              )
+                            : improvementPlan.forecasts[r.id]
+                              ? forecastLabels[
+                                  improvementPlan.forecasts[r.id].state
+                                ]
+                              : "Unavailable"}
+                        </p>
+                      )}
                       {r.kind === "initiative" && (
                         <Uplifts
                           row={r}
@@ -511,7 +584,8 @@ export function PlanningWorkspace({
                         <span className="font-medium text-foreground tabular">
                           {Number(
                             r.teamEfforts?.length
-                              ? r.teamEfforts.reduce((s, e) => s + e.hours, 0)
+                              ? (improvementLabor(improvementFromRow(r))
+                                  .totalHours ?? 0)
                               : r.values.effortHours,
                           ).toLocaleString("en-US")}{" "}
                           h
@@ -723,15 +797,29 @@ export function PlanningWorkspace({
       )}
       {kind === "initiative" && (
         <p className="text-meta text-muted-foreground">
-          Improvement costs cover additional work only. Linked personnel and
+          <Link
+            className="text-link underline"
+            href={link("/roadmap/plan?view=builder&step=2")}
+          >
+            Choose a funding scenario and include improvements
+          </Link>
+          . Improvement costs cover additional work only. Linked personnel and
           technology costs belong to their own source records and must not be
           entered again here.
         </p>
+      )}
+      {kind === "initiative" && improvementPlan && (
+        <ImprovementForecast planning={data} plan={improvementPlan} />
       )}
       {draft && (
         <RecordEditor
           key={`${draft.kind}-${draft.id ?? "new"}`}
           draft={draft}
+          saveDisabledReason={
+            laborDraftOpen
+              ? "Add or cancel the labor draft before saving the improvement."
+              : undefined
+          }
           fields={planningFields(draft.kind as PlanningKind, data).filter(
             (f) =>
               !(
@@ -744,6 +832,7 @@ export function PlanningWorkspace({
             draft.kind === "initiative" ? (
               <TeamEffortEditor
                 value={teamEfforts}
+                onDraftChange={setLaborDraftOpen}
                 onChange={setTeamEfforts}
                 teams={data.options.teams ?? []}
               />
@@ -772,6 +861,7 @@ export function PlanningWorkspace({
 
 /** Portfolio timeline across the five-year horizon (years 4–5 directional). */
 function Timeline({
+  plan,
   rows,
   startYear,
   today,
@@ -779,6 +869,7 @@ function Timeline({
   onOpen,
   flagList,
 }: {
+  plan: ImprovementPlan;
   rows: PlanningRow[];
   startYear: number;
   today: string;
@@ -795,10 +886,14 @@ function Timeline({
   };
   const todayPct = pct(today);
   const showToday = todayPct > 0 && todayPct < 100;
+  const sortStart = (row: PlanningRow) =>
+    improvementTiming(
+      improvementFromRow(row),
+      plan.forecasts[row.id],
+      plan.fiscalStartMonth,
+    ).start ?? "9999";
   const sorted = [...rows].sort((a, b) =>
-    String(a.values.startDate ?? "9999").localeCompare(
-      String(b.values.startDate ?? "9999"),
-    ),
+    sortStart(a).localeCompare(sortStart(b)),
   );
   const barTone = (s: string) => {
     const tone = stateTone(s);
@@ -816,8 +911,9 @@ function Timeline({
         <div>
           <h2 id="initiative-timeline">Improvement timeline</h2>
           <p className="mt-0.5 text-dense text-muted-foreground">
-            Planned start and finish across the five-year horizon. Years{" "}
-            {startYear + 3}–{startYear + 4} are directional.
+            Committed dates, otherwise forecast timing or desired period, across
+            the five-year horizon. Years {startYear + 3}–{startYear + 4} are
+            directional.
           </p>
         </div>
         <div className="flex items-center gap-4 text-meta text-muted-foreground">
@@ -860,10 +956,16 @@ function Timeline({
             </div>
           </div>
           {sorted.map((r) => {
-            const start = r.values.startDate
-              ? String(r.values.startDate)
-              : null;
-            const end = r.values.endDate ? String(r.values.endDate) : null;
+            const forecast = plan.forecasts[r.id];
+            const desired = parsePeriod(
+              String(r.values.targetPeriod ?? ""),
+              plan.fiscalStartMonth,
+            );
+            const { start, end, basis } = improvementTiming(
+              improvementFromRow(r),
+              forecast,
+              plan.fiscalStartMonth,
+            );
             const s = rowState(r);
             const left = start ? pct(start) : 0;
             const right = end ? pct(end) : 0;
@@ -883,8 +985,25 @@ function Timeline({
                   >
                     {String(r.values.title)}
                     <span className="block text-meta font-normal text-muted-foreground tabular">
-                      {String(r.values.startDate ?? "Undated")} →{" "}
-                      {String(r.values.endDate ?? "Undated")}
+                      Display: {basis}
+                      <br />
+                      Desired: {desired?.label ?? "Not entered"}
+                      <br />
+                      Forecast:{" "}
+                      {forecast?.endQ != null
+                        ? quarterLabel(forecast.endQ)
+                        : forecast
+                          ? forecastLabels[forecast.state]
+                          : "Unavailable"}
+                      <br />
+                      Committed: {String(
+                        r.values.startDate ?? "Not entered",
+                      )} → {String(r.values.endDate ?? "Not entered")}
+                      {forecast?.reasons.length ? (
+                        <span className="block">
+                          {forecast.reasons.join("; ")}
+                        </span>
+                      ) : null}
                     </span>
                   </button>
                 </div>

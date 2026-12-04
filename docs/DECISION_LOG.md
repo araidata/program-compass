@@ -1,5 +1,11 @@
 # Decision log
 
+## 2026-12-04 — Repair connected improvement entry and planning
+
+Aaron approved the repair plan after reporting the labor-line limit, unreadable Improvements layout and disconnected roadmap/reports. Strategic objective: connect capability improvement needs to resource and investment planning. Planning decision: what work is needed, when it can be delivered and what to fund.
+
+Owner choices: retain the summary table with full-width expanded details; show every scoped improvement in Roadmap/management reporting while keeping funding inclusion explicit. Preserve the existing unique team/role rule and 100-line limit, shared records and immutable captures. Failed saves retain input and pause for retry. Technical implementation is authoritative in ARCHITECTURE's connected improvement repair section. The implementation authorization excluded production data changes, commits, push and deployment. Aaron subsequently instructed "Push to main", authorizing publication through the existing Git/Vercel release process; no manual production data edits are included.
+
 ## 2026-12-04 — Review items resolved; synthetic data removed from Development
 
 Aaron set the 11 reconstructed positions to Filled, deleted the duplicate AI Governance & Risk Lead and directed removal of all synthetic data. Synthetic records were deleted outright; synthetic capability ratings were cleared the way `clear-demo-data` does, except a later hand edit (GV.02 target 4), which was kept. The pre-import workspace cycle, a pure copy of synthetic data, was deleted; the Acme baseline cycle was scrubbed in place rather than deleted because it is the frozen Acme assessment. Audit events and reference framework text that mention "synthetic" were kept. Full backups are in `outputs/backups/`.

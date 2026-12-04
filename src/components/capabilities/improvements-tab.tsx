@@ -1,14 +1,14 @@
 "use client";
 import { Fragment, useMemo, useState } from "react";
 import { ChevronRight, Plus, X } from "lucide-react";
+import { TeamEffortEditor } from "@/components/planning/team-effort-editor";
+import { ScopedLink } from "@/components/scoped-link";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   forecastLabels,
-  formatAmount,
   improvementFromRow,
   improvementLabor,
-  investment,
   parseHours,
   parsePastedRows,
   parsePeriod,
@@ -22,7 +22,6 @@ import {
   statusLabels,
   improvementStatuses,
   technologyCost,
-  technologyFromRow,
   type ProductOption,
 } from "@/lib/domain/improvements";
 import type { CapabilityView } from "@/lib/domain/capabilities";
@@ -31,7 +30,6 @@ import {
   CellInput,
   CellSelect,
   TextBlock,
-  hours as fmtHours,
   money,
   numOrNull,
 } from "./planning-cells";
@@ -132,7 +130,6 @@ export function ImprovementsTab({
       Number(b.values.priority) - Number(a.values.priority) ||
       String(a.values.title).localeCompare(String(b.values.title)),
   );
-  const technologies = rowsOf(data, "technology").map(technologyFromRow);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState({ title: "", team: "", hours: "" });
   const liveSelected = [...selected].filter((id) =>
@@ -279,14 +276,12 @@ export function ImprovementsTab({
         <colgroup>
           <col className="w-7" />
           <col className="w-7" />
-          <col />
-          <col className="w-28" />
+          <col className="w-[28%]" />
+          <col className="w-[15%]" />
           <col className="w-16" />
-          <col className="w-24" />
+          <col className="w-[12%]" />
           <col className="w-24" />
           <col className="w-[6.5rem]" />
-          <col className="w-24" />
-          <col className="w-24" />
           <col className="w-8" />
         </colgroup>
         <thead>
@@ -326,12 +321,6 @@ export function ImprovementsTab({
             <th scope="col" className="py-1.5 pl-1.5 font-medium">
               Status
             </th>
-            <th scope="col" className="py-1.5 pl-1.5 font-medium">
-              Investment
-            </th>
-            <th scope="col" className="py-1.5 pl-1.5 font-medium">
-              Forecast
-            </th>
             <th scope="col" className="sr-only">
               Remove
             </th>
@@ -341,8 +330,6 @@ export function ImprovementsTab({
           {rows.map((row) => {
             const imp = improvementFromRow(row);
             const labor = improvementLabor(imp);
-            const inv = investment([imp], technologies);
-            const forecast = plan?.forecasts[row.id];
             const isOpen = expanded === row.id;
             const v = row.values;
             return (
@@ -404,7 +391,7 @@ export function ImprovementsTab({
                     {labor.basis === "breakdown" ? (
                       <button
                         type="button"
-                        className="truncate px-1.5 text-left text-meta text-link hover:underline"
+                        className="w-full truncate px-1.5 text-left text-meta text-link hover:underline"
                         onClick={() => setExpanded(row.id)}
                         title="Labor is split across teams; edit in the details"
                       >
@@ -505,39 +492,6 @@ export function ImprovementsTab({
                       }
                     />
                   </td>
-                  <td
-                    className="truncate px-1.5 text-meta"
-                    title="One-time investment (annual recurring in details)"
-                  >
-                    {imp.technologyIds.length ||
-                    imp.oneTimeCost != null ||
-                    imp.recurringCost != null ? (
-                      formatAmount(inv.oneTime, money, "None")
-                    ) : (
-                      <span className="text-muted-foreground">None</span>
-                    )}
-                  </td>
-                  <td
-                    className={cn(
-                      "truncate px-1.5 text-meta",
-                      forecast && forecastTone[forecast.state],
-                    )}
-                  >
-                    {forecast ? (
-                      <span
-                        title={[
-                          forecastLabels[forecast.state],
-                          ...forecast.reasons,
-                        ].join(" — ")}
-                      >
-                        {forecast.endQ != null
-                          ? quarterLabel(forecast.endQ)
-                          : forecastLabels[forecast.state]}
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
                   <td>
                     {editable && (
                       <DeleteButton
@@ -549,7 +503,7 @@ export function ImprovementsTab({
                 </tr>
                 {isOpen && (
                   <tr className="border-b border-hairline bg-muted/40">
-                    <td colSpan={11} className="px-3 pb-4 pt-1">
+                    <td colSpan={9} className="px-3 pb-4 pt-1">
                       <ImprovementDetail
                         row={row}
                         item={item}
@@ -567,7 +521,7 @@ export function ImprovementsTab({
           {!rows.length && (
             <tr>
               <td
-                colSpan={11}
+                colSpan={9}
                 className="py-6 text-center text-muted-foreground"
               >
                 No improvements yet. Add the efforts needed to reach the target
@@ -635,7 +589,7 @@ export function ImprovementsTab({
                   }
                 />
               </td>
-              <td colSpan={6} className="pt-2 pl-1">
+              <td colSpan={4} className="pt-2 pl-1">
                 <Button
                   type="button"
                   size="sm"
@@ -814,7 +768,7 @@ function ImprovementDetail({
   }
 
   return (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-4 pt-2">
+    <div className="min-w-0 space-y-5 pt-2">
       <div className="space-y-4">
         <TextBlock
           label="Description and expected outcome"
@@ -943,53 +897,26 @@ function ImprovementDetail({
       </div>
 
       <div className="space-y-4">
-        <Sub
-          title="Labor"
-          aside={
-            editable && labor.basis !== "breakdown" ? (
-              <LinkButton
-                onClick={() =>
-                  setEfforts([
-                    {
-                      // Seed with the summary estimate; the breakdown then replaces it.
-                      teamId: imp.teamId ?? teams[0]?.value ?? "",
-                      role: "",
-                      hours:
-                        imp.effortHours && imp.effortHours > 0
-                          ? imp.effortHours
-                          : 40,
-                      startDate: null,
-                      endDate: null,
-                      notes: "",
-                    },
-                  ])
-                }
-              >
-                Add labor breakdown
-              </LinkButton>
-            ) : null
-          }
-        >
-          {labor.basis === "breakdown" ? (
-            <LaborBreakdown
-              efforts={efforts}
-              teams={teams}
-              editable={editable}
-              onChange={setEfforts}
-            />
-          ) : (
-            <p className="text-dense">
-              {labor.totalHours == null
-                ? "No estimate yet."
-                : `${fmtHours(labor.totalHours)} · ${teamLabel(imp.teamId)}`}
-              <span className="block text-meta text-muted-foreground">
-                {labor.totalHours == null
-                  ? "Enter hours in the table when known; the improvement stays in the plan as conceptual."
-                  : "Team-level estimate; role-specific requirements are undetermined."}
-              </span>
-            </p>
-          )}
+        <Sub title="Labor">
+          <TeamEffortEditor
+            key={row.id}
+            value={efforts}
+            onChange={setEfforts}
+            disabled={!editable}
+            initialTeamId={imp.teamId}
+            initialHours={imp.effortHours}
+            teams={(data?.options.teams ?? []).map((t) => ({
+              ...t,
+              label: teamName(t.label),
+            }))}
+          />
         </Sub>
+        <ScopedLink
+          href="/roadmap/plan?view=builder&step=2"
+          className="inline-block text-dense text-link hover:underline"
+        >
+          Choose a funding scenario and include this improvement
+        </ScopedLink>
 
         <Sub
           title="Technology"
@@ -1187,119 +1114,6 @@ function ImprovementDetail({
         </Sub>
       </div>
     </div>
-  );
-}
-
-function LaborBreakdown({
-  efforts,
-  teams,
-  editable,
-  onChange,
-}: {
-  efforts: TeamEffort[];
-  teams: { value: string; label: string }[];
-  editable: boolean;
-  onChange: (next: TeamEffort[]) => void;
-}) {
-  const total = efforts.reduce((s, e) => s + e.hours, 0);
-  const patch = (i: number, p: Partial<TeamEffort>) =>
-    onChange(efforts.map((e, n) => (n === i ? { ...e, ...p } : e)));
-  return (
-    <table className="w-full table-fixed text-dense">
-      <thead>
-        <tr className="text-left text-meta text-muted-foreground">
-          <th className="font-medium">Team</th>
-          <th className="font-medium">Role (optional)</th>
-          <th className="w-20 text-right font-medium">Hours</th>
-          <th className="w-7" />
-        </tr>
-      </thead>
-      <tbody>
-        {efforts.map((e, i) => (
-          <tr key={`${e.teamId}-${e.role}-${i}`}>
-            <td>
-              <CellSelect
-                label="Labor team"
-                value={e.teamId}
-                options={teams}
-                disabled={!editable}
-                onChange={(teamId) => patch(i, { teamId })}
-              />
-            </td>
-            <td>
-              <CellInput
-                label="Role"
-                value={e.role}
-                placeholder="Whole team"
-                disabled={!editable}
-                onCommit={(role) => patch(i, { role: role.slice(0, 100) })}
-              />
-            </td>
-            <td>
-              <CellInput
-                label="Labor hours"
-                value={String(e.hours)}
-                align="right"
-                disabled={!editable}
-                onCommit={(t) => {
-                  const n = numOrNull(t);
-                  if (n != null && n > 0) patch(i, { hours: n });
-                }}
-              />
-            </td>
-            <td>
-              {editable && (
-                <button
-                  type="button"
-                  aria-label="Remove labor line"
-                  className="grid size-7 place-items-center text-muted-foreground hover:text-foreground"
-                  onClick={() => onChange(efforts.filter((_, n) => n !== i))}
-                >
-                  <X className="size-3.5" />
-                </button>
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-      <tfoot>
-        <tr className="border-t border-hairline">
-          <td colSpan={2} className="pt-1">
-            {editable && (
-              <LinkButton
-                onClick={() =>
-                  onChange([
-                    ...efforts,
-                    {
-                      teamId: teams[0]?.value ?? "",
-                      role: "",
-                      hours: 40,
-                      startDate: null,
-                      endDate: null,
-                      notes: "",
-                    },
-                  ])
-                }
-              >
-                Add team or role
-              </LinkButton>
-            )}
-          </td>
-          <td className="pt-1 text-right font-medium tabular">
-            {Math.round(total).toLocaleString()}
-          </td>
-          <td />
-        </tr>
-        {efforts.some((e) => !e.role) && (
-          <tr>
-            <td colSpan={4} className="text-meta text-muted-foreground">
-              Lines without a role are team-level; role requirements stay
-              undetermined.
-            </td>
-          </tr>
-        )}
-      </tfoot>
-    </table>
   );
 }
 

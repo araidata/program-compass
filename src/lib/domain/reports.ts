@@ -1,3 +1,15 @@
+import { buildImprovementPlan } from "./improvement-plan";
+import {
+  forecastLabels,
+  quarterLabel,
+  improvementFromRow,
+  improvementLabor,
+  technologyFromRow,
+  technologyCost,
+  investment,
+  formatAmount,
+  readinessLabels,
+} from "./improvements";
 import type { SnapshotDataset } from "../server/snapshots";
 import { summarize, indicatorStatus, gap } from "./capabilities";
 import { alignmentSummary } from "./alignment";
@@ -710,37 +722,167 @@ export function buildReport(
         ]),
     );
   }
-  if (planning) {
-    const initiatives = (financial?.planningRows ?? planning.rows).filter(
+  const improvementPlan = planning
+    ? buildImprovementPlan(
+        planning,
+        data.workforce,
+        data.methods,
+        data.capturedAt.slice(0, 10),
+      )
+    : null;
+  if (planning && improvementPlan) {
+    const initiatives = planning.rows.filter(
       (r) =>
         r.kind === "initiative" &&
         (!options.scope ||
           (r.values.capabilityIds as string[]).some((id) => capIds.has(id))),
     );
+    const technologies = planning.rows
+      .filter((r) => r.kind === "technology")
+      .map(technologyFromRow);
+    const included = (id: string) =>
+      financial?.members.some((m) => m.initiativeId === id && m.included) ??
+      data.finance?.rows.some(
+        (r) =>
+          r.kind === "item" &&
+          r.values.scenarioId === selected?.id &&
+          r.values.initiativeId === id &&
+          r.values.included,
+      ) ??
+      false;
+    const team = (id: string | null) =>
+      planning.options.teams?.find((t) => t.id === id)?.label ?? "Unassigned";
     add(
       "initiatives",
-      "Initiatives and operational progress",
-      selected
-        ? "Selected scenario schedule. Investment approval and execution status are separate; completion never changes assessed maturity."
-        : "Shared initiative schedule; select a scenario for funding-dependent projections.",
+      "Improvements and operational progress",
+      "All scoped improvements, including work outside the selected funding scenario. Desired, capacity-based forecast and committed timing are separate; completion never changes assessed maturity. " +
+        (!data.workforce?.teams
+          ? "Historical team capacity inputs were not captured; capacity remains unknown."
+          : ""),
       [
-        "Initiative",
-        "Approval / execution",
-        "Start → finish",
-        "Outcomes",
-        "Deferral consequence",
+        "Improvement",
+        "Scenario / approval / execution",
+        "Desired / forecast / committed",
+        "Labor / readiness",
+        "Technology / other costs",
+        "Outcomes / deferral",
       ],
-      initiatives.map((r) => [
-        link(
-          String(r.values.title),
-          `/roadmap?search=${encodeURIComponent(String(r.values.title))}`,
-        ),
-        `${r.values.investmentState} / ${r.values.status}`,
-        `${r.values.startDate ?? "undated"} → ${r.values.endDate ?? "undated"}`,
-        String(r.values.outcomes),
-        String(r.values.deferral),
-      ]),
+      initiatives.map((r) => {
+        const imp = improvementFromRow(r);
+        const labor = improvementLabor(imp);
+        const f = improvementPlan.forecasts[r.id];
+        const ready = improvementPlan.readiness[r.id];
+        const costs = investment([imp], technologies);
+        const forecast = f
+          ? (f.endQ != null ? quarterLabel(f.endQ) : forecastLabels[f.state]) +
+            (f.reasons.length ? "; " + f.reasons.join("; ") : "")
+          : "Unavailable";
+        return [
+          link(imp.title, "/roadmap?search=" + encodeURIComponent(imp.title)),
+          (selected
+            ? (included(r.id) ? "Included in " : "Outside ") +
+              String(selected.values.title)
+            : "No funding scenario selected") +
+            "; " +
+            imp.status +
+            "; " +
+            String(r.values.investmentState),
+          "Desired: " +
+            (imp.targetPeriod ?? "Not entered") +
+            "\nForecast: " +
+            forecast +
+            "\nCommitted: " +
+            (imp.startDate ?? "Not entered") +
+            " → " +
+            (imp.endDate ?? "Not entered"),
+          (labor.totalHours == null
+            ? "Unknown hours"
+            : labor.totalHours + " h") +
+            "\n" +
+            labor.lines
+              .map(
+                (l) =>
+                  team(l.teamId) +
+                  " · " +
+                  (l.role || "Whole team") +
+                  ": " +
+                  l.hours +
+                  " h",
+              )
+              .join("; ") +
+            "\n" +
+            readinessLabels[ready.level] +
+            (ready.missing.length
+              ? "; missing " + ready.missing.join(", ")
+              : ""),
+          "One-time: " +
+            formatAmount(costs.oneTime, (v) => String(v)) +
+            "; annual: " +
+            formatAmount(costs.annual, (v) => String(v)) +
+            " " +
+            String(r.values.currency ?? data.methods.values.currency) +
+            "\n" +
+            imp.technologyIds
+              .map(
+                (id) =>
+                  technologies.find((t) => t.id === id)?.title ??
+                  "Unknown technology",
+              )
+              .join("; ") +
+            ". Shared technology costs are counted once in totals.",
+          String(r.values.outcomes ?? "") +
+            "\n" +
+            String(r.values.deferral ?? ""),
+        ];
+      }),
     );
+    if (options.pack === "management") {
+      const linkedIds = new Set(
+        initiatives.flatMap((r) => improvementFromRow(r).technologyIds),
+      );
+      add(
+        "improvement-technology",
+        "Improvement technology cost reconciliation",
+        "One row per linked technology, even when shared across improvements. Selected product options replace estimates; these are planning requirements, not scenario commitments.",
+        ["Technology", "Selected product", "One-time", "Annual", "Currency"],
+        technologies
+          .filter((t) => linkedIds.has(t.id))
+          .map((t) => {
+            const c = technologyCost(t);
+            const row = planning.rows.find((r) => r.id === t.id)!;
+            return [
+              t.title,
+              String(row.values.selectedOption ?? "Estimate"),
+              c.oneTime,
+              c.annual,
+              String(row.values.currency ?? data.methods.values.currency),
+            ];
+          }),
+      );
+      add(
+        "improvement-team-demand",
+        "Improvement team demand and capacity",
+        "Enterprise team totals, counted once across capability mappings. Missing capacity remains unknown; BAU and recurring completed work reduce available hours.",
+        [
+          "Team",
+          "Fiscal year",
+          "Demand hours",
+          "Available hours",
+          "Shortfall hours",
+          "Additional FTE",
+        ],
+        improvementPlan.teams.flatMap((t) =>
+          t.years.map((y) => [
+            t.name,
+            y.fy,
+            n(y.demand),
+            n(y.available),
+            n(y.shortfall),
+            n(y.fteNeeded),
+          ]),
+        ),
+      );
+    }
   }
   add(
     "assumptions",
@@ -780,6 +922,7 @@ export function buildReport(
     sections,
     summary,
     financial,
+    improvementPlan,
     completeModules: {
       context: !!data.context,
       planning: !!planning,

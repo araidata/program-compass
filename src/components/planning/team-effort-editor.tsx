@@ -1,161 +1,306 @@
 "use client";
-import { Plus, X } from "lucide-react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { TeamEffort } from "@/lib/domain/planning";
+import { teamEffortsInput, type TeamEffort } from "@/lib/domain/planning";
 
-/**
- * Hours each team must contribute to an initiative. Blank dates use the
- * initiative's schedule. The initiative's total effort is the sum of these rows.
- */
+/** Shared by autosave and explicit-save workspaces; incomplete lines stay local. */
 export function TeamEffortEditor({
   value,
   onChange,
   teams,
+  disabled = false,
+  initialTeamId,
+  initialHours,
+  onDraftChange,
 }: {
   value: TeamEffort[];
   onChange: (v: TeamEffort[]) => void;
   teams: { id: string; label: string; active: boolean }[];
+  disabled?: boolean;
+  initialTeamId?: string | null;
+  initialHours?: number | null;
+  onDraftChange?: (editing: boolean) => void;
 }) {
-  const total = value.reduce((s, e) => s + (e.hours || 0), 0);
-  const update = (i: number, patch: Partial<TeamEffort>) =>
-    onChange(value.map((e, j) => (j === i ? { ...e, ...patch } : e)));
-  const unused = teams.filter(
-    (t) => t.active && !value.some((e) => e.teamId === t.id),
-  );
+  const heading = useId();
+  const [draft, setDraft] = useState<{
+    identity: string | null;
+    line: TeamEffort;
+  } | null>(null);
+  const [error, setError] = useState("");
+  const patch = (p: Partial<TeamEffort>) => {
+    setDraft((d) => (d ? { ...d, line: { ...d.line, ...p } } : d));
+    setError("");
+  };
+  const save = () => {
+    if (!draft) return;
+    if (disabled) return;
+    if (!draft.line.teamId) {
+      setError("Choose a labor team.");
+      return;
+    }
+    if (!Number.isFinite(draft.line.hours) || draft.line.hours <= 0) {
+      setError("Enter labor hours greater than zero.");
+      return;
+    }
+    if (
+      draft.identity !== null &&
+      !value.some((e) => JSON.stringify([e.teamId, e.role]) === draft.identity)
+    ) {
+      setError(
+        "This labor line changed elsewhere. Cancel and reopen it before editing.",
+      );
+      return;
+    }
+    const next =
+      draft.identity === null
+        ? [...value, draft.line]
+        : value.map((e) =>
+            JSON.stringify([e.teamId, e.role]) === draft.identity
+              ? draft.line
+              : e,
+          );
+    const parsed = teamEffortsInput.safeParse(next);
+    if (!parsed.success) {
+      setError(parsed.error.issues.map((i) => i.message).join(". "));
+      return;
+    }
+    onChange(parsed.data);
+    setDraft(null);
+    onDraftChange?.(false);
+    setError("");
+  };
   return (
-    <section className="space-y-3" aria-labelledby="team-effort-heading">
-      <h3
-        id="team-effort-heading"
-        className="border-t pt-5 text-base font-semibold"
-      >
-        Team effort
+    <section aria-labelledby={heading} className="min-w-0 space-y-3">
+      <h3 id={heading} className="text-dense font-semibold">
+        Team and role effort
       </h3>
       <p className="text-meta text-muted-foreground">
-        Estimate the hours each team must spend on this improvement. The hours
-        count against that team&apos;s capacity on the Workforce page. Leave
-        dates blank to use the improvement&apos;s start and completion dates.
+        A breakdown replaces the summary estimate. Each team and role
+        combination can appear once; blank roles represent the whole team.
       </p>
       {value.length > 0 && (
-        <ul className="space-y-3">
-          {value.map((e, i) => (
-            <li key={i} className="space-y-2 rounded-md border p-3">
-              <div className="flex items-end gap-2">
-                <label className="block min-w-0 flex-1 text-dense font-medium">
-                  Team
-                  <select
-                    required
-                    className="form-input mt-1"
-                    value={e.teamId}
-                    onChange={(ev) => update(i, { teamId: ev.target.value })}
-                  >
-                    <option value="">Choose a team</option>
-                    {teams
-                      .filter(
-                        (t) =>
-                          t.id === e.teamId ||
-                          (t.active && !value.some((x) => x.teamId === t.id)),
-                      )
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.label}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="mb-1"
-                  aria-label={`Remove ${teams.find((t) => t.id === e.teamId)?.label ?? "team"} effort`}
-                  onClick={() => onChange(value.filter((_, j) => j !== i))}
+        <div className="overflow-x-auto">
+          <table className="w-full text-dense">
+            <thead>
+              <tr className="text-left text-meta text-muted-foreground">
+                <th className="p-2">Team</th>
+                <th className="p-2">Role</th>
+                <th className="p-2 text-right">Hours</th>
+                <th className="p-2">Dates / notes</th>
+                <th className="p-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {value.map((e, i) => (
+                <tr
+                  key={`${e.teamId}:${e.role}`}
+                  className="border-t border-hairline"
                 >
-                  <X aria-hidden="true" />
-                </Button>
-              </div>
-              <div className="grid grid-cols-[7rem_1fr_1fr] gap-2">
-                <label className="block text-dense font-medium">
-                  Hours
-                  <input
-                    required
-                    type="number"
-                    min="1"
-                    step="1"
-                    className="form-input mt-1"
-                    value={e.hours || ""}
-                    onChange={(ev) =>
-                      update(i, { hours: Number(ev.target.value) })
-                    }
-                  />
-                </label>
-                <label className="block text-dense font-medium">
-                  Start{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (optional)
-                  </span>
-                  <input
-                    type="date"
-                    className="form-input mt-1"
-                    value={e.startDate ?? ""}
-                    onChange={(ev) =>
-                      update(i, { startDate: ev.target.value || null })
-                    }
-                  />
-                </label>
-                <label className="block text-dense font-medium">
-                  End{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (optional)
-                  </span>
-                  <input
-                    type="date"
-                    className="form-input mt-1"
-                    value={e.endDate ?? ""}
-                    onChange={(ev) =>
-                      update(i, { endDate: ev.target.value || null })
-                    }
-                  />
-                </label>
-              </div>
-            </li>
-          ))}
-        </ul>
+                  <td className="max-w-56 p-2 break-words">
+                    {teams.find((t) => t.id === e.teamId)?.label ??
+                      "Unknown team"}
+                  </td>
+                  <td className="max-w-48 p-2 break-words">
+                    {e.role || "Whole team"}
+                  </td>
+                  <td className="p-2 text-right tabular">
+                    {e.hours.toLocaleString()} h
+                  </td>
+                  <td className="max-w-64 p-2 text-meta break-words">
+                    {e.startDate || e.endDate
+                      ? `${e.startDate ?? "Inherited start"} → ${e.endDate ?? "Inherited finish"}`
+                      : "Improvement schedule"}
+                    {e.notes && <span className="block">{e.notes}</span>}
+                  </td>
+                  <td className="p-2">
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={disabled || !!draft}
+                        aria-label={`Edit labor line ${i + 1}`}
+                        onClick={() => {
+                          onDraftChange?.(true);
+                          setDraft({
+                            identity: JSON.stringify([e.teamId, e.role]),
+                            line: { ...e },
+                          });
+                          setError("");
+                        }}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={disabled || !!draft}
+                        aria-label={`Remove labor line ${i + 1}`}
+                        onClick={() =>
+                          onChange(value.filter((_, j) => j !== i))
+                        }
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-      <div className="flex items-center justify-between">
+      {draft && (
+        <div
+          className="space-y-3 rounded-md border border-hairline bg-card p-3"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              setDraft(null);
+              onDraftChange?.(false);
+              setError("");
+            }
+          }}
+        >
+          <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(6rem,1fr)] gap-3">
+            <label className="min-w-0 text-dense">
+              Labor team
+              <select
+                autoFocus
+                className="form-input mt-1 w-full"
+                value={draft.line.teamId}
+                onChange={(e) => patch({ teamId: e.target.value })}
+              >
+                <option value="">Choose a team</option>
+                {teams
+                  .filter((t) => t.active || t.id === draft.line.teamId)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="min-w-0 text-dense">
+              Role (optional)
+              <input
+                className="form-input mt-1 w-full"
+                value={draft.line.role}
+                maxLength={100}
+                placeholder="Whole team"
+                onChange={(e) => patch({ role: e.target.value })}
+              />
+            </label>
+            <label className="text-dense">
+              Labor hours
+              <input
+                type="number"
+                min="0.01"
+                max="100000000"
+                step="any"
+                className="form-input mt-1 w-full"
+                value={draft.line.hours || ""}
+                onChange={(e) => patch({ hours: Number(e.target.value) })}
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-dense">
+              Start (optional)
+              <input
+                className="form-input mt-1"
+                type="date"
+                value={draft.line.startDate ?? ""}
+                onChange={(e) => patch({ startDate: e.target.value || null })}
+              />
+            </label>
+            <label className="text-dense">
+              End (optional)
+              <input
+                className="form-input mt-1"
+                type="date"
+                value={draft.line.endDate ?? ""}
+                onChange={(e) => patch({ endDate: e.target.value || null })}
+              />
+            </label>
+          </div>
+          <label className="block text-dense">
+            Labor notes
+            <input
+              className="form-input mt-1"
+              maxLength={4000}
+              value={draft.line.notes}
+              onChange={(e) => patch({ notes: e.target.value })}
+            />
+          </label>
+          {error && (
+            <p role="alert" className="text-dense text-critical">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button type="button" size="sm" onClick={save}>
+              {draft.identity === null ? "Add labor line" : "Save labor line"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setDraft(null);
+                onDraftChange?.(false);
+                setError("");
+              }}
+            >
+              Cancel labor edit
+            </Button>
+          </div>
+        </div>
+      )}
+      <div className="flex items-center justify-between gap-3">
         <Button
           type="button"
-          variant="outline"
           size="sm"
-          disabled={!unused.length}
-          onClick={() =>
-            onChange([
-              ...value,
-              {
-                teamId: unused[0]?.id ?? "",
+          variant="outline"
+          disabled={
+            disabled ||
+            !!draft ||
+            value.length >= 100 ||
+            !teams.some((t) => t.active)
+          }
+          onClick={() => {
+            setError("");
+            onDraftChange?.(true);
+            setDraft({
+              identity: null,
+              line: {
+                teamId: initialTeamId ?? "",
                 role: "",
-                hours: 0,
+                hours: value.length ? 0 : (initialHours ?? 0),
                 startDate: null,
                 endDate: null,
                 notes: "",
               },
-            ])
-          }
+            });
+          }}
         >
-          <Plus aria-hidden="true" />
-          Add team
+          {value.length ? "Add team or role" : "Add labor breakdown"}
         </Button>
-        {value.length > 0 && (
-          <p className="text-dense">
-            Total effort{" "}
-            <span className="font-semibold tabular">
-              {total.toLocaleString("en-US")} h
-            </span>
-          </p>
-        )}
+        <span className="text-dense tabular">
+          Total effort {value.reduce((s, e) => s + e.hours, 0).toLocaleString()}{" "}
+          h
+        </span>
       </div>
-      {!teams.length && (
+      {!teams.some((t) => t.active) && (
         <p className="text-meta text-caution">
-          No teams exist yet. Add teams on the Workforce page first.
+          Add an active team on the Workforce page first.
+        </p>
+      )}
+      {value.length >= 100 && (
+        <p className="text-meta text-muted-foreground">
+          Maximum 100 labor lines per improvement.
         </p>
       )}
     </section>

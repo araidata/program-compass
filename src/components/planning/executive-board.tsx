@@ -356,6 +356,20 @@ export function ExecutiveBoard({
         date={date}
       >
         <InitiativeTimeline model={model} />
+        {model.excludedImprovements.length > 0 && (
+          <p className="board-note">
+            Outside this funding scenario: {model.excludedImprovements.length}{" "}
+            improvements;{" "}
+            {model.excludedImprovements
+              .reduce((sum, i) => sum + (i.hours ?? 0), 0)
+              .toLocaleString()}{" "}
+            known labor hours
+            {model.excludedImprovements.some((i) => i.hours == null)
+              ? " plus undetermined effort"
+              : ""}
+            . See the management pack for the full improvement register.
+          </p>
+        )}
         <table className="board-table report-screen-only">
           <thead>
             <tr>
@@ -369,7 +383,8 @@ export function ExecutiveBoard({
               <tr key={p.id}>
                 <td>{p.title}</td>
                 <td>
-                  {readableDate(p.start)} / {readableDate(p.end)}
+                  {p.timingBasis}: {readableDate(p.start)} /{" "}
+                  {readableDate(p.end)}
                 </td>
                 <td>{excerpt(p.outcome || "Outcome not supplied", 130)}</td>
               </tr>
