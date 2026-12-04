@@ -1,5 +1,21 @@
 # Project status
 
+## Deficiencies replace component assessments; wider capability panel (2026-12-04)
+
+Aaron asked for a wider capability slide-out and for optional component assessments to become Deficiencies that objectives and planning can address. Decision recorded in DECISION_LOG. Not committed or pushed.
+
+Completed:
+
+- Migration `202612040002_capability_deficiencies` (additive; applied to Development, no drift): `_BusinessObjectiveToPlanningIssue`; copies any component rated Needs Improvement/Not Established into a deficiency (none in Development: all 253 were Not Assessed). Component JSON untouched.
+- Capability panel (`capability-panel.tsx`) widens to min(1040 px, 85 vw). New `deficiencies-section.tsx`: add, rename, status, due date, description, link objectives and initiatives, delete; read-only in captured cycles. Component editor removed from `assessment-fields.tsx`; planning links no longer repeat deficiencies.
+- Planning: issue kind gains `objectiveIds`; "Planning issue(s)" relabelled "Deficiency/Deficiencies" in the workspace, editor, nav ("Responsibilities & deficiencies"), guide and workforce link.
+- Objectives: editor gains "Capability deficiencies this objective addresses" (`deficiencyIds`); table shows deficiency count/addressed; detail lists deficiencies with status and what addresses them; initiatives addressing an objective's deficiencies count as closing work (also in CSV).
+- Reports: component section removed; the deficiency section adds Capability and Addressed by.
+
+Checks: typecheck, eslint, 69 unit tests, production build, relational restore (60 tables). Desktop e2e passed: capability-revision (rewritten for deficiencies, including panel width > 1000 px at 1280), navigation (4), planning, reports-exchange (2, run before the final label rename). Screenshots of the panel and deficiencies at 1280 px inspected; Objectives detail checked in a production build on port 3102. Pre-existing test breakage from the previous commit's relabelling fixed in capability-revision (Accountable team, table label without code). `context.spec.ts` still fails: its checkbox selector was updated, but it expects objective headings that the rebuilt Objectives table no longer renders — needs rewriting for the table (pre-existing, not caused by this change). Leftover synthetic fixtures from interrupted runs were removed from Development.
+
+Next: rewrite `context.spec.ts` for the Objectives table; record real deficiencies per capability.
+
 ## Teams, BAU load, team effort, Objectives page and readable labels (2026-12-04)
 
 Aaron: Business Context was unclear and its tiles/chips unreadable; objectives had no effort; work needed assigning to teams to show capacity and the case for more people; Workforce needed teams, roles and BAU load; NICE items and capability codes showed meaningless codes. Decisions recorded in DECISION_LOG. Not committed or pushed.

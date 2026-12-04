@@ -37,22 +37,46 @@ export function initiativeHours(r: PlanningRow) {
     return r.teamEfforts.reduce((s, e) => s + e.hours, 0);
   return typeof r.values.effortHours === "number" ? r.values.effortHours : null;
 }
-/** Open initiatives linked to the objective or raising one of its capabilities. */
+/** Open initiatives linked to the objective, raising one of its capabilities or addressing one of its deficiencies. */
 export function closingInitiatives(
   planning: PlanningData | null,
   objectiveId: string,
   capabilityIds: string[],
+  deficiencyIds: string[] = [],
 ) {
   return (planning?.rows ?? []).filter(
     (r) =>
       r.kind === "initiative" &&
       !["cancelled", "completed"].includes(String(r.values.status)) &&
       ((r.values.objectiveIds as string[] | undefined)?.includes(objectiveId) ||
+        (r.values.issueIds as string[] | undefined)?.some((id) =>
+          deficiencyIds.includes(id),
+        ) ||
         r.uplifts?.some(
           (u) => capabilityIds.includes(u.capabilityId) && u.uplift > 0,
         )),
   );
 }
+/** Unresolved deficiencies in the objective's capabilities, plus any it explicitly addresses. */
+export function objectiveDeficiencies(
+  planning: PlanningData | null,
+  objective: Objective,
+  capabilityIds: string[],
+) {
+  return (planning?.rows ?? []).filter(
+    (r) =>
+      r.kind === "issue" &&
+      (objective.deficiencyIds?.includes(r.id) ||
+        (!["resolved", "deferred"].includes(String(r.values.status)) &&
+          (r.values.capabilityIds as string[]).some((id) =>
+            capabilityIds.includes(id),
+          ))),
+  );
+}
+/** A deficiency is addressed once an objective or an initiative takes it on. */
+export const deficiencyAddressed = (r: PlanningRow) =>
+  ((r.values.objectiveIds as string[] | undefined)?.length ?? 0) > 0 ||
+  ((r.values.initiativeIds as string[] | undefined)?.length ?? 0) > 0;
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /**
@@ -109,7 +133,13 @@ export function ObjectivesTable({
             )
           : null,
       }));
-      const initiatives = closingInitiatives(planning, o.id, ids);
+      const deficiencies = objectiveDeficiencies(planning, o, ids);
+      const initiatives = closingInitiatives(
+        planning,
+        o.id,
+        ids,
+        deficiencies.map((d) => d.id),
+      );
       const hours = initiatives.reduce(
         (s, r) => s + (initiativeHours(r) ?? 0),
         0,
@@ -131,6 +161,7 @@ export function ObjectivesTable({
           (p) => p.level !== null && p.level >= (p.c.targetLevel ?? 0),
         ).length,
         initiatives,
+        deficiencies,
         hours,
         unestimated: initiatives.filter((r) => initiativeHours(r) === null)
           .length,
@@ -234,6 +265,23 @@ export function ObjectivesTable({
                       {row.caps.length ? "All at target" : "No capabilities"}
                     </span>
                   )}
+                  {row.deficiencies.length > 0 && (
+                    <span
+                      className={cn(
+                        "block text-meta tabular",
+                        row.deficiencies.some((d) => !deficiencyAddressed(d))
+                          ? "text-caution"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {row.deficiencies.length}{" "}
+                      {row.deficiencies.length === 1
+                        ? "deficiency"
+                        : "deficiencies"}{" "}
+                      · {row.deficiencies.filter(deficiencyAddressed).length}{" "}
+                      addressed
+                    </span>
+                  )}
                 </Td>
                 <Td className="min-w-32 text-dense">
                   {row.initiatives.length ? (
@@ -290,6 +338,12 @@ export function ObjectivesTable({
                       canEdit={canEdit}
                       onEdit={() => onEdit(row.o)}
                       teamName={teamName}
+                      initiativeTitle={(id) =>
+                        String(
+                          planning?.rows.find((r) => r.id === id)?.values
+                            .title ?? "",
+                        )
+                      }
                     />
                   </td>
                 </tr>
@@ -316,6 +370,7 @@ function ObjectiveDetail({
   canEdit,
   onEdit,
   teamName,
+  initiativeTitle,
 }: {
   row: {
     o: Objective;
@@ -323,6 +378,7 @@ function ObjectiveDetail({
     caps: CapabilityView[];
     projected: { c: CapabilityView; level: number | null }[];
     initiatives: PlanningRow[];
+    deficiencies: PlanningRow[];
     r: Readiness;
   };
   threats: Threat[];
@@ -330,6 +386,7 @@ function ObjectiveDetail({
   canEdit: boolean;
   onEdit: () => void;
   teamName: (id: string) => string;
+  initiativeTitle: (id: string) => string;
 }) {
   const scope = useScope();
   const linkedThreats = threats.filter(
@@ -422,7 +479,7 @@ function ObjectiveDetail({
                     href={`/capabilities/planning?view=issue&capability=${c.id}`}
                     className="text-meta text-primary hover:underline"
                   >
-                    Planning issues
+                    Deficiencies
                   </ScopedLink>
                 </td>
               </tr>
@@ -433,6 +490,63 @@ function ObjectiveDetail({
               <td colSpan={6} className="py-2 text-muted-foreground">
                 No capabilities linked. Edit the objective to choose the
                 capabilities it needs.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+
+      <table className="w-full">
+        <caption className="mb-1 text-left text-meta font-medium text-muted-foreground">
+          Capability deficiencies
+        </caption>
+        <thead className="text-meta text-muted-foreground">
+          <tr>
+            <th className="py-1 text-left font-medium">Deficiency</th>
+            <th className="py-1 text-left font-medium">Capability</th>
+            <th className="py-1 text-left font-medium">Status</th>
+            <th className="py-1 text-left font-medium">Addressed by</th>
+          </tr>
+        </thead>
+        <tbody>
+          {row.deficiencies.map((d) => {
+            const byObjective = row.o.deficiencyIds?.includes(d.id);
+            const work = (d.values.initiativeIds as string[])
+              .map((id) => initiativeTitle(id))
+              .filter(Boolean);
+            return (
+              <tr key={d.id} className="border-t border-hairline align-top">
+                <td className="py-1.5 font-medium">{String(d.values.title)}</td>
+                <td className="py-1.5 text-muted-foreground">
+                  {(d.values.capabilityIds as string[])
+                    .map(capName)
+                    .join(", ") || "—"}
+                </td>
+                <td className="py-1.5 whitespace-nowrap">
+                  <Badge tone={stateTone(d.values.status)}>
+                    {humanize(d.values.status)}
+                  </Badge>
+                </td>
+                <td className="py-1.5">
+                  {byObjective || work.length ? (
+                    <ul>
+                      {byObjective && <li>This objective</li>}
+                      {work.map((t) => (
+                        <li key={t}>{t}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <span className="text-caution">Not yet addressed</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+          {!row.deficiencies.length && (
+            <tr>
+              <td colSpan={4} className="py-2 text-muted-foreground">
+                No open deficiencies recorded for these capabilities. Record
+                them on the capability&apos;s detail panel.
               </td>
             </tr>
           )}

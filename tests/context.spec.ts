@@ -30,7 +30,9 @@ test("business objectives and threats persist, matrix and reciprocal capability 
         exact: true,
       })
       .fill("Prioritize continuity investment for critical services.");
-    await page.getByRole("checkbox", { name: /GV.01/ }).check();
+    await page
+      .getByRole("checkbox", { name: "Cybersecurity Governance", exact: true })
+      .check();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("dialog")).not.toBeVisible();
     await page.reload();
@@ -59,7 +61,9 @@ test("business objectives and threats persist, matrix and reciprocal capability 
     await page
       .getByRole("checkbox", { name: objectiveName, exact: true })
       .check();
-    await page.getByRole("checkbox", { name: /GV.01/ }).check();
+    await page
+      .getByRole("checkbox", { name: "Cybersecurity Governance", exact: true })
+      .check();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("dialog")).not.toBeVisible();
     await client.businessThreat.findFirstOrThrow({

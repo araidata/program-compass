@@ -474,6 +474,8 @@ model BusinessObjective {
   capabilities ObjectiveCapability[]
   threats      ThreatObjective[]
   initiatives  Initiative[]
+  // Capability deficiencies this objective commits to address.
+  deficiencies PlanningIssue[]
 }
 
 model BusinessThreat {
@@ -575,6 +577,7 @@ model PlanningIssue {
  capabilities Capability[]
  requirements FrameworkRequirement[]
  initiatives Initiative[]
+ objectives BusinessObjective[]
 }
 
 model Initiative {

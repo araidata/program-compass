@@ -11,7 +11,7 @@ export async function loadContext(
     const [profile, objectives, threats, people] = await Promise.all([
       client.organizationProfile.findUnique({ where: { id: "organization" } }),
       client.businessObjective.findMany({
-        include: { capabilities: true },
+        include: { capabilities: true, deficiencies: { select: { id: true } } },
         orderBy: [{ priority: "desc" }, { title: "asc" }, { id: "asc" }],
       }),
       client.businessThreat.findMany({
@@ -46,6 +46,7 @@ export async function loadContext(
         ownerId: o.ownerId,
         active: o.active,
         capabilityIds: o.capabilities.map((c) => c.capabilityId),
+        deficiencyIds: o.deficiencies.map((d) => d.id),
       })),
       threats: threats.map((t) => ({
         id: t.id,
@@ -105,7 +106,13 @@ export async function saveContext(
       )
         throw new HttpError(400, "Capability not found");
       if (input.kind === "objective") {
-        const { capabilityIds: links, ...fields } = input.values;
+        const { capabilityIds: links, deficiencyIds, ...fields } = input.values;
+        if (
+          (await tx.planningIssue.count({
+            where: { id: { in: deficiencyIds } },
+          })) !== deficiencyIds.length
+        )
+          throw new HttpError(400, "Deficiency not found");
         if (
           fields.ownerId &&
           !(await tx.person.findFirst({
@@ -113,9 +120,15 @@ export async function saveContext(
           }))
         )
           throw new HttpError(400, "Choose an active owner");
+        const deficiencies = deficiencyIds.map((v) => ({ id: v }));
         record = id
-          ? await tx.businessObjective.update({ where: { id }, data: fields })
-          : await tx.businessObjective.create({ data: fields });
+          ? await tx.businessObjective.update({
+              where: { id },
+              data: { ...fields, deficiencies: { set: deficiencies } },
+            })
+          : await tx.businessObjective.create({
+              data: { ...fields, deficiencies: { connect: deficiencies } },
+            });
         await tx.objectiveCapability.deleteMany({
           where: { objectiveId: record.id },
         });

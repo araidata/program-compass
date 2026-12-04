@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 
-test("revised assessment distinguishes zero, persists independent dimensions and edits optional components", async ({
+test("revised assessment distinguishes zero, persists independent dimensions and records deficiencies", async ({
   page,
   request,
 }, testInfo) => {
@@ -10,6 +10,7 @@ test("revised assessment distinguishes zero, persists independent dimensions and
   const client = database();
   const run = randomUUID();
   let id = "";
+  let objectiveId = "";
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   try {
@@ -29,25 +30,17 @@ test("revised assessment distinguishes zero, persists independent dimensions and
         name: `Synthetic assessment ${run}`,
         description: "Synthetic strategic planning fixture.",
         pillars: { create: { pillarId: pillar.id } },
-        components: [
-          {
-            id: "first",
-            name: "First component",
-            description: null,
-            status: "Not Assessed",
-            notes: null,
-          },
-          {
-            id: "second",
-            name: "Second component",
-            description: null,
-            status: "Not Assessed",
-            notes: null,
-          },
-        ],
       },
     });
     id = c.id;
+    const objective = await client.businessObjective.create({
+      data: {
+        title: `Synthetic objective ${run}`,
+        rationale: "",
+        priority: 3,
+      },
+    });
+    objectiveId = objective.id;
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(`/capabilities?topic=${id}`);
     const panel = page.getByRole("dialog");
@@ -87,7 +80,8 @@ test("revised assessment distinguishes zero, persists independent dimensions and
       .getByRole("combobox", { name: "Functional owner", exact: true })
       .selectOption("Shared ownership");
     await panel
-      .getByRole("combobox", { name: "Primary accountable function" })
+      .getByRole("region", { name: "Strategic assessment" })
+      .getByRole("combobox", { name: "Accountable team", exact: true })
       .selectOption("SA&E");
     await panel
       .getByRole("combobox", { name: "Operational owner", exact: true })
@@ -98,51 +92,49 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     await panel
       .getByRole("textbox", { name: "Business Rationale", exact: true })
       .blur();
-    await panel
-      .getByText("First component · Not Assessed", { exact: true })
+    await expect(page.getByText("All changes saved")).toBeVisible({
+      timeout: 30000,
+    });
+    // The detail panel opens wide enough to edit at 1280 px.
+    expect(
+      await panel.evaluate((el) => el.getBoundingClientRect().width),
+    ).toBeGreaterThan(1000);
+    await expect(
+      panel.getByRole("region", { name: "Optional component assessments" }),
+    ).toHaveCount(0);
+    const deficiencies = panel.getByRole("region", { name: "Deficiencies" });
+    await deficiencies
+      .getByRole("textbox", { name: "New deficiency", exact: true })
+      .fill("Planning scope needs review");
+    await deficiencies
+      .getByRole("button", { name: "Add deficiency", exact: true })
       .click();
-    await panel
+    await expect(
+      deficiencies.getByText("Not yet addressed", { exact: true }),
+    ).toBeVisible({ timeout: 30000 });
+    await deficiencies
       .getByRole("combobox", {
-        name: "Status for First component",
+        name: "Status for Planning scope needs review",
         exact: true,
       })
-      .selectOption("Needs Improvement");
-    await panel
-      .getByRole("textbox", {
-        name: "Deficiency or assessment notes (optional)",
+      .selectOption("in-progress");
+    await expect(
+      deficiencies.getByRole("combobox", {
+        name: "Status for Planning scope needs review",
+        exact: true,
+      }),
+    ).toHaveValue("in-progress", { timeout: 30000 });
+    await deficiencies
+      .getByRole("combobox", {
+        name: "Addressed by objectives for Planning scope needs review",
         exact: true,
       })
-      .fill("Planning scope needs review.");
-    await panel
-      .getByRole("textbox", {
-        name: "Deficiency or assessment notes (optional)",
-        exact: true,
-      })
-      .blur();
-    await expect(page.getByText("All changes saved")).toBeVisible({
-      timeout: 30000,
-    });
-    await panel
-      .getByRole("button", { name: "Move First component down", exact: true })
-      .click();
-    await expect(page.getByText("All changes saved")).toBeVisible({
-      timeout: 30000,
-    });
-    await panel
-      .getByRole("button", { name: "Add component", exact: true })
-      .click();
-    await expect(page.getByText("All changes saved")).toBeVisible({
-      timeout: 30000,
-    });
-    await panel
-      .getByText("New component · Not Assessed", { exact: true })
-      .click();
-    await panel
-      .getByRole("button", { name: "Remove New component", exact: true })
-      .click();
-    await expect(page.getByText("All changes saved")).toBeVisible({
-      timeout: 30000,
-    });
+      .selectOption(objectiveId);
+    await expect(
+      deficiencies.getByRole("button", {
+        name: `Remove Synthetic objective ${run} from Planning scope needs review`,
+      }),
+    ).toBeVisible({ timeout: 30000 });
     await page.reload();
     await expect(
       panel.getByRole("combobox", { name: "Planning Priority", exact: true }),
@@ -151,7 +143,9 @@ test("revised assessment distinguishes zero, persists independent dimensions and
       panel.getByRole("combobox", { name: "Coverage", exact: true }),
     ).toHaveValue("Complete");
     await expect(
-      panel.getByText("First component · Needs Improvement", { exact: true }),
+      panel.getByRole("region", { name: "Deficiencies" }).getByRole("button", {
+        name: `Remove Synthetic objective ${run} from Planning scope needs review`,
+      }),
     ).toBeVisible();
     const saved = await client.capability.findUniqueOrThrow({ where: { id } });
     expect(saved.currentLevel).toBe(0);
@@ -159,14 +153,13 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     expect(saved.riskExposure).toBe("Moderate");
     expect(saved.planningDecision).toBe("Defer");
     expect(saved.primaryFunction).toBe("SA&E");
-    expect(
-      (saved.components as { id: string; notes: string | null }[]).map(
-        (c) => c.id,
-      ),
-    ).toEqual(["second", "first"]);
-    expect(
-      (saved.components as { id: string; notes: string | null }[])[1].notes,
-    ).toBe("Planning scope needs review.");
+    const issue = await client.planningIssue.findFirstOrThrow({
+      where: { capabilities: { some: { id } } },
+      include: { objectives: { select: { id: true } } },
+    });
+    expect(issue.title).toBe("Planning scope needs review");
+    expect(issue.status).toBe("in-progress");
+    expect(issue.objectives.map((o) => o.id)).toEqual([objectiveId]);
     await current
       .getByRole("radio", { name: "0 Nonexistent", exact: true })
       .focus();
@@ -192,18 +185,15 @@ test("revised assessment distinguishes zero, persists independent dimensions and
       path: testInfo.outputPath("capability-detail-1280.png"),
     });
     await panel
-      .getByRole("region", { name: "Optional component assessments" })
+      .getByRole("region", { name: "Deficiencies" })
       .scrollIntoViewIfNeeded();
-    await panel
-      .getByText("First component · Needs Improvement", { exact: true })
-      .click();
     await page.screenshot({
-      path: testInfo.outputPath("capability-components-1280.png"),
+      path: testInfo.outputPath("capability-deficiencies-1280.png"),
     });
     await page.goto("/capabilities");
     await page
       .getByRole("combobox", {
-        name: `Target maturity for ${c.code} ${c.name}`,
+        name: `Target maturity for ${c.name}`,
         exact: true,
       })
       .selectOption("0");
@@ -254,11 +244,28 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     expect(errors).toEqual([]);
   } finally {
     if (id) {
+      const issues = await client.planningIssue.findMany({
+        where: { capabilities: { some: { id } } },
+        select: { id: true },
+      });
       await client.changeEvent.deleteMany({
-        where: { entityType: "Capability", entityId: id },
+        where: {
+          OR: [
+            { entityType: "Capability", entityId: id },
+            {
+              entityType: "planningIssue",
+              entityId: { in: issues.map((v) => v.id) },
+            },
+          ],
+        },
+      });
+      await client.planningIssue.deleteMany({
+        where: { id: { in: issues.map((v) => v.id) } },
       });
       await client.capability.delete({ where: { id } });
     }
+    if (objectiveId)
+      await client.businessObjective.delete({ where: { id: objectiveId } });
     await client.$disconnect();
   }
 });

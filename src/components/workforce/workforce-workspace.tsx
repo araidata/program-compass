@@ -544,7 +544,7 @@ export function WorkforceWorkspace({
                     className="mt-0.5 block text-meta text-primary hover:underline"
                     href={`/capabilities/planning?view=responsibility&owner=${p.id}`}
                   >
-                    Responsibilities and planning issues
+                    Responsibilities and deficiencies
                   </ScopedLink>
                 </Td>
                 <Td className="text-muted-foreground">{p.title}</Td>

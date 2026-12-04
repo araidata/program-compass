@@ -125,7 +125,7 @@ export default function GuidePage() {
             capability.
           </li>
           <li>
-            <strong>Planning issues and responsibilities:</strong> describe
+            <strong>Deficiencies and responsibilities:</strong> describe
             “Response procedures are not rehearsed,” explain the operational
             consequence, and name the responsible person or function.
           </li>
@@ -169,8 +169,8 @@ export default function GuidePage() {
               "Current is the recorded assessment. Target is the intended level. Projected is the modelled effect of eligible approved work; it is not a new assessment.",
             ],
             [
-              "Planning issue / responsibility / initiative",
-              "An issue describes a gap and its consequence. A responsibility identifies ongoing accountable work. An initiative is a dated effort to change something.",
+              "Deficiency / responsibility / initiative",
+              "A deficiency describes a specific gap in a capability and its consequence; objectives and initiatives address it. A responsibility identifies ongoing accountable work. An initiative is a dated effort to change something.",
             ],
             [
               "Workload / capacity / FTE",

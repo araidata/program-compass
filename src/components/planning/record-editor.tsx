@@ -56,7 +56,7 @@ const editorHelp: Record<string, string> = {
   cost: "Add a distinct sourced cost or savings line. Reuse one cost identity for one expense; do not duplicate a position or technology cost already included through a resource.",
 };
 const editorNoun: Record<string, string> = {
-  issue: "planning issue",
+  issue: "deficiency",
   activity: "work activity",
   assignment: "capacity assignment",
   constraint: "workforce constraint",

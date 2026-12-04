@@ -40,6 +40,7 @@ const relations: Record<
     capabilityIds: { relation: "capabilities", model: "capability" },
     requirementIds: { relation: "requirements", model: "frameworkRequirement" },
     initiativeIds: { relation: "initiatives", model: "initiative" },
+    objectiveIds: { relation: "objectives", model: "businessObjective" },
   },
   initiative: {
     issueIds: { relation: "issues", model: "planningIssue" },

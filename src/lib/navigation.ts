@@ -71,13 +71,13 @@ export const navigationGroups: readonly NavGroup[] = [
         views: ["Coverage", "Requirements", "Mappings"],
       },
       {
-        title: "Responsibilities & issues",
+        title: "Responsibilities & deficiencies",
         href: "/capabilities/planning",
         icon: ClipboardList,
         description:
           "Assign ongoing responsibilities and track capability planning deficiencies.",
         phase: 4,
-        views: ["Responsibilities", "Planning issues"],
+        views: ["Responsibilities", "Deficiencies"],
       },
     ],
   },

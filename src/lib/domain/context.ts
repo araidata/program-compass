@@ -27,6 +27,7 @@ export const objectiveInput = z
     ownerId: z.string().min(1).max(100).nullable(),
     active: z.boolean(),
     capabilityIds: ids,
+    deficiencyIds: ids.default([]),
   })
   .strict();
 export const threatInput = z

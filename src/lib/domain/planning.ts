@@ -57,6 +57,7 @@ export const planningSchemas = {
       capabilityIds: ids,
       requirementIds: ids,
       initiativeIds: ids,
+      objectiveIds: ids.default([]),
     })
     .strict()
     .refine(

@@ -42,8 +42,10 @@ export function PlanningLinks({ capabilityId }: { capabilityId: string }) {
         <>
           <ul className="space-y-1">
             {data.rows
-              .filter((r) =>
-                (r.values.capabilityIds as string[]).includes(capabilityId),
+              .filter(
+                (r) =>
+                  r.kind !== "issue" &&
+                  (r.values.capabilityIds as string[]).includes(capabilityId),
               )
               .map((r) => (
                 <li key={r.id}>
@@ -72,7 +74,7 @@ export function PlanningLinks({ capabilityId }: { capabilityId: string }) {
               historical?.cycleId ?? null,
             )}
           >
-            Manage responsibilities and deficiencies
+            Manage responsibilities
           </Link>
         </>
       )}

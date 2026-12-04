@@ -51,12 +51,12 @@ export const planningSteps = [
   {
     id: "ownership",
     title: "Describe the gap and who will address it",
-    area: "Responsibilities & planning issues",
+    area: "Responsibilities & deficiencies",
     href: "/capabilities/planning?view=issue",
     first:
-      "Add a planning issue linked to the capability, with its consequence, owner, and due date.",
+      "Record each deficiency on the capability's detail panel, or here with its consequence, owner, and due date.",
     steps: [
-      "Use Planning issues for a specific deficiency that affects a capability or investment decision.",
+      "Use Deficiencies for a specific gap in a capability. Objectives and initiatives then record which deficiencies they address.",
       "Use Responsibilities for ongoing work: connect the function, person or position, capability, and requirement drivers.",
       "Reuse the same responsibility across mappings. Add people and positions in Workforce when an owner is missing.",
     ],

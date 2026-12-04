@@ -4,6 +4,7 @@ import {
   ObjectivesTable,
   closingInitiatives,
   initiativeHours,
+  objectiveDeficiencies,
 } from "./objectives-table";
 import { useState } from "react";
 import Link from "next/link";
@@ -102,6 +103,21 @@ export function ContextWorkspace({
       inScope(objectiveCapabilities(o, data.threats)),
   );
   const capOptions = capabilities.map((c) => ({ id: c.id, label: c.name }));
+  const capName = new Map(capabilities.map((c) => [c.id, c.name]));
+  const deficiencyOptions = (planning?.rows ?? [])
+    .filter((r) => r.kind === "issue")
+    .map((r) => {
+      const names = (r.values.capabilityIds as string[])
+        .map((id) => capName.get(id))
+        .filter(Boolean);
+      return {
+        id: r.id,
+        label: names.length
+          ? `${names.join(", ")} — ${String(r.values.title)}`
+          : String(r.values.title),
+      };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label));
   const fields: FieldSpec[] =
     draft?.kind === "profile"
       ? Object.entries(profileLabels).map(([key, label]) => ({
@@ -136,6 +152,12 @@ export function ContextWorkspace({
               label: "Capabilities this objective needs",
               type: "multi",
               options: capOptions,
+            },
+            {
+              key: "deficiencyIds",
+              label: "Capability deficiencies this objective addresses",
+              type: "multi",
+              options: deficiencyOptions,
             },
             { key: "active", label: "Active", type: "checkbox" },
           ]
@@ -192,6 +214,7 @@ export function ContextWorkspace({
       ownerId: null,
       active: true,
       capabilityIds: [],
+      deficiencyIds: [],
     };
     setDraft({ kind: "objective", id: id || undefined, revision, values });
   }
@@ -373,7 +396,12 @@ export function ContextWorkspace({
         ...objectives.map((o) => {
           const ids = objectiveCapabilities(o, data.threats);
           const r = ready(ids, capabilities);
-          const work = closingInitiatives(planning, o.id, ids);
+          const work = closingInitiatives(
+            planning,
+            o.id,
+            ids,
+            objectiveDeficiencies(planning, o, ids).map((d) => d.id),
+          );
           return [
             o.id,
             o.title,

@@ -1,5 +1,9 @@
 # Continuation handoff
 
+## Capability deficiencies (2026-12-04)
+
+Optional component assessments are replaced by Deficiencies (planning-issue records linked to a capability) that business objectives and initiatives address; the capability panel is wider. Additive migration 202612040002 is applied to Development only. Local and uncommitted; commits and pushes need Aaron's direct go. Open item: `context.spec.ts` needs rewriting for the Objectives table (pre-existing). See PROJECT_STATUS.
+
 ## Cobalt UI modernization — Phase 4 (2026-12-03)
 
 Aaron authorized Phase 4 ("Start Phase 4"). All 14 routes are on the Cobalt component system; `.legacy-workspace` is gone and page-specific CSS lives in `src/app/styles/pages.css`. Changes are local and uncommitted; commits and pushes need Aaron's direct go in this thread. Open item: `navigation.spec.ts` main navigation test times out waiting for `/reports` after a click (server capture about 4.5–5 s against a 5 s budget); everything else in the desktop suite passed or was fixed and re-verified (see PROJECT_STATUS). Phase 5 (1920/2560 QA, axe, print/PDF) remains. DESIGN_SYSTEM documents the new table/toolbar primitives, ViewTabs toggle mode and labels helpers.

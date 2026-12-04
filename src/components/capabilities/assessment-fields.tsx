@@ -7,10 +7,8 @@ import {
   riskOptions,
   priorityOptions,
   decisionOptions,
-  componentStatusOptions,
   functionalOwners,
   operationalOwners,
-  type CapabilityComponent,
 } from "@/lib/domain/capability-assessment";
 import type { CapabilityPatch } from "./capability-workspace";
 
@@ -120,20 +118,6 @@ export function AssessmentFields({
   disabled: boolean;
   onUpdate: (patch: CapabilityPatch) => void;
 }) {
-  const components = item.components ?? [];
-  function changeComponent(id: string, patch: Partial<CapabilityComponent>) {
-    onUpdate({
-      components: components.map((c) => (c.id === id ? { ...c, ...patch } : c)),
-    });
-  }
-  function move(index: number, direction: number) {
-    const next = [...components];
-    [next[index], next[index + direction]] = [
-      next[index + direction],
-      next[index],
-    ];
-    onUpdate({ components: next });
-  }
   return (
     <>
       <section
@@ -334,116 +318,6 @@ export function AssessmentFields({
             onChange={(e) => onUpdate({ lastReviewed: e.target.value || null })}
           />
         </label>
-      </section>
-      <section
-        className="space-y-3 border-t px-5 py-4"
-        aria-label="Optional component assessments"
-      >
-        <h3 className="text-xs font-semibold text-muted-foreground">
-          Optional component assessments ({components.length})
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          Identify specific deficiencies while keeping one overall capability
-          maturity assessment.
-        </p>
-        {components.map((c, i) => (
-          <details key={c.id} className="rounded border p-3">
-            <summary className="cursor-pointer text-xs font-medium">
-              {c.name} · {c.status}
-            </summary>
-            <div className="mt-3 space-y-3">
-              <TextField
-                label="Component name"
-                value={c.name}
-                disabled={disabled}
-                maxLength={200}
-                onCommit={(v) => {
-                  if (v) changeComponent(c.id, { name: v });
-                }}
-              />
-              <TextField
-                label="Component description (optional)"
-                value={c.description}
-                disabled={disabled}
-                maxLength={2000}
-                onCommit={(v) => changeComponent(c.id, { description: v })}
-              />
-              <DimensionSelect
-                label={`Status for ${c.name}`}
-                value={c.status}
-                options={componentStatusOptions}
-                disabled={disabled}
-                onChange={(v) =>
-                  changeComponent(c.id, {
-                    status: v as CapabilityComponent["status"],
-                  })
-                }
-              />
-              <TextField
-                label="Deficiency or assessment notes (optional)"
-                value={c.notes}
-                disabled={disabled}
-                onCommit={(v) => changeComponent(c.id, { notes: v })}
-              />
-              {!disabled && (
-                <div className="flex gap-3 text-xs">
-                  <button
-                    type="button"
-                    disabled={i === 0}
-                    className="text-link disabled:opacity-40"
-                    onClick={() => move(i, -1)}
-                    aria-label={`Move ${c.name} up`}
-                  >
-                    Move up
-                  </button>
-                  <button
-                    type="button"
-                    disabled={i === components.length - 1}
-                    className="text-link disabled:opacity-40"
-                    onClick={() => move(i, 1)}
-                    aria-label={`Move ${c.name} down`}
-                  >
-                    Move down
-                  </button>
-                  <button
-                    type="button"
-                    className="text-destructive"
-                    onClick={() =>
-                      onUpdate({
-                        components: components.filter((v) => v.id !== c.id),
-                      })
-                    }
-                    aria-label={`Remove ${c.name}`}
-                  >
-                    Remove
-                  </button>
-                </div>
-              )}
-            </div>
-          </details>
-        ))}
-        {!disabled && components.length < 200 && (
-          <button
-            type="button"
-            className="rounded border px-3 py-1 text-xs"
-            onClick={() =>
-              onUpdate({
-                components: [
-                  ...components,
-                  {
-                    id: crypto.randomUUID(),
-                    name: "New component",
-                    description: null,
-                    status: "Not Assessed",
-                    notes: null,
-                  },
-                ],
-              })
-            }
-          >
-            Add component
-          </button>
-        )}
       </section>
     </>
   );

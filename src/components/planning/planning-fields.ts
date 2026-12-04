@@ -108,12 +108,18 @@ export function planningFields(
       prose("source", "Source or external reference"),
       prose("consequence", "Planning consequence and investment decision"),
       ...dates(["openedDate", "dueDate"]),
-      select("status", "Planning issue status", [
+      select("status", "Deficiency status", [
         "open",
         "in-progress",
         "resolved",
         "deferred",
       ]),
+      {
+        key: "objectiveIds",
+        label: "Addressing objectives",
+        type: "multi",
+        options: data.options.objectives,
+      },
       multi("initiativeIds", "Addressing initiatives", "initiative"),
     ];
   if (kind === "technology")
@@ -224,7 +230,7 @@ export function planningFields(
       type: "multi",
       options: data.options.objectives,
     },
-    multi("issueIds", "Planning deficiencies", "issue"),
+    multi("issueIds", "Deficiencies addressed", "issue"),
     {
       key: "positionIds",
       label: "Workforce requirements",
@@ -264,6 +270,7 @@ export function newPlanningValues(
       dueDate: null,
       status: "open",
       initiativeIds: [],
+      objectiveIds: [],
     };
   if (kind === "technology")
     return {

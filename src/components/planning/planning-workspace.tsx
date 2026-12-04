@@ -45,13 +45,13 @@ import {
 } from "@/lib/domain/planning";
 const labels: Record<PlanningKind, string> = {
   responsibility: "Responsibilities",
-  issue: "Planning issues",
+  issue: "Deficiencies",
   initiative: "Initiatives",
   technology: "Technology portfolio",
 };
 const singular: Record<PlanningKind, string> = {
   responsibility: "responsibility",
-  issue: "issue",
+  issue: "deficiency",
   initiative: "initiative",
   technology: "technology",
 };
@@ -253,9 +253,9 @@ export function PlanningWorkspace({
           detail="No accountable owner"
         />
         <Metric
-          label="Overdue planning issues"
+          label="Overdue deficiencies"
           value={scopedRows.filter(overdue).length}
-          detail="Open issues past due date"
+          detail="Open deficiencies past due date"
         />
         <Metric label={kindMetric.label} value={kindMetric.value} />
       </MetricStrip>
@@ -1012,7 +1012,7 @@ const detailLabels: Record<string, string> = {
   ownerId: "Accountable person",
   positionIds: "Positions",
   requirementIds: "Requirement drivers",
-  issueIds: "Planning issues",
+  issueIds: "Deficiencies addressed",
   initiativeIds: "Initiatives",
   objectiveIds: "Business objectives",
   technologyIds: "Technology",

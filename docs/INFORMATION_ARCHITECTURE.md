@@ -7,7 +7,7 @@ Reconciled 2026-12-03 against `src/lib/navigation.ts` and explicit route entry p
 | Group      | Destination               | Route                    | Implemented purpose                                                                                                           |
 | ---------- | ------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | Overview   | Overview                  | `/`                      | Executive position, deficiencies, plan, investment, staffing, trajectory, milestones and alignment                            |
-| Assessment | Capabilities              | `/capabilities`          | 44 standard capabilities; maturity, coverage, risk, priority, planning decisions, components, ownership and cycles            |
+| Assessment | Capabilities              | `/capabilities`          | 44 standard capabilities; maturity, coverage, risk, priority, planning decisions, deficiencies, ownership and cycles          |
 | Assessment | Framework Alignment       | `/compliance`            | Official hierarchy, separate requirement assessments, mappings and coverage/gap/trend/projection analytics                    |
 | Assessment | Responsibilities & issues | `/capabilities/planning` | Accountable responsibilities and lightweight planning deficiencies                                                            |
 | Strategy   | Objectives                | `/objectives`            | Objectives table (gap, closing initiatives, effort, teams), threats, threat × objective matrix, profile; `/context` redirects |

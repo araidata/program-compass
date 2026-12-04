@@ -1,5 +1,5 @@
 import { PlanningModule } from "@/components/planning/planning-module";
-export const metadata = { title: "Responsibilities and planning issues" };
+export const metadata = { title: "Responsibilities and deficiencies" };
 export default async function Page({
   searchParams,
 }: {
@@ -8,7 +8,7 @@ export default async function Page({
   return (
     <PlanningModule
       searchParams={searchParams}
-      title="Responsibilities and planning issues"
+      title="Responsibilities and deficiencies"
       description="Connect capability deficiencies to accountable functions, people, positions and investment decisions."
       kinds={["responsibility", "issue"]}
     />

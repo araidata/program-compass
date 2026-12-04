@@ -211,28 +211,6 @@ export function buildReport(
       `${c.planningDecision ?? "Not Determined"}; ${c.businessRationale ?? "No business rationale recorded"}${c.planningAction ? `; ${c.planningAction}` : ""}`,
     ]),
   );
-  if (options.pack === "management")
-    add(
-      "capability-components",
-      "Optional capability component assessments",
-      "Assessed or annotated components only; omitted components remain Not Assessed. Component statuses do not calculate overall maturity.",
-      ["Capability / component", "Status", "Description", "Deficiency notes"],
-      caps.flatMap((c) =>
-        (c.components ?? [])
-          .filter(
-            (component) =>
-              component.status !== "Not Assessed" ||
-              component.notes ||
-              component.description,
-          )
-          .map((component) => [
-            `${c.name} · ${component.name}`,
-            component.status,
-            component.description,
-            component.notes,
-          ]),
-      ),
-    );
   if (data.context) {
     const profile = data.context.profile;
     add(
@@ -436,10 +414,12 @@ export function buildReport(
     );
     add(
       "deficiencies",
-      "Unresolved planning deficiencies",
-      "Lightweight strategic-planning issues; unrelated enterprise risk/audit records are excluded.",
+      "Unresolved capability deficiencies",
+      "Specific capability gaps and the objectives or initiatives addressing them; unrelated enterprise risk/audit records are excluded.",
       [
         "Deficiency",
+        "Capability",
+        "Addressed by",
         "State / due date",
         "Owner",
         "Planning consequence",
@@ -452,6 +432,26 @@ export function buildReport(
             String(r.values.title),
             `/capabilities/planning?view=issue&search=${encodeURIComponent(String(r.values.title))}`,
           ),
+          (r.values.capabilityIds as string[])
+            .map(
+              (id) =>
+                planning.options.capabilities.find((c) => c.id === id)?.label ??
+                id,
+            )
+            .join("; ") || null,
+          [
+            ...((r.values.objectiveIds as string[] | undefined) ?? []).map(
+              (id) =>
+                planning.options.objectives.find((o) => o.id === id)?.label,
+            ),
+            ...((r.values.initiativeIds as string[] | undefined) ?? []).map(
+              (id) =>
+                planning.rows.find((v) => v.id === id)?.values.title as
+                  string | undefined,
+            ),
+          ]
+            .filter(Boolean)
+            .join("; ") || "Not yet addressed",
           `${r.values.status} · ${r.values.dueDate ?? "undated"}${r.values.dueDate && String(r.values.dueDate) < data.capturedAt.slice(0, 10) && r.values.status !== "deferred" ? " · overdue" : ""}`,
           planning.options.people.find((p) => p.id === r.values.ownerId)
             ?.label ?? "Unassigned",

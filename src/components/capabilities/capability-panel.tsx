@@ -24,6 +24,7 @@ import { ContextLinks } from "./context-links";
 import { RatingInput } from "./rating-input";
 import { GapValue, PillarDots, ReviewBadge } from "./format";
 import { AssessmentFields } from "./assessment-fields";
+import { DeficienciesSection } from "./deficiencies-section";
 import type { CapabilityPatch } from "./capability-workspace";
 
 export type FunctionGroup = {
@@ -189,7 +190,7 @@ export function CapabilityPanel({
     >
       <SheetContent
         side="right"
-        className="gap-0 overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[600px]"
+        className="gap-0 overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[min(1040px,85vw)]"
       >
         {capability ? (
           <PanelBody
@@ -249,7 +250,6 @@ function PanelBody({
   const version = JSON.stringify([
     item.assessedAt,
     item.lastReviewed,
-    item.components,
     item.coverage,
     item.riskExposure,
     item.planningPriority,
@@ -607,6 +607,8 @@ function PanelBody({
           </label>
         </div>
       </Section>
+
+      <DeficienciesSection capabilityId={item.id} canEdit={canEdit} />
 
       <AssessmentFields item={item} disabled={disabled} onUpdate={onUpdate} />
 
