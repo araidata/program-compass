@@ -165,16 +165,16 @@ export function CapacityWorkspace({
     String(id ?? "Unknown");
   const href = (path: string) =>
     withCycle(withScope(path, scope), historical?.cycleId ?? null);
-  async function saved() {
+  async function saved(message = "Saved workforce planning record.") {
     setDraft(null);
-    setStatus("Saved workforce planning record.");
+    setStatus(message);
     try {
       const r = await fetch("/api/capacity", { cache: "no-store" });
       if (!r.ok) throw new Error();
       setData((await r.json()).data);
       router.refresh();
     } catch {
-      setStatus("Saved; reload to refresh the workspace.");
+      setStatus(`${message} Reload to refresh the workspace.`);
     }
   }
   function exportRows() {
@@ -833,6 +833,8 @@ export function CapacityWorkspace({
           )}
           endpoint="/api/capacity"
           readOnly={!canEdit}
+          deletable
+          onDeleted={() => void saved("Deleted workforce planning record.")}
           onClose={() => setDraft(null)}
           onSaved={() => void saved()}
         >

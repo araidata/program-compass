@@ -122,9 +122,9 @@ export function PlanningWorkspace({
   const link = (href: string) =>
     withCycle(withScope(href, scope), historical?.cycleId ?? null);
   const today = now.slice(0, 10);
-  async function refresh() {
+  async function refresh(message = "Saved") {
     setDraft(null);
-    setStatus("Saved");
+    setStatus(message);
     try {
       const r = await fetch("/api/planning", { cache: "no-store" });
       const result = await r.json();
@@ -132,7 +132,7 @@ export function PlanningWorkspace({
       setData(result.data);
       router.refresh();
     } catch {
-      setStatus("Saved. Reload to refresh the workspace.");
+      setStatus(`${message}. Reload to refresh the workspace.`);
     }
   }
   function edit(row?: PlanningRow) {
@@ -693,6 +693,8 @@ export function PlanningWorkspace({
           title={`${draft.id ? "Edit" : "Add"} ${draft.kind}`}
           endpoint="/api/planning"
           readOnly={!canEdit}
+          deletable={draft.kind === "responsibility" || draft.kind === "issue"}
+          onDeleted={() => void refresh("Deleted")}
           onClose={() => setDraft(null)}
           onSaved={() => void refresh()}
         >

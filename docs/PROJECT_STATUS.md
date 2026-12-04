@@ -1,5 +1,20 @@
 # Project status
 
+## Delete for responsibilities, issues, workforce and capacity records (2026-12-04)
+
+Aaron asked to be able to delete Responsibilities & issues, then workforce and capacity items. Not committed or pushed; that needs Aaron's go.
+
+Completed:
+
+- Server: `deletePlanning` (responsibility and issue only; initiatives and technology are excluded because they carry scenario/cost lineage), `deleteCapacity` (activity, assignment, skill, constraint) and `deleteWorkforce` (person, position) in `src/lib/server/planning.ts`, `capacity.ts` and `workforce.ts`. Each runs in a transaction under the existing advisory lock, checks the revision when supplied, records a `*.deleted` change event with the prior values, and removes implicit many-to-many links with the record.
+- Records that others still depend on are refused with a 409 naming the dependents instead of failing on a foreign key: a responsibility with work activities, capacity assignments or workforce constraints; a person who is an incumbent, a manager, or has assignments or skill observations; a position with reporting positions, scenario items, financial costs or assignments. Owner links on capabilities, objectives and planning records are cleared (existing `onDelete: SetNull`).
+- API: `DELETE /api/planning/[id]`, `/api/capacity/[id]`, `/api/workforce/[id]` with a JSON body `{ kind, revision? }`, behind the existing write guard and JSON/same-origin check.
+- UI: shared `src/components/planning/delete-record-button.tsx` (inline two-step confirm, keyboard reachable, no modal) in the footer of saved records in `RecordEditor` (opt-in `deletable`; on for responsibilities, issues and all capacity kinds) and in the Workforce person/position editor. Status reads "Deleted" afterwards; Save no longer shows "Saving…" during a delete.
+
+Checks: typecheck, eslint on the changed folders, prettier, 64 unit tests pass. Browser checks on the shared dev server (port 3000) using throwaway records, all deleted afterwards: planning issue deleted through the UI; responsibility deleted through the API; person delete refused while a skill observation existed ("Cannot delete: 1 skill observation…"); that skill deleted through the Workload & capacity UI; person then deleted through the Workforce UI. Not covered: Playwright e2e for delete, and the responsibility/position blocker messages against real dependent data (deliberately not attempted on real records).
+
+Configuration: none (no schema or migration change). Next: Aaron's review, then commit and push on his go.
+
 ## Cobalt UI modernization — Phase 4 complete locally (2026-12-03)
 
 Aaron said "Start Phase 4" after Phase 3 was pushed (`e5cd77e`, `dd20eb3`). All remaining 11 pages are now on the Cobalt component system and the `.legacy-workspace` wrapper is retired. Presentation only: no schema, migration, API-contract, domain-calculation, dependency or environment changes. Not committed or pushed; that needs Aaron's go.

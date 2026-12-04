@@ -225,3 +225,79 @@ export async function saveWorkforce(
     return { id: record.id };
   });
 }
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+export async function deleteWorkforce(
+  actorId: string | null,
+  kind: "person" | "position",
+  id: string,
+  revision?: string,
+) {
+  return db().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 1)`;
+    const before =
+      kind === "person"
+        ? await tx.person.findUnique({ where: { id } })
+        : await tx.position.findUnique({ where: { id } });
+    if (!before) throw new HttpError(404, "Record not found");
+    if (revision && revision !== before.updatedAt.toISOString())
+      throw new HttpError(409, "This record changed. Reload before deleting.");
+    const blockers: string[] = [];
+    if (kind === "person") {
+      const [positions, reports, assignments, skills] = await Promise.all([
+        tx.position.count({ where: { personId: id } }),
+        tx.person.count({ where: { managerId: id } }),
+        tx.capacityAssignment.count({ where: { personId: id } }),
+        tx.skillObservation.count({ where: { personId: id } }),
+      ]);
+      if (positions)
+        blockers.push(`incumbent in ${plural(positions, "position")}`);
+      if (reports)
+        blockers.push(
+          `manager of ${reports} ${reports === 1 ? "person" : "people"}`,
+        );
+      if (assignments)
+        blockers.push(plural(assignments, "capacity assignment"));
+      if (skills) blockers.push(plural(skills, "skill observation"));
+      if (blockers.length)
+        throw new HttpError(
+          409,
+          `Cannot delete: ${blockers.join(", ")}. Reassign or delete those first, or mark the person inactive.`,
+        );
+      // Ownership of capabilities, objectives and planning records is cleared (on delete set null).
+      await tx.person.delete({ where: { id } });
+    } else {
+      const [reporting, items, costs, assignments] = await Promise.all([
+        tx.position.count({ where: { managerPositionId: id } }),
+        tx.scenarioItem.count({ where: { positionId: id } }),
+        tx.financialCost.count({ where: { positionId: id } }),
+        tx.capacityAssignment.count({ where: { positionId: id } }),
+      ]);
+      if (reporting)
+        blockers.push(`${plural(reporting, "position")} report to it`);
+      if (items) blockers.push(`used by ${plural(items, "scenario item")}`);
+      if (costs) blockers.push(`has ${plural(costs, "financial cost")}`);
+      if (assignments)
+        blockers.push(plural(assignments, "capacity assignment"));
+      if (blockers.length)
+        throw new HttpError(
+          409,
+          `Cannot delete: ${blockers.join(", ")}. Reassign or delete those first, or mark the position retired.`,
+        );
+      await tx.position.delete({ where: { id } });
+    }
+    await tx.changeEvent.create({
+      data: {
+        actorId,
+        entityType: kind === "person" ? "Person" : "Position",
+        entityId: id,
+        action: `${kind}.deleted`,
+        details: {
+          name: "name" in before ? before.name : before.title,
+        },
+      },
+    });
+    return { id };
+  });
+}

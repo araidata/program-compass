@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useUrlFilters, useHydrated } from "@/components/use-url-filters";
 import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DeleteRecordButton } from "@/components/planning/delete-record-button";
 import { Badge } from "@/components/ui/badge";
 import { Metric, MetricStrip } from "@/components/ui/metric";
 import { Section } from "@/components/ui/section";
@@ -50,7 +51,9 @@ export function WorkforceWorkspace({
 }) {
   const [data, setData] = useState(initial);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const busy = saving || deleting;
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const { params, setFilters } = useUrlFilters();
@@ -132,9 +135,22 @@ export function WorkforceWorkspace({
           },
     );
   }
+  async function reload(message: string) {
+    setDraft(null);
+    setSaved(message);
+    try {
+      const refreshed = await fetch("/api/workforce", { cache: "no-store" });
+      const payload = await refreshed.json();
+      if (!refreshed.ok || !payload.data) throw new Error();
+      setData(payload.data);
+      router.refresh();
+    } catch {
+      setError(`${message}. Reload to refresh the workspace.`);
+    }
+  }
   async function save() {
     if (!draft || busy) return;
-    setBusy(true);
+    setSaving(true);
     setError("");
     try {
       const { id, revision, ...values } = draft.value;
@@ -150,20 +166,11 @@ export function WorkforceWorkspace({
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.error?.message ?? "Could not save");
-      setDraft(null);
-      setSaved("Saved");
-      const refreshed = await fetch("/api/workforce", { cache: "no-store" });
-      const payload = await refreshed.json();
-      if (!refreshed.ok || !payload.data)
-        throw new Error("Saved. Reload to refresh the workspace.");
-      setData(payload.data);
-      setDraft(null);
-      setSaved("Saved");
-      router.refresh();
+      await reload("Saved");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save");
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
   function exportView() {
@@ -1002,7 +1009,7 @@ export function WorkforceWorkspace({
               )}
               <div className="sticky bottom-0 -mx-5 flex gap-2 border-t bg-popover px-5 py-3">
                 <Button type="submit" disabled={busy}>
-                  {busy ? "Saving…" : "Save"}
+                  {saving ? "Saving…" : "Save"}
                 </Button>
                 <Button
                   type="button"
@@ -1012,6 +1019,17 @@ export function WorkforceWorkspace({
                 >
                   Cancel
                 </Button>
+                {canEdit && draft.value.id && (
+                  <DeleteRecordButton
+                    url={`/api/workforce/${draft.value.id}`}
+                    body={{ kind: draft.kind, revision: draft.value.revision }}
+                    label={draft.kind}
+                    disabled={busy}
+                    onBusy={setDeleting}
+                    onError={setError}
+                    onDeleted={() => void reload("Deleted")}
+                  />
+                )}
               </div>
             </form>
           )}

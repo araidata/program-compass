@@ -18,6 +18,7 @@ type Store = {
   findMany: (q?: unknown) => Promise<Raw[]>;
   create: (q: unknown) => Promise<Raw>;
   update: (q: unknown) => Promise<Raw>;
+  delete: (q: unknown) => Promise<Raw>;
 };
 const models = {
   responsibility: "responsibility",
@@ -292,6 +293,74 @@ export async function savePlanning(
         },
       });
       return { id: record.id };
+    },
+    { timeout: 30_000, maxWait: 10_000 },
+  );
+}
+/** Kinds the UI may delete. Initiatives and technology carry scenario and cost lineage and stay out of scope. */
+export const deletablePlanningKinds = ["responsibility", "issue"] as const;
+export async function deletePlanning(
+  actorId: string | null,
+  kind: PlanningKind,
+  id: string,
+  revision?: string,
+) {
+  if (!(deletablePlanningKinds as readonly string[]).includes(kind))
+    throw new HttpError(400, "This planning record type cannot be deleted");
+  return db().$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
+      // Capacity records reference responsibilities; share their lock too.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 1)`;
+      const target = store(tx, models[kind]);
+      const before = await target.findUnique({
+        where: { id },
+        include: include(kind),
+      });
+      if (!before) throw new HttpError(404, "Planning record not found");
+      if (revision && revision !== before.updatedAt.toISOString())
+        throw new HttpError(409, "Record changed. Reload before deleting.");
+      if (kind === "responsibility") {
+        const [activities, assignments, constraints] = await Promise.all([
+          tx.workActivity.count({ where: { responsibilityId: id } }),
+          tx.capacityAssignment.count({ where: { responsibilityId: id } }),
+          tx.workforceConstraint.count({
+            where: {
+              OR: [
+                { responsibilityId: id },
+                { conflictingResponsibilityId: id },
+              ],
+            },
+          }),
+        ]);
+        const blockers = [
+          [activities, "work activit", "y", "ies"],
+          [assignments, "capacity assignment", "", "s"],
+          [constraints, "workforce constraint", "", "s"],
+        ]
+          .filter(([n]) => (n as number) > 0)
+          .map(([n, w, one, many]) => `${n} ${w}${n === 1 ? one : many}`);
+        if (blockers.length)
+          throw new HttpError(
+            409,
+            `Delete or reassign its ${blockers.join(", ")} in Capacity planning first.`,
+          );
+      }
+      // Implicit many-to-many links are removed with the record.
+      await target.delete({ where: { id } });
+      await tx.changeEvent.create({
+        data: {
+          actorId,
+          entityType: models[kind],
+          entityId: id,
+          action: `${kind}.deleted`,
+          details: {
+            before: view(kind, before).values,
+            after: null,
+          } as Prisma.InputJsonObject,
+        },
+      });
+      return { id };
     },
     { timeout: 30_000, maxWait: 10_000 },
   );

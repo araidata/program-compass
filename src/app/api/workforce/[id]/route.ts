@@ -1,6 +1,7 @@
+import { z } from "zod";
 import { api, input, json } from "@/lib/server/api";
 import { workforceInput } from "@/lib/domain/workforce";
-import { saveWorkforce } from "@/lib/server/workforce";
+import { deleteWorkforce, saveWorkforce } from "@/lib/server/workforce";
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -14,4 +15,24 @@ export async function PATCH(
       ),
     ),
   );
+}
+const deleteEnvelope = z.object({
+  kind: z.enum(["person", "position"]),
+  revision: z.string().optional(),
+});
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  return api(request, "write", async (user) => {
+    const body = await input(request, deleteEnvelope);
+    return json(
+      await deleteWorkforce(
+        user.id,
+        body.kind,
+        (await params).id,
+        body.revision,
+      ),
+    );
+  });
 }

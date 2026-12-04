@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-04 — Delete planning, workforce and capacity records
+
+Aaron asked to delete responsibilities, planning issues, workforce and capacity items. Strategic objective: keep the planning baseline accurate by removing records entered in error or no longer relevant, so staffing and investment decisions are not made from stale rows. Decisions: hard delete with a `*.deleted` change event holding the prior values (no soft-delete column, no schema change); refuse deletion with a message naming dependents rather than cascading, so assignments, activities, scenario items and costs are never removed implicitly; owner links are cleared as the schema already specifies; initiatives and technology are not deletable in this change because they carry scenario and cost lineage. People and positions keep "inactive" and "retired" as the non-destructive alternative, named in the refusal message.
+
 ## 2026-12-03 — Cobalt modernization Phase 4: all pages migrated
 
 Aaron authorized Phase 4. Every remaining page moved to the shared component system and the `.legacy-workspace` wrapper was retired. Decisions: one shared DataTable/Toolbar vocabulary for workspace pages; `ViewTabs` gets a `toggle` mode (aria-pressed buttons) where view switches must remain buttons for assistive technology and tests; stored state values are shown through `humanize`/`stateTone`, with planned/proposed treated as neutral rather than warnings; the workforce source model becomes a first-class view (`/workforce?view=source`); Reports changes screen chrome only and keeps the print layout; long identifiers in report tables wrap instead of widening the page. Two presentation bugs were fixed in passing (staffing brief "Infinity" first year; dead `view=assessment` link on the five-year plan). No schema, API, domain or dependency changes. Commit and push await Aaron's go.

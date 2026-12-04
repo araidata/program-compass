@@ -18,6 +18,7 @@ type Store = {
   findMany: (q?: unknown) => Promise<Raw[]>;
   create: (q: unknown) => Promise<Raw>;
   update: (q: unknown) => Promise<Raw>;
+  delete: (q: unknown) => Promise<Raw>;
 };
 const models = {
   activity: "workActivity",
@@ -258,4 +259,42 @@ export async function saveCapacity(
       );
     throw error;
   }
+}
+export async function deleteCapacity(
+  actorId: string | null,
+  kind: CapacityKind,
+  id: string,
+  revision?: string,
+) {
+  return db().$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 1)`;
+      const target = store(tx, models[kind]);
+      const before = await target.findUnique({
+        where: { id },
+        include: includes(kind),
+      });
+      if (!before)
+        throw new HttpError(404, "Workforce planning record not found");
+      if (revision && revision !== before.updatedAt.toISOString())
+        throw new HttpError(409, "Record changed. Reload before deleting.");
+      // Nothing references capacity records; activity links to capabilities,
+      // requirements and NICE elements are removed with the record.
+      await target.delete({ where: { id } });
+      await tx.changeEvent.create({
+        data: {
+          actorId,
+          entityType: models[kind],
+          entityId: id,
+          action: `${models[kind]}.deleted`,
+          details: {
+            before: view(kind, before).values,
+            after: null,
+          } as Prisma.InputJsonObject,
+        },
+      });
+      return { id };
+    },
+    { timeout: 30_000, maxWait: 10_000 },
+  );
 }

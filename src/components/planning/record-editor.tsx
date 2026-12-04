@@ -1,6 +1,7 @@
 "use client";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DeleteRecordButton } from "./delete-record-button";
 import {
   Sheet,
   SheetContent,
@@ -54,6 +55,13 @@ const editorHelp: Record<string, string> = {
     "Enter the sourced funding limit for one scenario year. Costs above it remain visible as a funding constraint.",
   cost: "Add a distinct sourced cost or savings line. Reuse one cost identity for one expense; do not duplicate a position or technology cost already included through a resource.",
 };
+const editorNoun: Record<string, string> = {
+  issue: "planning issue",
+  activity: "work activity",
+  assignment: "capacity assignment",
+  constraint: "workforce constraint",
+  skill: "skill observation",
+};
 export function RecordEditor({
   draft,
   fields,
@@ -63,6 +71,8 @@ export function RecordEditor({
   onSaved,
   children,
   readOnly = false,
+  deletable = false,
+  onDeleted,
 }: {
   draft: RecordDraft;
   fields: FieldSpec[];
@@ -72,16 +82,21 @@ export function RecordEditor({
   onSaved: () => void;
   children?: React.ReactNode;
   readOnly?: boolean;
+  /** Show a Delete action for saved records; the endpoint must accept DELETE. */
+  deletable?: boolean;
+  onDeleted?: () => void;
 }) {
   const fieldPrefix = useId();
   const [values, setValues] = useState(draft.values);
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const busy = saving || deleting;
   const [error, setError] = useState("");
   function set(key: string, value: FieldValue) {
     setValues((v) => ({ ...v, [key]: value }));
   }
   async function save() {
-    setBusy(true);
+    setSaving(true);
     setError("");
     try {
       const response = await fetch(
@@ -102,7 +117,7 @@ export function RecordEditor({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
   return (
@@ -310,7 +325,7 @@ export function RecordEditor({
           <div className="editor-actions">
             {!readOnly && (
               <Button type="submit" disabled={busy}>
-                {busy ? "Saving…" : "Save"}
+                {saving ? "Saving…" : "Save"}
               </Button>
             )}
             <Button
@@ -321,6 +336,17 @@ export function RecordEditor({
             >
               Cancel
             </Button>
+            {deletable && !readOnly && draft.id && (
+              <DeleteRecordButton
+                url={`${endpoint}/${draft.id}`}
+                body={{ kind: draft.kind, revision: draft.revision }}
+                label={editorNoun[draft.kind] ?? draft.kind}
+                disabled={busy}
+                onBusy={setDeleting}
+                onError={setError}
+                onDeleted={onDeleted ?? onSaved}
+              />
+            )}
           </div>
         </form>
       </SheetContent>
