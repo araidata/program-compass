@@ -1,5 +1,13 @@
 # Project status
 
+## Business Context: show where each objective capability comes from (2026-12-04)
+
+Aaron asked what "Required capabilities" on objectives means. They are the capabilities an objective depends on; readiness (weakest, mean, unassessed, status badge), Closing the gap and the objectives report use them. The card also counted the defending capabilities of active linked threats (`objectiveCapabilities`), which cannot be removed in Edit objective, with no indication. Not committed or pushed.
+
+Completed (`src/components/context/context-workspace.tsx`, presentation only): objective cards show "Required by this objective" (`o.capabilityIds`) and, only when non-empty, "Added by linked threats", whose chips name the threat(s) in their tooltip and carry a note on where to edit each group. The editor label is now "Capabilities this objective needs". Calculations are unchanged.
+
+Checks: typecheck, eslint, 64 unit tests pass. Browser at 1280 px: six cards show the first group, readiness values unchanged (e.g. 1 / 3.0 / 1 of 4), no overflow, no new console errors. In current data no linked threat adds a capability beyond its objective's own list (checked via `/api/context`), so the threat group and tooltip did not render and were not seen in the browser.
+
 ## Business Context: what closes each objective's gap (2026-12-04)
 
 Aaron asked how to edit an objective's required capabilities (Objectives view → Edit objective → Required capabilities checklist; threats use Defending capabilities) and agreed that objectives should show what improves them. Not committed or pushed.

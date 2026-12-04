@@ -134,7 +134,7 @@ export function ContextWorkspace({
             },
             {
               key: "capabilityIds",
-              label: "Required capabilities",
+              label: "Capabilities this objective needs",
               type: "multi",
               options: capOptions,
             },
@@ -238,7 +238,8 @@ export function ContextWorkspace({
       setStatus("Saved. Reload to refresh the workspace.");
     }
   }
-  function links(ids: string[]) {
+  /** `via` maps a capability to the threats that added it, shown as a tooltip. */
+  function links(ids: string[], via?: Map<string, string[]>) {
     const items = capabilities.filter((c) => ids.includes(c.id));
     if (!items.length)
       return <span className="text-meta text-subtle-foreground">—</span>;
@@ -254,7 +255,11 @@ export function ContextWorkspace({
               <Link
                 className="inline-flex h-6 items-center gap-1.5 rounded-sm border border-hairline bg-muted/40 px-1.5 text-meta hover:border-primary/40 hover:bg-selected"
                 href={withScope(`/capabilities?topic=${c.id}`, scope)}
-                title={c.name}
+                title={
+                  via?.get(c.id)?.length
+                    ? `${c.name}. Defending capability for: ${via.get(c.id)!.join("; ")}`
+                    : c.name
+                }
               >
                 <span className="font-mono font-medium">{c.code}</span>
                 <span className="max-w-[14rem] truncate">{c.name}</span>
@@ -529,6 +534,15 @@ export function ContextWorkspace({
             const linkedThreats = data.threats.filter(
               (t) => t.active && t.objectiveIds.includes(o.id),
             );
+            // Capabilities the card counts only because a linked threat names them.
+            const threatAdded = new Map<string, string[]>();
+            for (const t of linkedThreats)
+              for (const id of t.capabilityIds)
+                if (!o.capabilityIds.includes(id))
+                  threatAdded.set(id, [
+                    ...(threatAdded.get(id) ?? []),
+                    t.title,
+                  ]);
             return (
               <article
                 className="flex flex-col gap-3 rounded-lg border bg-card p-4"
@@ -578,11 +592,26 @@ export function ContextWorkspace({
                     </dd>
                   </div>
                 </dl>
-                <div>
-                  <p className="mb-1.5 text-meta text-muted-foreground">
-                    Required capabilities
-                  </p>
-                  {links(ids)}
+                <div className="space-y-2">
+                  <div>
+                    <p className="mb-1.5 text-meta text-muted-foreground">
+                      Required by this objective
+                    </p>
+                    {links(o.capabilityIds)}
+                  </div>
+                  {threatAdded.size > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-meta text-muted-foreground">
+                        Added by linked threats
+                      </p>
+                      {links([...threatAdded.keys()], threatAdded)}
+                      <p className="mt-1.5 text-meta text-subtle-foreground">
+                        Readiness and Closing the gap use both groups. Edit the
+                        objective to change the first group; edit the threat to
+                        change the second.
+                      </p>
+                    </div>
+                  )}
                 </div>
                 <GapClosure
                   objectiveId={o.id}
