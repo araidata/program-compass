@@ -31,14 +31,15 @@ export const requirementInput = z
       .array(z.string().min(1).max(100))
       .max(100)
       .refine((v) => new Set(v).size === v.length),
-    mappingRationale: z.string().trim().max(4000),
+    mappingRationale: z
+      .string()
+      .trim()
+      .max(4000)
+      .nullable()
+      .transform((v) => v ?? ""),
     reviewed: z.boolean(),
   })
-  .strict()
-  .refine(
-    (v) => v.capabilityIds.length === 0 || v.mappingRationale.length > 0,
-    "Mapping rationale required",
-  );
+  .strict();
 export type RequirementValues = z.infer<typeof requirementInput>;
 export type RequirementView = {
   id: string;

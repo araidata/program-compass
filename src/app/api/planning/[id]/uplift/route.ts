@@ -6,7 +6,7 @@ const schema = z
   .object({
     capabilityId: z.string().min(1).max(100),
     uplift: z.number().int().min(0).max(4),
-    rationale: z.string().trim().min(1).max(4000),
+    rationale: z.string().trim().max(4000),
     revision: z.string().max(100),
   })
   .strict();

@@ -977,9 +977,6 @@ export function WorkforceWorkspace({
                   <label className="block">
                     Justification and assumptions
                     <textarea
-                      required={["proposed", "conditional"].includes(
-                        draft.value.state,
-                      )}
                       maxLength={4000}
                       rows={4}
                       className="form-input mt-1"

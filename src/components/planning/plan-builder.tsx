@@ -234,10 +234,6 @@ export function PlanBuilder({
               resourceIdentity(r.values) === resource.key,
           );
           if (!value.included && !existing && !value.deferral.trim()) continue;
-          if (!value.deferral.trim())
-            throw new Error(
-              `Enter the consequence of excluding or deferring ${resource.title}.`,
-            );
           const values = {
             title: resource.title,
             scenarioId,
@@ -489,7 +485,6 @@ export function PlanBuilder({
                     Source, assumptions and planning rationale
                     <textarea
                       className="form-input mt-2"
-                      required
                       maxLength={4000}
                       rows={4}
                       value={String(definition.source)}
@@ -556,7 +551,6 @@ export function PlanBuilder({
                             Consequence of exclusion or deferral
                             <textarea
                               className="form-input mt-1"
-                              required={members[r.key].included}
                               value={members[r.key].deferral}
                               onChange={(e) =>
                                 memberField(r.key, { deferral: e.target.value })

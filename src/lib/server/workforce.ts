@@ -133,14 +133,6 @@ export async function saveWorkforce(
         : await tx.person.create({ data: values });
     } else {
       const values = input.values;
-      if (
-        ["proposed", "conditional"].includes(values.state) &&
-        !values.justification?.trim()
-      )
-        throw new HttpError(
-          400,
-          "Additional positions require workload, capability, risk or leadership justification, including evidence still needed",
-        );
       values.annualCost = positionAnnualCost(values);
       const positions = await tx.position.findMany({
         select: { id: true, managerPositionId: true },

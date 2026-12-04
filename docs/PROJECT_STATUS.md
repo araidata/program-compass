@@ -1,5 +1,17 @@
 # Project status
 
+## White primary-button text and minimal required fields (2026-12-04)
+
+Aaron asked for white text on blue buttons and for required fields to be limited to the absolute essentials (naming "Estimate basis, source and planning consequence" among others). Not committed or pushed.
+
+Completed:
+
+- Button text: the `cn` class merger did not know the Cobalt type scale, treated `text-body`/`text-dense` as colors and dropped `text-primary-foreground`, so blue buttons inherited dark text. `src/lib/utils.ts` now builds `cn` with `createCn` and the `title/section/body/dense/meta/metric/display` font sizes; the 11 files importing the bare `cn` package now import `@/lib/utils`. This also restores any other color class that sat next to a type-scale class.
+- Required fields: only names/titles, structural links the database needs (responsibility function, the responsibility/position/person/NICE element a capacity record belongs to, scenario and capability for scenario rows) and pre-filled enum selects stay required. Now optional: description, source/basis, consequence, justification, outcomes, deferral, alternatives, category, notes, threat scenario/basis, objective rationale, mapping rationale, uplift rationale, work key, cost identity, plan source, position justification, capability links on responsibilities/issues/initiatives/technology, and constraint coverage numbers. Blank text is stored as an empty string; blank opened/effective/start/assessed dates default to today; blank work keys and additional cost identities are generated. Consistency checks (date order, reductions within gross workload, separation-of-duties needs two distinct responsibilities, expertise needs a NICE element and level, one linked resource per scenario item/cost) remain.
+- Files: `src/lib/domain/{planning,capacity,finance,context,alignment}.ts`, `src/lib/server/{capacity,finance,workforce}.ts`, `src/app/api/planning/[id]/uplift/route.ts`, field specs in `planning-fields.ts`, `capacity-fields.ts`, `finance-fields.ts`, `context-workspace.tsx`, and inputs in `plan-builder.tsx`, `planning-workspace.tsx`, `workforce-workspace.tsx`. Unit test for issues updated to the new rule.
+
+Checks: typecheck, eslint, prettier, 64 unit tests pass. Browser: primary button computed text is white at unchanged size; the Add issue editor marks only Title and Status required and a title-only issue saved (empty narrative fields, opened date today) and was then deleted. Minimal threat, objective, constraint, activity and budget records pass schema validation (checked directly, not saved, because threats have no delete). Not covered: full Playwright suite; reports and justifications showing empty narrative fields were not reviewed.
+
 ## Delete for responsibilities, issues, workforce and capacity records (2026-12-04)
 
 Aaron asked to be able to delete Responsibilities & issues, then workforce and capacity items. Not committed or pushed; that needs Aaron's go.

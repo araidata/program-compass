@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-04 — Minimal required fields
+
+Aaron asked that required fields be limited to almost none. Strategic objective: lower the cost of getting planning records in, so gaps, responsibilities and resource needs are captured early and refined later. Decision: require only a name/title, links the database cannot store without, and pre-filled enum choices; narrative, provenance and capability-link fields become optional (stored as empty strings), missing record dates default to today and missing work keys/cost identities are generated. Data-consistency checks stay. This supersedes earlier rules that every issue, responsibility, initiative and technology must link a capability, that additional positions need a justification, that mapped requirements need a rationale and that a reported baseline needs a source; incomplete records remain visible as incomplete rather than blocked.
+
 ## 2026-12-04 — Delete planning, workforce and capacity records
 
 Aaron asked to delete responsibilities, planning issues, workforce and capacity items. Strategic objective: keep the planning baseline accurate by removing records entered in error or no longer relevant, so staffing and investment decisions are not made from stale rows. Decisions: hard delete with a `*.deleted` change event holding the prior values (no soft-delete column, no schema change); refuse deletion with a message naming dependents rather than cascading, so assignments, activities, scenario items and costs are never removed implicitly; owner links are cleared as the schema already specifies; initiatives and technology are not deletable in this change because they carry scenario and cost lineage. People and positions keep "inactive" and "retired" as the non-destructive alternative, named in the refusal message.

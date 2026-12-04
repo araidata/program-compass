@@ -141,6 +141,8 @@ export async function saveFinance(
         }
         if (kind === "cost") {
           const v = values as Cost;
+          if (v.component === "additional" && !v.identity)
+            v.identity = `additional:${randomUUID()}`;
           if (
             v.component === "additional" &&
             !v.identity.startsWith("additional:")
@@ -182,12 +184,6 @@ export async function saveFinance(
             );
           values.identity = costIdentity(v);
         }
-        if (
-          kind === "scenario" &&
-          values.baselineAnnualCost != null &&
-          !values.baselineSource
-        )
-          throw new HttpError(400, "A reported baseline requires its source");
         if (kind === "item" && values.included && values.positionId) {
           const position = await tx.position.findUniqueOrThrow({
             where: { id: String(values.positionId) },

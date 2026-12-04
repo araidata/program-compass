@@ -56,12 +56,12 @@ test("forecasts use strongest eligible uplift, preserve unknowns and exclude com
   assert.equal(projectedLevel(null, rows, "c", "2027-12-31"), null);
   assert.equal(projectedLevel(2, rows, "c", "2027-01-01"), 2);
 });
-test("planning issues need a real strategic link and valid dates", () => {
+test("planning issues need only a title and valid dates", () => {
   const v = {
     title: "Deficiency",
-    description: "Gap",
-    source: "Source",
-    consequence: "Investment",
+    description: null,
+    source: null,
+    consequence: null,
     ownerId: null,
     openedDate: "2026-01-01",
     dueDate: null,
@@ -70,17 +70,19 @@ test("planning issues need a real strategic link and valid dates", () => {
     requirementIds: [],
     initiativeIds: [],
   };
-  assert.equal(planningSchemas.issue.safeParse(v).success, false);
+  const parsed = planningSchemas.issue.safeParse(v);
+  assert.equal(parsed.success, true);
+  assert.equal(parsed.data?.description, "");
   assert.equal(
-    planningSchemas.issue.safeParse({ ...v, capabilityIds: ["c"] }).success,
+    planningSchemas.issue.safeParse({ ...v, title: " " }).success,
+    false,
+  );
+  assert.equal(
+    planningSchemas.issue.safeParse({ ...v, openedDate: null }).success,
     true,
   );
   assert.equal(
-    planningSchemas.issue.safeParse({
-      ...v,
-      capabilityIds: ["c"],
-      dueDate: "2025-12-31",
-    }).success,
+    planningSchemas.issue.safeParse({ ...v, dueDate: "2025-12-31" }).success,
     false,
   );
 });

@@ -4,6 +4,9 @@ export type FieldValue = string | number | boolean | null | string[];
 const id = z.string().min(1).max(100);
 const text = z.string().trim().max(4000);
 const title = z.string().trim().min(1).max(150);
+/** Narrative fields are optional: blank or null is stored as an empty string. */
+const optionalText = text.nullable().transform((v) => v ?? "");
+const today = () => new Date().toISOString().slice(0, 10);
 const ids = z
   .array(id)
   .max(500)
@@ -23,12 +26,17 @@ export const planningSchemas = {
   responsibility: z
     .object({
       title,
-      description: z.string().trim().min(1).max(16000),
-      source: text.min(1),
+      description: z
+        .string()
+        .trim()
+        .max(16000)
+        .nullable()
+        .transform((v) => v ?? ""),
+      source: optionalText,
       functionId: id,
       ownerId: id.nullable(),
       active: z.boolean(),
-      capabilityIds: ids.min(1),
+      capabilityIds: ids,
       positionIds: ids,
       requirementIds: ids,
     })
@@ -36,11 +44,14 @@ export const planningSchemas = {
   issue: z
     .object({
       title,
-      description: text.min(1),
-      source: text.min(1),
-      consequence: text.min(1),
+      description: optionalText,
+      source: optionalText,
+      consequence: optionalText,
       ownerId: id.nullable(),
-      openedDate: z.iso.date(),
+      openedDate: z.iso
+        .date()
+        .nullable()
+        .transform((v) => v ?? today()),
       dueDate: date,
       status: z.enum(["open", "in-progress", "resolved", "deferred"]),
       capabilityIds: ids,
@@ -49,20 +60,16 @@ export const planningSchemas = {
     })
     .strict()
     .refine(
-      (v) => v.capabilityIds.length + v.initiativeIds.length > 0,
-      "Link a capability or initiative planning decision",
-    )
-    .refine(
       (v) => !v.dueDate || v.dueDate >= v.openedDate,
       "Due date precedes opened date",
     ),
   initiative: z
     .object({
       title,
-      description: text.min(1),
-      justification: text.min(1),
-      outcomes: text.min(1),
-      deferral: text.min(1),
+      description: optionalText,
+      justification: optionalText,
+      outcomes: optionalText,
+      deferral: optionalText,
       ownerId: id.nullable(),
       investmentState: z.enum(["proposed", "approved"]),
       status: z.enum([
@@ -79,7 +86,7 @@ export const planningSchemas = {
       oneTimeCost: money,
       recurringCost: money,
       currency,
-      capabilityIds: ids.min(1),
+      capabilityIds: ids,
       issueIds: ids,
       objectiveIds: ids,
       requirementIds: ids,
@@ -96,10 +103,15 @@ export const planningSchemas = {
     .object({
       title,
       vendor: z.string().trim().max(150),
-      category: title,
-      description: text.min(1),
-      source: text.min(1),
-      alternatives: text.min(1),
+      category: z
+        .string()
+        .trim()
+        .max(150)
+        .nullable()
+        .transform((v) => v ?? ""),
+      description: optionalText,
+      source: optionalText,
+      alternatives: optionalText,
       decision: z
         .enum([
           "inventory",
@@ -134,7 +146,7 @@ export const planningSchemas = {
       annualOperatingCost: money,
       implementationCost: money,
       currency,
-      capabilityIds: ids.min(1),
+      capabilityIds: ids,
       requirementIds: ids,
       responsibilityIds: ids,
       dependencyIds: ids,

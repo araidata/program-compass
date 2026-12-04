@@ -7,7 +7,13 @@ import type { WorkforceData } from "./workforce";
 import type { CapabilityView } from "./capabilities";
 import type { AlignmentData } from "./alignment";
 const id = z.string().min(1).max(150);
-const source = z.string().trim().min(1).max(4000);
+/** Narrative fields are optional: blank or null is stored as an empty string. */
+const source = z
+  .string()
+  .trim()
+  .max(4000)
+  .nullable()
+  .transform((v) => v ?? "");
 const title = z.string().trim().min(1).max(150);
 const money = z
   .string()
@@ -32,7 +38,7 @@ export const scenarioInput = z
     currency: z.string().regex(/^[A-Z]{3}$/),
     active: z.boolean(),
     baselineAnnualCost: money.optional(),
-    baselineSource: source.nullable().optional(),
+    baselineSource: z.string().trim().max(4000).nullable().optional(),
     conditional: z.boolean().optional(),
     evidenceStatus: z
       .enum(["reported", "proposed", "illustrative", "approved"])
@@ -90,7 +96,12 @@ export const budgetInput = z
 export const costInput = z
   .object({
     title,
-    identity: id,
+    /** Blank cost identities are generated on save. */
+    identity: z
+      .string()
+      .max(150)
+      .nullable()
+      .transform((v) => v ?? ""),
     ...resource,
     capabilityId: id.nullable(),
     component: z.enum([

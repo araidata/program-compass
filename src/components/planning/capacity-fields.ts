@@ -44,7 +44,6 @@ export function capacityFields(
       key: "source",
       label: "Source / estimate basis (include units and provenance)",
       type: "textarea",
-      required: true,
     },
     { key: "active", label: "Active (clear to archive)", type: "checkbox" },
   ];
@@ -54,7 +53,6 @@ export function capacityFields(
       {
         key: "workKey",
         label: "Unique activity identity",
-        required: true,
         help: "One business activity, regardless of how many capabilities/frameworks it supports.",
       },
       responsibility,
@@ -63,7 +61,6 @@ export function capacityFields(
         key: "effectiveDate",
         label: "Estimate effective date",
         type: "date",
-        required: true,
       },
       { key: "provisional", label: "Provisional estimate", type: "checkbox" },
       select(
@@ -129,7 +126,6 @@ export function capacityFields(
         key: "startDate",
         label: "Assignment start",
         type: "date",
-        required: true,
       },
       { key: "endDate", label: "Assignment end (inclusive)", type: "date" },
       num("allocatedFte", "Allocated position FTE", 0.0001, 1),
@@ -163,7 +159,6 @@ export function capacityFields(
         key: "assessedDate",
         label: "Observed date",
         type: "date",
-        required: true,
       },
       {
         key: "notes",
@@ -198,13 +193,11 @@ export function capacityFields(
       key: "consequence",
       label: "Planning consequence of unmet coverage",
       type: "textarea",
-      required: true,
     },
     {
       key: "alternatives",
       label: "Alternatives and continuity arrangements",
       type: "textarea",
-      required: true,
     },
   ];
 }

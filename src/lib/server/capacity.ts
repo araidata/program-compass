@@ -105,6 +105,8 @@ export async function saveCapacity(
   revision?: string,
 ) {
   const values = capacitySchemas[kind].parse(input) as CapacityRow["values"];
+  if (kind === "activity" && !values.workKey)
+    values.workKey = `work-${randomUUID()}`;
   try {
     return await db().$transaction(
       async (tx) => {

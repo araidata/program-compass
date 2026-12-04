@@ -113,7 +113,6 @@ export function ContextWorkspace({
               key: "rationale",
               label: "Business rationale and planning decision",
               type: "textarea",
-              required: true,
             },
             {
               key: "priority",
@@ -143,7 +142,6 @@ export function ContextWorkspace({
               key: "scenario",
               label: "Business threat scenario",
               type: "textarea",
-              required: true,
             },
             {
               key: "likelihood",
@@ -163,7 +161,6 @@ export function ContextWorkspace({
               key: "basis",
               label: "Estimate basis, source and planning consequence",
               type: "textarea",
-              required: true,
             },
             {
               key: "objectiveIds",

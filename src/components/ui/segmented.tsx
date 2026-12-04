@@ -1,5 +1,5 @@
 "use client";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 /**
  * Segmented control for mutually exclusive views. Renders a radiogroup of

@@ -1,7 +1,7 @@
 "use client";
 import { Toast as ToastPrimitive } from "@base-ui/react/toast";
 import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 /** App-wide toast manager: saved / error / undo feedback without modals. */
 export const toastManager = ToastPrimitive.createToastManager();

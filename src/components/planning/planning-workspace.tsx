@@ -1077,7 +1077,6 @@ function Uplifts({
             <textarea
               name="rationale"
               disabled={!canEdit || busy}
-              required
               maxLength={4000}
               defaultValue={u.rationale}
               className="form-input mt-1"

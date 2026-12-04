@@ -40,7 +40,6 @@ export function financeFields(
       key: "source",
       label: "Source / calculation basis / planning decision",
       type: "textarea",
-      required: true,
     },
   ];
   const resource: FieldSpec[] = [
@@ -156,7 +155,6 @@ export function financeFields(
         key: "deferral",
         label: "Consequences of exclusion / deferral",
         type: "textarea",
-        required: true,
       },
     ];
   if (kind === "target")
@@ -174,7 +172,6 @@ export function financeFields(
     {
       key: "identity",
       label: "Unique cost identity",
-      required: true,
       help: "Primary resource components have reserved identities; additional costs must begin additional:.",
     },
     ...resource,

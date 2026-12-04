@@ -1,7 +1,18 @@
 import { z } from "zod";
 import type { WorkforceData } from "./workforce";
 const id = z.string().min(1).max(100);
-const source = z.string().trim().min(1).max(4000);
+/** Narrative fields are optional: blank or null is stored as an empty string. */
+const source = z
+  .string()
+  .trim()
+  .max(4000)
+  .nullable()
+  .transform((v) => v ?? "");
+const today = () => new Date().toISOString().slice(0, 10);
+const dateOrToday = z.iso
+  .date()
+  .nullable()
+  .transform((v) => v ?? today());
 const amount = z.number().finite().min(0).max(1e10).nullable();
 const ids = z
   .array(id)
@@ -15,9 +26,15 @@ const base = {
 export const activityInput = z
   .object({
     ...base,
-    workKey: z.string().trim().min(1).max(100),
+    /** Blank work keys are generated on save. */
+    workKey: z
+      .string()
+      .trim()
+      .max(100)
+      .nullable()
+      .transform((v) => v ?? ""),
     responsibilityId: id,
-    effectiveDate: z.iso.date(),
+    effectiveDate: dateOrToday,
     provisional: z.boolean(),
     year: z.number().int().min(2000).max(2200),
     volume: amount,
@@ -50,7 +67,7 @@ export const assignmentInput = z
     positionId: id,
     personId: id.nullable(),
     responsibilityId: id,
-    startDate: z.iso.date(),
+    startDate: dateOrToday,
     endDate: z.iso.date().nullable(),
     allocatedFte: z.number().finite().positive().max(1),
     paidHours: z.number().finite().min(0).max(8784).nullable(),
@@ -73,8 +90,8 @@ export const skillInput = z
     niceElementId: id,
     currentLevel: z.number().int().min(1).max(5).nullable(),
     targetLevel: z.number().int().min(1).max(5).nullable(),
-    assessedDate: z.iso.date(),
-    notes: z.string().trim().max(4000),
+    assessedDate: dateOrToday,
+    notes: source,
   })
   .strict();
 export const constraintInput = z
@@ -108,13 +125,6 @@ export const constraintInput = z
       v.kind !== "expertise" ||
       (v.niceElementId !== null && v.minimumSkill !== null),
     "Expertise needs a NICE element and level",
-  )
-  .refine(
-    (v) =>
-      v.kind === "separation-of-duties" ||
-      v.minimumPeople !== null ||
-      v.minimumFte !== null,
-    "Enter a coverage requirement",
   );
 export const capacitySchemas = {
   activity: activityInput,

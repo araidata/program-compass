@@ -56,7 +56,6 @@ export function planningFields(
     key,
     label,
     type: "textarea",
-    required: true,
   });
   const money = (key: string, label: string): FieldSpec => ({
     key,
@@ -134,7 +133,7 @@ export function planningFields(
         "technology",
       ),
       { key: "vendor", label: "Vendor" },
-      { key: "category", label: "Category", required: true },
+      { key: "category", label: "Category" },
       prose("source", "Estimate source/basis"),
       prose(
         "alternatives",

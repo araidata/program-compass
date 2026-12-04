@@ -2,6 +2,8 @@ import { defaultMethodValues, type MethodValues } from "./methods";
 import { z } from "zod";
 import type { CapabilityView } from "./capabilities";
 const text = z.string().trim().max(4000);
+/** Narrative fields are optional: blank or null is stored as an empty string. */
+const optionalText = text.nullable().transform((v) => v ?? "");
 const ids = z
   .array(z.string().min(1).max(100))
   .max(200)
@@ -20,7 +22,7 @@ export const profileInput = z
 export const objectiveInput = z
   .object({
     title: z.string().trim().min(1).max(150),
-    rationale: text.min(1),
+    rationale: optionalText,
     priority: z.number().int().min(1).max(5),
     ownerId: z.string().min(1).max(100).nullable(),
     active: z.boolean(),
@@ -30,10 +32,10 @@ export const objectiveInput = z
 export const threatInput = z
   .object({
     title: z.string().trim().min(1).max(150),
-    scenario: text.min(1),
+    scenario: optionalText,
     likelihood: z.number().int().min(1).max(5).nullable(),
     impact: z.number().int().min(1).max(5).nullable(),
-    basis: text.min(1),
+    basis: optionalText,
     active: z.boolean(),
     objectiveIds: ids,
     capabilityIds: ids,
