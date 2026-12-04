@@ -120,12 +120,16 @@ model OrganizationalFunction {
   description    String       @default("")
   leadPersonId   String?
   leadPerson     Person?      @relation("TeamLead", fields: [leadPersonId], references: [id], onDelete: SetNull)
+  // Position-based leadership; the person reference is retained for legacy review.
+  leadPositionId String?
+  leadPosition   Position? @relation("TeamLeadPosition", fields: [leadPositionId], references: [id], onDelete: SetNull)
   active         Boolean      @default(true)
   positions      Position[]
   initiativeEfforts InitiativeTeamEffort[]
   improvements   Initiative[] @relation("ImprovementTeam")
 
   @@unique([pillarId, name])
+  @@index([leadPositionId])
 }
 
 model ApplicationSettings {
@@ -379,6 +383,7 @@ model Position {
   managerPositionId String?
   managerPosition Position? @relation("PositionReporting",fields:[managerPositionId],references:[id],onDelete:Restrict)
   reportingPositions Position[] @relation("PositionReporting")
+  ledTeams OrganizationalFunction[] @relation("TeamLeadPosition")
  scenarioItems ScenarioItem[]
  financialCosts FinancialCost[]
  capacityAssignments CapacityAssignment[]
@@ -609,6 +614,7 @@ model PlanningIssue {
 }
 
 model Initiative {
+ accountableTitle String @default("")
  scenarioItems ScenarioItem[]
  financialCosts FinancialCost[]
  id String @id @default(uuid())

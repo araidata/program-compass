@@ -277,12 +277,12 @@ test("all improvements remain in reports while funding selection stays explicit"
   const report = buildReport(source, options);
   const register = report.sections.find((s) => s.id === "initiatives")!;
   assert.equal(register.rows.length, 2);
-  assert.match(String(register.rows[1][1]), /Outside Synthetic plan/);
-  assert.match(String(register.rows[1][2]), /Desired: Q2 2027/);
-  assert.match(String(register.rows[1][2]), /Capacity unknown/);
-  assert.match(String(register.rows[1][3]), /200 h/);
-  assert.match(String(register.rows[1][3]), /Architect: 80 h/);
-  assert.match(String(register.rows[1][3]), /Engineer: 120 h/);
+  assert.match(String(register.rows[1][2]), /Outside Synthetic plan/);
+  assert.match(String(register.rows[1][3]), /Desired: Q2 2027/);
+  assert.match(String(register.rows[1][3]), /Capacity unknown/);
+  assert.match(String(register.rows[1][4]), /200 h/);
+  assert.match(String(register.rows[1][4]), /Architect: 80 h/);
+  assert.match(String(register.rows[1][4]), /Engineer: 120 h/);
   const presentation = buildPresentation(source, options);
   assert.deepEqual(
     presentation.excludedImprovements.map((i) => i.id),

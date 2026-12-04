@@ -5,6 +5,7 @@ out
 package-lock.json
 next-env.d.ts
 src/generated
+outputs
 
 # Preserve the supplied planning import artifact byte-for-byte.
 /plan/Program_Compass_Workforce_Seed.json

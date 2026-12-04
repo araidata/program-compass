@@ -8,6 +8,18 @@ import { z } from "zod";
 export type FieldValue =
   string | number | boolean | null | string[] | ProductOption[];
 const id = z.string().min(1).max(100);
+/** A title can establish accountability before a named person is assigned. */
+export function planningAccountability(
+  values: Record<string, FieldValue>,
+  people: { id: string; label: string }[],
+): string | null {
+  const person = people.find((p) => p.id === values.ownerId)?.label;
+  const title =
+    typeof values.accountableTitle === "string"
+      ? values.accountableTitle.trim()
+      : "";
+  return [person, title].filter(Boolean).join(" · ") || null;
+}
 const text = z.string().trim().max(4000);
 const title = z.string().trim().min(1).max(150);
 /** Narrative fields are optional: blank or null is stored as an empty string. */
@@ -94,6 +106,13 @@ export const planningSchemas = {
     ),
   initiative: z
     .object({
+      accountableTitle: z
+        .string()
+        .trim()
+        .max(150)
+        .nullable()
+        .optional()
+        .transform((v) => v ?? ""),
       title,
       description: optionalText,
       justification: optionalText,

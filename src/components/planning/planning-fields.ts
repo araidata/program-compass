@@ -80,6 +80,15 @@ export function planningFields(
     { key: "title", label: "Title", required: true },
     prose("description", "Description and planning scope"),
     owner,
+    ...(kind === "initiative"
+      ? [
+          {
+            key: "accountableTitle",
+            label: "Accountable title",
+            help: "Enter the accountable role or position title, with or without selecting a person.",
+          },
+        ]
+      : []),
     caps,
     reqs,
   ];

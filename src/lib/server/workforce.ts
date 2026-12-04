@@ -91,6 +91,7 @@ export async function loadWorkforce(
         name: t.name,
         pillarId: t.pillarId,
         leadPersonId: t.leadPersonId,
+        leadPositionId: t.leadPositionId,
         description: t.description,
         active: t.active,
         responsibilityCount: t._count.responsibilities,
@@ -235,10 +236,12 @@ export async function saveWorkforce(
       if (!(await tx.pillar.findUnique({ where: { id: values.pillarId } })))
         throw new HttpError(400, "Pillar not found");
       if (
-        values.leadPersonId &&
-        !(await tx.person.findUnique({ where: { id: values.leadPersonId } }))
+        values.leadPositionId &&
+        !(await tx.position.findUnique({
+          where: { id: values.leadPositionId },
+        }))
       )
-        throw new HttpError(400, "Team lead not found");
+        throw new HttpError(400, "Team lead position not found");
       const clash = await tx.organizationalFunction.findFirst({
         where: {
           pillarId: values.pillarId,
@@ -268,7 +271,12 @@ export async function saveWorkforce(
       record = id
         ? await tx.organizationalFunction.update({
             where: { id },
-            data: values,
+            data: {
+              ...values,
+              ...(values.leadPositionId !== undefined
+                ? { leadPersonId: null }
+                : {}),
+            },
           })
         : await tx.organizationalFunction.create({ data: values });
     } else if (input.kind === "bau") {

@@ -1,4 +1,5 @@
 import { buildImprovementPlan } from "./improvement-plan";
+import { planningAccountability } from "./planning";
 import {
   forecastLabels,
   quarterLabel,
@@ -761,6 +762,7 @@ export function buildReport(
           : ""),
       [
         "Improvement",
+        "Accountability",
         "Scenario / approval / execution",
         "Desired / forecast / committed",
         "Labor / readiness",
@@ -779,6 +781,8 @@ export function buildReport(
           : "Unavailable";
         return [
           link(imp.title, "/roadmap?search=" + encodeURIComponent(imp.title)),
+          planningAccountability(r.values, planning.options.people) ??
+            "Unassigned",
           (selected
             ? (included(r.id) ? "Included in " : "Outside ") +
               String(selected.values.title)

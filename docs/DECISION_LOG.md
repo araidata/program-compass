@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-04 — Position team leads and accountable initiative titles
+
+Aaron requested replacing the workforce Team lead person selector with positions, then adding a title alongside Accountable person in the initiative editor. Strategic objective: workforce and responsibility alignment. Planning decision: which role leads a team and is accountable for delivering an improvement without requiring employee records. Both Workforce and Team settings use position-based leadership. Preserve old person assignments visibly until explicitly replaced/cleared; do not guess a position. An initiative's optional accountable title is independent text usable alone or with its named person, and remains visible in planning/report outputs. No capacity, financial, authentication or infrastructure rules change. Aaron subsequently requested push to main, authorizing commit/push and native Vercel deployment with these additive migrations. No manual production data edits are included.
+
 ## 2026-12-04 — Repair connected improvement entry and planning
 
 Aaron approved the repair plan after reporting the labor-line limit, unreadable Improvements layout and disconnected roadmap/reports. Strategic objective: connect capability improvement needs to resource and investment planning. Planning decision: what work is needed, when it can be delivered and what to fund.

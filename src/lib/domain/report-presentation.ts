@@ -1,3 +1,4 @@
+import { planningAccountability } from "./planning";
 import { improvementTiming } from "./improvement-plan";
 import {
   closedStatuses,
@@ -105,8 +106,8 @@ export function buildPresentation(
       title: String(r.values.title),
       priority: Number(r.values.priority),
       owner:
-        data.planning?.options.people.find((p) => p.id === r.values.ownerId)
-          ?.label ?? "Unassigned",
+        planningAccountability(r.values, data.planning?.options.people ?? []) ??
+        "Unassigned",
       ...(() => {
         const timing = improvementTiming(
           improvementFromRow(r),

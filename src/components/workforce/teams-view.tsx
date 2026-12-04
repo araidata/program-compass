@@ -27,6 +27,7 @@ import type {
   WorkforceData,
 } from "@/lib/domain/workforce";
 import { positionStatusMeta, statusLabel } from "@/lib/domain/position-status";
+import { leadPositionLabel, TeamLeadSelect } from "./team-lead-select";
 
 type Draft =
   { kind: "team"; value: TeamView } | { kind: "bau"; value: BauView };
@@ -65,8 +66,15 @@ export function TeamsView({
   const teams = data.teams ?? [];
   const bauWork = data.bauWork ?? [];
   const defaultHours = data.defaultProductiveHours ?? FALLBACK_PRODUCTIVE_HOURS;
-  const person = (id: string | null) =>
+  const person = (id: string | null | undefined) =>
     data.people.find((p) => p.id === id)?.name ?? null;
+  function leadLabel(team: TeamView) {
+    const position = data.positions.find((p) => p.id === team.leadPositionId);
+    if (position) return leadPositionLabel(position, data.pillars);
+    return team.leadPersonId
+      ? `${person(team.leadPersonId) ?? "Previous lead"} (previous person assignment)`
+      : null;
+  }
 
   const visible = teams.filter(
     (t) =>
@@ -123,7 +131,7 @@ export function TeamsView({
           data.pillars.find((p) => p.key === scopeKey)?.id ??
           data.pillars[0]?.id ??
           "",
-        leadPersonId: null,
+        leadPositionId: null,
         description: "",
         active: true,
         responsibilityCount: 0,
@@ -153,6 +161,7 @@ export function TeamsView({
       const { id, revision, ...rest } = draft.value;
       const values = { ...rest } as Record<string, unknown>;
       delete values.responsibilityCount;
+      delete values.leadPersonId;
       const response = await fetch(`/api/workforce${id ? `/${id}` : ""}`, {
         method: id ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -274,13 +283,21 @@ export function TeamsView({
                   cap={cap}
                   expanded={open.has(team.id)}
                   onToggle={() => toggle(team.id)}
-                  lead={person(team.leadPersonId)}
+                  lead={leadLabel(team)}
                   bauWork={bauWork}
                   positions={data.positions}
                   canEdit={canEdit}
                   onEditTeam={() => {
                     setError("");
-                    setDraft({ kind: "team", value: { ...team } });
+                    setDraft({
+                      kind: "team",
+                      value: {
+                        ...team,
+                        leadPositionId:
+                          team.leadPositionId ??
+                          (team.leadPersonId ? undefined : null),
+                      },
+                    });
                   }}
                   onEditPosition={onEditPosition}
                   onAddBau={newBau}
@@ -386,30 +403,22 @@ export function TeamsView({
                   </label>
                   <label className="block">
                     Team lead
-                    <select
+                    <TeamLeadSelect
                       className="form-input mt-1"
-                      value={draft.value.leadPersonId ?? ""}
-                      onChange={(e) =>
+                      value={draft.value.leadPositionId}
+                      legacyLead={person(draft.value.leadPersonId)}
+                      positions={data.positions}
+                      pillars={data.pillars}
+                      onChange={(leadPositionId) =>
                         setDraft({
                           ...draft,
                           value: {
                             ...draft.value,
-                            leadPersonId: e.target.value || null,
+                            leadPositionId,
                           },
                         })
                       }
-                    >
-                      <option value="">No lead</option>
-                      {data.people
-                        .filter(
-                          (p) => p.active || p.id === draft.value.leadPersonId,
-                        )
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                    </select>
+                    />
                   </label>
                   <label className="block">
                     What the team does

@@ -38,7 +38,7 @@ export const teamInput = z
   .object({
     name: z.string().trim().min(1).max(150),
     pillarId: id,
-    leadPersonId: id.nullable(),
+    leadPositionId: id.nullable().optional(),
     description: z.string().trim().max(4000),
     active: z.boolean(),
   })
@@ -102,6 +102,8 @@ export type PositionView = z.infer<typeof positionInput> & {
   statusReview?: string | null;
 };
 export type TeamView = z.infer<typeof teamInput> & {
+  /** Historical person lead, retained until explicitly replaced or cleared. */
+  leadPersonId?: string | null;
   id: string;
   revision: string;
   responsibilityCount: number;

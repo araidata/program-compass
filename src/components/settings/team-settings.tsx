@@ -1,4 +1,6 @@
 "use client";
+import { TeamLeadSelect } from "@/components/workforce/team-lead-select";
+import type { PositionView } from "@/lib/domain/workforce";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -8,15 +10,16 @@ export type TeamRow = {
   id: string;
   name: string;
   pillarId: string;
-  leadPersonId: string | null;
+  leadPositionId?: string | null;
+  legacyLead?: string | null;
   description: string;
   active: boolean;
   revision: string;
   positionCount: number;
 };
 type Pillar = { id: string; name: string };
-type Person = { id: string; name: string };
-type Values = Omit<TeamRow, "id" | "revision" | "positionCount">;
+type Position = Pick<PositionView, "id" | "title" | "status" | "pillarId">;
+type Values = Omit<TeamRow, "id" | "revision" | "positionCount" | "legacyLead">;
 
 async function send(url: string, method: string, body: unknown) {
   const response = await fetch(url, {
@@ -37,11 +40,11 @@ async function send(url: string, method: string, body: unknown) {
 export function TeamSettings({
   pillars,
   teams,
-  people,
+  positions,
 }: {
   pillars: Pillar[];
   teams: TeamRow[];
-  people: Person[];
+  positions: Position[];
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -90,7 +93,7 @@ export function TeamSettings({
           key={pillar.id}
           pillar={pillar}
           pillars={pillars}
-          people={people}
+          positions={positions}
           teams={teams.filter((t) => t.pillarId === pillar.id)}
           busy={busy}
           run={run}
@@ -103,14 +106,14 @@ export function TeamSettings({
 function PillarBlock({
   pillar,
   pillars,
-  people,
+  positions,
   teams,
   busy,
   run,
 }: {
   pillar: Pillar;
   pillars: Pillar[];
-  people: Person[];
+  positions: Position[];
   teams: TeamRow[];
   busy: boolean;
   run: (action: () => Promise<void>, done: string) => Promise<void>;
@@ -173,7 +176,7 @@ function PillarBlock({
               key={`${team.id}-${team.revision}`}
               team={team}
               pillars={pillars}
-              people={people}
+              positions={positions}
               busy={busy}
               run={run}
             />
@@ -183,7 +186,7 @@ function PillarBlock({
               team={null}
               defaultPillarId={pillar.id}
               pillars={pillars}
-              people={people}
+              positions={positions}
               busy={busy}
               run={async (action, done) => {
                 await run(action, done);
@@ -219,7 +222,7 @@ function TeamEditRow({
   team,
   defaultPillarId,
   pillars,
-  people,
+  positions,
   busy,
   run,
   onCancel,
@@ -227,7 +230,7 @@ function TeamEditRow({
   team: TeamRow | null;
   defaultPillarId?: string;
   pillars: Pillar[];
-  people: Person[];
+  positions: Position[];
   busy: boolean;
   run: (action: () => Promise<void>, done: string) => Promise<void>;
   onCancel?: () => void;
@@ -236,14 +239,15 @@ function TeamEditRow({
     ? {
         name: team.name,
         pillarId: team.pillarId,
-        leadPersonId: team.leadPersonId,
+        leadPositionId:
+          team.leadPositionId ?? (team.legacyLead ? undefined : null),
         description: team.description,
         active: team.active,
       }
     : {
         name: "",
         pillarId: defaultPillarId ?? pillars[0]?.id ?? "",
-        leadPersonId: null,
+        leadPositionId: null,
         description: "",
         active: true,
       };
@@ -298,19 +302,15 @@ function TeamEditRow({
         </select>
       </Td>
       <Td>
-        <select
+        <TeamLeadSelect
           className="form-input w-full"
-          value={values.leadPersonId ?? ""}
-          onChange={(e) => set({ leadPersonId: e.target.value || null })}
+          value={values.leadPositionId}
+          onChange={(leadPositionId) => set({ leadPositionId })}
+          positions={positions}
+          pillars={pillars}
+          legacyLead={team?.legacyLead}
           aria-label={`Team lead for ${label}`}
-        >
-          <option value="">No lead</option>
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        />
       </Td>
       <Td>
         <input

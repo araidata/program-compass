@@ -525,6 +525,18 @@ export async function writeBundle(
       .filter((c) => c.table === m.name && c.action !== "unlink")
       .map((change) => {
         const row = { ...change.after };
+        // Teams precede positions (which may belong to those same teams).
+        // Defer lead references on both creates and updates until positions exist.
+        if (m.name === "OrganizationalFunction") {
+          let hasDeferredLead = false;
+          for (const field of ["leadPositionId", "leadPersonId"]) {
+            if (row[field]) {
+              row[field] = change.before?.[field] ?? null;
+              hasDeferredLead = true;
+            }
+          }
+          if (hasDeferredLead) deferred.push(change);
+        }
         if (
           !change.before &&
           ["Person", "FrameworkRequirement", "Position"].includes(m.name)

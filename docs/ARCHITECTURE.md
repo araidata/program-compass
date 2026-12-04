@@ -1,5 +1,15 @@
 # Architecture — authoritative technical requirements
 
+## Position team leads and initiative accountability titles — 2026-12-04
+
+Strategic objective: workforce and responsibility alignment. Planning decision: which position leads a team and which role is accountable for delivering an improvement, before assigning a named person.
+
+Additive migration `202612040005_team_lead_position` adds the nullable `OrganizationalFunction.leadPositionId` FK to Position, with an index and ON DELETE SET NULL. Leadership is independent of the position's team allocation and pillar: choosing a lead never transfers capacity or changes headcount/costs. Workforce and Settings share TeamLeadSelect, showing title/status/pillar and distinguishing duplicate titles. Eliminated positions are omitted from new choices but retained when already selected. Preserve `leadPersonId` and display its historical assignment; no title/incumbent matching or inferred conversion. An omitted leadPositionId preserves the existing lead; explicitly selecting a position or No lead replaces/clears the legacy person link. Historical datasets without the new property remain readable. Relational restore defers team lead FKs until people and positions have been inserted, including updates that point at newly imported positions.
+
+Additive migration `202612040006_initiative_accountable_title` adds Initiative.accountableTitle (empty string default). The initiative editor offers an optional 150-character role/title alongside the existing Person owner. Either or both can establish displayed accountability; blank/null input normalizes to empty text. This field does not create a person or a position. The existing planning loader/save/history/capture/interchange path retains it; roadmap owner labels, flags/counts, CSV, management reports and executive priorities use the shared planningAccountability formatter. Historical records without the field retain their previous person label. Desktop owner cells wrap long combined labels.
+
+Generated `outputs/` artifacts are excluded from TypeScript, ESLint and Prettier inputs, preserving copied verification workspaces/backups without compiling or rewriting them as application source.
+
 ## Connected improvement repair — 2026-12-04
 
 The shared TeamEffortEditor keeps incomplete add/edit lines local until explicit Add/Save, validates the existing 100-line unique team/role contract and is used by both capability autosave and Roadmap's explicit-save editor. The server validates the distinct team IDs, not the number of role lines. Draft identities use the original team/role pair so a refresh/reorder cannot redirect an edit; the Roadmap record Save is disabled while a labor draft remains open.

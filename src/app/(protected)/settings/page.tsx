@@ -108,15 +108,15 @@ async function Workforce({ tab }: { tab: "teams" | "workforce" }) {
   return (
     <TeamSettings
       pillars={data.pillars}
-      people={data.people
-        .map((p) => ({ id: p.id, name: p.name }))
-        .sort((a, b) => a.name.localeCompare(b.name))}
+      positions={data.positions}
       teams={(data.teams ?? [])
         .map((t) => ({
           id: t.id,
           name: t.name,
           pillarId: t.pillarId,
-          leadPersonId: t.leadPersonId,
+          leadPositionId: t.leadPositionId,
+          legacyLead:
+            data.people.find((p) => p.id === t.leadPersonId)?.name ?? null,
           description: t.description,
           active: t.active,
           revision: t.revision,

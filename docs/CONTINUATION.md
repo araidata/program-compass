@@ -1,5 +1,9 @@
 # Continuation handoff
 
+## Position team leads and initiative accountable titles (2026-12-04)
+
+Local implementation is complete: Workforce/Settings use position-based Team lead; legacy person assignments survive until explicitly replaced or cleared. Edit initiative has optional Accountable title alongside the existing person, reflected in roadmap/CSV/reports/print. Migrations `202612040005_team_lead_position` and `202612040006_initiative_accountable_title` are tested only on an ephemeral local database; external environments still require migration through the existing release process. Credential-free required checks and 99 units pass; the desktop case passes all 14 routes and workflow assertions, with the documented local runner shutdown limitation. See PROJECT_STATUS for exact restore/QA boundaries. Aaron subsequently requested push to main, authorizing commit/push and native Vercel deployment with the two migrations; publication verification is in progress. Preserve concurrent publication work from other chats and the user's output/backups/spreadsheets.
+
 ## Connected improvement repair (2026-12-04)
 
 Current local work fixes multi-role labor validation on both client and server, uses one draft editor in Capabilities/Roadmap, preserves queued edits on refresh/failure, simplifies details, and connects the timeline/reports to a pure improvement projection. Funding remains explicit. A report-capture transaction leak in workforce method loading is also fixed. Aaron subsequently authorized push to main. No migrations or external database data edits; commit/push and release verification are the current task. See PROJECT_STATUS's repair entry for final verification and next task; older statements that scenarios/reports are connected only in the forecast footer are superseded by this repair.

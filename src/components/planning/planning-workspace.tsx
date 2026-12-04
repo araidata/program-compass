@@ -53,6 +53,7 @@ import { humanize, stateTone } from "@/lib/presentation/labels";
 import { cn } from "@/lib/utils";
 import {
   projectedLevel,
+  planningAccountability,
   type PlanningKind,
   type PlanningData,
   type PlanningRow,
@@ -213,7 +214,8 @@ export function PlanningWorkspace({
   function flagList(r: PlanningRow) {
     const found: string[] = [];
     if (overdue(r)) found.push("Overdue");
-    if (!r.values.ownerId) found.push("No owner");
+    if (!planningAccountability(r.values, data.options.people))
+      found.push("No owner");
     if (r.kind === "initiative") {
       if (!r.values.startDate || !r.values.endDate)
         found.push("No committed dates");
@@ -258,7 +260,7 @@ export function PlanningWorkspace({
       ...rows.map((r) => [
         r.id,
         r.values.title,
-        data.options.people.find((p) => p.id === r.values.ownerId)?.label,
+        planningAccountability(r.values, data.options.people),
         rowState(r),
         (r.values.capabilityIds as string[]).join(";"),
         alerts(r),
@@ -269,8 +271,6 @@ export function PlanningWorkspace({
       ]),
     ]);
   }
-  const person = (id: unknown) =>
-    data.options.people.find((p) => p.id === id)?.label;
   const capLabel = (id: string) =>
     data.options.capabilities.find((c) => c.id === id)?.label ?? id;
   const states = [...new Set(kindRows.map(rowState))].sort();
@@ -306,7 +306,11 @@ export function PlanningWorkspace({
         <Metric label="Matching records" value={rows.length} />
         <Metric
           label="Unassigned"
-          value={rows.filter((r) => !r.values.ownerId).length}
+          value={
+            rows.filter(
+              (r) => !planningAccountability(r.values, data.options.people),
+            ).length
+          }
           detail="No accountable owner"
         />
         <Metric
@@ -564,8 +568,8 @@ export function PlanningWorkspace({
                       )}
                     </div>
                   </Td>
-                  <Td className="whitespace-nowrap">
-                    {person(r.values.ownerId) ?? (
+                  <Td className="max-w-48 break-words whitespace-normal">
+                    {planningAccountability(r.values, data.options.people) ?? (
                       <span className="text-subtle-foreground">Unassigned</span>
                     )}
                   </Td>
@@ -1156,6 +1160,7 @@ const detailLabels: Record<string, string> = {
   capabilityIds: "Capabilities",
   functionId: "Team",
   ownerId: "Accountable person",
+  accountableTitle: "Accountable title",
   positionIds: "Positions",
   requirementIds: "Requirement drivers",
   issueIds: "Deficiencies addressed",

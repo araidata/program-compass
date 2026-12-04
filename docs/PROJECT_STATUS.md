@@ -1,5 +1,25 @@
 # Project status
 
+## Position team leads and initiative accountable titles implemented locally (2026-12-04)
+
+Aaron requested the Team lead position selector and an optional title beside Accountable person on Edit initiative. Strategic objective: workforce and responsibility alignment. Planning decision: which role leads a team and is accountable for delivering an improvement. Aaron subsequently requested push to main. Commit/push and native Vercel deployment, including the two additive migrations, are now authorized; release verification is in progress. No manual production data edits.
+
+Completed:
+
+- Workforce and Settings use one position lead selector with title/status/pillar, duplicate-title disambiguation, existing eliminated-position retention, save/reload and clearing. Leadership does not reassign a position or count its capacity twice. Legacy person leads remain visible and survive unrelated edits until explicitly replaced/cleared.
+- Initiative Accountable title accepts optional free text (150 characters), independently of Accountable person. Both labels appear together when supplied; a title alone counts as assigned. Roadmap details/CSV, reports/CSV/print and executive priorities retain it.
+- Two additive migrations: `202612040005_team_lead_position` and `202612040006_initiative_accountable_title`. Both replayed only on an ephemeral local PGlite database. Legacy references/captures remain intact; relational restore defers cyclic team/position lead references until their targets exist.
+- Affected files: Prisma schema/migrations; workforce domain/service/team UI; Settings page/team UI; planning domain/field definitions/workspace; shared report domain/presentation; exchange-core; new team-lead-select.tsx; tests/team-lead-title.spec.ts and tests/unit/accountability.test.ts; report-presentation unit assertions; architecture/decision/continuation documents. TypeScript/ESLint/Prettier exclude outputs artifacts, whose copied source/backups were entering source checks; original artifact bytes are preserved.
+
+Checks:
+
+- Credential-free npm lint, typecheck, format:check, db:validate and production build pass. All 99 unit tests pass. Local environment files were temporarily withheld for those commands and restored unchanged.
+- Desktop browser case passes at 1280 px: legacy preservation, Filled and Vacant lead selection across Workforce/Settings, invalid FK rejection, lead deletion clearing, title-only save/reload, person-plus-title persistence, report CSV/print, and all 14 navigation routes with no page errors or horizontal page overflow. Roadmap and print-report screenshots inspected. The local runner reports the case passed but hangs after per-case completion and requires interruption; no clean whole-run exit is claimed. This is the existing socket-emulator/runner limitation, not a production database test.
+- Isolated baseline relational restore passes all seven checks (60 tables). A populated exact round trip also passes for the cyclic team/position lead, retained person link and accountable title. A populated run of the broader rollback helper reached its exact equality assertion but hit the PGlite metadata limitation after the deliberately rejected hierarchy; the focused exact round trip was rerun independently and passed. Full regression suite was not rerun.
+- Staged changes are empty; reviewed actual working changes/new source for secrets and excluded environment files. Existing user spreadsheets, backups, output workspaces and unrelated work are preserved.
+
+Configuration/next task: no new environment variables. Both migrations must be applied through the existing deployment process before this source runs against Development/Production. Next: complete the owner-authorized push and verify native deployment/migrations, then perform read-only live acceptance.
+
 ## Connected improvement entry, roadmap and reports repaired (2026-12-04)
 
 Aaron requested implementation of the reviewed repair plan. Strategic objective: connect capability improvement needs to resource and investment planning. Planning decision: what work is needed, when it can be delivered and what to fund. Aaron authorized push to main after reviewing the remaining test limitations. Publication preparation: no schema migration or external database data edits; the code will use the existing Git/Vercel release process. Deployment status must be verified separately.
