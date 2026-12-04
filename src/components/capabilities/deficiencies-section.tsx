@@ -1,16 +1,11 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { ScopedLink } from "@/components/scoped-link";
-import { DeleteRecordButton } from "@/components/planning/delete-record-button";
 import { useHistorical } from "@/components/planning/historical-provider";
 import type { PlanningData, PlanningRow } from "@/lib/domain/planning";
-import { humanize, stateTone } from "@/lib/presentation/labels";
+import { humanize } from "@/lib/presentation/labels";
 
 const statuses = ["open", "in-progress", "resolved", "deferred"] as const;
-const inputClass = "form-input h-8 py-0 text-dense disabled:bg-muted/40";
 const ids = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 
 async function fetchPlanning(signal?: AbortSignal): Promise<PlanningData> {
@@ -54,7 +49,6 @@ export function DeficienciesSection({
   const [live, setLive] = useState<PlanningData | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
   const load = useCallback(async () => setLive(await fetchPlanning()), []);
   useEffect(() => {
     if (historical) return;
@@ -111,12 +105,10 @@ export function DeficienciesSection({
       revision: row.revision,
     });
   async function add() {
-    const title = newTitle.trim();
-    if (!title) return;
     await send("/api/planning", "POST", {
       kind: "issue",
       values: {
-        title,
+        title: "New deficiency",
         description: "",
         source: "Capability assessment",
         consequence: "",
@@ -130,40 +122,24 @@ export function DeficienciesSection({
         objectiveIds: [],
       },
     });
-    setNewTitle("");
   }
 
-  const open = rows.filter(
-    (r) => !["resolved", "deferred"].includes(String(r.values.status)),
-  ).length;
   return (
-    <section
-      aria-label="Deficiencies"
-      className="border-t border-hairline px-6 py-5"
-    >
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <h3 className="text-section font-semibold text-foreground">
-          Deficiencies ({open} open)
-        </h3>
-        <ScopedLink
-          href={`/capabilities/planning?view=issue&capability=${capabilityId}`}
-          className="text-meta text-link hover:underline"
-        >
-          All deficiencies
-        </ScopedLink>
-      </div>
-      <p className="mb-3 text-meta text-muted-foreground">
-        Record each specific gap in this capability. Business objectives and
-        initiatives then show which deficiencies they address. Deficiencies do
-        not change the maturity rating.
+    <section className="space-y-3 border-t px-5 py-4" aria-label="Deficiencies">
+      <h3 className="text-xs font-semibold text-muted-foreground">
+        Deficiencies ({rows.length})
+      </h3>
+      <p className="text-xs text-muted-foreground">
+        Identify specific deficiencies while keeping one overall capability
+        maturity assessment. Objectives and initiatives can address them.
       </p>
       {error && (
-        <p role="alert" className="mb-2 text-dense text-critical">
+        <p role="alert" className="text-xs text-critical">
           {error}
         </p>
       )}
       {!data ? (
-        <p className="text-dense text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {historical
             ? "Deficiencies were not captured in this cycle."
             : error
@@ -171,199 +147,198 @@ export function DeficienciesSection({
               : "Loading deficiencies…"}
         </p>
       ) : (
-        <ul className="space-y-3">
-          {rows.map((row) => (
-            <DeficiencyCard
-              key={row.id}
-              row={row}
-              disabled={!editable || busy}
-              objectives={objectives}
-              initiatives={initiatives}
-              onSave={(patch) => void save(row, patch)}
-              onDeleted={() => void load()}
-              onError={setError}
-            />
-          ))}
-          {!rows.length && (
-            <li className="text-dense text-muted-foreground">
-              No deficiencies recorded.
-            </li>
-          )}
-        </ul>
+        rows.map((row) => (
+          <DeficiencyItem
+            key={row.id}
+            row={row}
+            disabled={!editable || busy}
+            objectives={objectives}
+            initiatives={initiatives}
+            onSave={(patch) => void save(row, patch)}
+            onRemove={() =>
+              void send(`/api/planning/${row.id}`, "DELETE", {
+                kind: "issue",
+                revision: row.revision,
+              })
+            }
+          />
+        ))
       )}
       {editable && (
-        <form
-          className="mt-3 flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void add();
-          }}
+        <button
+          type="button"
+          className="rounded border px-3 py-1 text-xs"
+          disabled={busy}
+          onClick={() => void add()}
         >
-          <input
-            aria-label="New deficiency"
-            className={`${inputClass} flex-1`}
-            placeholder="Describe a deficiency, e.g. No tested recovery procedure"
-            maxLength={150}
-            value={newTitle}
-            disabled={busy}
-            onChange={(e) => setNewTitle(e.target.value)}
-          />
-          <Button type="submit" size="sm" disabled={busy || !newTitle.trim()}>
-            Add deficiency
-          </Button>
-        </form>
+          Add deficiency
+        </button>
       )}
     </section>
   );
 }
 
-function DeficiencyCard({
+function TextField({
+  label,
+  value,
+  onCommit,
+  disabled,
+  maxLength = 4000,
+  rows = 2,
+}: {
+  label: string;
+  value: string;
+  onCommit: (value: string) => void;
+  disabled: boolean;
+  maxLength?: number;
+  rows?: number;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [previous, setPrevious] = useState(value);
+  if (previous !== value) {
+    setPrevious(value);
+    setDraft(value);
+  }
+  return (
+    <label className="block text-xs text-muted-foreground">
+      {label}
+      <textarea
+        className="form-input mt-1 text-[13px] text-foreground"
+        rows={rows}
+        maxLength={maxLength}
+        disabled={disabled}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft.trim() !== value) onCommit(draft.trim());
+        }}
+      />
+    </label>
+  );
+}
+
+function DeficiencyItem({
   row,
   disabled,
   objectives,
   initiatives,
   onSave,
-  onDeleted,
-  onError,
+  onRemove,
 }: {
   row: PlanningRow;
   disabled: boolean;
   objectives: { id: string; label: string }[];
   initiatives: { id: string; label: string }[];
   onSave: (patch: Record<string, unknown>) => void;
-  onDeleted: () => void;
-  onError: (message: string) => void;
+  onRemove: () => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
   const title = String(row.values.title);
-  const [draft, setDraft] = useState({
-    title,
-    description: String(row.values.description ?? ""),
-  });
-  const [synced, setSynced] = useState(row.revision);
-  if (synced !== row.revision) {
-    setSynced(row.revision);
-    setDraft({ title, description: String(row.values.description ?? "") });
-  }
-  const objectiveIds = ids(row.values.objectiveIds);
-  const initiativeIds = ids(row.values.initiativeIds);
-  const addressed = objectiveIds.length + initiativeIds.length > 0;
+  const status = humanize(row.values.status);
   return (
-    <li className="rounded-md border border-hairline p-4">
-      <div className="grid grid-cols-[1fr_10rem_10rem] gap-3">
-        <label className="block">
-          <span className="mb-1 block text-meta font-medium text-muted-foreground">
-            Deficiency
-          </span>
-          <input
-            className={inputClass}
-            value={draft.title}
-            maxLength={150}
-            disabled={disabled}
-            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-            onBlur={() => {
-              const v = draft.title.trim();
-              if (!v) setDraft({ ...draft, title });
-              else if (v !== title) onSave({ title: v });
-            }}
-          />
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-meta font-medium text-muted-foreground">
+    <details className="rounded border p-3">
+      <summary className="cursor-pointer text-xs font-medium">
+        {title} · {status}
+      </summary>
+      <div className="mt-3 space-y-3">
+        <TextField
+          label="Deficiency name"
+          value={title}
+          maxLength={150}
+          rows={1}
+          disabled={disabled}
+          onCommit={(v) => {
+            if (v) onSave({ title: v });
+          }}
+        />
+        <TextField
+          label="Description and consequence (optional)"
+          value={String(row.values.description ?? "")}
+          disabled={disabled}
+          onCommit={(v) => onSave({ description: v })}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-xs text-muted-foreground">
             Status
-          </span>
-          <select
-            aria-label={`Status for ${title}`}
-            className={inputClass}
-            value={String(row.values.status)}
+            <select
+              aria-label={`Status for ${title}`}
+              className="form-input mt-1 h-8 py-0 text-[13px] text-foreground"
+              value={String(row.values.status)}
+              disabled={disabled}
+              onChange={(e) => onSave({ status: e.target.value })}
+            >
+              {statuses.map((s) => (
+                <option key={s} value={s}>
+                  {humanize(s)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-xs text-muted-foreground">
+            Due date (optional)
+            <input
+              type="date"
+              aria-label={`Due date for ${title}`}
+              className="form-input mt-1 h-8 py-0 text-[13px] text-foreground"
+              value={
+                typeof row.values.dueDate === "string" ? row.values.dueDate : ""
+              }
+              disabled={disabled}
+              onChange={(e) => onSave({ dueDate: e.target.value || null })}
+            />
+          </label>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <LinkPicker
+            label="Addressed by objectives"
+            owner={title}
+            selected={ids(row.values.objectiveIds)}
+            options={objectives}
             disabled={disabled}
-            onChange={(e) => onSave({ status: e.target.value })}
-          >
-            {statuses.map((s) => (
-              <option key={s} value={s}>
-                {humanize(s)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-meta font-medium text-muted-foreground">
-            Due date
-          </span>
-          <input
-            type="date"
-            aria-label={`Due date for ${title}`}
-            className={inputClass}
-            value={
-              typeof row.values.dueDate === "string" ? row.values.dueDate : ""
-            }
-            min={
-              typeof row.values.openedDate === "string"
-                ? row.values.openedDate
-                : undefined
-            }
-            disabled={disabled}
-            onChange={(e) => onSave({ dueDate: e.target.value || null })}
+            onChange={(next) => onSave({ objectiveIds: next })}
           />
-        </label>
-        <label className="col-span-3 block">
-          <span className="mb-1 block text-meta font-medium text-muted-foreground">
-            Description and consequence
-          </span>
-          <textarea
-            aria-label={`Description for ${title}`}
-            className="form-input resize-y text-dense leading-relaxed disabled:bg-muted/40"
-            rows={2}
-            maxLength={4000}
-            value={draft.description}
+          <LinkPicker
+            label="Addressed by initiatives"
+            owner={title}
+            selected={ids(row.values.initiativeIds)}
+            options={initiatives}
             disabled={disabled}
-            onChange={(e) =>
-              setDraft({ ...draft, description: e.target.value })
-            }
-            onBlur={() => {
-              const v = draft.description.trim();
-              if (v !== String(row.values.description ?? ""))
-                onSave({ description: v });
-            }}
+            onChange={(next) => onSave({ initiativeIds: next })}
           />
-        </label>
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <LinkPicker
-          label="Addressed by objectives"
-          owner={title}
-          selected={objectiveIds}
-          options={objectives}
-          disabled={disabled}
-          onChange={(next) => onSave({ objectiveIds: next })}
-        />
-        <LinkPicker
-          label="Addressed by initiatives"
-          owner={title}
-          selected={initiativeIds}
-          options={initiatives}
-          disabled={disabled}
-          onChange={(next) => onSave({ initiativeIds: next })}
-        />
-      </div>
-      <div className="mt-3 flex items-center gap-2">
-        {addressed ? (
-          <Badge tone={stateTone(row.values.status)}>
-            {humanize(row.values.status)}
-          </Badge>
-        ) : (
-          <Badge tone="caution">Not yet addressed</Badge>
-        )}
+        </div>
         {!disabled && (
-          <DeleteRecordButton
-            url={`/api/planning/${row.id}`}
-            body={{ kind: "issue", revision: row.revision }}
-            label="deficiency"
-            onDeleted={onDeleted}
-            onError={onError}
-          />
+          <div className="flex gap-3 text-xs">
+            {confirming ? (
+              <>
+                <button
+                  type="button"
+                  className="text-destructive"
+                  onClick={onRemove}
+                >
+                  Confirm remove
+                </button>
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => setConfirming(false)}
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="text-destructive"
+                onClick={() => setConfirming(true)}
+                aria-label={`Remove ${title}`}
+              >
+                Remove
+              </button>
+            )}
+          </div>
         )}
       </div>
-    </li>
+    </details>
   );
 }
 
@@ -385,15 +360,13 @@ function LinkPicker({
   const name = (id: string) => options.find((o) => o.id === id)?.label ?? id;
   const available = options.filter((o) => !selected.includes(o.id));
   return (
-    <div>
-      <span className="mb-1 block text-meta font-medium text-muted-foreground">
-        {label}
-      </span>
-      <ul className="mb-1.5 flex flex-wrap gap-1.5">
+    <div className="text-xs text-muted-foreground">
+      {label}
+      <ul className="mt-1 mb-1.5 flex flex-wrap gap-1.5">
         {selected.map((id) => (
           <li
             key={id}
-            className="flex items-center gap-1 rounded-sm bg-muted px-2 py-0.5 text-dense"
+            className="flex items-center gap-1 rounded-sm bg-muted px-2 py-0.5 text-[13px] text-foreground"
           >
             {name(id)}
             {!disabled && (
@@ -408,14 +381,12 @@ function LinkPicker({
             )}
           </li>
         ))}
-        {!selected.length && (
-          <li className="text-dense text-subtle-foreground">None</li>
-        )}
+        {!selected.length && <li>None</li>}
       </ul>
       {!disabled && available.length > 0 && (
         <select
           aria-label={`${label} for ${owner}`}
-          className={inputClass}
+          className="form-input h-8 py-0 text-[13px] text-foreground"
           value=""
           onChange={(e) => {
             if (e.target.value) onChange([...selected, e.target.value]);

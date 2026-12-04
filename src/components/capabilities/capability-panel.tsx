@@ -608,9 +608,9 @@ function PanelBody({
         </div>
       </Section>
 
-      <DeficienciesSection capabilityId={item.id} canEdit={canEdit} />
-
       <AssessmentFields item={item} disabled={disabled} onUpdate={onUpdate} />
+
+      <DeficienciesSection capabilityId={item.id} canEdit={canEdit} />
 
       <FrameworkLinks capabilityId={item.id} />
 

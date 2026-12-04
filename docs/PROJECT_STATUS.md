@@ -40,6 +40,8 @@ Completed:
 
 Checks: typecheck, eslint, 69 unit tests, production build, relational restore (60 tables). Desktop e2e passed: capability-revision (rewritten for deficiencies, including panel width > 1000 px at 1280), navigation (4), planning, reports-exchange (2, run before the final label rename). Screenshots of the panel and deficiencies at 1280 px inspected; Objectives detail checked in a production build on port 3102. Pre-existing test breakage from the previous commit's relabelling fixed in capability-revision (Accountable team, table label without code). `context.spec.ts` still fails: its checkbox selector was updated, but it expects objective headings that the rebuilt Objectives table no longer renders — needs rewriting for the table (pre-existing, not caused by this change). Leftover synthetic fixtures from interrupted runs were removed from Development.
 
+Correction (same day, after push of 481366b): Aaron asked to keep the earlier format. Deficiencies now use the component layout again — collapsible rows ("name · status") after Strategic assessment, opened to edit, with an "Add deficiency" button and a text Remove (with confirm). Capability-revision e2e updated and passing; 1280 px screenshot inspected. Not committed.
+
 Next: rewrite `context.spec.ts` for the Objectives table; record real deficiencies per capability.
 
 ## Teams, BAU load, team effort, Objectives page and readable labels (2026-12-04)

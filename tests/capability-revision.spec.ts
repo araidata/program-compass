@@ -104,13 +104,21 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     ).toHaveCount(0);
     const deficiencies = panel.getByRole("region", { name: "Deficiencies" });
     await deficiencies
-      .getByRole("textbox", { name: "New deficiency", exact: true })
-      .fill("Planning scope needs review");
-    await deficiencies
       .getByRole("button", { name: "Add deficiency", exact: true })
       .click();
+    await deficiencies
+      .getByText("New deficiency · Open", { exact: true })
+      .click({ timeout: 30000 });
+    await deficiencies
+      .getByRole("textbox", { name: "Deficiency name", exact: true })
+      .fill("Planning scope needs review");
+    await deficiencies
+      .getByRole("textbox", { name: "Deficiency name", exact: true })
+      .blur();
     await expect(
-      deficiencies.getByText("Not yet addressed", { exact: true }),
+      deficiencies.getByText("Planning scope needs review · Open", {
+        exact: true,
+      }),
     ).toBeVisible({ timeout: 30000 });
     await deficiencies
       .getByRole("combobox", {
@@ -142,6 +150,10 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     await expect(
       panel.getByRole("combobox", { name: "Coverage", exact: true }),
     ).toHaveValue("Complete");
+    await panel
+      .getByRole("region", { name: "Deficiencies" })
+      .getByText("Planning scope needs review · In progress", { exact: true })
+      .click();
     await expect(
       panel.getByRole("region", { name: "Deficiencies" }).getByRole("button", {
         name: `Remove Synthetic objective ${run} from Planning scope needs review`,
