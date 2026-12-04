@@ -72,12 +72,7 @@ function BoardPage({
       </header>
       <div className="space-y-5">{children}</div>
       <footer>
-        <span>
-          {excerpt(model.title, 120)}
-          {model.synthetic
-            ? " · Contains synthetic demonstration assessments"
-            : ""}
-        </span>
+        <span>{excerpt(model.title, 120)}</span>
         <span>
           {index} / 6 · {scope}
         </span>
