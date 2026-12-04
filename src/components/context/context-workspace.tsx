@@ -36,6 +36,8 @@ import {
   type Threat,
 } from "@/lib/domain/context";
 import type { CapabilityView } from "@/lib/domain/capabilities";
+import { projectedLevel, type PlanningData } from "@/lib/domain/planning";
+import { humanize, stateTone } from "@/lib/presentation/labels";
 import { downloadCsv as saveCsv } from "@/lib/domain/csv";
 
 const profileLabels = {
@@ -50,11 +52,13 @@ const profileLabels = {
 export function ContextWorkspace({
   initial,
   capabilities,
+  planning,
   canEdit,
   synthetic,
 }: {
   initial: ContextData;
   capabilities: CapabilityView[];
+  planning: PlanningData | null;
   canEdit: boolean;
   synthetic: boolean;
 }) {
@@ -253,6 +257,7 @@ export function ContextWorkspace({
                 title={c.name}
               >
                 <span className="font-mono font-medium">{c.code}</span>
+                <span className="max-w-[14rem] truncate">{c.name}</span>
                 <span
                   className={cn(
                     "tabular",
@@ -579,6 +584,12 @@ export function ContextWorkspace({
                   </p>
                   {links(ids)}
                 </div>
+                <GapClosure
+                  objectiveId={o.id}
+                  capabilityIds={ids}
+                  capabilities={capabilities}
+                  planning={planning}
+                />
                 <div className="mt-auto space-y-1 text-meta text-muted-foreground">
                   <p>
                     Owner:{" "}
@@ -777,5 +788,144 @@ export function ContextWorkspace({
         />
       )}
     </fieldset>
+  );
+}
+
+/**
+ * What is planned to close an objective's capability gaps: initiatives linked
+ * to the objective or carrying uplift for one of its capabilities, and the
+ * level each lagging capability reaches once eligible initiatives complete
+ * (same projection rule as the roadmap; observed maturity is unchanged).
+ */
+function GapClosure({
+  objectiveId,
+  capabilityIds,
+  capabilities,
+  planning,
+}: {
+  objectiveId: string;
+  capabilityIds: string[];
+  capabilities: CapabilityView[];
+  planning: PlanningData | null;
+}) {
+  const methods = useMethods();
+  const scope = useScope();
+  if (!planning) return null;
+  const required = capabilities.filter((c) => capabilityIds.includes(c.id));
+  const initiatives = planning.rows.filter(
+    (r) =>
+      r.kind === "initiative" &&
+      !["cancelled", "completed"].includes(String(r.values.status)) &&
+      ((r.values.objectiveIds as string[] | undefined)?.includes(objectiveId) ||
+        r.uplifts?.some(
+          (u) => capabilityIds.includes(u.capabilityId) && u.uplift > 0,
+        )),
+  );
+  const lagging = required.filter(
+    (c) =>
+      c.currentLevel !== null &&
+      c.targetLevel !== null &&
+      c.currentLevel < c.targetLevel,
+  );
+  const projections = lagging.map((c) => ({
+    c,
+    projected: projectedLevel(
+      c.currentLevel,
+      planning.rows,
+      c.id,
+      "9999-12-31",
+      methods.values,
+    ),
+  }));
+  const reached = projections.filter(
+    (p) => p.projected !== null && p.projected >= (p.c.targetLevel ?? 0),
+  ).length;
+  const code = (id: string) =>
+    capabilities.find((c) => c.id === id)?.code ?? id;
+  return (
+    <div>
+      <p className="mb-1.5 text-meta text-muted-foreground">Closing the gap</p>
+      {initiatives.length ? (
+        <ul className="space-y-1.5">
+          {initiatives.slice(0, 4).map((r) => {
+            const uplifts = (r.uplifts ?? []).filter(
+              (u) => capabilityIds.includes(u.capabilityId) && u.uplift > 0,
+            );
+            return (
+              <li key={r.id} className="text-dense">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <ScopedLink
+                    href={`/roadmap?view=initiative&search=${encodeURIComponent(String(r.values.title))}`}
+                    className="font-medium text-link hover:underline"
+                  >
+                    {String(r.values.title)}
+                  </ScopedLink>
+                  <Badge tone={stateTone(r.values.investmentState)}>
+                    {humanize(r.values.investmentState)}
+                  </Badge>
+                  <Badge tone={stateTone(r.values.status)}>
+                    {humanize(r.values.status)}
+                  </Badge>
+                </div>
+                <p className="text-meta text-muted-foreground">
+                  {uplifts.length
+                    ? uplifts
+                        .map((u) => `${code(u.capabilityId)} +${u.uplift}`)
+                        .join(" · ")
+                    : "No expected uplift recorded"}
+                  {typeof r.values.endDate === "string"
+                    ? ` · completes ${r.values.endDate}`
+                    : " · no completion date"}
+                </p>
+              </li>
+            );
+          })}
+          {initiatives.length > 4 && (
+            <li className="text-meta text-muted-foreground">
+              +{initiatives.length - 4} more on the{" "}
+              <Link
+                href={withScope("/roadmap", scope)}
+                className="text-link hover:underline"
+              >
+                roadmap
+              </Link>
+            </li>
+          )}
+        </ul>
+      ) : (
+        <p className="text-meta text-subtle-foreground">
+          No initiative addresses these capabilities yet.{" "}
+          <Link
+            href={withScope("/roadmap", scope)}
+            className="text-link hover:underline"
+          >
+            Plan one on the roadmap
+          </Link>
+        </p>
+      )}
+      {lagging.length > 0 && (
+        <p className="mt-1.5 text-meta text-muted-foreground">
+          Projected:{" "}
+          <span className="text-foreground">
+            {reached} of {lagging.length} lagging capabilities reach target
+          </span>
+          {projections.some((p) => p.projected !== p.c.currentLevel) && (
+            <>
+              {" "}
+              (
+              {projections
+                .filter((p) => p.projected !== p.c.currentLevel)
+                .map(
+                  (p) =>
+                    `${p.c.code} ${p.c.currentLevel} → ${p.projected} of ${p.c.targetLevel}`,
+                )
+                .join(" · ")}
+              )
+            </>
+          )}
+          . Same projection rule as the roadmap; assessed maturity is unchanged.
+        </p>
+      )}
+    </div>
   );
 }

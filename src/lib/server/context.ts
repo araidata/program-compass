@@ -127,11 +127,6 @@ export async function saveContext(
         });
       } else {
         const { capabilityIds: links, objectiveIds, ...fields } = input.values;
-        if (!links.length && !objectiveIds.length)
-          throw new HttpError(
-            400,
-            "Link a threat to an objective or capability planning decision",
-          );
         if (
           (await tx.businessObjective.count({
             where: { id: { in: objectiveIds } },

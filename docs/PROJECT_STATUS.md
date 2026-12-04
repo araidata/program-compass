@@ -1,5 +1,18 @@
 # Project status
 
+## Business Context: what closes each objective's gap (2026-12-04)
+
+Aaron asked how to edit an objective's required capabilities (Objectives view → Edit objective → Required capabilities checklist; threats use Defending capabilities) and agreed that objectives should show what improves them. Not committed or pushed.
+
+Completed:
+
+- Each objective card has a "Closing the gap" section (`GapClosure` in `src/components/context/context-workspace.tsx`): open initiatives (not completed or cancelled) linked to the objective or carrying positive uplift for one of its required capabilities, with investment state, status, per-capability uplift and completion date, linking to the roadmap; up to four, then a roadmap link. When none exist it says so and links to the roadmap. For lagging capabilities it states how many reach target after eligible initiatives using the roadmap's `projectedLevel` rule; assessed maturity is unchanged.
+- Required/defending capability chips show the capability name (truncated) beside the code.
+- The Business Context page now loads planning data (`loadPlanning`, or the captured cycle's planning dataset); if it fails the section is omitted.
+- Threats no longer require a link to an objective or capability (`src/lib/server/context.ts`), finishing the minimal-required-fields change.
+
+Checks: typecheck and eslint pass. Browser at 1280 px: all six objective cards render the section with real initiatives, no page or chip overflow, no new console errors. Not covered: unit tests for `GapClosure`, a captured-cycle view, and saving a threat with no links (threats have no delete).
+
 ## White primary-button text and minimal required fields (2026-12-04)
 
 Aaron asked for white text on blue buttons and for required fields to be limited to the absolute essentials (naming "Estimate basis, source and planning consequence" among others). Not committed or pushed.
