@@ -1,8 +1,12 @@
 # Project status
 
-## Capability revision publication — authorized, pending release (2026-12-03)
+## Capability revision — published and verified (2026-12-03)
 
-Aaron subsequently requested push to main. This authorizes publication through the existing native GitHub/Vercel production workflow and supersedes the local-only deployment boundary below. The previously verified implementation is unchanged. Remote main matches the local baseline; the release includes only reviewed application/schema/tests/documentation, excluding user spreadsheets, outputs and environment files. Publication and production verification are pending; the local acceptance evidence below remains the release basis.
+Aaron subsequently requested push to main, authorizing the existing native GitHub/Vercel production workflow and superseding the local-only deployment boundary below. Application `56ad60a956ac57f3ff757f44cdd6ac7d49f603c2` was committed and pushed to main. The Vercel GitHub status reports success for [the production deployment](https://vercel.com/araidatas-projects/program-compass/4F7E5F4HgYJAskf48NgBExst8z4V), and the stable site serves the revision. This records provider-reported success and fresh live observations, not a new provider build-log/runtime-log inspection.
+
+Fresh read-only production acceptance passed all 14 routes, exact active states and 1280 px page/table containment; screenshots at 1280/1440 px and the AI Agent component view were inspected. The live catalogue has exactly 44 capabilities grouped 9/7/19/5/4, supports genuine level zero, and excludes KPI assessment controls. Migration history preserved all 30 original IDs, person owners and target dates; existing maturity/target values match each pre-migration event except the seven explicitly reset scopes. Management reporting retains 60 KPI records; the original Acme capture remains 30 capabilities and read-only. The connected Acme plan retains 24 position slots and five funding alternatives. Zero browser page errors and zero API writes were recorded; no production mutation fixtures were run. Local acceptance below remains the implementation check basis; it was not rerun merely for publication.
+
+The staged 66-file application diff passed whitespace/secret review. User spreadsheets, outputs, environment files, supplied source artifacts and infrastructure were excluded/preserved. This release-evidence documentation is code-equivalent to the application commit. No new configuration or unresolved release failure. Next: organization-led reassessment of the 22 revised capabilities and review of split-scope/legacy relationships.
 
 ## Capability revision — implemented and verified locally (2026-12-03)
 

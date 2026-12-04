@@ -1,8 +1,8 @@
 # Continuation handoff
 
-## Capability revision publication authorized (2026-12-03)
+## Capability revision published and verified (2026-12-03)
 
-Aaron requested push to main after local acceptance. The no-deployment boundary below is superseded for this release. Publish the reviewed revision through native Git, observe the resulting production deployment, and record actual release/read-only verification evidence. Preserve all user spreadsheets, outputs, environment files, original records and infrastructure. Do not run production mutation fixtures.
+Aaron requested push to main after local acceptance, superseding the no-deployment boundary below. Application `56ad60a956ac57f3ff757f44cdd6ac7d49f603c2` was pushed; Vercel reports successful deployment at [the release](https://vercel.com/araidatas-projects/program-compass/4F7E5F4HgYJAskf48NgBExst8z4V), and the stable site serves 44 capabilities. Fresh read-only acceptance passes all 14 desktop routes, 9/7/19/5/4 grouping, original 30 IDs/person ownership/target-date preservation, seven intended rating resets, 60 reported KPIs, immutable 30-capability Acme capture and unchanged connected Acme 24-slot/five-scenario structure. Screenshots inspected; zero page errors/API writes. No production mutation fixtures or provider-log inspection. PROJECT_STATUS records exact boundaries. User spreadsheets/outputs/environment/source artifacts remain excluded/preserved. No unfinished publication task; next is organizational reassessment/mapping review.
 
 ## Capability revision — local verification complete, no deployment (2026-12-03)
 
