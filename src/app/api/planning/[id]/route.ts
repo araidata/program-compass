@@ -15,6 +15,7 @@ export async function PATCH(
         (await params).id,
         body.values,
         body.revision,
+        body.teamEfforts,
       ),
     );
   });

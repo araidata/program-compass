@@ -1,5 +1,30 @@
 # Project status
 
+## Teams, BAU load, team effort, Objectives page and readable labels (2026-12-04)
+
+Aaron: Business Context was unclear and its tiles/chips unreadable; objectives had no effort; work needed assigning to teams to show capacity and the case for more people; Workforce needed teams, roles and BAU load; NICE items and capability codes showed meaningless codes. Decisions recorded in DECISION_LOG. Not committed or pushed.
+
+Completed:
+
+- Migration `202612040001_teams_bau_effort` (applied to the development database, no drift): team fields on `OrganizationalFunction`, `Position.teamId`/`productiveHours`, `BauWork`, `InitiativeTeamEffort`.
+- `src/lib/domain/team-capacity.ts` + `tests/unit/team-capacity.test.ts` (5 tests).
+- Workforce: new default **Teams and capacity** view (`src/components/workforce/teams-view.tsx`) — teams by pillar with capacity, BAU h/%, available, initiative hours, remaining, FTE needed; expand a team for roles (BAU per role, add/edit BAU work) and assigned initiatives; add/edit/delete teams; Team and productive-hours fields and a Team column on positions. Server kinds `team`/`bau` in `src/lib/server/workforce.ts`.
+- Roadmap initiative editor: "Team effort" rows (team, hours, dates; `team-effort-editor.tsx`); total replaces the single effort field when used; rows show hours and teams. Saved via `teamEfforts` on `/api/planning`.
+- Objectives page (`/objectives`, `/context` redirects; nav, guide, tests updated): objective tiles and chips replaced by a table (priority, owner, readiness, below target, initiatives, effort h, teams, reach target) with expandable detail (capability table with current/target/after planned work/source, initiative table with team hours, threats). CSV adds initiatives, effort and teams and uses names instead of IDs. "Function" relabelled "Team" across the UI.
+- Readable labels: NICE tasks/knowledge/skills show their wording (`niceTitle`/`niceLabel` in `capacity.ts`); capability codes removed from labels/tables in overview, capabilities, gaps, alignment, finance, plan builder, executive board, workforce, roadmap and reports.
+
+Checks: typecheck, eslint, 69 unit tests pass. Loaders and a save round-trip verified directly against the dev database. Browser at 1280 px (after restarting the stale dev server; now on port 3001): with temporary records created through the UI/API and then deleted — team created in the Teams view; filled 1.0 FTE role (1,500 h) with 900 h BAU shows 60% BAU, 600 h available, vacant role shown but not counted; keyboard expand works; initiative saved with 750 h team effort linked to an objective; Roadmap row shows "750 h · team"; Teams view in 2027 shows 750 initiative h, −150 remaining, 0.1 FTE needed; Objectives table and expanded detail show the effort and team; `/context?view=threats` redirects. Layout fixes made during verification: team-effort rows stacked so team names are readable, date labels "Start date"/"Completion date" (were "start Date"), Objectives table merged into "Capability gap" and "Planned work" columns to fit 960 px without horizontal scroll, team lead cell no longer wraps. No console errors.
+
+Next: assign the 25 existing positions to teams (none have a team yet, so team capacity is empty until then).
+
+## Planning "Details and relationships" shows names, not database keys (2026-12-04)
+
+Aaron saw capability UUIDs, "Function id: acme-function-grc", "Owner id: Unknown" and "Active: true" in a responsibility's details. `RowDetails` (`src/components/planning/planning-workspace.tsx`) printed stored fields raw: its lookup omitted capabilities and people, single links were never resolved, and labels/values were not translated. Not committed or pushed.
+
+Completed: `RowDetails` resolves every link (capabilities, people, positions, objectives, functions, requirements, planning rows; unresolvable → "Unknown record"), uses planner labels ("Capabilities", "Function (owning team)", "Accountable person", "Requirement drivers", …), shows Yes/No, "Unassigned"/"Not recorded"/"None linked", humanizes enum values and lists links one per line. Function option labels in `loadPlanning` no longer repeat the name when the pillar and function share it.
+
+Checks: typecheck, eslint, 64 unit tests pass. Browser: no UUIDs or raw keys in the details panels on Responsibilities (10), Planning issues (6) and Technology (28); Roadmap's one hit is a record actually titled "Synthetic financial position 0df0b05d-…", leftover test data alongside "Synthetic financial initiative 0df0b05d-…", left in place pending Aaron's decision.
+
 ## Business Context: show where each objective capability comes from (2026-12-04)
 
 Aaron asked what "Required capabilities" on objectives means. They are the capabilities an objective depends on; readiness (weakest, mean, unassessed, status badge), Closing the gap and the objectives report use them. The card also counted the defending capabilities of active linked threats (`objectiveCapabilities`), which cannot be removed in Edit objective, with no indication. Not committed or pushed.

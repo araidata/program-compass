@@ -50,7 +50,7 @@ const fieldLabels: Record<string, string> = {
   reviewState: "review state",
   targetDate: "target date",
   ownerPersonId: "accountable person",
-  accountableFunctionId: "accountable function",
+  accountableFunctionId: "accountable team",
   pillarKeys: "pillars",
 };
 
@@ -59,7 +59,7 @@ function describe(entry: HistoryEntry, levelName = defaultLevelName): string {
   if (entry.action === "catalogue.revised") {
     const before = d.before as Record<string, unknown> | undefined;
     if (before)
-      return `Catalogue revision: previous ${before.code} ${before.name}; current ${before.currentLevel ?? "Not Assessed"}, target ${before.targetLevel ?? "Not Assessed"}; scale ${before.scaleVersion}. ${before.rationale ?? ""} ${d.reassessmentRequired ? "Manual reassessment required." : "Assessment retained."}`;
+      return `Catalogue revision: previous ${before.name}; current ${before.currentLevel ?? "Not Assessed"}, target ${before.targetLevel ?? "Not Assessed"}; scale ${before.scaleVersion}. ${before.rationale ?? ""} ${d.reassessmentRequired ? "Manual reassessment required." : "Assessment retained."}`;
   }
   if (entry.action === "catalogue.seeded")
     return `Added from catalogue ${String(d.catalogue ?? "")}`;
@@ -320,8 +320,6 @@ function PanelBody({
     <div className="flex min-h-full flex-col">
       <header className="sticky top-0 z-10 border-b border-hairline bg-popover px-6 pt-4 pb-4 pr-14">
         <div className="flex items-center gap-2 text-meta text-muted-foreground">
-          <span className="font-mono">{item.code}</span>
-          <span aria-hidden="true">·</span>
           <span className="truncate">{groupName(item.groupCode)}</span>
           {onStep && position ? (
             <span className="ml-auto flex items-center gap-1">
@@ -526,7 +524,7 @@ function PanelBody({
               ))}
             </select>
           </Field>
-          <Field label="Accountable function">
+          <Field label="Accountable team">
             <select
               value={item.accountableFunctionId ?? ""}
               disabled={disabled}

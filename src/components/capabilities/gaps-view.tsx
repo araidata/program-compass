@@ -150,14 +150,11 @@ export function GapsView({
                       }}
                       className="flex items-baseline gap-2 text-left hover:underline"
                     >
-                      <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                        {item.code}
-                      </span>
                       <span className="font-medium leading-snug">
                         {item.name}
                       </span>
                     </button>
-                    <div className="mt-0.5 pl-12">
+                    <div className="mt-0.5">
                       <PillarDots keys={item.pillarKeys} />
                     </div>
                   </td>

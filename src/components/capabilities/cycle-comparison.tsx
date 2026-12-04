@@ -40,9 +40,7 @@ export function CycleComparison({
           <tbody>
             {rows.map(({ before, after }) => (
               <tr key={before.id} className="border-t">
-                <th className="p-2 text-left font-normal">
-                  {before.code} · {before.name}
-                </th>
+                <th className="p-2 text-left font-normal">{before.name}</th>
                 <td>{before.currentLevel ?? "Unknown"}</td>
                 <td>{after?.currentLevel ?? "Unknown"}</td>
                 <td>

@@ -170,6 +170,8 @@ Do not rely exclusively on organization size or employee count to determine reso
 
 ### 5.3 Business Context
 
+> 2026-12-04: presented in the product as **Objectives** (`/objectives`). Each objective shows its capability gap, the open initiatives closing it, their estimated hours and the teams carrying them.
+
 Support:
 
 - Business objectives.
@@ -249,6 +251,8 @@ Do not implement a comprehensive evidence management, audit management, or forma
 Compliance functionality should primarily support capability assessment and strategic planning.
 
 ### 5.6 Workforce and Resource Planning
+
+> 2026-12-04: the application must show existing teams (within pillars), their roles, the recurring BAU hours each role carries, and remaining team capacity after BAU and team-estimated initiative effort, including additional FTE needed.
 
 Integrate the NICE Workforce Framework using authoritative work role and task definitions.
 

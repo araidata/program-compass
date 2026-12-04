@@ -13,14 +13,14 @@ export const planningSteps = [
       "Record KPI measurements separately. Use Gaps to find the difference between current and target.",
     ],
     result: "An assessed gap you can explain and prioritize.",
-    next: "/context",
+    next: "/objectives",
     nextLabel: "Explain which gaps matter to the business",
   },
   {
     id: "context",
     title: "Explain what the business needs",
-    area: "Business Context",
-    href: "/context",
+    area: "Objectives",
+    href: "/objectives",
     first: "Add one business objective and select the capabilities it needs.",
     steps: [
       "Describe the outcome you need to protect or enable, and why it matters.",

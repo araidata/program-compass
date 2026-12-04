@@ -33,9 +33,6 @@ function TopicName({
 }) {
   const content = (
     <>
-      <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-        {item.code}
-      </span>
       <span className="truncate">{item.name}</span>
     </>
   );

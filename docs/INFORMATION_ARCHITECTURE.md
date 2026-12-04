@@ -4,26 +4,26 @@ Reconciled 2026-12-03 against `src/lib/navigation.ts` and explicit route entry p
 
 ## Sidebar destinations
 
-| Group      | Destination               | Route                    | Implemented purpose                                                                                                |
-| ---------- | ------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| Overview   | Overview                  | `/`                      | Executive position, deficiencies, plan, investment, staffing, trajectory, milestones and alignment                 |
-| Assessment | Capabilities              | `/capabilities`          | 44 standard capabilities; maturity, coverage, risk, priority, planning decisions, components, ownership and cycles |
-| Assessment | Framework Alignment       | `/compliance`            | Official hierarchy, separate requirement assessments, mappings and coverage/gap/trend/projection analytics         |
-| Assessment | Responsibilities & issues | `/capabilities/planning` | Accountable responsibilities and lightweight planning deficiencies                                                 |
-| Strategy   | Business Context          | `/context`               | Profile, objectives/threats, readiness and dependency relationships                                                |
-| Strategy   | Roadmap                   | `/roadmap`               | Linked initiatives, dependencies, expected uplift; list, five-year timeline and gap-coverage views                 |
-| Strategy   | Five-year plan & funding  | `/roadmap/plan`          | Detailed three-year plan/directional years 4–5, scenarios, annual targets/budgets/costs and constraints            |
-| Resources  | Workforce                 | `/workforce`             | Positions, people/reporting lines, assigned capabilities and the source model & sensitivity view                   |
-| Resources  | Workload & capacity       | `/workforce/planning`    | Sourced demand/capacity, assignments, skills, constraints and justification                                        |
-| Resources  | Technology                | `/technology`            | Portfolio, coverage/utilization, lifecycle and investment alternatives                                             |
-| Reporting  | Reports                   | `/reports`               | Executive/management reports, narrative, source details, CSV and print                                             |
-| Reporting  | Data export & restore     | `/reports/data`          | Current Enterprise business export including captures, validated import preview and atomic restore                 |
-| Footer     | How to use                | `/guide`                 | Workflow, illustrative example and glossary                                                                        |
-| Footer     | Settings                  | `/settings`              | Organization/pillars/functions, accounts, preferences/history and versioned planning methods                       |
+| Group      | Destination               | Route                    | Implemented purpose                                                                                                           |
+| ---------- | ------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Overview   | Overview                  | `/`                      | Executive position, deficiencies, plan, investment, staffing, trajectory, milestones and alignment                            |
+| Assessment | Capabilities              | `/capabilities`          | 44 standard capabilities; maturity, coverage, risk, priority, planning decisions, components, ownership and cycles            |
+| Assessment | Framework Alignment       | `/compliance`            | Official hierarchy, separate requirement assessments, mappings and coverage/gap/trend/projection analytics                    |
+| Assessment | Responsibilities & issues | `/capabilities/planning` | Accountable responsibilities and lightweight planning deficiencies                                                            |
+| Strategy   | Objectives                | `/objectives`            | Objectives table (gap, closing initiatives, effort, teams), threats, threat × objective matrix, profile; `/context` redirects |
+| Strategy   | Roadmap                   | `/roadmap`               | Linked initiatives, dependencies, expected uplift; list, five-year timeline and gap-coverage views                            |
+| Strategy   | Five-year plan & funding  | `/roadmap/plan`          | Detailed three-year plan/directional years 4–5, scenarios, annual targets/budgets/costs and constraints                       |
+| Resources  | Workforce                 | `/workforce`             | Teams and capacity (BAU, initiative load, FTE needed), positions, people/reporting lines, assigned capabilities, source model |
+| Resources  | Workload & capacity       | `/workforce/planning`    | Sourced demand/capacity, assignments, skills, constraints and justification                                                   |
+| Resources  | Technology                | `/technology`            | Portfolio, coverage/utilization, lifecycle and investment alternatives                                                        |
+| Reporting  | Reports                   | `/reports`               | Executive/management reports, narrative, source details, CSV and print                                                        |
+| Reporting  | Data export & restore     | `/reports/data`          | Current Enterprise business export including captures, validated import preview and atomic restore                            |
+| Footer     | How to use                | `/guide`                 | Workflow, illustrative example and glossary                                                                                   |
+| Footer     | Settings                  | `/settings`              | Organization/pillars/functions, accounts, preferences/history and versioned planning methods                                  |
 
 All 14 destinations have explicit page implementations. A legacy generic placeholder route remains in the codebase but does not represent a missing sidebar workspace. Navigation metadata's phase/view labels describe original organization, not an active completion ledger.
 
-In-page views are URL state (`view=`): Roadmap/Technology/Responsibilities `list` · `timeline` · `gaps`; Business Context `objectives` · `threats` · `matrix` · `profile`; Framework Alignment `requirements` · `analysis` · `trends` · `projections`; Workforce `positions` · `people` · `ownership` · `source` (the staffing source model and sensitivity analysis, formerly a collapsed disclosure). Related destinations appear as page-header links (for example Roadmap → Five-year plan, Workforce → Responsibility ownership and Workload & capacity, Reports → Data export & restore).
+In-page views are URL state (`view=`): Roadmap/Technology/Responsibilities `list` · `timeline` · `gaps`; Objectives `objectives` · `threats` · `matrix` · `profile`; Framework Alignment `requirements` · `analysis` · `trends` · `projections`; Workforce `teams` (default) · `positions` · `people` · `ownership` · `source` (the staffing source model and sensitivity analysis, formerly a collapsed disclosure). Related destinations appear as page-header links (for example Roadmap → Five-year plan, Workforce → Responsibility ownership and Workload & capacity, Reports → Data export & restore).
 
 ## Compatibility and scope
 

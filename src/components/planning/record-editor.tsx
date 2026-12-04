@@ -73,6 +73,8 @@ export function RecordEditor({
   readOnly = false,
   deletable = false,
   onDeleted,
+  extra,
+  extraBody,
 }: {
   draft: RecordDraft;
   fields: FieldSpec[];
@@ -85,6 +87,10 @@ export function RecordEditor({
   /** Show a Delete action for saved records; the endpoint must accept DELETE. */
   deletable?: boolean;
   onDeleted?: () => void;
+  /** Additional controls rendered inside the form after the standard fields. */
+  extra?: React.ReactNode;
+  /** Additional top-level properties sent with the save request. */
+  extraBody?: Record<string, unknown>;
 }) {
   const fieldPrefix = useId();
   const [values, setValues] = useState(draft.values);
@@ -108,6 +114,7 @@ export function RecordEditor({
             kind: draft.kind,
             values,
             ...(draft.id ? { revision: draft.revision } : {}),
+            ...extraBody,
           }),
         },
       );
@@ -320,6 +327,7 @@ export function RecordEditor({
                 )}
               </div>
             ))}
+            {extra}
           </fieldset>
           {error && <p role="alert">{error}</p>}
           <div className="editor-actions">

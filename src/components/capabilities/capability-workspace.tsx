@@ -281,7 +281,7 @@ export function CapabilityWorkspace({
       "Last assessed",
       "Target date",
       "Accountable person",
-      "Accountable function",
+      "Accountable team",
       "Data source",
       "Coverage",
       "Risk exposure",

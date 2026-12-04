@@ -9,6 +9,7 @@ import {
   type PlanningKind,
   type PlanningData,
   type PlanningRow,
+  type TeamEffort,
 } from "@/lib/domain/planning";
 import type { Prisma } from "@/generated/prisma/client";
 import type { FieldValue } from "@/lib/domain/planning";
@@ -68,7 +69,12 @@ function include(kind: PlanningKind) {
       r.relation,
       { select: { id: true } },
     ]),
-    ...(kind === "initiative" ? [["capabilities", true]] : []),
+    ...(kind === "initiative"
+      ? [
+          ["capabilities", true],
+          ["teamEfforts", true],
+        ]
+      : []),
   ]);
 }
 function view(kind: PlanningKind, raw: Raw): PlanningRow {
@@ -78,7 +84,7 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
     if (
       ["id", "createdAt", "updatedAt"].includes(key) ||
       joins.has(key) ||
-      (key === "capabilities" && kind === "initiative")
+      (["capabilities", "teamEfforts"].includes(key) && kind === "initiative")
     )
       continue;
     values[key] =
@@ -99,6 +105,16 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
         }[])
       : undefined;
   if (uplifts) values.capabilityIds = uplifts.map((u) => u.capabilityId);
+  const efforts =
+    kind === "initiative"
+      ? (raw.teamEfforts as {
+          teamId: string;
+          hours: unknown;
+          startDate: Date | null;
+          endDate: Date | null;
+          notes: string;
+        }[])
+      : undefined;
   return {
     id: raw.id,
     kind,
@@ -110,6 +126,17 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
             capabilityId,
             uplift,
             rationale,
+          })),
+        }
+      : {}),
+    ...(efforts
+      ? {
+          teamEfforts: efforts.map((e) => ({
+            teamId: e.teamId,
+            hours: Number(e.hours),
+            startDate: e.startDate?.toISOString().slice(0, 10) ?? null,
+            endDate: e.endDate?.toISOString().slice(0, 10) ?? null,
+            notes: e.notes,
           })),
         }
       : {}),
@@ -147,12 +174,21 @@ export async function loadPlanning(
       people: people.map((p) => ({ id: p.id, label: p.name })),
       functions: functions.map((f) => ({
         id: f.id,
-        label: `${f.pillar.name} · ${f.name}`,
+        label:
+          f.name === f.pillar.name ? f.name : `${f.pillar.name} · ${f.name}`,
       })),
+      teams: functions
+        .map((f) => ({
+          id: f.id,
+          label:
+            f.name === f.pillar.name ? f.name : `${f.pillar.name} · ${f.name}`,
+          active: f.active,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
       positions: positions.map((p) => ({ id: p.id, label: p.title })),
       capabilities: capabilities.map((c) => ({
         id: c.id,
-        label: `${c.code} · ${c.name}`,
+        label: c.name,
         current: c.currentLevel,
         target: c.targetLevel,
         applicable: c.applicable,
@@ -172,6 +208,7 @@ export async function savePlanning(
   id: string | null,
   input: unknown,
   revision?: string,
+  teamEfforts?: TeamEffort[],
 ) {
   const values = planningSchemas[kind].parse(input) as Record<
     string,
@@ -213,7 +250,7 @@ export async function savePlanning(
           where: { id: String(values.functionId) },
         }))
       )
-        throw new HttpError(400, "Function not found");
+        throw new HttpError(400, "Team not found");
       for (const [key, value] of Object.entries(values)) {
         const r = relations[kind][key];
         if (r) {
@@ -279,6 +316,38 @@ export async function savePlanning(
             };
           }),
         });
+        if (teamEfforts) {
+          const teamIds = teamEfforts.map((e) => e.teamId);
+          if (
+            (await tx.organizationalFunction.count({
+              where: { id: { in: teamIds } },
+            })) !== teamIds.length
+          )
+            throw new HttpError(400, "Team not found");
+          await tx.initiativeTeamEffort.deleteMany({
+            where: { initiativeId: recordId },
+          });
+          await tx.initiativeTeamEffort.createMany({
+            data: teamEfforts.map((e) => ({
+              initiativeId: recordId,
+              teamId: e.teamId,
+              hours: e.hours,
+              notes: e.notes,
+              startDate: e.startDate
+                ? new Date(`${e.startDate}T00:00:00Z`)
+                : null,
+              endDate: e.endDate ? new Date(`${e.endDate}T00:00:00Z`) : null,
+            })),
+          });
+          // The initiative's total stays in step with its team estimates.
+          if (teamEfforts.length)
+            await tx.initiative.update({
+              where: { id: recordId },
+              data: {
+                effortHours: teamEfforts.reduce((s, e) => s + e.hours, 0),
+              },
+            });
+        }
       }
       await tx.changeEvent.create({
         data: {
@@ -289,6 +358,7 @@ export async function savePlanning(
           details: {
             before: before ? view(kind, before).values : null,
             after: values,
+            ...(teamEfforts ? { teamEfforts } : {}),
           } as Prisma.InputJsonObject,
         },
       });

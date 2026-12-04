@@ -7,6 +7,16 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return api(request, "write", async (user) => {
     const body = await input(request, planningEnvelope);
-    return json(await savePlanning(user.id, body.kind, null, body.values), 201);
+    return json(
+      await savePlanning(
+        user.id,
+        body.kind,
+        null,
+        body.values,
+        undefined,
+        body.teamEfforts,
+      ),
+      201,
+    );
   });
 }

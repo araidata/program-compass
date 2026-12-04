@@ -17,7 +17,7 @@ test("business objectives and threats persist, matrix and reciprocal capability 
     where: { code: "GV.01" },
   });
   try {
-    await page.goto("/context");
+    await page.goto("/objectives");
     await page
       .getByRole("button", { name: "Add objective", exact: true })
       .click();
@@ -40,7 +40,7 @@ test("business objectives and threats persist, matrix and reciprocal capability 
     await client.businessObjective.findFirstOrThrow({
       where: { title: objectiveName },
     });
-    await page.goto("/context?view=threats");
+    await page.goto("/objectives?view=threats");
     await page.getByRole("button", { name: "Add threat", exact: true }).click();
     await page
       .getByRole("textbox", { name: "Threat title", exact: true })
@@ -66,7 +66,7 @@ test("business objectives and threats persist, matrix and reciprocal capability 
       where: { title: threatName },
     });
     await page.goto(
-      `/context?view=matrix&search=${encodeURIComponent("Synthetic")}`,
+      `/objectives?view=matrix&search=${encodeURIComponent("Synthetic")}`,
     );
     await expect(
       page.getByRole("cell", { name: "Linked", exact: true }).first(),

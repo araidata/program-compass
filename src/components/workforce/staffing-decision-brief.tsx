@@ -49,7 +49,7 @@ export function StaffingDecisionBrief({ data }: { data: WorkforceData }) {
           >
             <ScopedLink
               className="text-primary hover:underline"
-              href="/context"
+              href="/objectives"
             >
               Organization, objectives and operational consequences
             </ScopedLink>

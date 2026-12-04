@@ -123,7 +123,7 @@ test("method versions, captured context/people and shared cycle selection preser
     ).toBe(3);
     await page
       .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("link", { name: "Business Context", exact: true })
+      .getByRole("link", { name: "Objectives", exact: true })
       .click();
     await expect(page).toHaveURL(new RegExp(`cycle=${cycleId}`));
     await expect(

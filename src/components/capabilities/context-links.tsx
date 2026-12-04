@@ -45,7 +45,7 @@ export function ContextLinks({ capabilityId }: { capabilityId: string }) {
   return (
     <section className="space-y-2 border-t px-5 py-4">
       <h3 className="text-xs font-semibold text-muted-foreground">
-        Business context
+        Objectives and threats
       </h3>
       {!effective.loaded ? (
         <p className="text-xs">Loading relationships…</p>
@@ -65,7 +65,7 @@ export function ContextLinks({ capabilityId }: { capabilityId: string }) {
                   className="text-link hover:underline"
                   href={withCycle(
                     withScope(
-                      `/context?view=objectives&search=${encodeURIComponent(o.title)}`,
+                      `/objectives?view=objectives&search=${encodeURIComponent(o.title)}`,
                       scope,
                     ),
                     historical?.cycleId ?? null,
@@ -81,7 +81,7 @@ export function ContextLinks({ capabilityId }: { capabilityId: string }) {
                   className="text-link hover:underline"
                   href={withCycle(
                     withScope(
-                      `/context?view=threats&search=${encodeURIComponent(t.title)}`,
+                      `/objectives?view=threats&search=${encodeURIComponent(t.title)}`,
                       scope,
                     ),
                     historical?.cycleId ?? null,
@@ -95,7 +95,7 @@ export function ContextLinks({ capabilityId }: { capabilityId: string }) {
           <Link
             className="text-xs text-link hover:underline"
             href={withCycle(
-              withScope("/context", scope),
+              withScope("/objectives", scope),
               historical?.cycleId ?? null,
             )}
           >

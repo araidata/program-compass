@@ -265,7 +265,7 @@ export function AssessmentFields({
         </label>
         {item.functionalOwner === "Shared ownership" && (
           <label className="block text-xs">
-            Primary accountable function
+            Accountable team
             <select
               className="form-input mt-1"
               value={item.primaryFunction ?? ""}

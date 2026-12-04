@@ -1,6 +1,10 @@
 import "server-only";
 import { assessmentValues } from "@/lib/domain/workforce-assessment";
 import { allocationExceeded } from "@/lib/domain/capacity";
+import {
+  effectiveEffortDates,
+  FALLBACK_PRODUCTIVE_HOURS,
+} from "@/lib/domain/team-capacity";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import { HttpError } from "./errors";
@@ -8,6 +12,7 @@ import {
   reportingCycle,
   positionAnnualCost,
   type WorkforceData,
+  type WorkforceKind,
   type workforceInput,
 } from "@/lib/domain/workforce";
 import type { z } from "zod";
@@ -16,22 +21,95 @@ export async function loadWorkforce(
   client: Prisma.TransactionClient = db(),
 ): Promise<WorkforceData | null> {
   try {
-    const [people, positions, pillars, capabilities, assessments] =
-      await Promise.all([
-        client.person.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }] }),
-        client.position.findMany({
-          orderBy: [{ title: "asc" }, { id: "asc" }],
-        }),
-        client.pillar.findMany({ orderBy: { sortOrder: "asc" } }),
-        client.capability.findMany({
-          include: { pillars: { include: { pillar: true } } },
-          orderBy: { sortOrder: "asc" },
-        }),
-        client.workforceAssessment.findMany({
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        }),
-      ]);
+    const [
+      people,
+      positions,
+      pillars,
+      capabilities,
+      assessments,
+      teams,
+      bauWork,
+      efforts,
+    ] = await Promise.all([
+      client.person.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }] }),
+      client.position.findMany({
+        orderBy: [{ title: "asc" }, { id: "asc" }],
+      }),
+      client.pillar.findMany({ orderBy: { sortOrder: "asc" } }),
+      client.capability.findMany({
+        include: { pillars: { include: { pillar: true } } },
+        orderBy: { sortOrder: "asc" },
+      }),
+      client.workforceAssessment.findMany({
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      }),
+      client.organizationalFunction.findMany({
+        include: { _count: { select: { responsibilities: true } } },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      }),
+      client.bauWork.findMany({
+        orderBy: [{ hoursPerYear: "desc" }, { id: "asc" }],
+      }),
+      client.initiativeTeamEffort.findMany({
+        include: {
+          initiative: {
+            select: {
+              title: true,
+              status: true,
+              startDate: true,
+              endDate: true,
+            },
+          },
+        },
+      }),
+    ]);
+    const date = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
+    const parsedAssessments = assessments.map((a) => ({
+      ...a,
+      values: assessmentValues.parse(a.values),
+      revision: a.updatedAt.toISOString(),
+      createdAt: undefined,
+      updatedAt: undefined,
+    }));
+    const assessed = parsedAssessments.find((a) => a.active)?.values.capacity
+      .productive_hours;
     return {
+      defaultProductiveHours:
+        assessed && assessed > 0 ? assessed : FALLBACK_PRODUCTIVE_HOURS,
+      teams: teams.map((t) => ({
+        id: t.id,
+        name: t.name,
+        pillarId: t.pillarId,
+        leadPersonId: t.leadPersonId,
+        description: t.description,
+        active: t.active,
+        responsibilityCount: t._count.responsibilities,
+        revision: t.updatedAt.toISOString(),
+      })),
+      bauWork: bauWork.map((b) => ({
+        id: b.id,
+        positionId: b.positionId,
+        title: b.title,
+        hoursPerYear: Number(b.hoursPerYear),
+        notes: b.notes,
+        active: b.active,
+        revision: b.updatedAt.toISOString(),
+      })),
+      teamEfforts: efforts.map((e) => ({
+        initiativeId: e.initiativeId,
+        initiativeTitle: e.initiative.title,
+        initiativeStatus: e.initiative.status,
+        teamId: e.teamId,
+        hours: Number(e.hours),
+        notes: e.notes,
+        ...effectiveEffortDates(
+          { startDate: date(e.startDate), endDate: date(e.endDate) },
+          {
+            startDate: date(e.initiative.startDate),
+            endDate: date(e.initiative.endDate),
+          },
+        ),
+      })),
       connectedPlan: await (async () => {
         const receipt = await client.changeEvent.findFirst({
           where: { action: "acme.plan.linked" },
@@ -54,13 +132,7 @@ export async function loadWorkforce(
             }
           : undefined;
       })(),
-      assessments: assessments.map((a) => ({
-        ...a,
-        values: assessmentValues.parse(a.values),
-        revision: a.updatedAt.toISOString(),
-        createdAt: undefined,
-        updatedAt: undefined,
-      })),
+      assessments: parsedAssessments,
       people: people.map((p) => ({
         id: p.id,
         name: p.name,
@@ -83,6 +155,9 @@ export async function loadWorkforce(
         currency: p.currency,
         startYear: p.startYear,
         justification: p.justification,
+        teamId: p.teamId,
+        productiveHours:
+          p.productiveHours === null ? null : Number(p.productiveHours),
         revision: p.updatedAt.toISOString(),
       })),
       pillars: pillars.map(({ id, key, name }) => ({ id, key, name })),
@@ -110,16 +185,60 @@ export async function saveWorkforce(
 ) {
   return db().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 1)`;
-    const before = id
-      ? input.kind === "person"
-        ? await tx.person.findUnique({ where: { id } })
-        : await tx.position.findUnique({ where: { id } })
-      : null;
+    const before = id ? await findRecord(tx, input.kind, id) : null;
     if (id && !before) throw new HttpError(404, "Record not found");
     if (before && input.revision !== before.updatedAt.toISOString())
       throw new HttpError(409, "This record changed. Reload before saving.");
-    let record;
-    if (input.kind === "person") {
+    let record: { id: string };
+    if (input.kind === "team") {
+      const values = input.values;
+      if (!(await tx.pillar.findUnique({ where: { id: values.pillarId } })))
+        throw new HttpError(400, "Pillar not found");
+      if (
+        values.leadPersonId &&
+        !(await tx.person.findUnique({ where: { id: values.leadPersonId } }))
+      )
+        throw new HttpError(400, "Team lead not found");
+      const clash = await tx.organizationalFunction.findFirst({
+        where: {
+          pillarId: values.pillarId,
+          name: values.name,
+          ...(id ? { id: { not: id } } : {}),
+        },
+      });
+      if (clash)
+        throw new HttpError(
+          400,
+          "A team with this name already exists in the pillar",
+        );
+      if (id) {
+        const mismatched = await tx.position.count({
+          where: {
+            teamId: id,
+            pillarId: { not: values.pillarId },
+            NOT: { pillarId: null },
+          },
+        });
+        if (mismatched)
+          throw new HttpError(
+            400,
+            "Positions in this team belong to another pillar. Move them first.",
+          );
+      }
+      record = id
+        ? await tx.organizationalFunction.update({
+            where: { id },
+            data: values,
+          })
+        : await tx.organizationalFunction.create({ data: values });
+    } else if (input.kind === "bau") {
+      const values = input.values;
+      if (!(await tx.position.findUnique({ where: { id: values.positionId } })))
+        throw new HttpError(400, "Position not found");
+      record = id
+        ? await tx.bauWork.update({ where: { id }, data: values })
+        : await tx.bauWork.create({ data: values });
+    } else if (input.kind === "person") {
       const values = input.values;
       const people = await tx.person.findMany({
         select: { id: true, managerId: true },
@@ -155,6 +274,18 @@ export async function saveWorkforce(
         !(await tx.pillar.findUnique({ where: { id: values.pillarId } }))
       )
         throw new HttpError(400, "Pillar not found");
+      if (values.teamId) {
+        const team = await tx.organizationalFunction.findUnique({
+          where: { id: values.teamId },
+        });
+        if (!team) throw new HttpError(400, "Team not found");
+        if (values.pillarId && team.pillarId !== values.pillarId)
+          throw new HttpError(
+            400,
+            "The team must belong to the position's pillar",
+          );
+        values.pillarId ??= team.pillarId;
+      }
       if (
         values.personId &&
         !(await tx.person.findFirst({
@@ -208,7 +339,7 @@ export async function saveWorkforce(
     await tx.changeEvent.create({
       data: {
         actorId,
-        entityType: input.kind === "person" ? "Person" : "Position",
+        entityType: entityType[input.kind],
         entityId: record.id,
         action: `${input.kind}.${id ? "updated" : "created"}`,
         details: { fields: Object.keys(input.values) },
@@ -217,26 +348,62 @@ export async function saveWorkforce(
     return { id: record.id };
   });
 }
+const entityType: Record<WorkforceKind, string> = {
+  person: "Person",
+  position: "Position",
+  team: "OrganizationalFunction",
+  bau: "BauWork",
+};
+async function findRecord(
+  tx: Prisma.TransactionClient,
+  kind: WorkforceKind,
+  id: string,
+): Promise<{ updatedAt: Date; name?: string; title?: string } | null> {
+  if (kind === "person") return tx.person.findUnique({ where: { id } });
+  if (kind === "position") return tx.position.findUnique({ where: { id } });
+  if (kind === "team")
+    return tx.organizationalFunction.findUnique({ where: { id } });
+  return tx.bauWork.findUnique({ where: { id } });
+}
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 export async function deleteWorkforce(
   actorId: string | null,
-  kind: "person" | "position",
+  kind: WorkforceKind,
   id: string,
   revision?: string,
 ) {
   return db().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 1)`;
-    const before =
-      kind === "person"
-        ? await tx.person.findUnique({ where: { id } })
-        : await tx.position.findUnique({ where: { id } });
+    const before = await findRecord(tx, kind, id);
     if (!before) throw new HttpError(404, "Record not found");
     if (revision && revision !== before.updatedAt.toISOString())
       throw new HttpError(409, "This record changed. Reload before deleting.");
     const blockers: string[] = [];
-    if (kind === "person") {
+    if (kind === "bau") {
+      await tx.bauWork.delete({ where: { id } });
+    } else if (kind === "team") {
+      const [positions, responsibilities, capabilities, efforts] =
+        await Promise.all([
+          tx.position.count({ where: { teamId: id } }),
+          tx.responsibility.count({ where: { functionId: id } }),
+          tx.capability.count({ where: { accountableFunctionId: id } }),
+          tx.initiativeTeamEffort.count({ where: { teamId: id } }),
+        ]);
+      if (positions) blockers.push(plural(positions, "position"));
+      if (responsibilities)
+        blockers.push(plural(responsibilities, "responsibility"));
+      if (capabilities)
+        blockers.push(`accountable for ${plural(capabilities, "capability")}`);
+      if (efforts) blockers.push(`effort on ${plural(efforts, "initiative")}`);
+      if (blockers.length)
+        throw new HttpError(
+          409,
+          `Cannot delete: ${blockers.join(", ")}. Move those first, or mark the team inactive.`,
+        );
+      await tx.organizationalFunction.delete({ where: { id } });
+    } else if (kind === "person") {
       const [positions, reports, assignments, skills] = await Promise.all([
         tx.position.count({ where: { personId: id } }),
         tx.person.count({ where: { managerId: id } }),
@@ -282,12 +449,10 @@ export async function deleteWorkforce(
     await tx.changeEvent.create({
       data: {
         actorId,
-        entityType: kind === "person" ? "Person" : "Position",
+        entityType: entityType[kind],
         entityId: id,
         action: `${kind}.deleted`,
-        details: {
-          name: "name" in before ? before.name : before.title,
-        },
+        details: { name: before.name ?? before.title ?? null },
       },
     });
     return { id };

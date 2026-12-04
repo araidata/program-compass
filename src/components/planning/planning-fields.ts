@@ -49,7 +49,17 @@ export function planningFields(
   const dates = (keys: string[]): FieldSpec[] =>
     keys.map((key) => ({
       key,
-      label: key.replace(/([A-Z])/g, " $1"),
+      label:
+        (
+          {
+            startDate: "Start date",
+            endDate: "Completion date",
+            openedDate: "Opened date",
+            dueDate: "Due date",
+            retirementDate: "Retirement date",
+            renewalDate: "Renewal date",
+          } as Record<string, string>
+        )[key] ?? key.replace(/([A-Z])/g, " $1"),
       type: "date",
     }));
   const prose = (key: string, label: string): FieldSpec => ({
@@ -78,7 +88,7 @@ export function planningFields(
       ...base,
       {
         key: "functionId",
-        label: "Accountable function",
+        label: "Accountable team",
         type: "select",
         required: true,
         options: data.options.functions,

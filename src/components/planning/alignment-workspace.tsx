@@ -245,7 +245,7 @@ export function AlignmentWorkspace({
       type: "multi",
       options: capabilities.map((c) => ({
         id: c.id,
-        label: `${c.code} · ${c.name}`,
+        label: c.name,
       })),
     },
     {
@@ -972,9 +972,6 @@ export function AlignmentWorkspace({
                                 href={link(`/capabilities?topic=${id}`)}
                                 title={c?.name}
                               >
-                                <span className="font-mono text-muted-foreground">
-                                  {c?.code}
-                                </span>{" "}
                                 {c?.name}
                               </Link>
                             </li>

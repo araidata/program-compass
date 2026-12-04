@@ -7,6 +7,7 @@ import {
   capacityKinds,
   capacitySchemas,
   allocationExceeded,
+  niceTitle,
   type CapacityKind,
   type CapacityData,
   type CapacityRow,
@@ -95,7 +96,11 @@ export async function loadCapacity(
     }),
     tx.niceRelation.findMany(),
   ]);
-  return { rows, nice, niceRelations };
+  return {
+    rows,
+    nice: nice.map((n) => ({ ...n, title: niceTitle(n) })),
+    niceRelations,
+  };
 }
 export async function saveCapacity(
   actorId: string | null,

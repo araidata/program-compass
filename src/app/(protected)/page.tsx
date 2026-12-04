@@ -173,7 +173,7 @@ async function OverviewContent({
       )
       .map((i) => ({
         date: i.targetDate!.slice(0, 10),
-        label: `${i.code} ${i.name}`,
+        label: i.name,
         detail: `Capability target date · target level ${i.targetLevel ?? "not set"}`,
         href: capabilities(`topic=${i.id}`),
       })),

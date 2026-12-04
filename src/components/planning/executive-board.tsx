@@ -326,7 +326,7 @@ export function ExecutiveBoard({
                   <tr key={g.id}>
                     <td>
                       <ScopedLink href={`/capabilities?topic=${g.id}`}>
-                        {g.code} · {g.name}
+                        {g.name}
                       </ScopedLink>
                     </td>
                     <td>{g.actual ?? "Unknown"}</td>

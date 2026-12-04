@@ -161,7 +161,7 @@ export function CapacityWorkspace({
     responsibilities.find((r) => r.id === id)?.values.title ??
     workforce.people.find((r) => r.id === id)?.name ??
     workforce.positions.find((r) => r.id === id)?.title ??
-    data.nice.find((r) => r.id === id)?.identifier ??
+    data.nice.find((r) => r.id === id)?.title ??
     String(id ?? "Unknown");
   const href = (path: string) =>
     withCycle(withScope(path, scope), historical?.cycleId ?? null);
@@ -456,10 +456,10 @@ export function CapacityWorkspace({
               .map((n) => (
                 <details className="pc-disclosure" key={n.id}>
                   <summary>
-                    <span className="font-mono text-meta text-muted-foreground">
-                      {n.identifier}
+                    <span className="text-meta text-muted-foreground">
+                      {humanize(n.kind)}:
                     </span>{" "}
-                    · {humanize(n.kind)} · {n.title}
+                    {n.title}
                   </summary>
                   <p className="mt-2 text-dense whitespace-pre-wrap text-muted-foreground">
                     {n.description}
@@ -481,7 +481,7 @@ export function CapacityWorkspace({
                         );
                         return linked ? (
                           <li key={`${r.sourceId}-${r.targetId}`}>
-                            {linked.identifier} · {linked.kind} · {linked.title}
+                            {humanize(linked.kind)}: {linked.title}
                           </li>
                         ) : null;
                       })}

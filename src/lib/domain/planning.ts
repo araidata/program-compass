@@ -153,11 +153,34 @@ export const planningSchemas = {
     })
     .strict(),
 };
+/** Hours one team must contribute to an initiative; blank dates inherit the initiative's. */
+export const teamEffortInput = z
+  .object({
+    teamId: id,
+    hours: z.number().finite().gt(0).max(1e8),
+    startDate: date,
+    endDate: date,
+    notes: text,
+  })
+  .strict()
+  .refine(
+    (v) => !v.startDate || !v.endDate || v.endDate >= v.startDate,
+    "Effort end precedes start",
+  );
+export type TeamEffort = z.infer<typeof teamEffortInput>;
+export const teamEffortsInput = z
+  .array(teamEffortInput)
+  .max(100)
+  .refine(
+    (v) => new Set(v.map((e) => e.teamId)).size === v.length,
+    "Each team can appear once per initiative",
+  );
 export const planningEnvelope = z
   .object({
     kind: z.enum(planningKinds),
     values: z.unknown(),
     revision: z.string().max(100).optional(),
+    teamEfforts: teamEffortsInput.optional(),
   })
   .strict();
 export type PlanningRow = {
@@ -166,12 +189,14 @@ export type PlanningRow = {
   revision: string;
   values: Record<string, FieldValue>;
   uplifts?: { capabilityId: string; uplift: number; rationale: string }[];
+  teamEfforts?: TeamEffort[];
 };
 export type PlanningData = {
   rows: PlanningRow[];
   options: {
     people: { id: string; label: string }[];
     functions: { id: string; label: string }[];
+    teams?: { id: string; label: string; active: boolean }[];
     positions: { id: string; label: string }[];
     capabilities: {
       id: string;

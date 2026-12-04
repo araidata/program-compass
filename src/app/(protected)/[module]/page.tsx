@@ -18,6 +18,7 @@ const implemented = new Set([
   "/risks",
   "/technology",
   "/context",
+  "/objectives",
 ]);
 
 export function generateStaticParams() {

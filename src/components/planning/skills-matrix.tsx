@@ -32,7 +32,9 @@ export function SkillsMatrix({
               <th className="p-2">Person</th>
               {columns.map((n) => (
                 <th className="p-2" key={n.id}>
-                  <abbr title={n.title}>{n.identifier}</abbr>
+                  <span className="line-clamp-2 block max-w-48 text-left font-normal">
+                    {n.title}
+                  </span>
                 </th>
               ))}
             </tr>
@@ -53,7 +55,7 @@ export function SkillsMatrix({
                         <button
                           className="text-primary hover:underline"
                           onClick={() => onSelect(r)}
-                          aria-label={`${p.name}, ${n.identifier}: current ${r.values.currentLevel ?? "unknown"}, target ${r.values.targetLevel ?? "unknown"}`}
+                          aria-label={`${p.name}, ${n.title}: current ${r.values.currentLevel ?? "unknown"}, target ${r.values.targetLevel ?? "unknown"}`}
                         >
                           {String(r.values.currentLevel ?? "?")} →{" "}
                           {String(r.values.targetLevel ?? "?")}

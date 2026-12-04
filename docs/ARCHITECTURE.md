@@ -101,6 +101,10 @@ Strategic objective: workforce investment justification. Planning decisions: whi
 - Proposed position justifications union linked service responsibilities and unique activities, report demand, available capacity, shortfall, cost/year, business capability/requirement drivers and alternatives/deferral consequences. Shared services across proposals are explicitly not additive. Missing business justification/cost/alternatives remain visible.
 - `capacity.ts` owns pure validated methods; server routes own revision409/FK/transaction/history behavior. Migration 007 is additive. Cycle dataset version2 adds an optional captured capacity module and ChangeEvents; older captures never read current workforce inputs into history.
 
+### Teams, BAU and team effort — 2026-12-04
+
+Teams are `OrganizationalFunction` rows (UI label "Team") with description, lead and active. `Position.teamId` (same pillar) and `Position.productiveHours` feed team capacity. `BauWork` records recurring hours per position; `InitiativeTeamEffort` (PK initiative+team) records team hours per initiative with optional dates that inherit the initiative's. Pure calculation lives in `src/lib/domain/team-capacity.ts`: capacity = Σ filled authorized position FTE × productive hours; available = capacity − active BAU; initiative hours per year = hours × overlap ÷ effort duration; remaining = available − initiative hours; FTE needed = −remaining ÷ default productive hours. Team/BAU writes go through `/api/workforce` (kinds `team`, `bau`) under lock 731245/1 with revision checks and history; team effort is saved with the initiative through `/api/planning` (`teamEfforts`). This roll-up is separate from the `WorkActivity`/`CapacityAssignment` method and is not added to it.
+
 ## Unified scenarios and Decimal finances — 2026-11-24
 
 Strategic objectives: prioritization, funding tradeoffs and multiyear resource justification. Supported decisions: what to fund/defer, when shared initiatives/resources activate, which deadlines/dependencies remain infeasible and what three-year detail/five-year outlook costs.

@@ -1,6 +1,7 @@
 "use client";
 import { WorkforceAssessmentPanel } from "./workforce-assessment";
 import { StaffingDecisionBrief } from "./staffing-decision-brief";
+import { TeamsView } from "./teams-view";
 import { ScopedLink } from "@/components/scoped-link";
 import { useState } from "react";
 import Link from "next/link";
@@ -65,7 +66,9 @@ export function WorkforceWorkspace({
       ? "people"
       : params.get("view") === "ownership"
         ? "ownership"
-        : "positions";
+        : params.get("view") === "positions"
+          ? "positions"
+          : "teams";
   const search = params.get("search") ?? "";
   const personId = params.get("person") ?? "";
   const rollup = params.get("rollup") === "true";
@@ -131,6 +134,8 @@ export function WorkforceWorkspace({
               currency: "USD",
               startYear: null,
               justification: null,
+              teamId: null,
+              productiveHours: null,
             },
           },
     );
@@ -239,6 +244,7 @@ export function WorkforceWorkspace({
             : ("neutral" as const);
   const isSource = params.get("view") === "source";
   const tab = isSource ? "source" : view;
+  const isTeams = !isSource && view === "teams";
   const rowsShown = (
     view === "people" ? people : view === "positions" ? visiblePositions : owned
   ).length;
@@ -288,7 +294,7 @@ export function WorkforceWorkspace({
       <div className="space-y-3">
         <Toolbar
           actions={
-            isSource ? null : (
+            isSource || isTeams ? null : (
               <>
                 <Button variant="outline" size="sm" onClick={exportView}>
                   <Download aria-hidden="true" />
@@ -327,6 +333,7 @@ export function WorkforceWorkspace({
             label="Workforce view"
             value={tab}
             options={[
+              { value: "teams", label: "Teams and capacity" },
               { value: "positions", label: "Positions" },
               { value: "people", label: "People and reporting lines" },
               { value: "ownership", label: "Assigned capabilities" },
@@ -335,7 +342,7 @@ export function WorkforceWorkspace({
             onChange={(v) => filter("view", v)}
           />
         </Toolbar>
-        {!isSource && (
+        {!isSource && !isTeams && (
           <Toolbar>
             <SearchField
               label="Search"
@@ -395,7 +402,23 @@ export function WorkforceWorkspace({
           ? ` · Person: ${data.people.find((p) => p.id === personId)?.name ?? "Unknown"} · ${rollup ? "Includes reports" : "Direct assignments"}`
           : ""}
       </p>
-      {isSource ? (
+      {isTeams ? (
+        <>
+          <p role="status" className="text-dense text-positive">
+            {saved}
+          </p>
+          <TeamsView
+            data={data}
+            canEdit={canEdit}
+            scopeKey={scope?.id ?? null}
+            onChanged={reload}
+            onEditPosition={(p) => {
+              setError("");
+              setDraft({ kind: "position", value: { ...p } });
+            }}
+          />
+        </>
+      ) : isSource ? (
         <Section
           title="Source assumptions and illustrative sensitivity calculations"
           description="The imported staffing model and its sensitivity calculations. Connected positions, responsibilities, technology and funding are edited in the main planning views."
@@ -413,6 +436,7 @@ export function WorkforceWorkspace({
             <tr>
               <Th className="w-[34%]">Position</Th>
               <Th>Pillar</Th>
+              <Th>Team</Th>
               <Th>State</Th>
               <Th>Incumbent</Th>
               <Th align="right">FTE</Th>
@@ -452,6 +476,11 @@ export function WorkforceWorkspace({
                   {data.pillars.find((x) => x.id === p.pillarId)?.name ??
                     "Enterprise leadership"}
                 </Td>
+                <Td className="text-muted-foreground">
+                  {data.teams?.find((t) => t.id === p.teamId)?.name ?? (
+                    <span className="text-subtle-foreground">No team</span>
+                  )}
+                </Td>
                 <Td>
                   <Badge tone={positionTone(p)}>{stateLabel(p)}</Badge>
                 </Td>
@@ -478,7 +507,7 @@ export function WorkforceWorkspace({
             ))}
             {!visiblePositions.length && (
               <EmptyRow
-                colSpan={6}
+                colSpan={7}
                 title="No matching positions"
                 description="Add authorized or proposed positions to begin resource planning."
               />
@@ -574,10 +603,7 @@ export function WorkforceWorkspace({
                       className="hover:underline"
                       href={withScope(`/capabilities?topic=${c.id}`, scope)}
                     >
-                      <span className="font-mono text-meta text-muted-foreground">
-                        {c.code}
-                      </span>{" "}
-                      · {c.name}
+                      {c.name}
                     </Link>
                   </Td>
                   <Td>
@@ -744,6 +770,12 @@ export function WorkforceWorkspace({
                           value: {
                             ...draft.value,
                             pillarId: e.target.value || null,
+                            teamId:
+                              data.teams?.find(
+                                (t) => t.id === draft.value.teamId,
+                              )?.pillarId === e.target.value
+                                ? draft.value.teamId
+                                : null,
                           },
                         })
                       }
@@ -757,6 +789,71 @@ export function WorkforceWorkspace({
                         </option>
                       ))}
                     </select>
+                  </label>
+                  <label className="block">
+                    Team
+                    <select
+                      className="form-input mt-1"
+                      value={draft.value.teamId ?? ""}
+                      onChange={(e) => {
+                        const teamId = e.target.value || null;
+                        const team = data.teams?.find((t) => t.id === teamId);
+                        setDraft({
+                          ...draft,
+                          value: {
+                            ...draft.value,
+                            teamId,
+                            pillarId: team
+                              ? team.pillarId
+                              : draft.value.pillarId,
+                          },
+                        });
+                      }}
+                    >
+                      <option value="">
+                        No team (excluded from team capacity)
+                      </option>
+                      {(data.teams ?? [])
+                        .filter(
+                          (t) =>
+                            (t.active || t.id === draft.value.teamId) &&
+                            (!draft.value.pillarId ||
+                              t.pillarId === draft.value.pillarId),
+                        )
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    Productive hours per year at 1.0 FTE
+                    <input
+                      type="number"
+                      min="1"
+                      max="8784"
+                      step="1"
+                      placeholder={`Default ${data.defaultProductiveHours ?? 1500}`}
+                      className="form-input mt-1"
+                      value={draft.value.productiveHours ?? ""}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          value: {
+                            ...draft.value,
+                            productiveHours:
+                              e.target.value === ""
+                                ? null
+                                : Number(e.target.value),
+                          },
+                        })
+                      }
+                    />
+                    <span className="mt-1 block font-normal text-meta text-muted-foreground">
+                      Paid hours minus holidays, leave, training and admin.
+                      Leave blank to use the default.
+                    </span>
                   </label>
                   <label className="block">
                     Position state

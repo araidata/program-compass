@@ -116,6 +116,13 @@ model OrganizationalFunction {
   updatedAt      DateTime     @updatedAt
   accountableFor Capability[]
   responsibilities Responsibility[]
+  // Shown as "Team" in the UI; positions belong to a team for capacity roll-up.
+  description    String       @default("")
+  leadPersonId   String?
+  leadPerson     Person?      @relation("TeamLead", fields: [leadPersonId], references: [id], onDelete: SetNull)
+  active         Boolean      @default(true)
+  positions      Position[]
+  initiativeEfforts InitiativeTeamEffort[]
 
   @@unique([pillarId, name])
 }
@@ -339,6 +346,7 @@ model Person {
   planningIssues PlanningIssue[]
   initiatives Initiative[]
   technologies Technology[]
+  ledTeams     OrganizationalFunction[] @relation("TeamLead")
 
   @@index([managerId])
   requirementAssessments RequirementAssessment[]
@@ -373,6 +381,11 @@ model Position {
   currency       String        @default("USD")
   startYear      Int?
   justification  String?
+  teamId         String?
+  team           OrganizationalFunction? @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  // Productive hours per 1.0 FTE per year; null uses the default.
+  productiveHours Decimal?     @db.Decimal(8, 2)
+  bauWork        BauWork[]
   responsibilities Responsibility[]
   initiatives Initiative[]
   createdAt      DateTime      @default(now())
@@ -380,6 +393,37 @@ model Position {
 
   @@index([pillarId])
   @@index([personId])
+  @@index([teamId])
+}
+
+// Recurring business-as-usual work held by a role; reduces the team's available hours.
+model BauWork {
+  id           String   @id @default(uuid())
+  positionId   String
+  position     Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  title        String
+  hoursPerYear Decimal  @db.Decimal(10, 2)
+  notes        String   @default("")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([positionId])
+}
+
+// Estimated hours a team must contribute to an initiative.
+model InitiativeTeamEffort {
+  initiativeId String
+  initiative   Initiative             @relation(fields: [initiativeId], references: [id], onDelete: Cascade)
+  teamId       String
+  team         OrganizationalFunction @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  hours        Decimal                @db.Decimal(12, 2)
+  startDate    DateTime?              @db.Date
+  endDate      DateTime?              @db.Date
+  notes        String                 @default("")
+
+  @@id([initiativeId, teamId])
+  @@index([teamId])
 }
 
 // Immutable assessment snapshots; the live capability remains authoritative.
@@ -563,6 +607,7 @@ model Initiative {
  technologies Technology[]
  dependencies Initiative[] @relation("InitiativeDependencies")
  dependents Initiative[] @relation("InitiativeDependencies")
+ teamEfforts InitiativeTeamEffort[]
 }
 
 model InitiativeCapability {

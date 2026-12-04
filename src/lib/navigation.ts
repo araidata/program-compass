@@ -85,13 +85,18 @@ export const navigationGroups: readonly NavGroup[] = [
     label: "Strategy",
     items: [
       {
-        title: "Business Context",
-        href: "/context",
+        title: "Objectives",
+        href: "/objectives",
         icon: Target,
         description:
-          "Business objectives, the threat landscape, and the capabilities they depend on.",
+          "Business objectives, the capabilities each depends on, and the work, hours and teams planned to close the gap.",
         phase: 2,
-        views: ["Objectives", "Threats", "Dependencies"],
+        views: [
+          "Objectives",
+          "Threats",
+          "Threat × objective matrix",
+          "Organization profile",
+        ],
       },
       {
         title: "Roadmap",

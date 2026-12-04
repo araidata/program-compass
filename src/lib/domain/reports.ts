@@ -204,7 +204,7 @@ export function buildReport(
       "Decision / rationale",
     ],
     caps.map((c) => [
-      link(`${c.code} · ${c.name}`, `/capabilities?topic=${c.id}`),
+      link(c.name, `/capabilities?topic=${c.id}`),
       !c.applicable ? "Not Applicable" : (gap(c) ?? "Not Assessed"),
       c.coverage ?? "Not recorded",
       `${c.riskExposure ?? "Not Assessed"} / ${c.planningPriority ?? "Not Assigned"}`,
@@ -226,7 +226,7 @@ export function buildReport(
               component.description,
           )
           .map((component) => [
-            `${c.code} · ${component.name}`,
+            `${c.name} · ${component.name}`,
             component.status,
             component.description,
             component.notes,
@@ -262,7 +262,10 @@ export function buildReport(
               data.methods.values,
             );
             return [
-              link(o.title, `/context?search=${encodeURIComponent(o.title)}`),
+              link(
+                o.title,
+                `/objectives?search=${encodeURIComponent(o.title)}`,
+              ),
               o.rationale,
               `${r.state}; minimum ${r.minimum ?? "unknown"}, mean ${n(r.mean) ?? "unknown"}`,
             ];
@@ -282,7 +285,7 @@ export function buildReport(
       "Planning rationale",
     ],
     caps.map((c) => [
-      link(`${c.code} · ${c.name}`, `/capabilities?topic=${c.id}`),
+      link(c.name, `/capabilities?topic=${c.id}`),
       `${c.currentLevel ?? "unknown"} → ${c.targetLevel ?? "unknown"}`,
       c.ownerPersonName ?? c.accountableFunctionName ?? "Unassigned",
       c.assessedAt,
@@ -308,7 +311,7 @@ export function buildReport(
         ),
       ].flatMap((c) =>
         c.indicators.map((k) => [
-          link(`${c.code} · ${k.name}`, `/capabilities?topic=${c.id}`),
+          link(`${c.name} · ${k.name}`, `/capabilities?topic=${c.id}`),
           k.value === null ? null : `${k.value} ${k.unit}`,
           `pass ${k.passThreshold}, fail ${k.failThreshold} (${k.direction} is better)`,
           indicatorStatus(k),
@@ -701,7 +704,7 @@ export function buildReport(
       financial.remainingDeficiencies
         .filter((g) => capIds.has(g.id))
         .map((g) => [
-          link(`${g.code} · ${g.name}`, `/capabilities?topic=${g.id}`),
+          link(g.name, `/capabilities?topic=${g.id}`),
           g.actual,
           `${g.projected ?? "unknown"} → ${g.target ?? "unknown"}`,
         ]),

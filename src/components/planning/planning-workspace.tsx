@@ -25,6 +25,8 @@ import {
 } from "@/components/ui/toolbar";
 import { MaturityBar } from "@/components/analytics/visuals";
 import { RecordEditor, type RecordDraft } from "./record-editor";
+import { TeamEffortEditor } from "./team-effort-editor";
+import type { TeamEffort } from "@/lib/domain/planning";
 import { planningFields, newPlanningValues } from "./planning-fields";
 import { useMethods } from "./method-provider";
 import { useHistorical } from "./historical-provider";
@@ -39,6 +41,7 @@ import {
   type PlanningKind,
   type PlanningData,
   type PlanningRow,
+  type FieldValue,
 } from "@/lib/domain/planning";
 const labels: Record<PlanningKind, string> = {
   responsibility: "Responsibilities",
@@ -58,13 +61,6 @@ const rowState = (r: PlanningRow) =>
       r.values.state ??
       (r.values.active ? "active" : "inactive"),
   );
-/** Split "GV.01 · Name" into code and name for compact display. */
-function splitLabel(label: string) {
-  const i = label.indexOf(" · ");
-  return i > 0
-    ? { code: label.slice(0, i), name: label.slice(i + 3) }
-    : { code: "", name: label };
-}
 const money = (value: unknown, currency: unknown) =>
   value === null || value === undefined || value === ""
     ? "—"
@@ -83,6 +79,7 @@ export function PlanningWorkspace({
 }) {
   const [data, setData] = useState(initial);
   const [draft, setDraft] = useState<RecordDraft | null>(null);
+  const [teamEfforts, setTeamEfforts] = useState<TeamEffort[]>([]);
   const [status, setStatus] = useState("");
   const methods = useMethods();
   const historical = useHistorical();
@@ -137,6 +134,7 @@ export function PlanningWorkspace({
   }
   function edit(row?: PlanningRow) {
     setStatus("");
+    setTeamEfforts(row?.teamEfforts ?? []);
     setDraft(
       row
         ? {
@@ -398,7 +396,7 @@ export function PlanningWorkspace({
                     projected === null || c.target === null
                       ? null
                       : Math.max(0, c.target - projected);
-                  const { code, name } = splitLabel(c.label);
+                  const name = c.label;
                   return (
                     <Tr key={c.id}>
                       <RowHeader>
@@ -406,9 +404,6 @@ export function PlanningWorkspace({
                           className="hover:underline"
                           href={link(`/capabilities?topic=${c.id}`)}
                         >
-                          <span className="mr-2 font-mono text-meta text-muted-foreground">
-                            {code}
-                          </span>
                           {name}
                         </Link>
                       </RowHeader>
@@ -504,12 +499,35 @@ export function PlanningWorkspace({
                         {humanize(r.values.investmentState)}
                       </p>
                     ) : null}
+                    {r.kind === "initiative" &&
+                    (r.teamEfforts?.length || r.values.effortHours) ? (
+                      <p className="mt-1 text-meta text-muted-foreground">
+                        <span className="font-medium text-foreground tabular">
+                          {Number(
+                            r.teamEfforts?.length
+                              ? r.teamEfforts.reduce((s, e) => s + e.hours, 0)
+                              : r.values.effortHours,
+                          ).toLocaleString("en-US")}{" "}
+                          h
+                        </span>
+                        {r.teamEfforts?.length
+                          ? ` · ${r.teamEfforts
+                              .map(
+                                (e) =>
+                                  data.options.teams?.find(
+                                    (t) => t.id === e.teamId,
+                                  )?.label ?? "Team",
+                              )
+                              .join(", ")}`
+                          : " · no team assigned"}
+                      </p>
+                    ) : null}
                   </Td>
                   <Td>
                     {caps.length ? (
                       <ul className="space-y-0.5">
                         {caps.map((id) => {
-                          const { code, name } = splitLabel(capLabel(id));
+                          const name = capLabel(id);
                           return (
                             <li key={id} className="max-w-64 truncate">
                               <Link
@@ -517,9 +535,6 @@ export function PlanningWorkspace({
                                 href={link(`/capabilities?topic=${id}`)}
                                 title={name}
                               >
-                                <span className="mr-1.5 font-mono text-muted-foreground">
-                                  {code}
-                                </span>
                                 {name}
                               </Link>
                             </li>
@@ -689,7 +704,24 @@ export function PlanningWorkspace({
         <RecordEditor
           key={`${draft.kind}-${draft.id ?? "new"}`}
           draft={draft}
-          fields={planningFields(draft.kind as PlanningKind, data)}
+          fields={planningFields(draft.kind as PlanningKind, data).filter(
+            (f) =>
+              !(
+                draft.kind === "initiative" &&
+                f.key === "effortHours" &&
+                teamEfforts.length
+              ),
+          )}
+          extra={
+            draft.kind === "initiative" ? (
+              <TeamEffortEditor
+                value={teamEfforts}
+                onChange={setTeamEfforts}
+                teams={data.options.teams ?? []}
+              />
+            ) : undefined
+          }
+          extraBody={draft.kind === "initiative" ? { teamEfforts } : undefined}
           title={`${draft.id ? "Edit" : "Add"} ${draft.kind}`}
           endpoint="/api/planning"
           readOnly={!canEdit}
@@ -924,15 +956,10 @@ function CoverageMatrix({
             const tools = existing.filter((t) =>
               (t.values.capabilityIds as string[]).includes(c.id),
             );
-            const { code, name } = splitLabel(c.label);
+            const name = c.label;
             return (
               <Tr key={c.id}>
-                <RowHeader>
-                  <span className="mr-2 font-mono text-meta text-muted-foreground">
-                    {code}
-                  </span>
-                  {name}
-                </RowHeader>
+                <RowHeader>{name}</RowHeader>
                 <Td>
                   {tools.length ? (
                     <ul className="flex flex-wrap gap-1.5">
@@ -979,14 +1006,60 @@ function CoverageMatrix({
   );
 }
 
+const detailLabels: Record<string, string> = {
+  capabilityIds: "Capabilities",
+  functionId: "Team",
+  ownerId: "Accountable person",
+  positionIds: "Positions",
+  requirementIds: "Requirement drivers",
+  issueIds: "Planning issues",
+  initiativeIds: "Initiatives",
+  objectiveIds: "Business objectives",
+  technologyIds: "Technology",
+  dependencyIds: "Depends on",
+  alternativeIds: "Alternatives compared",
+  responsibilityIds: "Responsibilities",
+};
+const detailLabel = (key: string) =>
+  detailLabels[key] ??
+  humanize(key)
+    .replace(/ ids?$/, "")
+    .trim();
+
+/** Every stored field in planner terms: linked records by name, never database keys. */
 function RowDetails({ row, data }: { row: PlanningRow; data: PlanningData }) {
-  const lookup = [
-    ...data.options.positions,
-    ...data.options.objectives,
-    ...data.options.functions,
-    ...data.options.requirements,
-    ...data.rows.map((x) => ({ id: x.id, label: String(x.values.title) })),
-  ];
+  const names = new Map(
+    [
+      ...data.options.capabilities,
+      ...data.options.people,
+      ...data.options.positions,
+      ...data.options.objectives,
+      ...data.options.functions,
+      ...data.options.requirements,
+      ...data.rows.map((x) => ({ id: x.id, label: String(x.values.title) })),
+    ].map((o) => [o.id, o.label]),
+  );
+  const name = (id: string) => names.get(id) ?? "Unknown record";
+  const isLink = (key: string) => /Ids?$/.test(key);
+  function show(key: string, value: FieldValue) {
+    if (Array.isArray(value))
+      return value.length ? (
+        <ul className="space-y-0.5">
+          {value.map((id) => (
+            <li key={id}>{name(id)}</li>
+          ))}
+        </ul>
+      ) : (
+        "None linked"
+      );
+    if (value === null || value === "")
+      return key === "ownerId" ? "Unassigned" : "Not recorded";
+    if (typeof value === "boolean") return value ? "Yes" : "No";
+    if (isLink(key)) return name(String(value));
+    if (typeof value === "number") return String(value);
+    if (/Date$/.test(key) || /\s/.test(value)) return value;
+    return /^[a-z]+(-[a-z]+)*$/.test(value) ? humanize(value) : value;
+  }
   return (
     <details className="group">
       <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
@@ -997,19 +1070,9 @@ function RowDetails({ row, data }: { row: PlanningRow; data: PlanningData }) {
           .filter(([k]) => !["title", "description"].includes(k))
           .map(([key, value]) => (
             <div key={key} className="contents">
-              <dt className="text-muted-foreground">{humanize(key)}</dt>
-              <dd className="min-w-0 break-words">
-                {Array.isArray(value)
-                  ? value.length
-                    ? value
-                        .map(
-                          (id) => lookup.find((o) => o.id === id)?.label ?? id,
-                        )
-                        .join("; ")
-                    : "—"
-                  : value === null
-                    ? "Unknown"
-                    : String(value)}
+              <dt className="text-muted-foreground">{detailLabel(key)}</dt>
+              <dd className="min-w-0 break-words whitespace-pre-wrap">
+                {show(key, value)}
               </dd>
             </div>
           ))}

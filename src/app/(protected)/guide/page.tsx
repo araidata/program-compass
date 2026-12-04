@@ -120,9 +120,9 @@ export default function GuidePage() {
             a rationale. The gap is one maturity level.
           </li>
           <li>
-            <strong>Business Context:</strong> record an objective such as
-            “Restore critical services promptly after an incident” and link the
-            relevant capability.
+            <strong>Objectives:</strong> record an objective such as “Restore
+            critical services promptly after an incident” and link the relevant
+            capability.
           </li>
           <li>
             <strong>Planning issues and responsibilities:</strong> describe

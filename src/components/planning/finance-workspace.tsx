@@ -774,10 +774,7 @@ export function FinanceWorkspace({
                             className="hover:underline"
                             href={link(`/capabilities?topic=${c.id}`)}
                           >
-                            <span className="font-mono text-meta text-muted-foreground">
-                              {c.code}
-                            </span>{" "}
-                            · {c.name}
+                            {c.name}
                           </Link>
                         </RowHeader>
                         <Td align="right">{c.currentLevel ?? "Unknown"}</Td>

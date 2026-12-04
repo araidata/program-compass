@@ -1,0 +1,144 @@
+import type {
+  BauView,
+  PositionView,
+  TeamEffortView,
+  TeamView,
+} from "./workforce";
+
+/** Used when neither the position nor the current workforce assessment gives productive hours. */
+export const FALLBACK_PRODUCTIVE_HOURS = 1500;
+/** Initiatives in these states place no further demand on a team. */
+const closed = new Set(["completed", "cancelled"]);
+
+export type RoleCapacity = {
+  positionId: string;
+  title: string;
+  personId: string | null;
+  filled: boolean;
+  fte: number;
+  productiveHours: number;
+  capacityHours: number;
+  bauHours: number;
+  bauPct: number | null;
+  availableHours: number;
+};
+export type TeamCapacity = {
+  teamId: string;
+  roles: RoleCapacity[];
+  filledRoles: number;
+  openRoles: number;
+  filledFte: number;
+  capacityHours: number;
+  vacantHours: number;
+  bauHours: number;
+  bauPct: number | null;
+  availableHours: number;
+  initiativeHours: number;
+  unscheduledHours: number;
+  remainingHours: number;
+  fteNeeded: number;
+  efforts: (TeamEffortView & { yearHours: number | null })[];
+};
+
+const day = 86400000;
+/**
+ * Hours of an effort falling in `year`, spread evenly across its inclusive date range.
+ * Returns null when the effort has no usable dates, so it is reported as unscheduled.
+ */
+export function effortInYear(
+  e: Pick<TeamEffortView, "hours" | "startDate" | "endDate">,
+  year: number,
+) {
+  if (!e.startDate || !e.endDate) return null;
+  const start = Date.parse(e.startDate),
+    end = Date.parse(e.endDate) + day;
+  if (!(end > start)) return null;
+  const lo = Math.max(start, Date.UTC(year, 0, 1)),
+    hi = Math.min(end, Date.UTC(year + 1, 0, 1));
+  return hi <= lo ? 0 : (e.hours * (hi - lo)) / (end - start);
+}
+
+/** An effort with blank dates inherits its initiative's dates. */
+export function effectiveEffortDates(
+  e: Pick<TeamEffortView, "startDate" | "endDate">,
+  initiative: { startDate: string | null; endDate: string | null },
+) {
+  return {
+    startDate: e.startDate ?? initiative.startDate,
+    endDate: e.endDate ?? initiative.endDate,
+  };
+}
+
+/**
+ * Team capacity for one year. Only authorized positions with an incumbent provide capacity;
+ * vacant or proposed positions are shown separately and never counted.
+ * Available = capacity − BAU; remaining = available − scheduled initiative hours.
+ */
+export function teamCapacity(
+  team: Pick<TeamView, "id">,
+  input: {
+    positions: PositionView[];
+    bauWork: BauView[];
+    efforts: TeamEffortView[];
+    defaultProductiveHours: number;
+  },
+  year: number,
+): TeamCapacity {
+  const roles: RoleCapacity[] = input.positions
+    .filter((p) => p.teamId === team.id && p.state !== "retired")
+    .map((p) => {
+      const filled = p.state === "authorized" && !!p.personId;
+      const productiveHours = p.productiveHours ?? input.defaultProductiveHours;
+      const capacityHours = p.fte * productiveHours;
+      const bauHours = input.bauWork
+        .filter((b) => b.active && b.positionId === p.id)
+        .reduce((s, b) => s + b.hoursPerYear, 0);
+      return {
+        positionId: p.id,
+        title: p.title,
+        personId: p.personId,
+        filled,
+        fte: p.fte,
+        productiveHours,
+        capacityHours,
+        bauHours,
+        bauPct: capacityHours > 0 ? bauHours / capacityHours : null,
+        availableHours: capacityHours - bauHours,
+      };
+    });
+  const filled = roles.filter((r) => r.filled);
+  const capacityHours = sum(filled.map((r) => r.capacityHours));
+  const bauHours = sum(filled.map((r) => r.bauHours));
+  const efforts = input.efforts
+    .filter((e) => e.teamId === team.id && !closed.has(e.initiativeStatus))
+    .map((e) => ({ ...e, yearHours: effortInYear(e, year) }));
+  const initiativeHours = sum(efforts.map((e) => e.yearHours ?? 0));
+  const unscheduledHours = sum(
+    efforts.filter((e) => e.yearHours === null).map((e) => e.hours),
+  );
+  const availableHours = capacityHours - bauHours;
+  const remainingHours = availableHours - initiativeHours;
+  return {
+    teamId: team.id,
+    roles,
+    filledRoles: filled.length,
+    openRoles: roles.length - filled.length,
+    filledFte: sum(filled.map((r) => r.fte)),
+    capacityHours,
+    vacantHours: sum(
+      roles.filter((r) => !r.filled).map((r) => r.capacityHours),
+    ),
+    bauHours,
+    bauPct: capacityHours > 0 ? bauHours / capacityHours : null,
+    availableHours,
+    initiativeHours,
+    unscheduledHours,
+    remainingHours,
+    fteNeeded:
+      remainingHours < 0 ? -remainingHours / input.defaultProductiveHours : 0,
+    efforts,
+  };
+}
+function sum(values: number[]) {
+  return values.reduce((s, v) => s + v, 0);
+}

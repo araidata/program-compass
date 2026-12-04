@@ -1,0 +1,128 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  effectiveEffortDates,
+  effortInYear,
+  teamCapacity,
+} from "../../src/lib/domain/team-capacity";
+import type {
+  BauView,
+  PositionView,
+  TeamEffortView,
+} from "../../src/lib/domain/workforce";
+
+const position = (p: Partial<PositionView>): PositionView => ({
+  id: "p",
+  title: "Analyst",
+  pillarId: null,
+  personId: null,
+  state: "authorized",
+  fte: 1,
+  annualCost: null,
+  currency: "USD",
+  startYear: null,
+  justification: null,
+  teamId: "t",
+  productiveHours: null,
+  revision: "r",
+  ...p,
+});
+const bau = (positionId: string, hoursPerYear: number): BauView => ({
+  id: `${positionId}-${hoursPerYear}`,
+  positionId,
+  title: "Run",
+  hoursPerYear,
+  notes: "",
+  active: true,
+  revision: "r",
+});
+const effort = (e: Partial<TeamEffortView>): TeamEffortView => ({
+  initiativeId: "i",
+  initiativeTitle: "Initiative",
+  initiativeStatus: "planned",
+  teamId: "t",
+  hours: 1000,
+  startDate: "2027-01-01",
+  endDate: "2027-12-31",
+  notes: "",
+  ...e,
+});
+
+test("only filled authorized positions provide capacity; vacancies are separate", () => {
+  const r = teamCapacity(
+    { id: "t" },
+    {
+      positions: [
+        position({ id: "a", personId: "x" }),
+        position({ id: "b", state: "proposed", fte: 0.5 }),
+        position({ id: "c", personId: "y", teamId: "other" }),
+      ],
+      bauWork: [bau("a", 900), bau("b", 400)],
+      efforts: [],
+      defaultProductiveHours: 1500,
+    },
+    2027,
+  );
+  assert.equal(r.capacityHours, 1500);
+  assert.equal(r.vacantHours, 750);
+  assert.equal(r.bauHours, 900);
+  assert.equal(r.availableHours, 600);
+  assert.equal(r.filledRoles, 1);
+  assert.equal(r.openRoles, 1);
+});
+
+test("BAU above capacity gives negative availability and FTE needed", () => {
+  const r = teamCapacity(
+    { id: "t" },
+    {
+      positions: [position({ id: "a", personId: "x", productiveHours: 1000 })],
+      bauWork: [bau("a", 1200)],
+      efforts: [effort({ hours: 300 })],
+      defaultProductiveHours: 1500,
+    },
+    2027,
+  );
+  assert.equal(r.bauPct, 1.2);
+  assert.equal(r.availableHours, -200);
+  assert.ok(Math.abs(r.remainingHours - -500) < 1e-9);
+  assert.ok(Math.abs(r.fteNeeded - 500 / 1500) < 1e-9);
+});
+
+test("effort spanning two years is pro-rated by days", () => {
+  const e = { hours: 730, startDate: "2027-01-01", endDate: "2028-12-30" };
+  const a = effortInYear(e, 2027)!,
+    b = effortInYear(e, 2028)!;
+  assert.ok(Math.abs(a + b - 730) < 1e-9);
+  assert.ok(Math.abs(a - 365) < 1e-9);
+  assert.equal(effortInYear(e, 2029), 0);
+});
+
+test("undated effort is unscheduled; closed initiatives are ignored", () => {
+  const r = teamCapacity(
+    { id: "t" },
+    {
+      positions: [position({ id: "a", personId: "x" })],
+      bauWork: [],
+      efforts: [
+        effort({ startDate: null, endDate: null, hours: 200 }),
+        effort({ initiativeId: "done", initiativeStatus: "completed" }),
+      ],
+      defaultProductiveHours: 1500,
+    },
+    2027,
+  );
+  assert.equal(r.initiativeHours, 0);
+  assert.equal(r.unscheduledHours, 200);
+  assert.equal(r.efforts.length, 1);
+  assert.equal(r.fteNeeded, 0);
+});
+
+test("blank effort dates inherit the initiative's dates", () => {
+  assert.deepEqual(
+    effectiveEffortDates(
+      { startDate: null, endDate: "2027-06-30" },
+      { startDate: "2027-01-01", endDate: "2027-12-31" },
+    ),
+    { startDate: "2027-01-01", endDate: "2027-06-30" },
+  );
+});

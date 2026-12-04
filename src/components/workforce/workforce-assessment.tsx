@@ -654,7 +654,7 @@ export function WorkforceAssessmentPanel({
                   >
                     {capabilities.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.code} {c.name}
+                        {c.name}
                       </option>
                     ))}
                   </select>

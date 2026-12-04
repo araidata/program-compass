@@ -31,6 +31,28 @@ export const positionInput = z
     currency: z.string().regex(/^[A-Z]{3}$/),
     startYear: z.number().int().min(2000).max(2200).nullable(),
     justification: z.string().trim().max(4000).nullable(),
+    teamId: id.nullable().optional(),
+    productiveHours: z.number().finite().gt(0).max(8784).nullable().optional(),
+  })
+  .strict();
+/** A team is an organizational function under a pillar; positions roll up to it. */
+export const teamInput = z
+  .object({
+    name: z.string().trim().min(1).max(150),
+    pillarId: id,
+    leadPersonId: id.nullable(),
+    description: z.string().trim().max(4000),
+    active: z.boolean(),
+  })
+  .strict();
+/** Recurring business-as-usual work held by one position. */
+export const bauInput = z
+  .object({
+    positionId: id,
+    title: z.string().trim().min(1).max(200),
+    hoursPerYear: z.number().finite().gt(0).max(8784),
+    notes: z.string().trim().max(4000),
+    active: z.boolean(),
   })
   .strict();
 export const workforceInput = z.discriminatedUnion("kind", [
@@ -48,7 +70,23 @@ export const workforceInput = z.discriminatedUnion("kind", [
       revision: z.string().optional(),
     })
     .strict(),
+  z
+    .object({
+      kind: z.literal("team"),
+      values: teamInput,
+      revision: z.string().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("bau"),
+      values: bauInput,
+      revision: z.string().optional(),
+    })
+    .strict(),
 ]);
+export const workforceKinds = ["person", "position", "team", "bau"] as const;
+export type WorkforceKind = (typeof workforceKinds)[number];
 export const cycleInput = z
   .object({
     name: z.string().trim().min(1).max(150),
@@ -62,6 +100,26 @@ export type PersonView = z.infer<typeof personInput> & {
 export type PositionView = z.infer<typeof positionInput> & {
   id: string;
   revision: string;
+};
+export type TeamView = z.infer<typeof teamInput> & {
+  id: string;
+  revision: string;
+  responsibilityCount: number;
+};
+export type BauView = z.infer<typeof bauInput> & {
+  id: string;
+  revision: string;
+};
+/** Team share of an initiative, as loaded for capacity roll-up. */
+export type TeamEffortView = {
+  initiativeId: string;
+  initiativeTitle: string;
+  initiativeStatus: string;
+  teamId: string;
+  hours: number;
+  startDate: string | null;
+  endDate: string | null;
+  notes: string;
 };
 export function positionAnnualCost(v: z.infer<typeof positionInput>) {
   if (v.annualSalary == null && v.benefitsRate == null) return v.annualCost;
@@ -81,6 +139,10 @@ export type WorkforceData = {
   assessments?: WorkforceAssessment[];
   people: PersonView[];
   positions: PositionView[];
+  teams?: TeamView[];
+  bauWork?: BauView[];
+  teamEfforts?: TeamEffortView[];
+  defaultProductiveHours?: number;
   pillars: { id: string; key: string; name: string }[];
   ownership: {
     id: string;

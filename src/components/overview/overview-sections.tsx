@@ -118,9 +118,6 @@ export function DeficiencyList({
             </span>
             <span className="min-w-0">
               <span className="flex items-baseline gap-2">
-                <span className="shrink-0 font-mono text-meta text-muted-foreground">
-                  {item.code}
-                </span>
                 <span className="truncate text-dense font-medium text-foreground">
                   {item.name}
                 </span>

@@ -254,9 +254,6 @@ export function AssessmentView({
                         title={item.name}
                         className="flex w-full min-w-0 items-baseline gap-2 rounded-sm text-left"
                       >
-                        <span className="w-11 shrink-0 font-mono text-meta text-muted-foreground">
-                          {item.code}
-                        </span>
                         <span className="truncate font-medium text-foreground group-hover/row:underline group-hover/row:decoration-border group-hover/row:underline-offset-2">
                           {item.name}
                         </span>
@@ -274,7 +271,7 @@ export function AssessmentView({
                               onTarget={(value) =>
                                 onUpdate(item.id, { targetLevel: value })
                               }
-                              label={`Current maturity for ${item.code} ${item.name}`}
+                              label={`Current maturity for ${item.name}`}
                               column="current"
                               row={index}
                               onOpen={() => onOpen(item.id)}
@@ -287,7 +284,7 @@ export function AssessmentView({
                           {canEdit ? (
                             <span className="relative flex items-center">
                               <select
-                                aria-label={`Target maturity for ${item.code} ${item.name}`}
+                                aria-label={`Target maturity for ${item.name}`}
                                 title={
                                   item.targetLevel == null
                                     ? "Not Assessed"
@@ -358,7 +355,7 @@ export function AssessmentView({
                     )}
                     <td className={cn(cell, "px-1")}>
                       <CellSelect
-                        label={"Coverage for " + item.code}
+                        label={"Coverage for " + item.name}
                         value={item.coverage}
                         options={coverageOptions}
                         optional
@@ -368,7 +365,7 @@ export function AssessmentView({
                     </td>
                     <td className={cn(cell, "px-1")}>
                       <CellSelect
-                        label={"Risk for " + item.code}
+                        label={"Risk for " + item.name}
                         value={item.riskExposure ?? "Not Assessed"}
                         options={riskOptions}
                         emptyValues={["Not Assessed"]}
@@ -381,7 +378,7 @@ export function AssessmentView({
                     </td>
                     <td className={cn(cell, "px-1")}>
                       <CellSelect
-                        label={"Priority for " + item.code}
+                        label={"Priority for " + item.name}
                         value={item.planningPriority ?? "Not Assigned"}
                         options={priorityOptions}
                         emptyValues={["Not Assigned"]}

@@ -304,7 +304,7 @@ export function PlanBuilder({
             if (!level) {
               if (existing)
                 throw new Error(
-                  `Keep an explicit level for the saved ${capability.code} ${y} target.`,
+                  `Keep an explicit level for the saved ${capability.name} ${y} target.`,
                 );
               continue;
             }
@@ -313,7 +313,7 @@ export function PlanBuilder({
               await saveRow(
                 "target",
                 {
-                  title: `${capability.code} ${y} target`,
+                  title: `${capability.name} ${y} target`,
                   scenarioId,
                   capabilityId: capability.id,
                   year: y,
@@ -697,7 +697,7 @@ export function PlanBuilder({
                           .map((c) => (
                             <tr key={c.id}>
                               <th className="max-w-xs font-normal">
-                                {c.code} · {c.name}
+                                {c.name}
                                 <small className="block text-muted-foreground">
                                   Assessed {c.currentLevel ?? "Unknown"} ·
                                   capability target {c.targetLevel ?? "Unknown"}
@@ -709,7 +709,7 @@ export function PlanBuilder({
                                   <td key={i}>
                                     <select
                                       className="form-input"
-                                      aria-label={`${c.code} ${year + i} target`}
+                                      aria-label={`${c.name} ${year + i} target`}
                                       value={targets[key] ?? ""}
                                       onChange={(e) =>
                                         setTargets((v) => ({

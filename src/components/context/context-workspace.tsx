@@ -1,6 +1,10 @@
 "use client";
 import { useMethods } from "@/components/planning/method-provider";
-import { ScopedLink } from "@/components/scoped-link";
+import {
+  ObjectivesTable,
+  closingInitiatives,
+  initiativeHours,
+} from "./objectives-table";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Metric, MetricStrip } from "@/components/ui/metric";
 import { Section } from "@/components/ui/section";
-import { EmptyState } from "@/components/ui/states";
 import {
   DataTable,
   EmptyRow,
@@ -36,8 +39,7 @@ import {
   type Threat,
 } from "@/lib/domain/context";
 import type { CapabilityView } from "@/lib/domain/capabilities";
-import { projectedLevel, type PlanningData } from "@/lib/domain/planning";
-import { humanize, stateTone } from "@/lib/presentation/labels";
+import type { PlanningData } from "@/lib/domain/planning";
 import { downloadCsv as saveCsv } from "@/lib/domain/csv";
 
 const profileLabels = {
@@ -99,10 +101,7 @@ export function ContextWorkspace({
       `${o.title} ${o.rationale}`.toLowerCase().includes(search) &&
       inScope(objectiveCapabilities(o, data.threats)),
   );
-  const capOptions = capabilities.map((c) => ({
-    id: c.id,
-    label: `${c.code} · ${c.name}`,
-  }));
+  const capOptions = capabilities.map((c) => ({ id: c.id, label: c.name }));
   const fields: FieldSpec[] =
     draft?.kind === "profile"
       ? Object.entries(profileLabels).map(([key, label]) => ({
@@ -238,40 +237,39 @@ export function ContextWorkspace({
       setStatus("Saved. Reload to refresh the workspace.");
     }
   }
-  /** `via` maps a capability to the threats that added it, shown as a tooltip. */
+  /** Plain list of capability names with current → target; `via` names the threats that added each one. */
   function links(ids: string[], via?: Map<string, string[]>) {
     const items = capabilities.filter((c) => ids.includes(c.id));
     if (!items.length)
       return <span className="text-meta text-subtle-foreground">—</span>;
     return (
-      <ul className="flex flex-wrap gap-1.5">
+      <ul className="space-y-0.5 text-dense">
         {items.map((c) => {
           const behind =
             c.currentLevel !== null &&
             c.targetLevel !== null &&
             c.currentLevel < c.targetLevel;
           return (
-            <li key={c.id}>
+            <li key={c.id} className="flex items-baseline gap-2">
               <Link
-                className="inline-flex h-6 items-center gap-1.5 rounded-sm border border-hairline bg-muted/40 px-1.5 text-meta hover:border-primary/40 hover:bg-selected"
+                className="min-w-0 hover:text-primary hover:underline"
                 href={withScope(`/capabilities?topic=${c.id}`, scope)}
                 title={
                   via?.get(c.id)?.length
-                    ? `${c.name}. Defending capability for: ${via.get(c.id)!.join("; ")}`
-                    : c.name
+                    ? `Defends against: ${via.get(c.id)!.join("; ")}`
+                    : undefined
                 }
               >
-                <span className="font-mono font-medium">{c.code}</span>
-                <span className="max-w-[14rem] truncate">{c.name}</span>
-                <span
-                  className={cn(
-                    "tabular",
-                    behind ? "text-caution" : "text-muted-foreground",
-                  )}
-                >
-                  {c.currentLevel ?? "?"} → {c.targetLevel ?? "?"}
-                </span>
+                {c.name}
               </Link>
+              <span
+                className={cn(
+                  "shrink-0 text-meta tabular",
+                  behind ? "text-caution" : "text-muted-foreground",
+                )}
+              >
+                {c.currentLevel ?? "?"} → {c.targetLevel ?? "?"}
+              </span>
             </li>
           );
         })}
@@ -342,8 +340,14 @@ export function ContextWorkspace({
             t.likelihood,
             t.impact,
             t.basis,
-            t.objectiveIds.join(";"),
-            t.capabilityIds.join(";"),
+            data.objectives
+              .filter((o) => t.objectiveIds.includes(o.id))
+              .map((o) => o.title)
+              .join("; "),
+            capabilities
+              .filter((c) => t.capabilityIds.includes(c.id))
+              .map((c) => c.name)
+              .join("; "),
             r.state,
             r.missing,
           ];
@@ -362,21 +366,41 @@ export function ContextWorkspace({
           "Weakest",
           "Mean",
           "Missing",
+          "Closing initiatives",
+          "Effort hours",
+          "Teams",
         ],
         ...objectives.map((o) => {
           const ids = objectiveCapabilities(o, data.threats);
           const r = ready(ids, capabilities);
+          const work = closingInitiatives(planning, o.id, ids);
           return [
             o.id,
             o.title,
             o.rationale,
             o.priority,
             data.people.find((p) => p.id === o.ownerId)?.name,
-            ids.join(";"),
+            capabilities
+              .filter((c) => ids.includes(c.id))
+              .map((c) => c.name)
+              .join("; "),
             r.state,
             r.minimum,
             r.mean,
             r.missing,
+            work.map((w) => String(w.values.title)).join("; "),
+            work.reduce((s, w) => s + (initiativeHours(w) ?? 0), 0),
+            [
+              ...new Set(
+                work.flatMap((w) =>
+                  (w.teamEfforts ?? []).map(
+                    (e) =>
+                      planning?.options.teams?.find((t) => t.id === e.teamId)
+                        ?.label ?? e.teamId,
+                  ),
+                ),
+              ),
+            ].join("; "),
           ];
         }),
       ]);
@@ -402,7 +426,7 @@ export function ContextWorkspace({
   return (
     <fieldset
       disabled={!hydrated}
-      aria-label="Context workspace"
+      aria-label="Objectives workspace"
       className="min-w-0 space-y-6 [overflow-wrap:anywhere]"
     >
       <MetricStrip columns={4} className="print-hidden">
@@ -458,12 +482,12 @@ export function ContextWorkspace({
           }
         >
           <ViewTabs
-            label="Context view"
+            label="Objectives view"
             value={view}
             options={[
               { value: "objectives", label: "Objectives" },
               { value: "threats", label: "Business threats" },
-              { value: "matrix", label: "Dependencies" },
+              { value: "matrix", label: "Threat × objective matrix" },
               { value: "profile", label: "Organization profile" },
             ]}
             onChange={(v) => filter("view", v)}
@@ -527,145 +551,17 @@ export function ContextWorkspace({
           </dl>
         </Section>
       ) : view === "objectives" ? (
-        <div className="grid grid-cols-2 gap-4 min-[1600px]:grid-cols-3">
-          {objectives.map((o) => {
-            const ids = objectiveCapabilities(o, data.threats);
-            const r = ready(ids, capabilities);
-            const linkedThreats = data.threats.filter(
-              (t) => t.active && t.objectiveIds.includes(o.id),
-            );
-            // Capabilities the card counts only because a linked threat names them.
-            const threatAdded = new Map<string, string[]>();
-            for (const t of linkedThreats)
-              for (const id of t.capabilityIds)
-                if (!o.capabilityIds.includes(id))
-                  threatAdded.set(id, [
-                    ...(threatAdded.get(id) ?? []),
-                    t.title,
-                  ]);
-            return (
-              <article
-                className="flex flex-col gap-3 rounded-lg border bg-card p-4"
-                key={o.id}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                      <Badge tone={readinessTone(r.state)}>{r.state}</Badge>
-                      <Badge tone="muted">Priority {o.priority}/5</Badge>
-                      {!o.active && <Badge tone="muted">Inactive</Badge>}
-                    </div>
-                    <h2 className="text-section">{o.title}</h2>
-                  </div>
-                  {canEdit && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => editObjective(o)}
-                    >
-                      Edit objective
-                    </Button>
-                  )}
-                </div>
-                <p className="line-clamp-4 text-dense whitespace-pre-wrap text-muted-foreground">
-                  {o.rationale}
-                </p>
-                <dl className="grid grid-cols-3 gap-3 border-y border-hairline py-2.5 text-dense">
-                  <div>
-                    <dt className="text-meta text-muted-foreground">Weakest</dt>
-                    <dd className="font-medium tabular">
-                      {r.minimum ?? "Not assessed"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-meta text-muted-foreground">Mean</dt>
-                    <dd className="font-medium tabular">
-                      {r.mean?.toFixed(1) ?? "Not assessed"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-meta text-muted-foreground">
-                      Unassessed
-                    </dt>
-                    <dd className="font-medium tabular">
-                      {r.missing} of {r.total}
-                    </dd>
-                  </div>
-                </dl>
-                <div className="space-y-2">
-                  <div>
-                    <p className="mb-1.5 text-meta text-muted-foreground">
-                      Required by this objective
-                    </p>
-                    {links(o.capabilityIds)}
-                  </div>
-                  {threatAdded.size > 0 && (
-                    <div>
-                      <p className="mb-1.5 text-meta text-muted-foreground">
-                        Added by linked threats
-                      </p>
-                      {links([...threatAdded.keys()], threatAdded)}
-                      <p className="mt-1.5 text-meta text-subtle-foreground">
-                        Readiness and Closing the gap use both groups. Edit the
-                        objective to change the first group; edit the threat to
-                        change the second.
-                      </p>
-                    </div>
-                  )}
-                </div>
-                <GapClosure
-                  objectiveId={o.id}
-                  capabilityIds={ids}
-                  capabilities={capabilities}
-                  planning={planning}
-                />
-                <div className="mt-auto space-y-1 text-meta text-muted-foreground">
-                  <p>
-                    Owner:{" "}
-                    <span className="text-foreground">
-                      {data.people.find((p) => p.id === o.ownerId)?.name ??
-                        "Unassigned owner"}
-                    </span>
-                  </p>
-                  <p>
-                    Threats:{" "}
-                    <span className="text-foreground">
-                      {linkedThreats.map((t) => t.title).join(" · ") ||
-                        "No linked business threats"}
-                    </span>
-                  </p>
-                  {ids.length ? (
-                    <p className="flex flex-wrap items-baseline gap-x-2">
-                      Planning issues:
-                      {ids.map((id) => {
-                        const code =
-                          capabilities.find((c) => c.id === id)?.code ?? id;
-                        return (
-                          <ScopedLink
-                            key={id}
-                            href={`/capabilities/planning?view=issue&capability=${id}`}
-                            className="font-mono text-primary hover:underline"
-                            aria-label={`${code} planning deficiencies / responsibilities`}
-                          >
-                            {code}
-                          </ScopedLink>
-                        );
-                      })}
-                    </p>
-                  ) : null}
-                </div>
-              </article>
-            );
-          })}
-          {!objectives.length && (
-            <div className="col-span-full">
-              <EmptyState
-                title="No matching objectives"
-                description="Add a business objective and the capabilities it needs to establish investment priorities."
-              />
-            </div>
-          )}
-        </div>
+        <ObjectivesTable
+          objectives={objectives}
+          threats={data.threats}
+          people={data.people}
+          capabilities={capabilities}
+          planning={planning}
+          canEdit={canEdit}
+          ready={ready}
+          readinessTone={readinessTone}
+          onEdit={editObjective}
+        />
       ) : view === "threats" ? (
         <DataTable caption="Business threats">
           <thead>
@@ -817,144 +713,5 @@ export function ContextWorkspace({
         />
       )}
     </fieldset>
-  );
-}
-
-/**
- * What is planned to close an objective's capability gaps: initiatives linked
- * to the objective or carrying uplift for one of its capabilities, and the
- * level each lagging capability reaches once eligible initiatives complete
- * (same projection rule as the roadmap; observed maturity is unchanged).
- */
-function GapClosure({
-  objectiveId,
-  capabilityIds,
-  capabilities,
-  planning,
-}: {
-  objectiveId: string;
-  capabilityIds: string[];
-  capabilities: CapabilityView[];
-  planning: PlanningData | null;
-}) {
-  const methods = useMethods();
-  const scope = useScope();
-  if (!planning) return null;
-  const required = capabilities.filter((c) => capabilityIds.includes(c.id));
-  const initiatives = planning.rows.filter(
-    (r) =>
-      r.kind === "initiative" &&
-      !["cancelled", "completed"].includes(String(r.values.status)) &&
-      ((r.values.objectiveIds as string[] | undefined)?.includes(objectiveId) ||
-        r.uplifts?.some(
-          (u) => capabilityIds.includes(u.capabilityId) && u.uplift > 0,
-        )),
-  );
-  const lagging = required.filter(
-    (c) =>
-      c.currentLevel !== null &&
-      c.targetLevel !== null &&
-      c.currentLevel < c.targetLevel,
-  );
-  const projections = lagging.map((c) => ({
-    c,
-    projected: projectedLevel(
-      c.currentLevel,
-      planning.rows,
-      c.id,
-      "9999-12-31",
-      methods.values,
-    ),
-  }));
-  const reached = projections.filter(
-    (p) => p.projected !== null && p.projected >= (p.c.targetLevel ?? 0),
-  ).length;
-  const code = (id: string) =>
-    capabilities.find((c) => c.id === id)?.code ?? id;
-  return (
-    <div>
-      <p className="mb-1.5 text-meta text-muted-foreground">Closing the gap</p>
-      {initiatives.length ? (
-        <ul className="space-y-1.5">
-          {initiatives.slice(0, 4).map((r) => {
-            const uplifts = (r.uplifts ?? []).filter(
-              (u) => capabilityIds.includes(u.capabilityId) && u.uplift > 0,
-            );
-            return (
-              <li key={r.id} className="text-dense">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <ScopedLink
-                    href={`/roadmap?view=initiative&search=${encodeURIComponent(String(r.values.title))}`}
-                    className="font-medium text-link hover:underline"
-                  >
-                    {String(r.values.title)}
-                  </ScopedLink>
-                  <Badge tone={stateTone(r.values.investmentState)}>
-                    {humanize(r.values.investmentState)}
-                  </Badge>
-                  <Badge tone={stateTone(r.values.status)}>
-                    {humanize(r.values.status)}
-                  </Badge>
-                </div>
-                <p className="text-meta text-muted-foreground">
-                  {uplifts.length
-                    ? uplifts
-                        .map((u) => `${code(u.capabilityId)} +${u.uplift}`)
-                        .join(" · ")
-                    : "No expected uplift recorded"}
-                  {typeof r.values.endDate === "string"
-                    ? ` · completes ${r.values.endDate}`
-                    : " · no completion date"}
-                </p>
-              </li>
-            );
-          })}
-          {initiatives.length > 4 && (
-            <li className="text-meta text-muted-foreground">
-              +{initiatives.length - 4} more on the{" "}
-              <Link
-                href={withScope("/roadmap", scope)}
-                className="text-link hover:underline"
-              >
-                roadmap
-              </Link>
-            </li>
-          )}
-        </ul>
-      ) : (
-        <p className="text-meta text-subtle-foreground">
-          No initiative addresses these capabilities yet.{" "}
-          <Link
-            href={withScope("/roadmap", scope)}
-            className="text-link hover:underline"
-          >
-            Plan one on the roadmap
-          </Link>
-        </p>
-      )}
-      {lagging.length > 0 && (
-        <p className="mt-1.5 text-meta text-muted-foreground">
-          Projected:{" "}
-          <span className="text-foreground">
-            {reached} of {lagging.length} lagging capabilities reach target
-          </span>
-          {projections.some((p) => p.projected !== p.c.currentLevel) && (
-            <>
-              {" "}
-              (
-              {projections
-                .filter((p) => p.projected !== p.c.currentLevel)
-                .map(
-                  (p) =>
-                    `${p.c.code} ${p.c.currentLevel} → ${p.projected} of ${p.c.targetLevel}`,
-                )
-                .join(" · ")}
-              )
-            </>
-          )}
-          . Same projection rule as the roadmap; assessed maturity is unchanged.
-        </p>
-      )}
-    </div>
   );
 }

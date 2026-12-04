@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { api, input, json } from "@/lib/server/api";
-import { workforceInput } from "@/lib/domain/workforce";
+import { workforceInput, workforceKinds } from "@/lib/domain/workforce";
 import { deleteWorkforce, saveWorkforce } from "@/lib/server/workforce";
 export async function PATCH(
   request: Request,
@@ -17,7 +17,7 @@ export async function PATCH(
   );
 }
 const deleteEnvelope = z.object({
-  kind: z.enum(["person", "position"]),
+  kind: z.enum(workforceKinds),
   revision: z.string().optional(),
 });
 export async function DELETE(

@@ -421,3 +421,32 @@ export function constraintStatus(
         : "Not added to workload FTE",
   };
 }
+
+const niceKindLabels: Record<string, string> = {
+  work_role: "Work role",
+  competency_area: "Competency area",
+  task: "Task",
+  knowledge: "Knowledge",
+  skill: "Skill",
+  category: "Category",
+};
+/** NICE tasks, knowledge and skills carry their wording in the description; the stored title repeats the code. */
+export function niceTitle(n: {
+  identifier: string;
+  title: string;
+  description: string;
+}) {
+  const title = n.title.trim();
+  return title && title !== n.identifier
+    ? title
+    : n.description.trim() || title;
+}
+/** Readable picker label: kind and wording, never a bare code. */
+export function niceLabel(n: {
+  identifier: string;
+  kind: string;
+  title: string;
+  description: string;
+}) {
+  return `${niceKindLabels[n.kind] ?? n.kind}: ${niceTitle(n)}`;
+}

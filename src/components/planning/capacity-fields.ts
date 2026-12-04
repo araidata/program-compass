@@ -1,5 +1,9 @@
 import type { FieldSpec, RecordDraft } from "./record-editor";
-import type { CapacityData, CapacityKind } from "@/lib/domain/capacity";
+import {
+  niceLabel,
+  type CapacityData,
+  type CapacityKind,
+} from "@/lib/domain/capacity";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import type { PlanningData } from "@/lib/domain/planning";
 const num = (key: string, label: string, min = 0, max = 1e10): FieldSpec => ({
@@ -25,7 +29,8 @@ export function capacityFields(
         n.kind,
       ),
     )
-    .map((n) => ({ id: n.id, label: `${n.identifier} · ${n.title}` }));
+    .map((n) => ({ id: n.id, label: niceLabel(n) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
   const select = (
     key: string,
     label: string,
@@ -97,7 +102,7 @@ export function capacityFields(
       },
       {
         key: "niceIds",
-        label: "NICE roles / tasks / knowledge / skills",
+        label: "Skills and knowledge this work needs (NICE)",
         type: "multi",
         options: nice,
       },

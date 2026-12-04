@@ -100,7 +100,7 @@ export function SettingsForms({
         <Button disabled={busy}>Save settings</Button>
       </form>
       <h2 className="border-t border-hairline pt-5 text-section">
-        Pillars and functions
+        Pillars and teams
       </h2>
       <div className="grid gap-4 xl:grid-cols-3">
         {pillars.map((pillar) => (
@@ -140,17 +140,17 @@ export function SettingsForms({
             >
               <input name="pillarId" type="hidden" value={pillar.id} />
               <label className="block text-dense font-medium">
-                New function
+                New team
                 <input
                   className="form-input mt-1 block w-full"
                   name="name"
-                  aria-label={`New function in ${pillar.name}`}
+                  aria-label={`New team in ${pillar.name}`}
                   maxLength={100}
                   required
                 />
               </label>
               <Button size="sm" variant="outline" disabled={busy}>
-                Add function
+                Add team
               </Button>
             </form>
           </section>
