@@ -1,5 +1,3 @@
-import { ScopedLink } from "@/components/scoped-link";
-import { DemoNotice } from "@/components/demo-notice";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/page-header";
 import { CapabilityWorkspace } from "@/components/capabilities/capability-workspace";
@@ -10,9 +8,7 @@ import {
   hasDemoData,
 } from "@/lib/server/capabilities";
 import { SchemaPending } from "@/components/schema-pending";
-import { db } from "@/lib/server/db";
 import { loadWorkforce } from "@/lib/server/workforce";
-import { CycleControl } from "@/components/capabilities/cycle-control";
 import { readPageCycle } from "@/lib/server/snapshots";
 import { MethodProvider } from "@/components/planning/method-provider";
 import { HistoricalProvider } from "@/components/planning/historical-provider";
@@ -34,13 +30,6 @@ export default async function CapabilitiesPage({
     loadWorkforce(),
     loadCapabilities(true),
   ]);
-  const cycles = workforce
-    ? await db().planningCycle.findMany({
-        omit: { dataset: true },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: 100,
-      })
-    : [];
   const cycle = await readPageCycle(cycleId);
   const capabilities = cycle?.capabilities ?? live;
   const synthetic = cycle
@@ -48,48 +37,30 @@ export default async function CapabilitiesPage({
         (c) => c.rationale === "Synthetic development rating.",
       ) ?? false)
     : capabilities != null && (await hasDemoData());
+  const applicable =
+    capabilities?.filter((c) => c.applicable && !c.archived) ?? [];
+  const assessed = applicable.filter((c) => c.currentLevel != null).length;
   const content = (
-    <div className="space-y-4">
+    <div>
       <PageHeader
         title="Capabilities"
-        description="Assess capability maturity, coverage, risk and priority to guide strategic investment decisions."
+        meta={
+          capabilities
+            ? `${capabilities.length} capabilities · ${assessed} of ${applicable.length} assessed${cycle ? ` · captured ${cycle.createdAt.toISOString().slice(0, 10)}` : ""}`
+            : undefined
+        }
       />
-      <ScopedLink
-        href="/capabilities/planning"
-        className="inline-block text-sm text-link hover:underline"
-      >
-        Responsibilities and planning issues
-      </ScopedLink>
-      {synthetic ? <DemoNotice /> : null}
       {cycle && live && (
-        <CycleComparison captured={cycle.capabilities} current={live} />
-      )}
-      {workforce && (
-        <Suspense>
-          <CycleControl
-            cycles={cycles.map((c) => ({
-              id: c.id,
-              name: c.name,
-              asOf: c.asOf.toISOString().slice(0, 10),
-            }))}
-            current={cycleId ?? ""}
-            currentName={
-              (
-                await db().applicationSettings.findUnique({
-                  where: { id: "application" },
-                })
-              )?.currentAssessmentName
-            }
-            canEdit={permits(user.role, "write")}
-          />
-        </Suspense>
+        <div className="mb-5">
+          <CycleComparison captured={cycle.capabilities} current={live} />
+        </div>
       )}
       {capabilities == null ? (
         <SchemaPending />
       ) : capabilities.length === 0 ? (
-        <section className="rounded-md border bg-card px-4 py-8">
+        <section className="rounded-lg border bg-card px-6 py-10 text-center">
           <h2>The topic catalogue is not loaded</h2>
-          <p className="mt-1 max-w-2xl text-muted-foreground">
+          <p className="mx-auto mt-1 max-w-2xl text-dense text-muted-foreground">
             The database migration establishes the 44 standard capabilities.
             Organizational assessments remain unassessed until reviewed.
           </p>

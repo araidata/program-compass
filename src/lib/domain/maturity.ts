@@ -65,7 +65,7 @@ export const REVIEW_DUE_MONTHS = 6;
 export const REVIEW_OVERDUE_MONTHS = 12;
 
 export const levelFill: Record<number, string> = {
-  0: "bg-slate-300",
+  0: "bg-level-0",
   1: "bg-level-1",
   2: "bg-level-2",
   3: "bg-level-3",
@@ -75,10 +75,10 @@ export const levelFill: Record<number, string> = {
 
 /** Ink that keeps AA contrast on each level fill. */
 export const levelInk: Record<number, string> = {
-  0: "text-slate-950",
-  1: "text-foreground",
-  2: "text-foreground",
-  3: "text-white",
-  4: "text-white",
-  5: "text-white",
+  0: "text-level-ink-0",
+  1: "text-level-ink-1",
+  2: "text-level-ink-2",
+  3: "text-level-ink-3",
+  4: "text-level-ink-4",
+  5: "text-level-ink-5",
 };

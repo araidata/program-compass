@@ -43,9 +43,7 @@ export function Stat({
         {label}
       </span>
       <span className="mt-1 flex items-baseline gap-1">
-        <span className="text-[28px] font-semibold tracking-tight tabular">
-          {value}
-        </span>
+        <span className="text-metric font-semibold tabular">{value}</span>
         {unit ? (
           <span className="text-xs text-muted-foreground">{unit}</span>
         ) : null}
@@ -94,7 +92,7 @@ export function StatStrip({
   return (
     <div
       className={cn(
-        "grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border md:grid-cols-3 xl:grid-cols-6",
+        "grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-3 xl:grid-cols-6",
         className,
       )}
     >
@@ -147,9 +145,9 @@ export function Panel({
   return (
     <section
       aria-labelledby={id}
-      className={cn("min-w-0 rounded-md border bg-card", className)}
+      className={cn("min-w-0 rounded-lg border bg-card", className)}
     >
-      <header className="flex items-start justify-between gap-3 border-b px-4 py-2.5">
+      <header className="flex items-start justify-between gap-3 border-b px-4 py-3">
         <div className="min-w-0">
           <h2 id={id}>{title}</h2>
           {description ? (

@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-03 — Cobalt enterprise UI modernization (Phase 3 checkpoint)
+
+Aaron requested a full UI/UX modernization with all functionality, data, routes and business logic preserved, and no automatic deployment. Confirmed choices: a light, quiet shell (superseding the 2026-12-02 Dark Shell + Light Workspace approval); the Cobalt palette as default plus a switchable Cobalt dark theme (Light · Dark · System, cookie preference, print always light); sidebar regrouped by domain with all 14 routes, URLs and labels unchanged; a Ctrl/⌘K command palette backed by a new read-only `GET /api/search` (existing read guard, no schema change), the only new API surface; removal of every synthetic-data notice ("I know what it is and I'm the only one using it"), keeping server-side demo detection for export provenance. Presentation only: no schema, migration, API-contract, domain-calculation or dependency changes. Capabilities retires the duplicate Cards view (`view=cards` falls back to Assessment), clicking a selected level no longer clears it, and Overview moves Largest gaps/Strengths/Distribution to Capabilities → Analysis. Work stops after Phase 3 (design system, shell, Overview, Capabilities) for owner review; Phases 4–5 are not authorized yet. No commit, push or deployment. Conventions are in DESIGN_SYSTEM.
+
 ## 2026-12-03 — Publish the accepted capability revision
 
 Aaron explicitly requested push to main after implementation and local acceptance. This supersedes the earlier deployment exclusion for this revision. Use the existing native GitHub/Vercel workflow, including its reviewed additive migration/idempotent seed preparation. Preserve user spreadsheets/outputs/environment files and existing records; do not introduce infrastructure changes or production test mutations. Record the actual application commit, deployment state and read-only verification in PROJECT_STATUS.

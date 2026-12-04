@@ -20,7 +20,7 @@ export function PillarTag({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-foreground",
+        "inline-flex items-center gap-1.5 whitespace-nowrap text-meta font-medium text-foreground",
         className,
       )}
       title={pillar?.name ?? "All pillars"}
@@ -28,7 +28,7 @@ export function PillarTag({
       <span
         aria-hidden="true"
         className={cn(
-          "size-2 rounded-full",
+          "size-1.5 rounded-full",
           pillar ? dotClass[pillar.id] : "bg-status-none",
         )}
       />

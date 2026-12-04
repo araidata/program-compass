@@ -8,11 +8,11 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import {
-  LevelChip,
-  MaturityLegend,
-  MaturityTrack,
-} from "@/components/analytics/maturity";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { MaturityBar, MaturityLegend } from "@/components/analytics/visuals";
+import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
+import { Kbd } from "@/components/ui/kbd";
 import { pillars } from "@/lib/pillars";
 import { groupName } from "@/lib/domain/catalogue";
 import { levelName as defaultLevelName } from "@/lib/domain/maturity";
@@ -93,9 +93,9 @@ function Section({
   aside?: React.ReactNode;
 }) {
   return (
-    <section className="border-t px-5 py-4">
+    <section className="border-t border-hairline px-6 py-5">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
+        <h3 className="text-section font-semibold text-foreground">{title}</h3>
         {aside}
       </div>
       {children}
@@ -114,7 +114,9 @@ function Field({
 }) {
   return (
     <label className={wide ? "col-span-2 block" : "block"}>
-      <span className="mb-1 block text-xs text-muted-foreground">{label}</span>
+      <span className="mb-1 block text-meta font-medium text-muted-foreground">
+        {label}
+      </span>
       {children}
     </label>
   );
@@ -152,12 +154,12 @@ function TextArea({
         const next = draft.trim() === "" ? null : draft.trim();
         if (next !== (value ?? null)) onCommit(next);
       }}
-      className="form-input resize-y text-[13px] leading-relaxed disabled:bg-muted/40"
+      className="form-input resize-y text-dense leading-relaxed disabled:bg-muted/40"
     />
   );
 }
 
-const selectClass = "form-input h-8 py-0 text-[13px] disabled:bg-muted/40";
+const selectClass = "form-input h-8 py-0 text-dense disabled:bg-muted/40";
 
 export function CapabilityPanel({
   capability,
@@ -167,6 +169,8 @@ export function CapabilityPanel({
   now,
   onClose,
   onUpdate,
+  onStep,
+  position = null,
 }: {
   capability: CapabilityView | null;
   functions: FunctionGroup[];
@@ -175,6 +179,8 @@ export function CapabilityPanel({
   now: Date;
   onClose: () => void;
   onUpdate: (id: string, patch: CapabilityPatch) => void;
+  onStep?: (delta: number) => void;
+  position?: { index: number; total: number } | null;
 }) {
   return (
     <Sheet
@@ -183,7 +189,7 @@ export function CapabilityPanel({
     >
       <SheetContent
         side="right"
-        className="gap-0 overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[580px]"
+        className="gap-0 overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[600px]"
       >
         {capability ? (
           <PanelBody
@@ -194,6 +200,8 @@ export function CapabilityPanel({
             canEdit={canEdit}
             now={now}
             onUpdate={(patch) => onUpdate(capability.id, patch)}
+            onStep={onStep}
+            position={position}
           />
         ) : null}
       </SheetContent>
@@ -208,6 +216,8 @@ function PanelBody({
   canEdit,
   now,
   onUpdate,
+  onStep,
+  position,
 }: {
   capability: CapabilityView;
   functions: FunctionGroup[];
@@ -215,11 +225,27 @@ function PanelBody({
   canEdit: boolean;
   now: Date;
   onUpdate: (patch: CapabilityPatch) => void;
+  onStep?: (delta: number) => void;
+  position: { index: number; total: number } | null;
 }) {
   const historical = useHistorical();
-  const { levelName } = useMethods();
+  const { levelName, levels } = useMethods();
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
-  const [showLegend, setShowLegend] = useState(false);
+  useEffect(() => {
+    if (!onStep) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== "j" && key !== "k") return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=true]"))
+        return;
+      event.preventDefault();
+      onStep(key === "j" ? 1 : -1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onStep]);
   const version = JSON.stringify([
     item.assessedAt,
     item.lastReviewed,
@@ -292,77 +318,114 @@ function PanelBody({
   const disabled = !canEdit;
   return (
     <div className="flex min-h-full flex-col">
-      <header className="px-5 pb-4 pt-5 pr-12">
-        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+      <header className="sticky top-0 z-10 border-b border-hairline bg-popover px-6 pt-4 pb-4 pr-14">
+        <div className="flex items-center gap-2 text-meta text-muted-foreground">
           <span className="font-mono">{item.code}</span>
           <span aria-hidden="true">·</span>
-          {groupName(item.groupCode)}
-        </p>
-        <SheetTitle className="mt-1 text-base font-semibold leading-snug">
+          <span className="truncate">{groupName(item.groupCode)}</span>
+          {onStep && position ? (
+            <span className="ml-auto flex items-center gap-1">
+              <span className="mr-1 tabular">
+                {position.index + 1} of {position.total}
+              </span>
+              <Tooltip
+                content={
+                  <>
+                    Previous capability <Kbd>K</Kbd>
+                  </>
+                }
+              >
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Previous capability"
+                  disabled={position.index === 0}
+                  onClick={() => onStep(-1)}
+                >
+                  <ChevronLeft />
+                </Button>
+              </Tooltip>
+              <Tooltip
+                content={
+                  <>
+                    Next capability <Kbd>J</Kbd>
+                  </>
+                }
+              >
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Next capability"
+                  disabled={position.index >= position.total - 1}
+                  onClick={() => onStep(1)}
+                >
+                  <ChevronRight />
+                </Button>
+              </Tooltip>
+            </span>
+          ) : null}
+        </div>
+        <SheetTitle className="mt-1.5 text-title font-semibold">
           {item.name}
         </SheetTitle>
-        <SheetDescription className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <SheetDescription className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
           <PillarDots keys={item.pillarKeys} />
           <ReviewBadge capability={item} now={now} />
         </SheetDescription>
       </header>
 
-      <section
-        aria-label="Maturity profile"
-        className="grid grid-cols-3 gap-px border-y bg-border"
-      >
-        <div className="bg-card px-5 py-3">
-          <p className="text-xs text-muted-foreground">Current</p>
-          <div className="mt-1.5">
-            <LevelChip
-              level={item.applicable ? item.currentLevel : null}
-              withName
-            />
+      <section aria-label="Maturity profile" className="px-6 pt-5 pb-1">
+        <dl className="grid grid-cols-3 gap-4">
+          <div>
+            <dt className="text-meta font-medium text-muted-foreground">
+              Current
+            </dt>
+            <dd className="mt-1 text-metric font-semibold tabular">
+              {item.applicable && item.currentLevel != null
+                ? item.currentLevel
+                : "—"}
+              <span className="ml-1.5 text-dense font-normal text-muted-foreground">
+                {item.applicable && item.currentLevel != null
+                  ? levelName(item.currentLevel)
+                  : "Not assessed"}
+              </span>
+            </dd>
           </div>
-        </div>
-        <div className="bg-card px-5 py-3">
-          <p className="text-xs text-muted-foreground">Target</p>
-          <div className="mt-1.5">
-            <LevelChip
-              level={item.applicable ? item.targetLevel : null}
-              withName
-            />
+          <div>
+            <dt className="text-meta font-medium text-muted-foreground">
+              Target
+            </dt>
+            <dd className="mt-1 text-metric font-semibold tabular">
+              {item.applicable && item.targetLevel != null
+                ? item.targetLevel
+                : "—"}
+              <span className="ml-1.5 text-dense font-normal text-muted-foreground">
+                {item.applicable && item.targetLevel != null
+                  ? levelName(item.targetLevel)
+                  : "Not set"}
+              </span>
+            </dd>
           </div>
-        </div>
-        <div className="bg-card px-5 py-3">
-          <p className="text-xs text-muted-foreground">Gap</p>
-          <p className="mt-1.5 text-[13px] tabular">
-            <GapValue value={gap(item)} />
-          </p>
-        </div>
-        <div className="col-span-3 bg-card px-5 pb-3 pt-2">
-          <MaturityTrack
-            current={item.applicable ? item.currentLevel : null}
-            target={item.applicable ? item.targetLevel : null}
-            showScale
-          />
-        </div>
+          <div>
+            <dt className="text-meta font-medium text-muted-foreground">Gap</dt>
+            <dd className="mt-1 text-metric tabular">
+              <GapValue value={gap(item)} />
+            </dd>
+          </div>
+        </dl>
+        <MaturityBar
+          className="mt-4"
+          current={item.applicable ? item.currentLevel : null}
+          target={item.applicable ? item.targetLevel : null}
+          scale
+        />
+        <MaturityLegend className="mt-2" />
       </section>
 
-      <Section
-        title="Assessment"
-        aside={
-          <button
-            type="button"
-            onClick={() => setShowLegend((value) => !value)}
-            className="text-xs text-link hover:underline"
-            aria-expanded={showLegend}
-          >
-            {showLegend ? "Hide level definitions" : "Level definitions"}
-          </button>
-        }
-      >
-        {showLegend ? (
-          <MaturityLegend className="mb-4 rounded-md border bg-muted/30 p-3 sm:grid-cols-1" />
-        ) : null}
+      <Section title="Assessment">
         <div className="grid grid-cols-2 gap-x-4 gap-y-3">
           <div>
-            <span className="mb-1 block text-xs text-muted-foreground">
+            <span className="mb-1.5 block text-meta font-medium text-muted-foreground">
               Current maturity
             </span>
             <RatingInput
@@ -374,7 +437,7 @@ function PanelBody({
             />
           </div>
           <div>
-            <span className="mb-1 block text-xs text-muted-foreground">
+            <span className="mb-1.5 block text-meta font-medium text-muted-foreground">
               Target maturity
             </span>
             <RatingInput
@@ -385,6 +448,11 @@ function PanelBody({
               size="md"
             />
           </div>
+          <LevelDefinition
+            current={item.applicable ? item.currentLevel : null}
+            target={item.applicable ? item.targetLevel : null}
+            levels={levels}
+          />
           <Field label="Confidence">
             <select
               value={item.confidence ?? ""}
@@ -429,7 +497,7 @@ function PanelBody({
               onCommit={(value) => onUpdate({ rationale: value })}
             />
           </Field>
-          <p className="col-span-2 text-xs text-muted-foreground">
+          <p className="col-span-2 text-meta text-muted-foreground">
             {item.assessedAt
               ? `Last assessed ${item.assessedAt.slice(0, 10)}${item.assessedByName ? ` by ${item.assessedByName}` : ""}.`
               : "Not assessed yet."}
@@ -491,7 +559,7 @@ function PanelBody({
             />
           </Field>
           <fieldset className="col-span-2">
-            <legend className="mb-1 text-xs text-muted-foreground">
+            <legend className="mb-1 text-meta font-medium text-muted-foreground">
               Pillars involved
             </legend>
             <div className="flex flex-wrap gap-4">
@@ -500,7 +568,7 @@ function PanelBody({
                 return (
                   <label
                     key={pillar.id}
-                    className="flex items-center gap-1.5 text-[13px]"
+                    className="flex items-center gap-1.5 text-dense"
                   >
                     <input
                       type="checkbox"
@@ -528,7 +596,7 @@ function PanelBody({
               })}
             </div>
           </fieldset>
-          <label className="col-span-2 flex items-center gap-2 text-[13px]">
+          <label className="col-span-2 flex items-center gap-2 text-dense">
             <input
               type="checkbox"
               checked={item.applicable}
@@ -550,15 +618,17 @@ function PanelBody({
         title={historical ? "Captured record history" : "Live record history"}
       >
         {visibleHistory == null ? (
-          <p className="text-xs text-muted-foreground">Loading history…</p>
+          <p className="text-dense text-muted-foreground">Loading history…</p>
         ) : visibleHistory.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No changes recorded.</p>
+          <p className="text-dense text-muted-foreground">
+            No changes recorded.
+          </p>
         ) : (
           <ol className="space-y-2">
             {visibleHistory.map((entry) => (
               <li
                 key={entry.id}
-                className="grid grid-cols-[88px_1fr] gap-3 text-xs"
+                className="grid grid-cols-[88px_1fr] gap-3 text-dense"
               >
                 <time
                   dateTime={entry.at}
@@ -579,5 +649,46 @@ function PanelBody({
         )}
       </Section>
     </div>
+  );
+}
+
+function LevelDefinition({
+  current,
+  target,
+  levels,
+}: {
+  current: number | null;
+  target: number | null;
+  levels: readonly { level: number; name: string; definition: string }[];
+}) {
+  const rows = [
+    { label: "Current", level: current },
+    { label: "Target", level: target },
+  ].filter((r) => r.level != null);
+  if (!rows.length) return null;
+  return (
+    <dl className="col-span-2 space-y-1.5 rounded-md bg-muted/60 px-3 py-2.5 text-dense">
+      {rows.map((r) => {
+        const entry = levels.find((l) => l.level === r.level);
+        return (
+          <div key={r.label} className="grid grid-cols-[4rem_1fr] gap-2">
+            <dt className="text-meta font-medium text-muted-foreground">
+              {r.label}
+            </dt>
+            <dd className="text-foreground">
+              <span className="font-medium">
+                {r.level} {entry?.name}
+              </span>
+              {entry?.definition ? (
+                <span className="text-muted-foreground">
+                  {" "}
+                  — {entry.definition}
+                </span>
+              ) : null}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }

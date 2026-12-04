@@ -1,4 +1,5 @@
 import { StatusBadge } from "@/components/analytics/stat";
+import { StatusDot } from "@/components/ui/badge";
 import { PillarTag } from "@/components/pillar-tag";
 import { parsePillar } from "@/lib/pillars";
 import {
@@ -37,21 +38,38 @@ export function ReviewBadge({
 }) {
   if (!capability.applicable)
     return (
-      <span className="text-xs text-muted-foreground">Not applicable</span>
+      <span className="text-meta text-muted-foreground">Not applicable</span>
     );
   const status = reviewStatus(capability, now);
   const age = ageLabel(capability.lastReviewed ?? capability.assessedAt, now);
+  const cls = "text-meta text-muted-foreground";
   if (status === "never")
-    return <StatusBadge tone="none">Not assessed</StatusBadge>;
+    return (
+      <StatusDot tone="muted" className={cls}>
+        Not assessed
+      </StatusDot>
+    );
   if (status === "overdue")
-    return <StatusBadge tone="bad">Overdue · {age}</StatusBadge>;
+    return (
+      <StatusDot tone="critical" className={cls}>
+        Overdue · {age}
+      </StatusDot>
+    );
   if (status === "due")
-    return <StatusBadge tone="warn">Due · {age}</StatusBadge>;
-  return <StatusBadge tone="good">{age}</StatusBadge>;
+    return (
+      <StatusDot tone="caution" className={cls}>
+        Due · {age}
+      </StatusDot>
+    );
+  return (
+    <StatusDot tone="positive" className={cls}>
+      {age}
+    </StatusDot>
+  );
 }
 
 export function GapValue({ value }: { value: number | null }) {
-  if (value == null) return <span className="text-muted-foreground">—</span>;
+  if (value == null) return <span className="text-subtle-foreground">—</span>;
   if (value <= 0)
     return (
       <span className="text-muted-foreground" title="Meets or exceeds target">
@@ -60,7 +78,7 @@ export function GapValue({ value }: { value: number | null }) {
     );
   return (
     <span
-      className="font-semibold"
+      className="font-semibold text-caution"
       title={`${value} level${value > 1 ? "s" : ""} below target`}
     >
       +{value}

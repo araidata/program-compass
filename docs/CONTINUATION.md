@@ -1,5 +1,9 @@
 # Continuation handoff
 
+## Cobalt UI modernization — Phase 3 checkpoint (2026-12-03)
+
+Aaron approved a staged modernization (light shell, Cobalt light default plus dark theme, domain navigation, Ctrl/⌘K palette, no synthetic-data notices) and asked to push to main when complete. Phase 3 (design system, shell, Overview, Capabilities) is implemented; required credential-free checks, 64 units and the full desktop suite (28 passed, 6 auth skips) pass. DESIGN_SYSTEM is the visual authority; PROJECT_STATUS records the exact checks and gaps. Phase 4 (migrate the other 11 pages and delete `.legacy-workspace` CSS page by page) and Phase 5 (QA at 1280/1440/1920/2560, axe, print) are not authorized until Aaron reviews Phase 3. Do not re-add demo notices; keep test-facing labels listed in the plan.
+
 ## Capability revision published and verified (2026-12-03)
 
 Aaron requested push to main after local acceptance, superseding the no-deployment boundary below. Application `56ad60a956ac57f3ff757f44cdd6ac7d49f603c2` was pushed; Vercel reports successful deployment at [the release](https://vercel.com/araidatas-projects/program-compass/4F7E5F4HgYJAskf48NgBExst8z4V), and the stable site serves 44 capabilities. Fresh read-only acceptance passes all 14 desktop routes, 9/7/19/5/4 grouping, original 30 IDs/person ownership/target-date preservation, seven intended rating resets, 60 reported KPIs, immutable 30-capability Acme capture and unchanged connected Acme 24-slot/five-scenario structure. Screenshots inspected; zero page errors/API writes. No production mutation fixtures or provider-log inspection. PROJECT_STATUS records exact boundaries. User spreadsheets/outputs/environment/source artifacts remain excluded/preserved. No unfinished publication task; next is organizational reassessment/mapping review.

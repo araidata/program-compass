@@ -1,37 +1,37 @@
 # Information architecture — implemented desktop application
 
-Reconciled 2026-12-02 against `src/lib/navigation.ts` and explicit route entry points. Scope: PROJECT_SCOPE; behavior: FUNCTIONAL_REQUIREMENTS; technical conventions: ARCHITECTURE. Supported desktop width is 1280 px and above.
+Reconciled 2026-12-03 against `src/lib/navigation.ts` and explicit route entry points. Scope: PROJECT_SCOPE; behavior: FUNCTIONAL_REQUIREMENTS; technical conventions: ARCHITECTURE. Supported desktop width is 1280 px and above.
 
 ## Sidebar destinations
 
-| Group              | Destination               | Route                    | Implemented purpose                                                                                                |
-| ------------------ | ------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| Entry              | Overview                  | `/`                      | Assessment-first task entry points and connected planning summaries                                                |
-| Entry              | How to use                | `/guide`                 | Workflow, illustrative example and glossary                                                                        |
-| 1. Assess          | Capabilities              | `/capabilities`          | 44 standard capabilities; maturity, coverage, risk, priority, planning decisions, components, ownership and cycles |
-| 1. Assess          | Framework Alignment       | `/compliance`            | Official hierarchy, separate requirement assessments, mappings and coverage/gap/trend/projection analytics         |
-| 2. Prioritize      | Business Context          | `/context`               | Profile, objectives/threats, readiness and dependency relationships                                                |
-| 2. Prioritize      | Responsibilities & issues | `/capabilities/planning` | Accountable responsibilities and lightweight planning deficiencies                                                 |
-| 3. Resources       | Workforce                 | `/workforce`             | People, positions, reporting hierarchy and ownership/worklists                                                     |
-| 3. Resources       | Workload & capacity       | `/workforce/planning`    | Sourced demand/capacity, assignments, skills, constraints and justification                                        |
-| 3. Resources       | Technology                | `/technology`            | Portfolio, coverage/utilization, lifecycle and investment alternatives                                             |
-| 4. Plan & fund     | Roadmap                   | `/roadmap`               | Linked initiatives, dependencies, expected uplift and timeline/list                                                |
-| 4. Plan & fund     | Five-year plan & funding  | `/roadmap/plan`          | Detailed three-year plan/directional years 4–5, scenarios, annual targets/budgets/costs and constraints            |
-| 5. Report & review | Reports                   | `/reports`               | Executive/management reports, narrative, source details, CSV and print                                             |
-| 5. Report & review | Data export & restore     | `/reports/data`          | Current Enterprise business export including captures, validated import preview and atomic restore                 |
-| Pinned             | Settings                  | `/settings`              | Organization/pillars/functions, accounts, preferences/history and versioned planning methods                       |
+| Group      | Destination               | Route                    | Implemented purpose                                                                                                |
+| ---------- | ------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Overview   | Overview                  | `/`                      | Executive position, deficiencies, plan, investment, staffing, trajectory, milestones and alignment                 |
+| Assessment | Capabilities              | `/capabilities`          | 44 standard capabilities; maturity, coverage, risk, priority, planning decisions, components, ownership and cycles |
+| Assessment | Framework Alignment       | `/compliance`            | Official hierarchy, separate requirement assessments, mappings and coverage/gap/trend/projection analytics         |
+| Assessment | Responsibilities & issues | `/capabilities/planning` | Accountable responsibilities and lightweight planning deficiencies                                                 |
+| Strategy   | Business Context          | `/context`               | Profile, objectives/threats, readiness and dependency relationships                                                |
+| Strategy   | Roadmap                   | `/roadmap`               | Linked initiatives, dependencies, expected uplift and timeline/list                                                |
+| Strategy   | Five-year plan & funding  | `/roadmap/plan`          | Detailed three-year plan/directional years 4–5, scenarios, annual targets/budgets/costs and constraints            |
+| Resources  | Workforce                 | `/workforce`             | People, positions, reporting hierarchy and ownership/worklists                                                     |
+| Resources  | Workload & capacity       | `/workforce/planning`    | Sourced demand/capacity, assignments, skills, constraints and justification                                        |
+| Resources  | Technology                | `/technology`            | Portfolio, coverage/utilization, lifecycle and investment alternatives                                             |
+| Reporting  | Reports                   | `/reports`               | Executive/management reports, narrative, source details, CSV and print                                             |
+| Reporting  | Data export & restore     | `/reports/data`          | Current Enterprise business export including captures, validated import preview and atomic restore                 |
+| Footer     | How to use                | `/guide`                 | Workflow, illustrative example and glossary                                                                        |
+| Footer     | Settings                  | `/settings`              | Organization/pillars/functions, accounts, preferences/history and versioned planning methods                       |
 
 All 14 destinations have explicit page implementations. A legacy generic placeholder route remains in the codebase but does not represent a missing sidebar workspace. Navigation metadata's phase/view labels describe original organization, not an active completion ledger.
 
 ## Compatibility and scope
 
-`/compliance` remains the compatible route labelled Framework Alignment. Standalone Risks & Findings is retired from navigation; `/risks` redirects to capability planning issues while preserving valid pillar/cycle scope. A new `/framework-alignment` URL is not required. Long labels wrap, related subworkspaces indent, and longest-path matching makes the selected nested destination exact.
+`/compliance` remains the compatible route labelled Framework Alignment. Standalone Risks & Findings is retired from navigation; `/risks` redirects to capability planning issues while preserving valid pillar/cycle scope. A new `/framework-alignment` URL is not required. Items are flat within domain groups, and longest-path matching makes the selected nested destination exact.
 
 Enterprise/SecOps/SA&E/GRC are global URL scopes over shared records. Pillar changes preserve other filters; scoped links carry captured-cycle selection. Historical modules use frozen data without falling back to current records. Data exchange explicitly operates on current Enterprise data plus all captures and clears cycle scope. Finance is labelled Enterprise scope to avoid fabricated pillar cost allocation.
 
 ## Workflow and presentation
 
-The Dark Shell + Light Workspace design uses navy navigation/top bar around bright analytical panels. Sapphire indicates primary actions; status and framework/pillar semantics remain distinct. Compact contextual guidance leaves the planning workspace prominent. Overview connects maturity, investment and delivery visuals with their source workspaces.
+The Cobalt design (2026-12-03; see DESIGN_SYSTEM) uses a light, quiet shell with an optional dark theme; one accent marks actions and selection, and status/pillar semantics remain distinct. Sidebar groups are by domain (Overview, Assessment, Strategy, Resources, Reporting) with How to use and Settings in the footer; routes and labels are unchanged. The top bar carries search (Ctrl/⌘K command palette over navigation and records), scope, planning cycle/capture and theme. Page guidance sits behind a "?" help button. Overview answers, top to bottom: program position, maturity by function, most significant deficiencies, the plan (Planning workflow), investment, staffing, trajectory, upcoming milestones, maturity by pillar (Enterprise) and indicative regulatory alignment. Largest gaps, strengths and distribution live in Capabilities → Analysis.
 
 `/roadmap/plan?view=builder&step=1&scenario=new` starts the six-step guide: definition, investment selection, delivery sequencing, funding, targets, then review/report. Existing scenarios resume through Continue guided plan. Every step saves explicitly using existing finance records; shared assessments/resources remain authoritative. Captured cycles expose the read-only plan rather than the editing guide. The detailed first three years and directional years four/five stay one planning horizon.
 

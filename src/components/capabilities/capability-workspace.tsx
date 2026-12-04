@@ -1,17 +1,14 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useRef, useState } from "react";
-import {
-  Check,
-  Download,
-  LoaderCircle,
-  Search,
-  TriangleAlert,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Download, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Meter, Stat, StatStrip } from "@/components/analytics/stat";
+import { Metric, MetricStrip, ProgressBar } from "@/components/ui/metric";
+import { InlineNotice, SaveIndicator } from "@/components/ui/states";
+import { Kbd } from "@/components/ui/kbd";
+import { notify } from "@/components/ui/toast";
 import { useScope } from "@/components/use-scope";
 import {
   gap,
@@ -27,13 +24,11 @@ import { useMethods } from "@/components/planning/method-provider";
 import { AssessmentView } from "./assessment-view";
 import { GapsView } from "./gaps-view";
 import { AnalysisView } from "./analysis-view";
-import { CardsView } from "./cards-view";
 import { CapabilityPanel, type FunctionGroup } from "./capability-panel";
 
 export const views = [
   { id: "assessment", label: "Assessment" },
-  { id: "cards", label: "Cards" },
-  { id: "gaps", label: "Targets and gaps" },
+  { id: "gaps", label: "Gaps & targets" },
   { id: "analysis", label: "Analysis" },
 ] as const;
 type ViewId = (typeof views)[number]["id"];
@@ -225,6 +220,11 @@ export function CapabilityWorkspace({
         return;
       }
       setSave({ state: "error", message: result.message });
+      notify({
+        title: "Change not saved",
+        description: `${result.message}. The previous value was restored.`,
+        type: "error",
+      });
     },
     [router],
   );
@@ -341,107 +341,159 @@ export function CapabilityWorkspace({
       view: view === "analysis" ? null : view,
     });
 
+  // Debounced search keeps typing responsive and the URL shareable.
+  const [draft, setDraft] = useState(query);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (draft === query) return;
+    const timer = window.setTimeout(() => setParams({ q: draft }), 200);
+    return () => window.clearTimeout(timer);
+  }, [draft, query, setParams]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey)
+        return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable=true], [role=dialog]",
+        )
+      )
+        return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const step = useCallback(
+    (delta: number) => {
+      if (!selectedId) return;
+      const index = visible.findIndex((item) => item.id === selectedId);
+      if (index < 0) return;
+      const next = visible[index + delta];
+      if (next) open(next.id);
+    },
+    [selectedId, visible, open],
+  );
+  const position = selectedId
+    ? visible.findIndex((item) => item.id === selectedId)
+    : -1;
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {items.some(
         (c) =>
           c.currentLevel !== null &&
           c.scaleVersion &&
           c.scaleVersion !== methodId,
       ) && (
-        <p className="rounded border p-3 text-xs text-muted-foreground">
-          Some observations retain an earlier method version. Current configured
-          labels do not re-assess those records; compare definitions in Settings
-          / Saved assumption and scale versions before interpreting ordinal
-          aggregates across versions. Captured cycles retain their own labels
-          and definitions.
-        </p>
+        <InlineNotice tone="caution">
+          Some observations use an earlier scale version; compare definitions in
+          Settings before interpreting averages across versions.
+        </InlineNotice>
       )}
-      <StatStrip>
-        <Stat
-          label="Assessed"
-          value={
-            <>
-              {summary.assessed}
-              <span className="text-sm font-normal text-muted-foreground">
-                {" "}
-                / {summary.applicable}
-              </span>
-            </>
-          }
-          detail={
-            summary.unassessed
-              ? `${summary.unassessed} not assessed`
-              : "All topics rated"
-          }
-          tone={summary.unassessed ? "warn" : "neutral"}
-          onSelect={() => toggleFilter("unassessed")}
-          active={filter === "unassessed"}
-        >
-          <Meter
+      <section
+        aria-label="Assessment summary"
+        className="rounded-lg border bg-card px-2"
+      >
+        <MetricStrip columns={6}>
+          <Metric
+            className="first:pl-3"
+            label="Assessed"
             value={summary.assessed}
-            max={summary.applicable}
-            label="Assessment coverage"
+            unit={`/ ${summary.applicable}`}
+            detail={
+              summary.unassessed
+                ? `${summary.unassessed} not assessed`
+                : "All rated"
+            }
+            onSelect={() => toggleFilter("unassessed")}
+            active={filter === "unassessed"}
+          >
+            <ProgressBar
+              value={summary.assessed}
+              max={summary.applicable}
+              label="Assessment coverage"
+            />
+          </Metric>
+          <Metric
+            className="first:pl-3"
+            label="Average maturity"
+            value={summary.averageCurrent?.toFixed(1) ?? "—"}
+            unit={
+              summary.averageTarget != null
+                ? `→ ${summary.averageTarget.toFixed(1)}`
+                : undefined
+            }
+            detail={
+              summary.averageTarget != null
+                ? "Current → target"
+                : "No targets set"
+            }
+            onSelect={() =>
+              setParams({
+                view: view === "analysis" ? null : "analysis",
+                filter: null,
+              })
+            }
+            active={view === "analysis"}
           />
-        </Stat>
-        <Stat
-          label="Average maturity"
-          value={summary.averageCurrent?.toFixed(1) ?? "—"}
-          unit="of 5"
-          detail={
-            summary.averageTarget != null
-              ? `Target ${summary.averageTarget.toFixed(1)}`
-              : "No targets set"
-          }
-          onSelect={() => setParams({ view: "analysis", filter: null })}
-          active={view === "analysis"}
-        />
-        <Stat
-          label="Below target"
-          value={summary.belowTarget}
-          detail={`${summary.levelsToClose} level${summary.levelsToClose === 1 ? "" : "s"} to close`}
-          tone={summary.belowTarget ? "bad" : "neutral"}
-          onSelect={() => toggleFilter("below")}
-          active={filter === "below"}
-        />
-        <Stat
-          label="High / Critical risk"
-          value={summary.highRisk}
-          detail={String(summary.highPriority) + " High / Critical priority"}
-        />
-        <Stat
-          label="Review due"
-          value={summary.reviewDue + summary.reviewOverdue}
-          detail={`${summary.reviewOverdue} overdue`}
-          tone={
-            summary.reviewOverdue
-              ? "bad"
-              : summary.reviewDue
-                ? "warn"
-                : "neutral"
-          }
-          onSelect={() => toggleFilter("review")}
-          active={filter === "review"}
-        />
-        <Stat
-          label="No accountable owner"
-          value={summary.noOwner}
-          detail={
-            summary.noTarget
-              ? `${summary.noTarget} without a target`
-              : "Every topic has a target"
-          }
-          tone={summary.noOwner ? "warn" : "neutral"}
-          onSelect={() => toggleFilter("no-owner")}
-          active={filter === "no-owner"}
-        />
-      </StatStrip>
+          <Metric
+            label="Below target"
+            value={summary.belowTarget}
+            detail={`${summary.levelsToClose} level${summary.levelsToClose === 1 ? "" : "s"} to close`}
+            onSelect={() => toggleFilter("below")}
+            active={filter === "below"}
+          />
+          <Metric
+            label="High / critical risk"
+            value={summary.highRisk}
+            detail={`${summary.highPriority} high / critical priority`}
+          />
+          <Metric
+            label="Review due"
+            value={summary.reviewDue + summary.reviewOverdue}
+            detail={`${summary.reviewOverdue} overdue`}
+            onSelect={() => toggleFilter("review")}
+            active={filter === "review"}
+          />
+          <Metric
+            label="No owner"
+            value={summary.noOwner}
+            detail={
+              summary.noTarget
+                ? `${summary.noTarget} without a target`
+                : "Every capability has a target"
+            }
+            onSelect={() => toggleFilter("no-owner")}
+            active={filter === "no-owner"}
+          />
+        </MetricStrip>
+      </section>
 
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div
           role="tablist"
           aria-label="Capability views"
-          className="relative flex gap-5 overflow-x-auto"
+          className="inline-flex h-8 items-center gap-0.5 rounded-md bg-muted p-0.5"
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+            event.preventDefault();
+            const index = views.findIndex((v) => v.id === view);
+            const next =
+              views[
+                (index + (event.key === "ArrowRight" ? 1 : -1) + views.length) %
+                  views.length
+              ];
+            setParams({ view: next.id === "assessment" ? null : next.id });
+            (
+              event.currentTarget.querySelectorAll("button")[
+                views.indexOf(next)
+              ] as HTMLButtonElement
+            )?.focus();
+          }}
         >
           {views.map((entry) => (
             <button
@@ -449,22 +501,115 @@ export function CapabilityWorkspace({
               type="button"
               role="tab"
               aria-selected={view === entry.id}
+              tabIndex={view === entry.id ? 0 : -1}
               onClick={() =>
                 setParams({ view: entry.id === "assessment" ? null : entry.id })
               }
               className={cn(
-                "-mb-px whitespace-nowrap border-b-2 pb-2 text-[13px] font-medium transition-colors",
-                view === entry.id
-                  ? "border-foreground text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
+                "flex h-full items-center rounded-[5px] px-3 text-dense font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
+                view === entry.id &&
+                  "bg-card text-foreground shadow-[0_0_0_1px_var(--border),0_1px_2px_rgb(0_0_0/0.04)]",
               )}
             >
               {entry.label}
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-3 pb-1.5">
-          <SaveIndicator save={save} />
+        {view !== "analysis" ? (
+          <>
+            <label className="relative">
+              <span className="sr-only">Search capabilities</span>
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-subtle-foreground"
+              />
+              <input
+                ref={searchRef}
+                type="search"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && draft) {
+                    event.preventDefault();
+                    setDraft("");
+                  }
+                }}
+                placeholder="Search capabilities"
+                className="h-8 w-56 rounded-md border border-input bg-card pr-8 pl-8 text-dense outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+              />
+              {!draft ? (
+                <Kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">
+                  /
+                </Kbd>
+              ) : null}
+            </label>
+            <label className="sr-only" htmlFor="group-filter">
+              Group
+            </label>
+            <select
+              id="group-filter"
+              value={group}
+              onChange={(event) => setParams({ group: event.target.value })}
+              className="h-8 rounded-md border border-input bg-card px-2 text-dense text-foreground"
+            >
+              <option value="">All groups</option>
+              {displayGroups.map((entry) => (
+                <option key={entry.code} value={entry.code}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
+            <label className="sr-only" htmlFor="status-filter">
+              Status filter
+            </label>
+            <select
+              id="status-filter"
+              value={filter}
+              onChange={(event) =>
+                setParams({
+                  filter:
+                    event.target.value === "all" ? null : event.target.value,
+                })
+              }
+              className={cn(
+                "h-8 rounded-md border bg-card px-2 text-dense",
+                filter === "all"
+                  ? "border-input text-foreground"
+                  : "border-primary/40 bg-selected text-foreground",
+              )}
+            >
+              {quickFilters.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.id === "all" ? "All statuses" : entry.label}
+                </option>
+              ))}
+            </select>
+            {filter !== "all" || group || query ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft("");
+                  setParams({ filter: null, group: null, q: null });
+                }}
+                className="h-8 rounded-md px-2 text-dense text-link hover:bg-hover"
+              >
+                Clear
+              </button>
+            ) : null}
+            <span className="text-dense text-muted-foreground tabular">
+              {visible.length} of {scoped.length} topics
+            </span>
+          </>
+        ) : null}
+        <div className="ml-auto flex items-center gap-3">
+          <SaveIndicator
+            state={save.state}
+            message={
+              save.state === "error"
+                ? `${save.message}. The change was not kept.`
+                : undefined
+            }
+          />
           <Button variant="outline" size="sm" onClick={exportCsv}>
             <Download aria-hidden="true" />
             Export CSV
@@ -472,77 +617,12 @@ export function CapabilityWorkspace({
         </div>
       </div>
 
-      {view !== "analysis" ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="relative">
-            <span className="sr-only">Search capabilities</span>
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-            />
-            <input
-              type="search"
-              defaultValue={query}
-              onChange={(event) => setParams({ q: event.target.value })}
-              placeholder="Search capabilities"
-              className="h-8 w-60 rounded-md border bg-card pl-8 pr-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          </label>
-          <label className="sr-only" htmlFor="group-filter">
-            Group
-          </label>
-          <select
-            id="group-filter"
-            value={group}
-            onChange={(event) => setParams({ group: event.target.value })}
-            className="h-8 rounded-md border bg-card px-2 text-[13px]"
-          >
-            <option value="">All groups</option>
-            {displayGroups.map((entry) => (
-              <option key={entry.code} value={entry.code}>
-                {entry.name}
-              </option>
-            ))}
-          </select>
-          {true ? (
-            <div
-              role="group"
-              aria-label="Quick filters"
-              className="flex flex-wrap gap-1"
-            >
-              {quickFilters.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  aria-pressed={filter === entry.id}
-                  onClick={() =>
-                    setParams({ filter: entry.id === "all" ? null : entry.id })
-                  }
-                  className={cn(
-                    "h-7 rounded-full border px-2.5 text-xs font-medium transition-colors",
-                    filter === entry.id
-                      ? "border-transparent bg-primary text-primary-foreground"
-                      : "bg-card text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {entry.label}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <span className="ml-auto text-xs text-muted-foreground tabular">
-            {visible.length} of {scoped.length} topics
-          </span>
-        </div>
-      ) : null}
-
-      {view === "cards" ? (
-        <CardsView items={visible} onOpen={(id) => setParams({ topic: id })} />
-      ) : view === "assessment" ? (
+      {view === "assessment" ? (
         <AssessmentView
           items={visible}
           canEdit={canEdit}
           now={now}
+          selectedId={selectedId}
           onOpen={open}
           onUpdate={update}
         />
@@ -555,28 +635,29 @@ export function CapabilityWorkspace({
       ) : null}
 
       {archived.length > 0 && (
-        <details className="rounded border bg-card p-3 text-xs">
-          <summary className="cursor-pointer">
+        <details className="rounded-lg border bg-card px-4 py-3 text-dense">
+          <summary className="cursor-pointer font-medium text-foreground">
             Preserved legacy records ({archived.length})
           </summary>
           <p className="my-2 text-muted-foreground">
             These retired catalogue records retain their history and
             relationships. They are excluded from current assessment totals.
-            Review their links in the connected planning and framework
-            workspaces.
           </p>
-          {archived
-            .filter((c) => !scope || c.pillarKeys.includes(scope.id))
-            .map((c) => (
-              <button
-                type="button"
-                key={c.id}
-                className="block text-link underline"
-                onClick={() => open(c.id)}
-              >
-                {c.name}
-              </button>
-            ))}
+          <ul className="space-y-1">
+            {archived
+              .filter((c) => !scope || c.pillarKeys.includes(scope.id))
+              .map((c) => (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    className="text-link hover:underline"
+                    onClick={() => open(c.id)}
+                  >
+                    {c.name}
+                  </button>
+                </li>
+              ))}
+          </ul>
         </details>
       )}
       <CapabilityPanel
@@ -587,36 +668,11 @@ export function CapabilityWorkspace({
         now={now}
         onClose={() => open(null)}
         onUpdate={update}
+        onStep={step}
+        position={
+          position >= 0 ? { index: position, total: visible.length } : null
+        }
       />
     </div>
-  );
-}
-
-function SaveIndicator({ save }: { save: SaveState }) {
-  return (
-    <span
-      role="status"
-      aria-live="polite"
-      className="flex items-center gap-1.5 text-xs text-muted-foreground"
-    >
-      {save.state === "saving" ? (
-        <>
-          <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
-          Saving
-        </>
-      ) : null}
-      {save.state === "saved" ? (
-        <>
-          <Check aria-hidden="true" className="size-3.5 text-status-good" />
-          All changes saved
-        </>
-      ) : null}
-      {save.state === "error" ? (
-        <span className="flex items-center gap-1.5 text-destructive">
-          <TriangleAlert aria-hidden="true" className="size-3.5" />
-          {save.message}. The change was not kept.
-        </span>
-      ) : null}
-    </span>
   );
 }

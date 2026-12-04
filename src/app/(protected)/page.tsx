@@ -1,71 +1,101 @@
-import { OverviewPlanning } from "@/components/planning/overview-planning";
-import { PlanningStart } from "@/components/planning/planning-start";
-import { DecisionOverview } from "@/components/planning/decision-overview";
-import { db } from "@/lib/server/db";
-import { captureDataset } from "@/lib/server/snapshots";
-import { readPageCycle } from "@/lib/server/snapshots";
-import { MethodProvider } from "@/components/planning/method-provider";
-import { DemoNotice } from "@/components/demo-notice";
+import { Suspense } from "react";
+import { OverviewSkeleton } from "@/components/overview/overview-skeleton";
 import Link from "next/link";
-import { parsePillar, pillars, withScope, PILLAR_PARAM } from "@/lib/pillars";
-import { PageHeader } from "@/components/page-header";
-import { Meter, Panel, Stat, StatStrip } from "@/components/analytics/stat";
+import { db } from "@/lib/server/db";
+import { captureDataset, readPageCycle } from "@/lib/server/snapshots";
+import { MethodProvider } from "@/components/planning/method-provider";
 import {
-  DistributionChart,
-  GroupProfile,
-  TopicList,
-} from "@/components/analytics/capability-charts";
-import { StatusBadge } from "@/components/analytics/stat";
+  parsePillar,
+  pillars,
+  withScope,
+  withCycle,
+  PILLAR_PARAM,
+} from "@/lib/pillars";
+import { PageHeader } from "@/components/page-header";
 import { requirePage } from "@/lib/server/access";
-import { hasDemoData, loadCapabilities } from "@/lib/server/capabilities";
+import { loadCapabilities } from "@/lib/server/capabilities";
 import { SchemaPending } from "@/components/schema-pending";
+import { Section } from "@/components/ui/section";
+import { Metric, MetricStrip, ProgressBar } from "@/components/ui/metric";
+import { EmptyState } from "@/components/ui/states";
+import { MaturityBar } from "@/components/analytics/visuals";
+import {
+  buildPresentation,
+  readableDate,
+} from "@/lib/domain/report-presentation";
+import { alignmentSummary } from "@/lib/domain/alignment";
+import {
+  AlignmentTable,
+  DeficiencyList,
+  GroupMaturity,
+  InvestmentOutlook,
+  MilestoneList,
+  RoadmapStrip,
+  StaffingOutlook,
+  TrajectoryOutlook,
+  type AlignmentRow,
+  type Deficiency,
+  type Milestone,
+} from "@/components/overview/overview-sections";
 import {
   byGroup,
   byPillar,
-  deficiencies,
-  distribution,
   gap,
-  indicatorStatus,
   reviewStatus,
-  strengths,
   summarize,
-  weaknesses,
   type CapabilityView,
 } from "@/lib/domain/capabilities";
 
-type Attention = { item: CapabilityView; reason: string; tone: "bad" | "warn" };
+const HIGH = new Set(["High", "Critical"]);
 
-function attention(items: CapabilityView[], now: Date): Attention[] {
-  const list: Attention[] = [];
+/** Existing "needs attention" ranking: deficient first, then overdue, unrated, unowned. */
+function attention(items: CapabilityView[], now: Date): Deficiency[] {
+  const list: (Deficiency & { rank: number; weight: number })[] = [];
   for (const item of items) {
     if (!item.applicable) continue;
-    const failing = item.indicators.filter(
-      (kpi) => indicatorStatus(kpi) === "fail",
-    ).length;
     const review = reviewStatus(item, now);
     const itemGap = gap(item) ?? 0;
+    const exposure = HIGH.has(item.riskExposure ?? "") ? 1 : 0;
     if (item.currentLevel != null && item.currentLevel <= 2 && itemGap > 0)
       list.push({
         item,
-        reason: `Level ${item.currentLevel}, ${itemGap} below target`,
-        tone: "bad",
-      });
-    else if (failing > 0)
-      list.push({
-        item,
-        reason: `${failing} KPI${failing === 1 ? "" : "s"} failing`,
-        tone: "bad",
+        reason: `Level ${item.currentLevel} · ${itemGap} below target`,
+        tone: "critical",
+        rank: 0,
+        weight: -(itemGap * 2 + exposure),
       });
     else if (review === "overdue")
-      list.push({ item, reason: "Review overdue", tone: "bad" });
+      list.push({
+        item,
+        reason: "Review overdue",
+        tone: "critical",
+        rank: 1,
+        weight: 0,
+      });
     else if (item.currentLevel == null)
-      list.push({ item, reason: "Not assessed", tone: "warn" });
+      list.push({
+        item,
+        reason: "Not assessed",
+        tone: "caution",
+        rank: 2,
+        weight: 0,
+      });
     else if (!item.ownerPersonId && !item.accountableFunctionId)
-      list.push({ item, reason: "No accountable owner", tone: "warn" });
+      list.push({
+        item,
+        reason: "No accountable owner",
+        tone: "caution",
+        rank: 3,
+        weight: 0,
+      });
   }
-  const rank = (entry: Attention) => (entry.tone === "bad" ? 0 : 1);
   return list
-    .sort((a, b) => rank(a) - rank(b) || a.item.code.localeCompare(b.item.code))
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        a.weight - b.weight ||
+        a.item.code.localeCompare(b.item.code),
+    )
     .slice(0, 8);
 }
 
@@ -75,6 +105,18 @@ export default async function Overview({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requirePage();
+  return (
+    <Suspense fallback={<OverviewSkeleton />}>
+      <OverviewContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function OverviewContent({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const search = await searchParams;
   const cycle = await readPageCycle(
     typeof search.cycle === "string" ? search.cycle : undefined,
@@ -83,12 +125,7 @@ export default async function Overview({
   const scope = parsePillar(typeof raw === "string" ? raw : null);
   const now = cycle ? cycle.createdAt : new Date();
   const loaded = cycle ? cycle.capabilities : await loadCapabilities();
-  const synthetic = cycle
-    ? cycle.capabilities.some(
-        (c) => c.rationale === "Synthetic development rating.",
-      )
-    : loaded != null && (await hasDemoData());
-  const planningData = cycle
+  const data = cycle
     ? cycle.dataset
     : loaded
       ? await db().$transaction((tx) => captureDataset(tx), {
@@ -102,232 +139,377 @@ export default async function Overview({
     ? all.filter((item) => item.pillarKeys.includes(scope.id))
     : all;
   const summary = summarize(items, now);
-  const base = withScope(
-    cycle ? `/capabilities?cycle=${cycle.id}` : "/capabilities",
-    scope,
+  const href = (path: string) =>
+    withCycle(withScope(path, scope), cycle?.id ?? null);
+  const capabilities = (query = "") =>
+    href(`/capabilities${query ? `?${query}` : ""}`);
+  const highExposure = items.filter(
+    (i) => i.applicable && HIGH.has(i.riskExposure ?? ""),
+  ).length;
+
+  const scenario = data?.finance?.rows.find(
+    (r) => r.kind === "scenario" && r.values.active,
   );
-  const join = base.includes("?") ? "&" : "?";
-  const to = (query: string) => `${base}${join}${query}`;
-  const link = { href: (item: CapabilityView) => to(`topic=${item.id}`) };
-  const deficient = deficiencies(items);
-  const watch = attention(items, now);
+  const model = data
+    ? buildPresentation(data, {
+        scope: scope?.id ?? null,
+        pack: "executive",
+        year: data.methods.values.planStartYear,
+        scenarioId: scenario?.id ?? null,
+      })
+    : null;
+
+  const horizon = new Date(now.getTime() + 180 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const today = now.toISOString().slice(0, 10);
+  const milestones: Milestone[] = [
+    ...items
+      .filter(
+        (i) =>
+          i.targetDate &&
+          i.targetDate.slice(0, 10) >= today &&
+          i.targetDate.slice(0, 10) <= horizon,
+      )
+      .map((i) => ({
+        date: i.targetDate!.slice(0, 10),
+        label: `${i.code} ${i.name}`,
+        detail: `Capability target date · target level ${i.targetLevel ?? "not set"}`,
+        href: capabilities(`topic=${i.id}`),
+      })),
+    ...(model?.priorities ?? [])
+      .filter(
+        (p) =>
+          p.end && p.end.slice(0, 10) >= today && p.end.slice(0, 10) <= horizon,
+      )
+      .map((p) => ({
+        date: p.end!.slice(0, 10),
+        label: p.title,
+        detail: `Initiative end · ${p.owner}`,
+        href: href(p.href),
+      })),
+  ]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, 6);
+
+  const ids = new Set(items.map((c) => c.id));
+  const alignment: AlignmentRow[] =
+    data?.alignment?.frameworks.map((f) => {
+      const source = data.alignment!;
+      const filtered = {
+        ...source,
+        requirements: scope
+          ? source.requirements.filter((r) =>
+              r.values.capabilityIds.some((id) => ids.has(id)),
+            )
+          : source.requirements,
+      };
+      const s = alignmentSummary(
+        filtered,
+        data.capabilities,
+        data.methods,
+        f.id,
+        source.requirements,
+      );
+      return {
+        id: f.id,
+        name: `${f.name} ${f.version}`,
+        covered: s.covered,
+        applicable: s.applicable,
+        unknown: s.unknown,
+        unmapped: s.unmapped,
+        href: href(`/compliance?framework=${f.id}`),
+      };
+    }) ?? [];
+
+  const name = data?.assessmentName ?? null;
+  const meta = [
+    name,
+    cycle
+      ? `Captured cycle · ${readableDate(cycle.createdAt.toISOString())}`
+      : "Current assessment",
+    `${summary.assessed} of ${summary.applicable} capabilities assessed`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const content = (
-    <div className="space-y-4">
+    <div className="mx-auto max-w-[1600px]">
       <PageHeader
         title="Overview"
-        description="Capability priorities, investment choices and the path to a stronger security program."
+        meta={meta}
+        actions={
+          <>
+            <Link
+              href={href("/reports")}
+              className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
+            >
+              Board brief
+            </Link>
+            {cycle ? null : (
+              <Link
+                href={href("/roadmap/plan?view=builder&step=1&scenario=new")}
+                className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
+              >
+                Create three-year plan
+              </Link>
+            )}
+            <Link
+              href={capabilities()}
+              className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-dense font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
+            >
+              Assess capabilities
+            </Link>
+          </>
+        }
       />
 
-      <PlanningStart />
-      {synthetic ? <DemoNotice /> : null}
       {loaded == null ? (
         <SchemaPending />
       ) : summary.assessed === 0 ? (
-        <section className="rounded-md border bg-card px-4 py-6">
-          <h2>No assessments recorded yet</h2>
-          <p className="mt-1 max-w-2xl text-muted-foreground">
-            Rate current and target maturity for each topic to see posture, gaps
-            and KPI performance here. Figures are never estimated.
-          </p>
-          <Link
-            href={base}
-            className="mt-3 inline-block text-[13px] font-medium text-link hover:underline"
-          >
-            Start the assessment in Capabilities
-          </Link>
-        </section>
+        <EmptyState
+          className="rounded-lg border bg-card"
+          title="No assessments recorded yet"
+          description="Rate current and target maturity for each capability to see position, gaps and the plan here. Figures are never estimated."
+          action={
+            <Link
+              href={capabilities()}
+              className="text-dense font-medium text-link hover:underline"
+            >
+              Start the assessment in Capabilities
+            </Link>
+          }
+        />
       ) : (
-        <>
-          <StatStrip>
-            <Stat
-              label="Average maturity"
-              value={summary.averageCurrent?.toFixed(1) ?? "—"}
-              unit="of 5"
-              detail={
-                summary.averageTarget != null
-                  ? `Target ${summary.averageTarget.toFixed(1)}`
-                  : "No targets set"
-              }
-              href={to("view=analysis")}
-            />
-            <Stat
-              label="Assessed"
-              value={
-                <>
-                  {summary.assessed}
-                  <span className="text-sm font-normal text-muted-foreground">
-                    {" "}
-                    / {summary.applicable}
-                  </span>
-                </>
-              }
-              detail={
-                summary.unassessed
-                  ? `${summary.unassessed} not assessed`
-                  : "All topics rated"
-              }
-              tone={summary.unassessed ? "warn" : "neutral"}
-              href={to("filter=unassessed")}
-            >
-              <Meter
+        <div className="space-y-10">
+          <section
+            aria-label="Program position"
+            className="rounded-lg border bg-card px-5"
+          >
+            <MetricStrip columns={4}>
+              <Metric
+                label="Program maturity"
+                value={summary.averageCurrent?.toFixed(1) ?? "—"}
+                unit={
+                  summary.averageTarget != null
+                    ? `→ ${summary.averageTarget.toFixed(1)} target`
+                    : "no targets set"
+                }
+                href={capabilities("view=analysis")}
+              >
+                <MaturityBar
+                  current={summary.averageCurrent}
+                  target={summary.averageTarget}
+                  size="sm"
+                />
+              </Metric>
+              <Metric
+                label="Assessed"
                 value={summary.assessed}
-                max={summary.applicable}
-                label="Assessment coverage"
+                unit={`of ${summary.applicable}`}
+                detail={
+                  summary.unassessed
+                    ? `${summary.unassessed} not yet assessed`
+                    : "All capabilities rated"
+                }
+                href={capabilities("filter=unassessed")}
+              >
+                <ProgressBar
+                  value={summary.assessed}
+                  max={summary.applicable}
+                  label="Assessment coverage"
+                />
+              </Metric>
+              <Metric
+                label="Below target"
+                value={summary.belowTarget}
+                unit="capabilities"
+                detail={`${summary.levelsToClose} maturity levels to close`}
+                href={capabilities("view=gaps&filter=below")}
               />
-            </Stat>
-            <Stat
-              label="Below target"
-              value={summary.belowTarget}
-              detail={`${summary.levelsToClose} levels to close`}
-              tone={summary.belowTarget ? "bad" : "neutral"}
-              href={to("view=gaps&filter=below")}
-            />
-            <Stat
-              label="Deficiencies"
-              value={deficient.length}
-              detail="Assessed at level 0, 1 or 2"
-              tone={deficient.length ? "bad" : "neutral"}
-              href={to("view=analysis")}
-            />
-            <Stat
-              label="KPIs passing"
-              value={
-                <>
-                  {summary.indicators.pass}
-                  <span className="text-sm font-normal text-muted-foreground">
-                    {" "}
-                    / {summary.indicators.total}
-                  </span>
-                </>
-              }
-              detail={`${summary.indicators.fail} fail · ${summary.indicators.atRisk} at risk · ${summary.indicators.missing} no data`}
-              tone={
-                summary.indicators.fail
-                  ? "bad"
-                  : summary.indicators.atRisk
-                    ? "warn"
-                    : "neutral"
-              }
-              href={withScope(
-                `/reports?pack=management${cycle ? `&cycle=${cycle.id}` : ""}#report-kpis`,
-                scope,
-              )}
-            />
-            <Stat
-              label="Review due"
-              value={summary.reviewDue + summary.reviewOverdue}
-              detail={`${summary.reviewOverdue} overdue`}
-              tone={
-                summary.reviewOverdue
-                  ? "bad"
-                  : summary.reviewDue
-                    ? "warn"
-                    : "neutral"
-              }
-              href={to("filter=review")}
-            />
-          </StatStrip>
+              <Metric
+                label="High or critical exposure"
+                value={highExposure}
+                unit="capabilities"
+                detail={`${summary.reviewOverdue} reviews overdue · ${summary.noOwner} without owner`}
+                href={capabilities("view=gaps")}
+              />
+            </MetricStrip>
+          </section>
 
-          {planningData && (
-            <DecisionOverview data={planningData} scope={scope?.id ?? null} />
-          )}
-
-          <div className="grid gap-4 xl:grid-cols-5">
-            <Panel
+          <div className="grid gap-8 min-[1440px]:grid-cols-5">
+            <Section
               title="Maturity by group"
-              description="Average current against target. Select a weakest topic to open it."
-              className="xl:col-span-3"
+              description="Average current against target per function. Select a function to review it."
+              className="min-[1440px]:col-span-3"
+              surface
+              bodyClassName="px-5 py-4"
             >
-              <GroupProfile groups={byGroup(items)} link={link} />
-            </Panel>
-            <Panel
-              title="Needs attention"
-              description="Deficient, failing, overdue, unrated or unowned topics."
-              className="xl:col-span-2"
+              <GroupMaturity
+                groups={byGroup(items)}
+                href={(g) => capabilities(`group=${g.key}`)}
+              />
+            </Section>
+            <Section
+              title="Most significant deficiencies"
+              description="Ranked by deficiency, gap and exposure."
+              className="min-[1440px]:col-span-2"
+              actions={
+                <Link
+                  href={capabilities("view=gaps")}
+                  className="text-link hover:underline"
+                >
+                  All gaps
+                </Link>
+              }
+              surface
+              bodyClassName="px-5 py-2"
             >
-              {watch.length === 0 ? (
-                <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-                  Nothing needs attention.
-                </p>
-              ) : (
-                <ul className="divide-y">
-                  {watch.map(({ item, reason, tone }) => (
-                    <li
-                      key={item.id}
-                      className="flex items-center justify-between gap-3 px-4 py-2"
-                    >
-                      <Link
-                        href={link.href(item)}
-                        className="flex min-w-0 items-baseline gap-2 text-[13px] hover:underline"
-                      >
-                        <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                          {item.code}
-                        </span>
-                        <span className="truncate">{item.name}</span>
-                      </Link>
-                      <StatusBadge tone={tone}>{reason}</StatusBadge>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Panel>
+              <DeficiencyList
+                entries={attention(items, now)}
+                href={(item) => capabilities(`topic=${item.id}`)}
+              />
+            </Section>
           </div>
+
+          {model && data ? (
+            <>
+              <Section
+                title="Planning workflow"
+                description={
+                  model.threeYearGaps.length
+                    ? `What the plan does about it · ${model.threeYearGaps.length} capabilit${model.threeYearGaps.length === 1 ? "y remains" : "ies remain"} below target after year three of the plan.`
+                    : "What the plan does about it · initiatives scheduled over the next three years."
+                }
+                actions={
+                  <Link
+                    href={href("/roadmap")}
+                    className="text-link hover:underline"
+                  >
+                    Open roadmap
+                  </Link>
+                }
+                surface
+                bodyClassName="px-5 py-4"
+              >
+                <RoadmapStrip model={model} href={href} />
+              </Section>
+
+              <div className="grid gap-8 xl:grid-cols-2">
+                <Section
+                  title="Investment"
+                  description={
+                    model.hasCosts
+                      ? `${model.title} · baseline and incremental, ${model.currency}`
+                      : "Five-year funding outlook"
+                  }
+                  actions={
+                    <Link
+                      href={href("/roadmap/plan")}
+                      className="text-link hover:underline"
+                    >
+                      Funding plan
+                    </Link>
+                  }
+                  surface
+                  bodyClassName="px-5 py-4"
+                >
+                  <InvestmentOutlook model={model} />
+                </Section>
+                <Section
+                  title="Staffing"
+                  description="Authorized positions and proposed additions by start year"
+                  actions={
+                    <Link
+                      href={href("/workforce")}
+                      className="text-link hover:underline"
+                    >
+                      Workforce
+                    </Link>
+                  }
+                  surface
+                  bodyClassName="px-5 py-4"
+                >
+                  <StaffingOutlook
+                    workforce={data.workforce}
+                    scopeKey={scope?.id ?? null}
+                    startYear={model.startYear}
+                  />
+                </Section>
+              </div>
+
+              <div className="grid gap-8 min-[1440px]:grid-cols-5">
+                <Section
+                  title="Maturity trajectory"
+                  description="Are we progressing toward target?"
+                  className="min-[1440px]:col-span-3"
+                  surface
+                  bodyClassName="px-5 py-4"
+                >
+                  <TrajectoryOutlook model={model} />
+                </Section>
+                <Section
+                  title="Upcoming milestones"
+                  description="Next 180 days"
+                  className="min-[1440px]:col-span-2"
+                  surface
+                  bodyClassName="px-5 py-2"
+                >
+                  <MilestoneList items={milestones} />
+                </Section>
+              </div>
+            </>
+          ) : (
+            <Section
+              title="Planning workflow"
+              surface
+              bodyClassName="px-5 py-4"
+            >
+              <p className="text-dense text-muted-foreground">
+                This cycle did not capture the connected planning modules. Live
+                data was not substituted.
+              </p>
+            </Section>
+          )}
 
           {scope ? null : (
-            <Panel
+            <Section
               title="Maturity by pillar"
-              description="Shared topics count once in each pillar they involve."
+              description="Shared capabilities count once in each pillar they involve."
+              surface
+              bodyClassName="px-5 py-4"
             >
-              <GroupProfile
+              <GroupMaturity
                 groups={byPillar(
                   items,
-                  pillars.map((pillar) => ({
-                    key: pillar.id,
-                    name: pillar.name,
-                  })),
+                  pillars.map((p) => ({ key: p.id, name: p.name })),
                 )}
-                link={link}
+                href={(g) =>
+                  withCycle(
+                    withScope(
+                      "/capabilities",
+                      pillars.find((p) => p.id === g.key) ?? null,
+                    ),
+                    cycle?.id ?? null,
+                  )
+                }
                 pillarLabels
               />
-            </Panel>
+            </Section>
           )}
 
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Panel title="Largest gaps" description="Furthest below target.">
-              <TopicList
-                items={weaknesses(items)}
-                link={link}
-                metric="gap"
-                empty="No topic is below target."
-              />
-            </Panel>
-            <Panel
-              title="Strengths"
-              description="At or above target, strongest first."
+          {alignment.length ? (
+            <Section
+              title="Regulatory alignment"
+              description="Indicative coverage from capability mappings. This is not verified compliance."
+              surface
+              bodyClassName="px-5 py-2"
             >
-              <TopicList
-                items={strengths(items)}
-                link={link}
-                metric="level"
-                empty="No topic meets its target yet."
-              />
-            </Panel>
-            <Panel
-              title="Distribution"
-              description="Topics per maturity level."
-            >
-              <DistributionChart distribution={distribution(items)} />
-            </Panel>
-          </div>
-        </>
+              <AlignmentTable rows={alignment} />
+            </Section>
+          ) : null}
+        </div>
       )}
-
-      <OverviewPlanning
-        data={planningData}
-        scope={scope}
-        cycleId={cycle?.id ?? null}
-      />
     </div>
   );
   return cycle ? (

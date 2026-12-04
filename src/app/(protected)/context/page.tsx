@@ -9,7 +9,6 @@ import { ContextWorkspace } from "@/components/context/context-workspace";
 import { requirePage } from "@/lib/server/access";
 import { loadContext } from "@/lib/server/context";
 import { loadCapabilities, hasDemoData } from "@/lib/server/capabilities";
-import { DemoNotice } from "@/components/demo-notice";
 import { permits } from "@/lib/permissions";
 export const metadata = { title: "Business Context" };
 export default async function ContextPage({
@@ -34,7 +33,6 @@ export default async function ContextPage({
         title="Business Context"
         description="Connect organizational priorities and business threats to capability improvement decisions."
       />
-      {synthetic && <DemoNotice />}
       {cycle && !cycle.dataset ? (
         <HistoricalUnavailable />
       ) : data && capabilities ? (

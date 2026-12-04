@@ -47,19 +47,10 @@ export const navigationGroups: readonly NavGroup[] = [
         phase: 2,
         views: ["Summary", "Attention"],
       },
-      {
-        title: "How to use",
-        href: "/guide",
-        icon: BookOpen,
-        description:
-          "Where to start, how the workflow connects, and what the planning numbers mean.",
-        phase: 5,
-        views: ["Workflow", "Worked example", "Definitions"],
-      },
     ],
   },
   {
-    label: "1. Assess",
+    label: "Assessment",
     items: [
       {
         title: "Capabilities",
@@ -79,20 +70,6 @@ export const navigationGroups: readonly NavGroup[] = [
         phase: 2,
         views: ["Coverage", "Requirements", "Mappings"],
       },
-    ],
-  },
-  {
-    label: "2. Prioritize",
-    items: [
-      {
-        title: "Business Context",
-        href: "/context",
-        icon: Target,
-        description:
-          "Business objectives, the threat landscape, and the capabilities they depend on.",
-        phase: 2,
-        views: ["Objectives", "Threats", "Dependencies"],
-      },
       {
         title: "Responsibilities & issues",
         href: "/capabilities/planning",
@@ -105,7 +82,39 @@ export const navigationGroups: readonly NavGroup[] = [
     ],
   },
   {
-    label: "3. Resources",
+    label: "Strategy",
+    items: [
+      {
+        title: "Business Context",
+        href: "/context",
+        icon: Target,
+        description:
+          "Business objectives, the threat landscape, and the capabilities they depend on.",
+        phase: 2,
+        views: ["Objectives", "Threats", "Dependencies"],
+      },
+      {
+        title: "Roadmap",
+        href: "/roadmap",
+        icon: GanttChart,
+        description:
+          "Initiatives, timing, expected uplift, and the gaps and risks they address.",
+        phase: 4,
+        views: ["Timeline", "List", "Coverage"],
+      },
+      {
+        title: "Five-year plan & funding",
+        href: "/roadmap/plan",
+        icon: CalendarRange,
+        description:
+          "Compare scenarios, annual targets, budgets, costs, and funding constraints.",
+        phase: 5,
+        views: ["Plan", "Resources", "Costs", "Constraints"],
+      },
+    ],
+  },
+  {
+    label: "Resources",
     items: [
       {
         title: "Workforce",
@@ -124,7 +133,6 @@ export const navigationGroups: readonly NavGroup[] = [
           "Work demand, productive capacity, skills, and position justifications.",
         phase: 3,
         views: ["Workload", "Assignments", "Justifications"],
-        nested: true,
       },
       {
         title: "Technology",
@@ -138,31 +146,7 @@ export const navigationGroups: readonly NavGroup[] = [
     ],
   },
   {
-    label: "4. Plan & fund",
-    items: [
-      {
-        title: "Roadmap",
-        href: "/roadmap",
-        icon: GanttChart,
-        description:
-          "Initiatives, timing, expected uplift, and the gaps and risks they address.",
-        phase: 4,
-        views: ["Timeline", "List", "Coverage"],
-      },
-      {
-        title: "Five-year plan & funding",
-        href: "/roadmap/plan",
-        icon: CalendarRange,
-        description:
-          "Compare scenarios, annual targets, budgets, costs, and funding constraints.",
-        phase: 5,
-        views: ["Plan", "Resources", "Costs", "Constraints"],
-        nested: true,
-      },
-    ],
-  },
-  {
-    label: "5. Report & review",
+    label: "Reporting",
     items: [
       {
         title: "Reports",
@@ -180,11 +164,21 @@ export const navigationGroups: readonly NavGroup[] = [
         description: "Export business data and preview a validated restore.",
         phase: 5,
         views: ["Export", "Import"],
-        nested: true,
       },
     ],
   },
 ];
+
+/** Help destination pinned with Settings at the bottom of the sidebar. */
+export const guideItem: NavItem = {
+  title: "How to use",
+  href: "/guide",
+  icon: BookOpen,
+  description:
+    "Where to start, how the workflow connects, and what the planning numbers mean.",
+  phase: 5,
+  views: ["Workflow", "Worked example", "Definitions"],
+};
 
 /** Pinned to the bottom of the sidebar. */
 export const settingsItem: NavItem = {
@@ -199,8 +193,12 @@ export const settingsItem: NavItem = {
 
 export const navigation: readonly NavItem[] = [
   ...navigationGroups.flatMap((group) => group.items),
+  guideItem,
   settingsItem,
 ];
+
+/** Sidebar footer destinations. */
+export const footerItems: readonly NavItem[] = [guideItem, settingsItem];
 
 export function findNavItem(pathname: string): NavItem | undefined {
   if (pathname === "/") return navigation[0];
@@ -214,6 +212,7 @@ export function findNavItem(pathname: string): NavItem | undefined {
 }
 
 export function findNavGroupLabel(item: NavItem): string | null {
+  if (item === guideItem) return "Help";
   return (
     navigationGroups.find((group) => group.items.includes(item))?.label ?? null
   );

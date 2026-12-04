@@ -3,16 +3,19 @@
 import { useRef } from "react";
 import { cn } from "@/lib/utils";
 import { useMethods } from "@/components/planning/method-provider";
-import { levelFill, levelInk } from "@/components/analytics/maturity";
+import { levelFill, levelInk } from "@/lib/domain/maturity";
 
 /**
- * Keyboard-driven 0–5 rating (P-13). Left/Right or 1–5 set the level,
- * Backspace/Delete clear it, Up/Down move to the same column in the
- * adjacent row, Enter opens the detail panel.
+ * Keyboard-driven 0–5 maturity scale. Left/Right or 0–5 set the level,
+ * Shift+0–5 sets the target (when `onTarget` is supplied), Backspace/Delete
+ * or the "—" cell clear it, Up/Down move to the same column in the adjacent
+ * row and Enter opens the detail panel. Clicking the selected level keeps it
+ * (clearing is always explicit).
  */
 export function RatingInput({
   value,
   onChange,
+  onTarget,
   label,
   column,
   row,
@@ -22,6 +25,7 @@ export function RatingInput({
 }: {
   value: number | null;
   onChange: (value: number | null) => void;
+  onTarget?: (value: number) => void;
   label: string;
   column?: string;
   row?: number;
@@ -46,10 +50,25 @@ export function RatingInput({
     next?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus();
   }
 
+  const shiftDigits: Record<string, number> = {
+    ")": 0,
+    "!": 1,
+    "@": 2,
+    "#": 3,
+    $: 4,
+    "%": 5,
+  };
+
   function onKeyDown(event: React.KeyboardEvent) {
     if (disabled) return;
     const key = event.key;
-    if (/^[0-5]$/.test(key)) {
+    const digit = /^Digit[0-5]$/.test(event.code)
+      ? Number(event.code.slice(5))
+      : null;
+    if (event.shiftKey && onTarget && (digit != null || key in shiftDigits)) {
+      event.preventDefault();
+      onTarget(digit ?? shiftDigits[key]);
+    } else if (/^[0-5]$/.test(key)) {
       event.preventDefault();
       onChange(Number(key));
       focusLevel(Number(key));
@@ -74,6 +93,8 @@ export function RatingInput({
     }
   }
 
+  const cell = size === "sm" ? "h-6 w-[18px] text-meta" : "h-8 w-8 text-dense";
+
   return (
     <div
       ref={group}
@@ -83,11 +104,10 @@ export function RatingInput({
       data-rating-column={column}
       data-rating-row={row}
       onKeyDown={onKeyDown}
-      className="inline-flex rounded-md border bg-card p-0.5"
+      className="group/rating inline-flex items-center gap-px rounded-md p-px"
     >
       {maturityLevels.map((entry) => {
         const selected = value === entry.level;
-        const focusable = selected;
         return (
           <button
             key={entry.level}
@@ -97,15 +117,15 @@ export function RatingInput({
             aria-label={`${entry.level} ${entry.name}`}
             title={`${entry.level} ${entry.name}: ${entry.definition}`}
             data-level={entry.level}
-            tabIndex={focusable ? 0 : -1}
+            tabIndex={selected ? 0 : -1}
             disabled={disabled}
-            onClick={() => onChange(selected ? null : entry.level)}
+            onClick={() => onChange(entry.level)}
             className={cn(
-              "flex items-center justify-center rounded-[3px] text-[11px] font-semibold tabular transition-colors focus-visible:relative focus-visible:z-10 disabled:cursor-not-allowed disabled:opacity-40",
-              size === "sm" ? "h-6 w-6" : "h-7 w-9 text-xs",
+              "flex items-center justify-center rounded-[4px] font-semibold tabular transition-colors duration-100 focus-visible:relative focus-visible:z-10 disabled:cursor-not-allowed disabled:opacity-40",
+              cell,
               selected
                 ? cn(levelFill[entry.level], levelInk[entry.level])
-                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                : "text-subtle-foreground group-hover/rating:bg-muted/60 hover:!bg-hover hover:text-foreground",
             )}
           >
             {entry.level}
@@ -120,7 +140,12 @@ export function RatingInput({
         title="Not Assessed: separate, unscored state"
         disabled={disabled}
         tabIndex={value == null ? 0 : -1}
-        className="flex h-6 w-6 items-center justify-center rounded text-[11px] text-muted-foreground hover:bg-muted"
+        className={cn(
+          "flex items-center justify-center rounded-[4px] text-subtle-foreground transition-colors hover:bg-hover",
+          cell,
+          value == null &&
+            "outline-1 -outline-offset-1 outline-dashed outline-neutral text-muted-foreground",
+        )}
         onClick={() => onChange(null)}
       >
         —
