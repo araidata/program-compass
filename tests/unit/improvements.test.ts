@@ -11,8 +11,10 @@ import {
   quarterOf,
   readiness,
   teamPlans,
+  selectedTeamDemand,
   technologyCost,
   type ImprovementInput,
+  type ImprovementPlan,
 } from "../../src/lib/domain/improvements";
 
 const imp = (p: Partial<ImprovementInput>): ImprovementInput => ({
@@ -254,6 +256,82 @@ test("recurring workload starts when the improvement becomes operational", () =>
   assert.equal(team.years[0].recurring, 60);
   assert.equal(team.years[1].recurring, 120);
   assert.equal(team.years[1].available, 880);
+});
+
+test("selected demand preserves total team shortfall, capacity and recurring workload", () => {
+  const cloud = imp({
+    id: "cloud",
+    capabilityIds: ["cloud", "shared"],
+    effortHours: 9999,
+    targetPeriod: "FY2027",
+    teamEfforts: [
+      { teamId: "sae", role: "Architect", hours: 200 },
+      { teamId: "secops", role: "", hours: 50 },
+    ],
+  });
+  const undated = imp({ id: "undated", teamId: "sae", effortHours: 40 });
+  const all = [
+    cloud,
+    undated,
+    imp({
+      id: "other",
+      teamId: "sae",
+      effortHours: 1000,
+      targetPeriod: "FY2027",
+      recurringHoursPerMonth: 10,
+    }),
+    imp({ id: "unrelated", teamId: "other", effortHours: 80 }),
+  ];
+  const base = {
+    firstFy: 2027,
+    fiscalStartMonth: 1,
+    defaultHoursPerFte: 1500,
+    forecasts: {},
+  };
+  const plan: ImprovementPlan = {
+    ...base,
+    currentQ: 2027 * 4,
+    readiness: {},
+    unassignedHours: 0,
+    missingEstimates: 0,
+    teams: teamPlans({
+      ...base,
+      improvements: all,
+      teams: [
+        { id: "sae", name: "SAE", availableHours: 500 },
+        { id: "secops", name: "SecOps", availableHours: null },
+        { id: "other", name: "Other", availableHours: 500 },
+      ],
+    }).map((t) => ({ ...t, quarterCapacity: null, allocated: [] })),
+  };
+  const before = structuredClone(plan);
+  const [sae, secops] = selectedTeamDemand(plan, [cloud, undated]);
+  assert.equal(sae.totalDemand, 240);
+  assert.equal(sae.years[0].demand, 200);
+  assert.equal(sae.unscheduledDemand, 40);
+  assert.deepEqual(sae.roles, [{ role: "Architect", hours: 200 }]);
+  assert.equal(sae.undeterminedRoleHours, 40);
+  assert.equal(sae.years[0].shortfall, 700);
+  assert.equal(sae.years[0].fteNeeded, 700 / 1500);
+  assert.equal(sae.availableHours, 500);
+  for (const t of [sae, secops]) {
+    const total = plan.teams.find((team) => team.id === t.id)!;
+    assert.deepEqual(
+      t.years.map(({ demand: _demand, ...rest }) => rest),
+      total.years.map(({ demand: _demand, ...rest }) => rest),
+    );
+  }
+  assert.equal(sae.years[1].recurring, 120);
+  assert.equal(secops.totalDemand, 50);
+  assert.equal(secops.years[0].available, null);
+  assert.equal(secops.years[0].fteNeeded, null);
+  assert.deepEqual(selectedTeamDemand(plan, []), []);
+  assert.deepEqual(
+    selectedTeamDemand(plan, [imp({ ...cloud, status: "completed" })]),
+    [],
+  );
+  assert.deepEqual(selectedTeamDemand(plan, all), plan.teams);
+  assert.deepEqual(plan, before);
 });
 
 test("capability summary separates progress from maturity", () => {

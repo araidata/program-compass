@@ -1,7 +1,7 @@
 import { DataTable, Th, Td } from "@/components/ui/table";
 import { Section } from "@/components/ui/section";
 import type { ImprovementPlan } from "@/lib/domain/improvements";
-import type { PlanningData } from "@/lib/domain/planning";
+import type { PlanningData, PlanningRow } from "@/lib/domain/planning";
 import {
   forecastLabels,
   improvementFromRow,
@@ -10,6 +10,7 @@ import {
   quarterLabel,
   readinessLabels,
   statusLabels,
+  selectedTeamDemand,
 } from "@/lib/domain/improvements";
 
 const n = (v: number | null) =>
@@ -27,9 +28,11 @@ const tone: Record<string, string> = {
 export function ImprovementForecast({
   plan,
   planning,
+  selectedRows,
 }: {
   plan: ImprovementPlan;
   planning: PlanningData;
+  selectedRows: PlanningRow[];
 }) {
   const teamName = new Map(
     (planning.options.teams ?? []).map((t) => [
@@ -51,7 +54,10 @@ export function ImprovementForecast({
         (b.imp.priority ?? 0) - (a.imp.priority ?? 0),
     );
   const years = plan.teams[0]?.years.map((y) => y.fy) ?? [];
-  const teams = plan.teams.filter((t) => t.totalDemand > 0);
+  const teams = selectedTeamDemand(
+    plan,
+    selectedRows.filter((r) => r.kind === "initiative").map(improvementFromRow),
+  );
   const counts = Object.values(plan.forecasts).reduce<Record<string, number>>(
     (acc, f) => ({ ...acc, [f.state]: (acc[f.state] ?? 0) + 1 }),
     {},
@@ -60,21 +66,23 @@ export function ImprovementForecast({
     <div className="mt-8 space-y-8">
       <Section
         title="Team demand and capacity"
-        description={`Improvement hours by the fiscal year of desired completion, against each team's improvement capacity (filled positions × productive hours − BAU − recurring workload of completed improvements). Additional FTE uses configured productive hours per additional filled position (${n(plan.defaultHoursPerFte)} h/year). Unknown assumptions remain unknown.`}
+        description={`Demand follows your filters. Capacity and total team shortfall include all roadmap work. Improvement hours follow the fiscal year of desired completion. Capacity is filled positions × productive hours − BAU − recurring workload of completed improvements. Additional FTE uses configured productive hours per additional filled position (${n(plan.defaultHoursPerFte)} h/year). Unknown assumptions remain unknown.`}
       >
         {teams.length ? (
           <DataTable caption="Team demand and capacity by fiscal year">
             <thead>
               <tr>
-                <Th>Team</Th>
+                <Th className="min-w-44">Team</Th>
                 <Th align="right">Capacity / yr</Th>
                 {years.map((fy) => (
                   <Th key={fy} align="right">
-                    FY{fy} demand · shortfall
+                    <span className="block">FY{fy}</span>
+                    <span className="block">Selected demand</span>
+                    <span className="block">Total team shortfall</span>
                   </Th>
                 ))}
-                <Th align="right">Undated</Th>
-                <Th>Role detail</Th>
+                <Th align="right">Selected undated</Th>
+                <Th>Selected role detail</Th>
               </tr>
             </thead>
             <tbody>
@@ -106,13 +114,13 @@ export function ImprovementForecast({
                         </span>
                       ) : y.demand > 0 ? (
                         <span className="block text-meta text-positive">
-                          fits
+                          No total shortfall
                         </span>
                       ) : null}
                       {y.recurring ? (
                         <span className="block text-meta text-muted-foreground">
                           {y.recurring > 0 ? "+" : "−"}
-                          {n(Math.abs(y.recurring))} h recurring
+                          {n(Math.abs(y.recurring))} h total recurring
                         </span>
                       ) : null}
                     </Td>
@@ -138,11 +146,12 @@ export function ImprovementForecast({
           </DataTable>
         ) : (
           <p className="text-dense text-muted-foreground">
-            No improvement has team labor estimates yet.
+            No selected improvement has team labor estimates.
           </p>
         )}
         {(plan.unassignedHours > 0 || plan.missingEstimates > 0) && (
           <p className="mt-2 text-meta text-muted-foreground">
+            Across all roadmap work:{" "}
             {plan.unassignedHours > 0 &&
               `${n(plan.unassignedHours)} h have no responsible team. `}
             {plan.missingEstimates > 0 &&

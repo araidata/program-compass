@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-05 — Filter roadmap demand while retaining total team shortfall
+
+Strategic objective: understand the resources consumed by capability improvements. Planning decision: prioritize selected work while seeing the delivering teams' overall staffing constraints. The owner chose filtered demand hours alongside unchanged enterprise team capacity, shortfall and FTE. Use explicit Selected demand and Total team shortfall labels and explanatory copy; reuse team labor/fiscal-year calculations without rescheduling the enterprise plan. Undated and role hours follow the same filters. The separate forecast stays enterprise-wide. No schema, infrastructure or authentication changes.
+
 ## 2026-12-04 — Executive Roadmap presentation
 
 The owner identified the Roadmap timeline as the primary leadership visual and asked for a cleaner, more professional page without per-row text or status words on bars. The owner selected improvement names on bars and capability-pillar swimlanes. Commitment is encoded as bar fill using existing pillar tokens; detail moves to hover cards and the existing editor. Admin metrics (unassigned, undated, overdue) move into a Data quality control so the header carries portfolio figures.

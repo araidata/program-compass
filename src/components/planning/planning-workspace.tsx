@@ -886,7 +886,11 @@ export function PlanningWorkspace({
         </p>
       )}
       {kind === "initiative" && improvementPlan && (
-        <ImprovementForecast planning={data} plan={improvementPlan} />
+        <ImprovementForecast
+          planning={data}
+          plan={improvementPlan}
+          selectedRows={rows}
+        />
       )}
       {draft && (
         <RecordEditor

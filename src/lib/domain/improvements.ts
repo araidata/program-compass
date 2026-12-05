@@ -734,7 +734,9 @@ function operationalQuarter(
 
 export function teamPlans(input: {
   improvements: ImprovementInput[];
-  teams: TeamCapacityInput[];
+  teams: (Pick<TeamCapacityInput, "id" | "name" | "availableHours"> & {
+    filledFte?: number;
+  })[];
   forecasts: Record<string, Forecast>;
   firstFy: number;
   years?: number;
@@ -826,6 +828,45 @@ export function teamPlans(input: {
       }),
     };
   });
+}
+
+/** Selected labor hours alongside unchanged enterprise capacity and shortfall. */
+export function selectedTeamDemand(
+  plan: Pick<
+    ImprovementPlan,
+    | "teams"
+    | "forecasts"
+    | "firstFy"
+    | "fiscalStartMonth"
+    | "defaultHoursPerFte"
+  >,
+  improvements: ImprovementInput[],
+): TeamPlan[] {
+  const selected = teamPlans({
+    improvements,
+    teams: plan.teams,
+    forecasts: plan.forecasts,
+    firstFy: plan.firstFy,
+    years: plan.teams[0]?.years.length ?? 5,
+    fiscalStartMonth: plan.fiscalStartMonth,
+    defaultHoursPerFte: plan.defaultHoursPerFte,
+  });
+  return selected
+    .filter((t) => t.totalDemand > 0)
+    .map((t) => {
+      const total = plan.teams.find((team) => team.id === t.id)!;
+      return {
+        ...total,
+        totalDemand: t.totalDemand,
+        unscheduledDemand: t.unscheduledDemand,
+        roles: t.roles,
+        undeterminedRoleHours: t.undeterminedRoleHours,
+        years: total.years.map((year) => ({
+          ...year,
+          demand: t.years.find((y) => y.fy === year.fy)?.demand ?? 0,
+        })),
+      };
+    });
 }
 
 /* ------------------------------------------------------------------ */
