@@ -17,6 +17,12 @@ import { RoadmapTimeline } from "./roadmap-timeline";
 import { buildRoadmapItems } from "./roadmap-model";
 import { RecordHistory } from "./record-history";
 import { ImprovementFocus } from "./improvement-focus";
+import {
+  TechnologyCoverage,
+  TechnologyMetrics,
+  TechnologyPortfolio,
+  technologyCoverage,
+} from "./technology-portfolio";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,15 +32,7 @@ import { Button } from "@/components/ui/button";
 import { RowActions } from "@/components/ui/row-actions";
 import { Badge } from "@/components/ui/badge";
 import { Metric, MetricStrip } from "@/components/ui/metric";
-import { Section } from "@/components/ui/section";
-import {
-  DataTable,
-  EmptyRow,
-  RowHeader,
-  Td,
-  Th,
-  Tr,
-} from "@/components/ui/table";
+import { DataTable, EmptyRow, Td, Th, Tr } from "@/components/ui/table";
 import {
   Count,
   FilterSelect,
@@ -79,10 +77,6 @@ const rowState = (r: PlanningRow) =>
       r.values.state ??
       (r.values.active ? "active" : "inactive"),
   );
-const money = (value: unknown, currency: unknown) =>
-  value === null || value === undefined || value === ""
-    ? "—"
-    : `${currency ? `${String(currency)} ` : ""}${Number(value).toLocaleString()}`;
 
 export function PlanningWorkspace({
   initial,
@@ -374,6 +368,15 @@ export function PlanningWorkspace({
   const states = [...new Set(kindRows.map(rowState))].sort();
   const isTimeline = kind === "initiative" && mode === "timeline";
   const isGaps = kind === "initiative" && mode === "gaps";
+  const isTechCoverage =
+    kind === "technology" && (mode === "coverage" || mode === "gaps-only");
+  const techCoverage =
+    kind === "technology"
+      ? technologyCoverage(
+          data.options.capabilities.filter((c) => scopedCapIds.has(c.id)),
+          scopedRows,
+        )
+      : [];
 
   const kindMetric =
     kind === "initiative"
@@ -409,12 +412,15 @@ export function PlanningWorkspace({
           coverage={coverage}
           quality={quality}
         />
+      ) : kind === "technology" ? (
+        <TechnologyMetrics
+          rows={kindRows}
+          coverage={techCoverage}
+          onGaps={() => setFilters({ mode: "gaps-only" })}
+        />
       ) : (
         <MetricStrip columns={4} className="print-hidden">
-          <Metric
-            label={kind === "technology" ? "Technologies" : labels[kind]}
-            value={rows.length}
-          />
+          <Metric label={labels[kind]} value={rows.length} />
           <Metric
             label="Unassigned"
             value={
@@ -425,19 +431,11 @@ export function PlanningWorkspace({
             }
             detail="No accountable owner"
           />
-          {kind === "technology" ? (
-            <Metric
-              label="Proposed tools"
-              value={rows.filter((r) => r.values.state === "proposed").length}
-              detail="Options not yet in the portfolio"
-            />
-          ) : (
-            <Metric
-              label="Overdue deficiencies"
-              value={scopedRows.filter(overdue).length}
-              detail="Open deficiencies past due date"
-            />
-          )}
+          <Metric
+            label="Overdue deficiencies"
+            value={scopedRows.filter(overdue).length}
+            detail="Open deficiencies past due date"
+          />
           <Metric label={kindMetric.label} value={kindMetric.value} />
         </MetricStrip>
       )}
@@ -505,7 +503,18 @@ export function PlanningWorkspace({
             onChange={(m) => setFilters({ mode: m })}
           />
         )}
-        {!isGaps && (
+        {kind === "technology" && (
+          <ViewTabs
+            label="Technology view"
+            value={isTechCoverage ? "coverage" : "list"}
+            options={[
+              { value: "list", label: "Portfolio" },
+              { value: "coverage", label: "Capability coverage" },
+            ]}
+            onChange={(m) => setFilters({ mode: m })}
+          />
+        )}
+        {!isGaps && !isTechCoverage && (
           <>
             <SearchField
               label="Search"
@@ -592,6 +601,35 @@ export function PlanningWorkspace({
           scopedCapIds={scopedCapIds}
           onOpen={edit}
         />
+      ) : isTechCoverage ? (
+        <TechnologyCoverage
+          coverage={techCoverage}
+          link={link}
+          levelNames={methods.values.levels.map((l) => l.name)}
+          filter={mode === "gaps-only" ? "gaps" : "all"}
+        />
+      ) : kind === "technology" ? (
+        <TechnologyPortfolio
+          rows={rows}
+          data={data}
+          link={link}
+          onOpen={edit}
+          hasFilters={Boolean(search || capability || state)}
+          renderActions={
+            canEdit
+              ? (r) => (
+                  <RowActions
+                    name={String(r.values.title)}
+                    onEdit={() => edit(r)}
+                    url={`/api/planning/${r.id}`}
+                    body={{ kind: r.kind, revision: r.revision }}
+                    warning="Its scenario inclusions and cost lines go too."
+                    onDeleted={() => void refresh("Deleted")}
+                  />
+                )
+              : undefined
+          }
+        />
       ) : kind === "initiative" ? (
         <RoadmapList
           items={roadmapItems}
@@ -650,9 +688,7 @@ export function PlanningWorkspace({
         <DataTable caption={labels[kind]} minWidth={940}>
           <thead>
             <tr>
-              <Th className="w-[38%]">
-                {kind === "technology" ? "Technology" : "Title"}
-              </Th>
+              <Th className="w-[38%]">Title</Th>
               <Th>Owner</Th>
               <Th>Status</Th>
               <Th>Capabilities</Th>
@@ -815,105 +851,6 @@ export function PlanningWorkspace({
         </DataTable>
       )}
 
-      {kind === "technology" && (
-        <Section
-          title="Investment alternative comparison"
-          description="Compare optimization, expansion, consolidation, replacement, retirement, acquisition and managed services against existing coverage. Include the selected option once in a funding scenario; schedule baseline retirement separately to expose savings."
-        >
-          <DataTable caption="Investment alternative comparison">
-            <thead>
-              <tr>
-                <Th className="w-[20%]">Option</Th>
-                <Th className="w-[16%]">Compared with</Th>
-                <Th className="w-[18%]">Lifecycle</Th>
-                <Th className="w-[16%]">Annual cost</Th>
-                <Th>Planning rationale</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows
-                .filter((r) => r.kind === "technology")
-                .map((r) => (
-                  <Tr key={r.id}>
-                    <RowHeader>
-                      <span className="font-medium">
-                        {String(r.values.title)}
-                      </span>
-                      <span className="mt-0.5 block text-meta text-muted-foreground">
-                        {humanize(r.values.decision ?? "inventory")}
-                      </span>
-                    </RowHeader>
-                    <Td className="text-meta text-muted-foreground">
-                      {(r.values.alternativeIds as string[] | undefined)
-                        ?.map(
-                          (id) =>
-                            data.rows.find((t) => t.id === id)?.values.title ??
-                            id,
-                        )
-                        .join("; ") || "No explicit comparison linked"}
-                    </Td>
-                    <Td>
-                      <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-meta">
-                        <dt className="text-muted-foreground">Deployment</dt>
-                        <dd>
-                          {humanize(r.values.deploymentState ?? "unknown")}
-                        </dd>
-                        <dt className="text-muted-foreground">Renewal</dt>
-                        <dd className="whitespace-nowrap tabular">
-                          {String(r.values.renewalDate ?? "Unknown")}
-                        </dd>
-                        <dt className="text-muted-foreground">Retirement</dt>
-                        <dd className="whitespace-nowrap tabular">
-                          {String(r.values.retirementDate ?? "Not scheduled")}
-                        </dd>
-                      </dl>
-                    </Td>
-                    <Td>
-                      <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-meta">
-                        <dt className="text-muted-foreground">License</dt>
-                        <dd className="text-right tabular">
-                          {money(r.values.annualLicenseCost, r.values.currency)}
-                        </dd>
-                        <dt className="text-muted-foreground">Operating</dt>
-                        <dd className="text-right tabular">
-                          {money(
-                            r.values.annualOperatingCost,
-                            r.values.currency,
-                          )}
-                        </dd>
-                        <dt className="text-muted-foreground">
-                          Implementation
-                        </dt>
-                        <dd className="text-right tabular">
-                          {money(
-                            r.values.implementationCost,
-                            r.values.currency,
-                          )}
-                        </dd>
-                      </dl>
-                    </Td>
-                    <Td className="text-meta text-muted-foreground">
-                      {r.values.alternatives
-                        ? String(r.values.alternatives)
-                        : "—"}
-                    </Td>
-                  </Tr>
-                ))}
-              {!rows.length && (
-                <EmptyRow colSpan={5} title="No matching technology" />
-              )}
-            </tbody>
-          </DataTable>
-        </Section>
-      )}
-      {kind === "technology" && (
-        <CoverageMatrix
-          capabilities={data.options.capabilities.filter((c) =>
-            scopedCapIds.has(c.id),
-          )}
-          rows={scopedRows}
-        />
-      )}
       {kind === "initiative" && (
         <p className="text-meta text-muted-foreground">
           <Link
@@ -980,85 +917,3 @@ export function PlanningWorkspace({
 }
 
 /** Capability × existing technology coverage, with overlap called out. */
-function CoverageMatrix({
-  capabilities,
-  rows,
-}: {
-  capabilities: PlanningData["options"]["capabilities"];
-  rows: PlanningRow[];
-}) {
-  const existing = rows.filter(
-    (r) => r.kind === "technology" && r.values.state === "existing",
-  );
-  const covered = capabilities.filter((c) =>
-    existing.some((t) => (t.values.capabilityIds as string[]).includes(c.id)),
-  ).length;
-  const pctText = (v: unknown) =>
-    v === null || v === undefined || v === "" ? "unknown" : `${String(v)}%`;
-  return (
-    <Section
-      title="Existing coverage and overlap"
-      description={`${covered} of ${capabilities.length} capabilities have existing technology recorded. Coverage and utilization are as recorded on each technology.`}
-    >
-      <DataTable caption="Existing technology coverage by capability">
-        <thead>
-          <tr>
-            <Th className="w-[34%]">Capability</Th>
-            <Th>Existing technology (coverage · utilization)</Th>
-            <Th className="w-48">Planning note</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {capabilities.map((c) => {
-            const tools = existing.filter((t) =>
-              (t.values.capabilityIds as string[]).includes(c.id),
-            );
-            const name = c.label;
-            return (
-              <Tr key={c.id}>
-                <RowHeader>{name}</RowHeader>
-                <Td>
-                  {tools.length ? (
-                    <ul className="flex flex-wrap gap-1.5">
-                      {tools.map((t) => (
-                        <li
-                          key={t.id}
-                          className="rounded-sm border border-hairline bg-muted/40 px-1.5 py-0.5 text-meta"
-                        >
-                          <span className="font-medium">
-                            {String(t.values.title)}
-                          </span>
-                          <span className="ml-1.5 text-muted-foreground tabular">
-                            coverage {pctText(t.values.coveragePercent)} ·
-                            utilization {pctText(t.values.utilizationPercent)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <span className="text-meta text-subtle-foreground">
-                      No existing technology recorded
-                    </span>
-                  )}
-                </Td>
-                <Td>
-                  {tools.length > 1 ? (
-                    <Badge tone="caution">
-                      Review overlap before acquisition
-                    </Badge>
-                  ) : tools.length === 0 ? (
-                    <span className="text-meta text-muted-foreground">
-                      Coverage gap
-                    </span>
-                  ) : (
-                    <span className="text-meta text-subtle-foreground">—</span>
-                  )}
-                </Td>
-              </Tr>
-            );
-          })}
-        </tbody>
-      </DataTable>
-    </Section>
-  );
-}

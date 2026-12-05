@@ -9,7 +9,7 @@ export default async function Page({
     <PlanningModule
       searchParams={searchParams}
       title="Technology"
-      description="Evaluate existing coverage, utilization, dependencies and investment alternatives against capability needs."
+      description="The tools you run, the options you are evaluating, and which capabilities each one supports."
       kinds={["technology"]}
     />
   );

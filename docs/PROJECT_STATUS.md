@@ -1,5 +1,11 @@
 # Project status
 
+## Technology portfolio and coverage redesign — 2026-12-05
+
+Technology is rebuilt in src/components/planning/technology-portfolio.tsx. Metrics: tools in the portfolio, applicable capabilities covered (with bar), coverage gaps (opens the gaps view) and annual run cost. Portfolio view groups tools by portfolio state with vendor · category, deployment badge, plain-word decision and linked capability chips; the planning-flags column (only ever "No owner" for technology) is removed. Capability coverage view lists each applicable capability with maturity, existing (solid) and proposed (dashed) tools and a verdict, filterable to gaps or overlap. The empty investment-alternative table and old coverage matrix are removed; those fields stay in the editor. Validation: typecheck, lint, format and 104 units passed; checked locally at 1920 px. No data changed.
+
+Note: Development (.env.local, previews) and Production hold different team data; Production's teams/leads are the reference. 73d539c was fast-forwarded to main on owner instruction.
+
 ## Professional polish pass and Acme naming — 2026-12-05
 
 Owner-directed UI polish. The record editor slide-out is rebuilt (fixed header/footer, two-column body, section headings, searchable chip multi-selects replacing checkbox lists, capitalised option labels, shorter field wording, planner nouns in titles via editorTitle). Position options come from one helper (src/lib/domain/position-options.ts): plain title with team/status hint, sorted by team, no record-id fragments anywhere. Capabilities assessment columns use proportional widths. Responsibilities/Technology rows drop the generic field dump; Technology metrics are technology-specific. User-facing "initiative" now reads "improvement". Page headings match navigation (Five-year plan & funding, Workload & capacity, Data export & restore). Workforce metrics form two aligned rows; Workload & capacity shows "—" when nothing is entered; method-id jargon removed from footnotes and empty states; reports humanize status/approval values.
