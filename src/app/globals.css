@@ -420,6 +420,16 @@
   color: var(--foreground);
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--lane) 45%, transparent);
 }
+/* Maturity this improvement is expected to add: hatched, not yet achieved. */
+@utility maturity-added {
+  background-color: color-mix(in oklch, var(--primary) 10%, var(--card));
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklch, var(--primary) 30%, transparent) 0 2px,
+    transparent 2px 7px
+  );
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
 @utility roadmap-complete {
   background-color: color-mix(in oklch, var(--lane) 26%, var(--card));
   color: var(--muted-foreground);

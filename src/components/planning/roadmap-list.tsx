@@ -382,46 +382,8 @@ export function RoadmapList({
                           </span>
                         </div>
                         {isOpen && (
-                          <div className="border-t border-hairline bg-muted/25 py-4 pr-6 pl-14 text-meta">
-                            <div className="grid gap-x-8 gap-y-3 lg:grid-cols-2">
-                              {item.row.values.description ? (
-                                <div>
-                                  <p className="mb-1 font-medium text-foreground">
-                                    Scope
-                                  </p>
-                                  <p className="whitespace-pre-wrap text-muted-foreground">
-                                    {String(item.row.values.description)}
-                                  </p>
-                                </div>
-                              ) : null}
-                              <div className="space-y-2">
-                                {item.row.values.outcomes ? (
-                                  <div>
-                                    <p className="mb-1 font-medium text-foreground">
-                                      Expected outcomes
-                                    </p>
-                                    <p className="whitespace-pre-wrap text-muted-foreground">
-                                      {String(item.row.values.outcomes)}
-                                    </p>
-                                  </div>
-                                ) : null}
-                                <p className="text-muted-foreground">
-                                  <span className="font-medium text-foreground">
-                                    Timing:
-                                  </span>{" "}
-                                  {dateRange(item)} ({item.basis.toLowerCase()})
-                                  · Desired{" "}
-                                  {String(
-                                    item.row.values.targetPeriod ||
-                                      "not entered",
-                                  )}{" "}
-                                  · Forecast {item.forecastText}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="mt-3 flex flex-col gap-1.5">
-                              {renderDetails(item.row)}
-                            </div>
+                          <div className="border-t border-hairline bg-muted/30 py-5 pr-6 pl-14">
+                            {renderDetails(item.row)}
                           </div>
                         )}
                       </li>

@@ -18,6 +18,7 @@ import {
 import { RoadmapTimeline } from "./roadmap-timeline";
 import { buildRoadmapItems } from "./roadmap-model";
 import { RecordHistory } from "./record-history";
+import { ImprovementFocus } from "./improvement-focus";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -606,15 +607,14 @@ export function PlanningWorkspace({
             planningAccountability(r.values, data.options.positions) ?? null
           }
           renderDetails={(r) => (
-            <>
-              <RowDetails row={r} data={data} />
-              <Uplifts
-                row={r}
-                data={data}
-                canEdit={canEdit}
-                onSaved={() => void refresh()}
-              />
-            </>
+            <ImprovementFocus
+              row={r}
+              data={data}
+              canEdit={canEdit}
+              link={link}
+              onEdit={canEdit ? () => edit(r) : undefined}
+              onSaved={() => void refresh()}
+            />
           )}
           renderActions={
             canEdit
@@ -692,14 +692,6 @@ export function PlanningWorkspace({
                                 ]
                               : "Unavailable"}
                         </p>
-                      )}
-                      {r.kind === "initiative" && (
-                        <Uplifts
-                          row={r}
-                          data={data}
-                          canEdit={canEdit}
-                          onSaved={() => void refresh()}
-                        />
                       )}
                     </div>
                   </Td>
@@ -1156,102 +1148,6 @@ function RowDetails({ row, data }: { row: PlanningRow; data: PlanningData }) {
             </div>
           ))}
       </dl>
-    </details>
-  );
-}
-
-function Uplifts({
-  row,
-  data,
-  canEdit,
-  onSaved,
-}: {
-  row: PlanningRow;
-  data: PlanningData;
-  canEdit: boolean;
-  onSaved: () => void;
-}) {
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  return (
-    <details>
-      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-        Capability-specific expected uplift
-      </summary>
-      {row.uplifts?.map((u) => (
-        <form
-          className="mt-2 grid grid-cols-[1fr_120px] gap-x-3 gap-y-2 rounded-md border border-hairline bg-muted/30 p-3"
-          key={u.capabilityId}
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setBusy(true);
-            setError("");
-            const form = new FormData(e.currentTarget);
-            try {
-              const r = await fetch(`/api/planning/${row.id}/uplift`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  capabilityId: u.capabilityId,
-                  uplift: Number(form.get("uplift")),
-                  rationale: String(form.get("rationale")),
-                  revision: row.revision,
-                }),
-              });
-              const p = await r.json();
-              if (!r.ok) throw new Error(p.error?.message ?? "Save failed");
-              onSaved();
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Save failed");
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <p className="col-span-2 font-medium">
-            {
-              data.options.capabilities.find((c) => c.id === u.capabilityId)
-                ?.label
-            }
-          </p>
-          <label className="block text-meta">
-            Uplift rationale
-            <textarea
-              name="rationale"
-              disabled={!canEdit || busy}
-              maxLength={4000}
-              defaultValue={u.rationale}
-              className="form-input mt-1"
-            />
-          </label>
-          <label className="block text-meta">
-            Expected uplift (levels)
-            <input
-              name="uplift"
-              disabled={!canEdit || busy}
-              required
-              type="number"
-              min={0}
-              max={4}
-              step={1}
-              defaultValue={u.uplift}
-              className="form-input mt-1"
-            />
-          </label>
-          {canEdit && (
-            <div className="col-span-2">
-              <Button type="submit" size="sm" disabled={busy}>
-                Save uplift
-              </Button>
-            </div>
-          )}
-        </form>
-      ))}
-      {error && (
-        <p role="alert" className="mt-1 text-critical">
-          {error}
-        </p>
-      )}
     </details>
   );
 }

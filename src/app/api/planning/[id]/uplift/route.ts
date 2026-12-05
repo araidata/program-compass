@@ -46,7 +46,7 @@ export async function PATCH(
           },
           data: { uplift: body.uplift, rationale: body.rationale },
         });
-        await tx.initiative.update({
+        const after = await tx.initiative.update({
           where: { id },
           data: { updatedAt: new Date() },
         });
@@ -64,7 +64,7 @@ export async function PATCH(
             },
           },
         });
-        return { id };
+        return { id, revision: after.updatedAt.toISOString() };
       }),
     );
   });
