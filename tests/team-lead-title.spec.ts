@@ -56,6 +56,18 @@ test("position leadership and initiative ownership persist without employee reco
       .selectOption(positions[1]);
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog).not.toBeVisible();
+    // An assigned lead widens the table. Offscreen accessible labels must stay
+    // inside its scroll container instead of extending the document viewport.
+    await expect(
+      page.getByRole("table", {
+        name: "Teams, BAU load and remaining capacity",
+      }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
     await page.goto("/settings?tab=teams");
     const lead = page.getByRole("combobox", {
       name: `Team lead for Ownership team ${run}`,

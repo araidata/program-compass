@@ -23,7 +23,7 @@ export function DataTable({
   return (
     <div
       className={cn(
-        "data-table min-w-0 max-w-full overflow-x-auto rounded-lg border bg-card",
+        "data-table relative min-w-0 max-w-full overflow-x-auto rounded-lg border bg-card",
         className,
       )}
     >

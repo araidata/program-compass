@@ -19,3 +19,11 @@ Additional-FTE calculations now share the configured productive hours per new fi
 Reset review accepts historical migration checksum variants only for LF/CRLF and the recorded mixed terminal newline. SQL content must remain identical; pending migration bytes are checked exactly. The operator compares preserved configuration/login values, not just counts, and rejects mismatched targets, approval hashes, backups, migrations or live fingerprints before committing.
 
 Historical decisions remain under history/pre-stabilization-20261204/DECISION_LOG.md. Authentication/role/Origin enforcement remains suspended under the standing owner instruction; restoration is not part of stabilization.
+
+## 2026-12-04 — Approved Production reset and final release corrections
+
+The owner explicitly approved Production reset and matching deployment after Development acceptance. The exact reviewed transaction committed, foundational/NICE seed passed and native database checks confirmed 26 positions, 13 teams, three BAU rows, responsibility/configuration/login values and clean assessment states. Native main deployment began from 260c617.
+
+Production acceptance exposed a wide-table overflow with preserved position-based team leads. Position the existing DataTable scroll container so absolute screen-reader labels stay inside its clipping area. The added desktop regression fails against the previous build; the corrected layout must pass before final acceptance. No data model or visual redesign is needed.
+
+The hosted install reported transitive dependency advisories. Update only cross-spawn 7.0.6 → 7.1.2 and minimatch 11.0.9 → 11.0.10 (including its existing override), retaining the lockfile and all direct dependency versions. The [cross-spawn maintainer advisory](https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-w3gc-668g-rf8f) specifies the Windows escaping fix from 7.1.1; [minimatch's advisory](https://github.com/advisories/GHSA-3924-r96c-gp9w) identifies 11.0.10. npm audit reports zero vulnerabilities after these targeted updates. Rerun required checks and isolated desktop acceptance before the matching corrective release.
