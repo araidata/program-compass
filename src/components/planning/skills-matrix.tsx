@@ -14,8 +14,8 @@ export function SkillsMatrix({
   const columns = data.nice.filter((n) =>
     rows.some((r) => r.values.niceElementId === n.id),
   );
-  const people = workforce.people.filter((p) =>
-    rows.some((r) => r.values.personId === p.id),
+  const people = workforce.positions.filter((p) =>
+    rows.some((r) => r.values.positionId === p.id),
   );
   return (
     <section className="space-y-3">
@@ -29,7 +29,7 @@ export function SkillsMatrix({
         <table className="pc-table">
           <thead>
             <tr>
-              <th className="p-2">Person</th>
+              <th className="p-2">Position</th>
               {columns.map((n) => (
                 <th className="p-2" key={n.id}>
                   <span className="line-clamp-2 block max-w-48 text-left font-normal">
@@ -42,11 +42,11 @@ export function SkillsMatrix({
           <tbody>
             {people.map((p) => (
               <tr className="border-t" key={p.id}>
-                <th className="p-2">{p.name}</th>
+                <th className="p-2">{p.title}</th>
                 {columns.map((n) => {
                   const r = rows.find(
                     (r) =>
-                      r.values.personId === p.id &&
+                      r.values.positionId === p.id &&
                       r.values.niceElementId === n.id,
                   );
                   return (
@@ -55,7 +55,7 @@ export function SkillsMatrix({
                         <button
                           className="text-primary hover:underline"
                           onClick={() => onSelect(r)}
-                          aria-label={`${p.name}, ${n.title}: current ${r.values.currentLevel ?? "unknown"}, target ${r.values.targetLevel ?? "unknown"}`}
+                          aria-label={`${p.title}, ${n.title}: current ${r.values.currentLevel ?? "unknown"}, target ${r.values.targetLevel ?? "unknown"}`}
                         >
                           {String(r.values.currentLevel ?? "?")} →{" "}
                           {String(r.values.targetLevel ?? "?")}

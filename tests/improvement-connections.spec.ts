@@ -22,6 +22,7 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
     positionId = "",
     cycleId = "";
   const teamIds: string[] = [];
+  const rolePositionIds: string[] = [];
   try {
     const pillar = await db.pillar.findUniqueOrThrow({ where: { key: "sae" } });
     for (const name of ["Architecture", "Engineering"]) {
@@ -43,6 +44,20 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
         },
       })
     ).id;
+    for (let i = 0; i < 5; i++)
+      rolePositionIds.push(
+        (
+          await db.position.create({
+            data: {
+              title: `Role ${i + 1}`,
+              fte: 1,
+              status: "vacant",
+              teamId: teamIds[i < 3 ? 0 : 1],
+              pillarId: pillar.id,
+            },
+          })
+        ).id,
+      );
     capabilityId = (
       await db.capability.create({
         data: {
@@ -83,8 +98,8 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
         .getByRole("combobox", { name: "Labor team", exact: true })
         .selectOption(teamIds[i < 3 ? 0 : 1]);
       await panel
-        .getByRole("textbox", { name: "Role (optional)", exact: true })
-        .fill(`Role ${i + 1}`);
+        .getByRole("combobox", { name: "Position (optional)", exact: true })
+        .selectOption(rolePositionIds[i]);
       await panel
         .getByRole("spinbutton", { name: "Labor hours", exact: true })
         .fill(String((i + 1) * 10));
@@ -106,8 +121,8 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
       .getByRole("combobox", { name: "Labor team", exact: true })
       .selectOption(teamIds[0]);
     await panel
-      .getByRole("textbox", { name: "Role (optional)", exact: true })
-      .fill("role 1");
+      .getByRole("combobox", { name: "Position (optional)", exact: true })
+      .selectOption(rolePositionIds[0]);
     await panel
       .getByRole("spinbutton", { name: "Labor hours", exact: true })
       .fill("10");
@@ -115,7 +130,7 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
       .getByRole("button", { name: "Add labor line", exact: true })
       .click();
     await expect(panel.getByRole("alert")).toContainText(
-      "Each team and role can appear once",
+      "Each position or whole-team estimate can appear once",
     );
     await panel
       .getByRole("button", { name: "Cancel labor edit", exact: true })
@@ -139,8 +154,8 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
       .getByRole("combobox", { name: "Labor team", exact: true })
       .selectOption(teamIds[1]);
     await panel
-      .getByRole("textbox", { name: "Role (optional)", exact: true })
-      .fill("Role 5");
+      .getByRole("combobox", { name: "Position (optional)", exact: true })
+      .selectOption(rolePositionIds[4]);
     await panel
       .getByRole("spinbutton", { name: "Labor hours", exact: true })
       .fill("50");
@@ -257,10 +272,10 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
       roadmapEditor.getByRole("button", { name: "Save", exact: true }),
     ).toBeDisabled();
     await roadmapEditor
-      .getByRole("textbox", { name: "Role (optional)", exact: true })
-      .fill("Cancelled keyboard draft");
+      .getByRole("spinbutton", { name: "Labor hours", exact: true })
+      .fill("123");
     await roadmapEditor
-      .getByRole("textbox", { name: "Role (optional)", exact: true })
+      .getByRole("spinbutton", { name: "Labor hours", exact: true })
       .press("Escape");
     await expect(roadmapEditor).toBeVisible();
     await expect(
@@ -383,6 +398,7 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
     if (capabilityId)
       await db.capability.delete({ where: { id: capabilityId } });
     if (positionId) await db.position.delete({ where: { id: positionId } });
+    await db.position.deleteMany({ where: { id: { in: rolePositionIds } } });
     await db.organizationalFunction.deleteMany({
       where: { id: { in: teamIds } },
     });

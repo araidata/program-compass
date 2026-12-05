@@ -17,28 +17,21 @@ export function TeamLeadSelect({
   onChange,
   positions,
   pillars,
-  legacyLead,
   ...props
 }: {
   value: string | null | undefined;
   onChange: (id: string | null) => void;
   positions: LeadPosition[];
   pillars: { id: string; name: string }[];
-  legacyLead?: string | null;
   className?: string;
   "aria-label"?: string;
 }) {
   return (
     <select
       {...props}
-      value={value === undefined && legacyLead ? "__legacy__" : (value ?? "")}
+      value={value ?? ""}
       onChange={(e) => onChange(e.target.value || null)}
     >
-      {value === undefined && legacyLead && (
-        <option value="__legacy__" disabled>
-          {legacyLead} (previous person assignment)
-        </option>
-      )}
       <option value="">No lead</option>
       {positions
         .filter((p) => p.status !== "eliminated" || p.id === value)

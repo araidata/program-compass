@@ -3,9 +3,6 @@ import {
   riskOptions,
   priorityOptions,
   decisionOptions,
-  functionalOwners,
-  operationalOwners,
-  componentsSchema,
 } from "./domain/capability-assessment";
 import { z } from "zod";
 import { roles } from "./permissions";
@@ -63,15 +60,6 @@ export const capabilityUpdateSchema = z
   .object({
     name: z.string().trim().min(1).max(200),
     groupCode: z.enum(["GV", "ID", "PR", "DE", "RR"]),
-    primaryFunction: z
-      .enum(functionalOwners.filter((o) => o !== "Shared ownership"))
-      .nullable(),
-    functionalOwner: z.enum(functionalOwners).nullable(),
-    supportingFunctions: z
-      .array(z.enum(functionalOwners.filter((o) => o !== "Shared ownership")))
-      .max(6)
-      .refine((v) => new Set(v).size === v.length),
-    operationalOwner: z.enum(operationalOwners),
     coverage: z.enum(coverageOptions.map((o) => o.value)).nullable(),
     riskExposure: z.enum(riskOptions.map((o) => o.value)),
     planningPriority: z.enum(priorityOptions.map((o) => o.value)),
@@ -86,7 +74,6 @@ export const capabilityUpdateSchema = z
       .regex(/^(Q[1-4] \d{4}|FY\d{4})$/, "Use a period like Q4 2027 or FY2028")
       .nullable(),
     lastReviewed: isoDate.nullable(),
-    components: componentsSchema,
     currentLevel: level,
     targetLevel: level,
     applicable: z.boolean(),
@@ -95,7 +82,7 @@ export const capabilityUpdateSchema = z
     description: z.string().trim().max(2000).nullable(),
     reviewState: z.enum(["draft", "submitted", "reviewed"]),
     targetDate: isoDate.nullable(),
-    ownerPersonId: z.string().min(1).max(100).nullable(),
+    ownerPositionId: z.string().min(1).max(100).nullable(),
     accountableFunctionId: z.string().min(1).max(100).nullable(),
     pillarKeys: z
       .array(z.enum(["secops", "sae", "grc"]))

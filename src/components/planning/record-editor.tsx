@@ -40,13 +40,13 @@ const editorHelp: Record<string, string> = {
   technology:
     "Record an existing tool or a proposed option. Link its capability coverage and explain whether the need is missing technology, underutilization, staffing, or process. Use sourced costs.",
   activity:
-    "Record one unique work activity using sourced estimates. Volume, frequency, and effort determine annual demand; map it to a responsibility without entering the same work again for each framework.",
+    "Record one unique work activity using sourced estimates. Volume, frequency, and effort determine annual demand; map it to a responsibility without entering the same work again for each capability.",
   assignment:
-    "Allocate productive time from an actual person to a responsibility for a defined date range. Use sourced paid and productive hours; vacant positions supply no actual capacity.",
+    "Allocate productive time from an authoritative position to a responsibility for a defined date range. Use sourced paid and productive hours; vacant positions supply no actual capacity.",
   constraint:
     "Record a coverage, continuity, expertise, or separation requirement. Explain its source. These constraints are evaluated separately from workload-derived staffing demand.",
   skill:
-    "Record a person's assessed knowledge or skill and its source. NICE mappings describe work and expertise; they do not prescribe a headcount.",
+    "Record a position's assessed knowledge or skill. NICE mappings describe work and expertise; they do not prescribe a headcount.",
   scenario:
     "Create one funding alternative. After saving, use Include / defer resource to choose shared initiatives, positions, and technology with scenario-specific timing.",
   item: "Choose a shared initiative or resource for this scenario and set its inclusion and timing. This changes this scenario's plan, not the shared baseline record.",

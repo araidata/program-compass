@@ -43,8 +43,12 @@ function sortItems(items: CapabilityView[], sort: SortId, now: Date) {
     case "owner":
       return list.sort(
         (a, b) =>
-          (a.ownerPersonName ?? a.accountableFunctionName ?? "~").localeCompare(
-            b.ownerPersonName ?? b.accountableFunctionName ?? "~",
+          (
+            a.ownerPositionTitle ??
+            a.accountableFunctionName ??
+            "~"
+          ).localeCompare(
+            b.ownerPositionTitle ?? b.accountableFunctionName ?? "~",
           ) || byOrder(a, b),
       );
     case "date":
@@ -193,11 +197,12 @@ export function GapsView({
                     {item.planningPriority ?? "Not Assigned"}
                   </td>
                   <td className="max-w-[160px] truncate px-2 py-2 text-xs">
-                    {item.ownerPersonName ?? item.accountableFunctionName ?? (
-                      <span className="italic text-muted-foreground">
-                        No owner
-                      </span>
-                    )}
+                    {item.ownerPositionTitle ??
+                      item.accountableFunctionName ?? (
+                        <span className="italic text-muted-foreground">
+                          No owner
+                        </span>
+                      )}
                   </td>
                   <td className="px-3 py-2">
                     <ReviewBadge capability={item} now={now} />

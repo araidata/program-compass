@@ -1,4 +1,7 @@
-import { standardCapabilities } from "../src/lib/domain/capability-catalogue";
+import {
+  CAPABILITY_CATALOGUE_VERSION,
+  standardCapabilities,
+} from "../src/lib/domain/capability-catalogue";
 import { defaultMethods } from "../src/lib/domain/methods";
 import type { PrismaClient } from "../src/generated/prisma/client";
 
@@ -79,24 +82,15 @@ async function seedCapabilityCatalogue(tx: Transaction) {
       include: { pillars: true },
     });
     if (!capability) {
-      const owners = topic.owner
-        .split(" / ")
-        .map((owner) => (owner === "IT" ? "IT Operations" : owner));
       capability = await tx.capability.create({
         data: {
-          id: `strategic-44:${topic.code}`,
+          id: `capability:${topic.code}`,
           code: topic.code,
           groupCode: topic.code.slice(0, 2),
           name: topic.name,
           description: topic.description,
-          catalogue: "strategic-44-2026-12",
+          catalogue: CAPABILITY_CATALOGUE_VERSION,
           sortOrder: index,
-          functionalOwner: owners.length > 1 ? "Shared ownership" : owners[0],
-          primaryFunction: owners.length > 1 ? owners[0] : null,
-          supportingFunctions: owners.length > 1 ? owners.slice(1) : [],
-          components: topic.components.map((c) => ({ ...c })),
-          reassessmentRequired: true,
-          scaleVersion: defaultMethods.id,
         },
         include: { pillars: true },
       });
@@ -105,12 +99,13 @@ async function seedCapabilityCatalogue(tx: Transaction) {
           action: "catalogue.seeded",
           entityType: "Capability",
           entityId: capability.id,
-          details: { code: topic.code, catalogue: "strategic-44-2026-12" },
+          details: {
+            code: topic.code,
+            catalogue: CAPABILITY_CATALOGUE_VERSION,
+          },
         },
       });
     }
-    if (capability.catalogue !== "strategic-44-2026-12")
-      throw new Error("Standard capability code conflicts with a local record");
     if (capability.pillars.length === 0)
       await tx.capabilityPillar.createMany({
         data: pillars

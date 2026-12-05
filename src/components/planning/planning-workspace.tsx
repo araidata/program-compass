@@ -214,7 +214,7 @@ export function PlanningWorkspace({
   function flagList(r: PlanningRow) {
     const found: string[] = [];
     if (overdue(r)) found.push("Overdue");
-    if (!planningAccountability(r.values, data.options.people))
+    if (!planningAccountability(r.values, data.options.positions))
       found.push("No owner");
     if (r.kind === "initiative") {
       if (!r.values.startDate || !r.values.endDate)
@@ -260,7 +260,7 @@ export function PlanningWorkspace({
       ...rows.map((r) => [
         r.id,
         r.values.title,
-        planningAccountability(r.values, data.options.people),
+        planningAccountability(r.values, data.options.positions),
         rowState(r),
         (r.values.capabilityIds as string[]).join(";"),
         alerts(r),
@@ -308,7 +308,7 @@ export function PlanningWorkspace({
           label="Unassigned"
           value={
             rows.filter(
-              (r) => !planningAccountability(r.values, data.options.people),
+              (r) => !planningAccountability(r.values, data.options.positions),
             ).length
           }
           detail="No accountable owner"
@@ -524,7 +524,6 @@ export function PlanningWorkspace({
             {rows.map((r) => {
               const flags = flagList(r);
               const caps = r.values.capabilityIds as string[];
-              const drivers = (r.values.requirementIds as string[]).length;
               return (
                 <Tr key={r.id}>
                   <Td>
@@ -569,7 +568,10 @@ export function PlanningWorkspace({
                     </div>
                   </Td>
                   <Td className="max-w-48 break-words whitespace-normal">
-                    {planningAccountability(r.values, data.options.people) ?? (
+                    {planningAccountability(
+                      r.values,
+                      data.options.positions,
+                    ) ?? (
                       <span className="text-subtle-foreground">Unassigned</span>
                     )}
                   </Td>
@@ -634,10 +636,6 @@ export function PlanningWorkspace({
                     ) : (
                       <span className="text-subtle-foreground">—</span>
                     )}
-                    <p className="mt-1 text-meta text-muted-foreground">
-                      {drivers} requirement{" "}
-                      {drivers === 1 ? "driver" : "drivers"}
-                    </p>
                   </Td>
                   <Td>
                     {flags.length ? (
@@ -835,6 +833,7 @@ export function PlanningWorkspace({
           extra={
             draft.kind === "initiative" ? (
               <TeamEffortEditor
+                positions={data.options.positions}
                 value={teamEfforts}
                 onDraftChange={setLaborDraftOpen}
                 onChange={setTeamEfforts}
@@ -1159,10 +1158,8 @@ function CoverageMatrix({
 const detailLabels: Record<string, string> = {
   capabilityIds: "Capabilities",
   functionId: "Team",
-  ownerId: "Accountable person",
-  accountableTitle: "Accountable title",
+  ownerId: "Accountable position",
   positionIds: "Positions",
-  requirementIds: "Requirement drivers",
   issueIds: "Deficiencies addressed",
   initiativeIds: "Initiatives",
   objectiveIds: "Business objectives",
@@ -1182,11 +1179,10 @@ function RowDetails({ row, data }: { row: PlanningRow; data: PlanningData }) {
   const names = new Map(
     [
       ...data.options.capabilities,
-      ...data.options.people,
+      ...data.options.positions,
       ...data.options.positions,
       ...data.options.objectives,
       ...data.options.functions,
-      ...data.options.requirements,
       ...data.rows.map((x) => ({ id: x.id, label: String(x.values.title) })),
     ].map((o) => [o.id, o.label]),
   );
@@ -1222,6 +1218,7 @@ function RowDetails({ row, data }: { row: PlanningRow; data: PlanningData }) {
       </summary>
       <dl className="mt-2 grid grid-cols-[minmax(120px,auto)_1fr] gap-x-4 gap-y-1 rounded-md border border-hairline bg-muted/30 p-3">
         {Object.entries(row.values)
+          .filter(([key]) => key !== "source")
           .filter(([k]) => !["title", "description"].includes(k))
           .map(([key, value]) => (
             <div key={key} className="contents">

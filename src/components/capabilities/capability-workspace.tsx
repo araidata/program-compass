@@ -6,7 +6,7 @@ import { Download, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Metric, MetricStrip, ProgressBar } from "@/components/ui/metric";
-import { InlineNotice, SaveIndicator } from "@/components/ui/states";
+import { SaveIndicator } from "@/components/ui/states";
 import { Kbd } from "@/components/ui/kbd";
 import { notify } from "@/components/ui/toast";
 import { useScope } from "@/components/use-scope";
@@ -44,10 +44,6 @@ export type CapabilityPatch = Partial<
     CapabilityView,
     | "name"
     | "groupCode"
-    | "primaryFunction"
-    | "functionalOwner"
-    | "supportingFunctions"
-    | "operationalOwner"
     | "coverage"
     | "riskExposure"
     | "planningPriority"
@@ -57,7 +53,6 @@ export type CapabilityPatch = Partial<
     | "targetState"
     | "targetPeriod"
     | "lastReviewed"
-    | "components"
     | "currentLevel"
     | "targetLevel"
     | "applicable"
@@ -67,7 +62,7 @@ export type CapabilityPatch = Partial<
     | "reviewState"
     | "targetDate"
     | "accountableFunctionId"
-    | "ownerPersonId"
+    | "ownerPositionId"
     | "pillarKeys"
   >
 >;
@@ -113,23 +108,18 @@ function csvCell(value: unknown) {
 
 export function CapabilityWorkspace({
   initial,
-  archived = [],
-  synthetic,
   functions,
-  people,
+  positions,
   canEdit,
   now: nowIso,
 }: {
   initial: CapabilityView[];
-  archived?: CapabilityView[];
-  synthetic: boolean;
   functions: FunctionGroup[];
-  people: { id: string; name: string }[];
+  positions: { id: string; name: string }[];
   canEdit: boolean;
   now: string;
 }) {
   const { levelName } = useMethods();
-  const methodId = "strategic-maturity-2";
   const now = useMemo(() => new Date(nowIso), [nowIso]);
   const router = useRouter();
   const pathname = usePathname();
@@ -208,8 +198,7 @@ export function CapabilityWorkspace({
     );
   }, [scoped, filter, group, query, now]);
 
-  const selected =
-    [...items, ...archived].find((item) => item.id === selectedId) ?? null;
+  const selected = items.find((item) => item.id === selectedId) ?? null;
   const open = useCallback(
     (id: string | null) => setParams({ topic: id }),
     [setParams],
@@ -282,18 +271,14 @@ export function CapabilityWorkspace({
       "Review state",
       "Last assessed",
       "Target date",
-      "Accountable person",
+      "Accountable position",
       "Accountable team",
-      "Data source",
       "Coverage",
       "Risk exposure",
       "Planning priority",
       "Planning decision",
       "Business rationale",
       "Planning action",
-      "Functional owner",
-      "Supporting functions",
-      "Operational owner",
       "Last reviewed",
     ];
     const rows: unknown[][] = visible.map((item) => [
@@ -310,18 +295,14 @@ export function CapabilityWorkspace({
       item.reviewState,
       item.assessedAt?.slice(0, 10),
       item.targetDate,
-      item.ownerPersonName,
+      item.ownerPositionTitle,
       item.accountableFunctionName,
-      synthetic ? "Contains synthetic demo data" : "Recorded assessments",
       item.coverage,
       item.riskExposure,
       item.planningPriority,
       item.planningDecision,
       item.businessRationale,
       item.planningAction,
-      item.functionalOwner,
-      item.supportingFunctions?.join("; "),
-      item.operationalOwner,
       item.lastReviewed,
     ]);
     const csv = [header, ...rows]
@@ -385,17 +366,6 @@ export function CapabilityWorkspace({
 
   return (
     <div className="space-y-5">
-      {items.some(
-        (c) =>
-          c.currentLevel !== null &&
-          c.scaleVersion &&
-          c.scaleVersion !== methodId,
-      ) && (
-        <InlineNotice tone="caution">
-          Some observations use an earlier scale version; compare definitions in
-          Settings before interpreting averages across versions.
-        </InlineNotice>
-      )}
       <section
         aria-label="Assessment summary"
         className="rounded-lg border bg-card px-2"
@@ -636,37 +606,11 @@ export function CapabilityWorkspace({
         <AnalysisView items={scoped} enterprise={!scope} onOpen={open} />
       ) : null}
 
-      {archived.length > 0 && (
-        <details className="rounded-lg border bg-card px-4 py-3 text-dense">
-          <summary className="cursor-pointer font-medium text-foreground">
-            Preserved legacy records ({archived.length})
-          </summary>
-          <p className="my-2 text-muted-foreground">
-            These retired catalogue records retain their history and
-            relationships. They are excluded from current assessment totals.
-          </p>
-          <ul className="space-y-1">
-            {archived
-              .filter((c) => !scope || c.pillarKeys.includes(scope.id))
-              .map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    className="text-link hover:underline"
-                    onClick={() => open(c.id)}
-                  >
-                    {c.name}
-                  </button>
-                </li>
-              ))}
-          </ul>
-        </details>
-      )}
       <CapabilityPanel
         capability={selected}
         functions={functions}
-        people={people}
-        canEdit={canEdit && !selected?.archived}
+        positions={positions}
+        canEdit={canEdit}
         now={now}
         onClose={() => open(null)}
         onUpdate={update}

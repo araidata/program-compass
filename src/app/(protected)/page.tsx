@@ -23,9 +23,7 @@ import {
   buildPresentation,
   readableDate,
 } from "@/lib/domain/report-presentation";
-import { alignmentSummary } from "@/lib/domain/alignment";
 import {
-  AlignmentTable,
   DeficiencyList,
   GroupMaturity,
   InvestmentOutlook,
@@ -33,7 +31,6 @@ import {
   RoadmapStrip,
   StaffingOutlook,
   TrajectoryOutlook,
-  type AlignmentRow,
   type Deficiency,
   type Milestone,
 } from "@/components/overview/overview-sections";
@@ -80,7 +77,7 @@ function attention(items: CapabilityView[], now: Date): Deficiency[] {
         rank: 2,
         weight: 0,
       });
-    else if (!item.ownerPersonId && !item.accountableFunctionId)
+    else if (!item.ownerPositionId && !item.accountableFunctionId)
       list.push({
         item,
         reason: "No accountable owner",
@@ -192,36 +189,6 @@ async function OverviewContent({
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, 6);
 
-  const ids = new Set(items.map((c) => c.id));
-  const alignment: AlignmentRow[] =
-    data?.alignment?.frameworks.map((f) => {
-      const source = data.alignment!;
-      const filtered = {
-        ...source,
-        requirements: scope
-          ? source.requirements.filter((r) =>
-              r.values.capabilityIds.some((id) => ids.has(id)),
-            )
-          : source.requirements,
-      };
-      const s = alignmentSummary(
-        filtered,
-        data.capabilities,
-        data.methods,
-        f.id,
-        source.requirements,
-      );
-      return {
-        id: f.id,
-        name: `${f.name} ${f.version}`,
-        covered: s.covered,
-        applicable: s.applicable,
-        unknown: s.unknown,
-        unmapped: s.unmapped,
-        href: href(`/compliance?framework=${f.id}`),
-      };
-    }) ?? [];
-
   const name = data?.assessmentName ?? null;
   const meta = [
     name,
@@ -267,19 +234,34 @@ async function OverviewContent({
       {loaded == null ? (
         <SchemaPending />
       ) : summary.assessed === 0 ? (
-        <EmptyState
-          className="rounded-lg border bg-card"
-          title="No assessments recorded yet"
-          description="Rate current and target maturity for each capability to see position, gaps and the plan here. Figures are never estimated."
-          action={
+        <div className="space-y-5">
+          <EmptyState
+            className="rounded-lg border bg-card"
+            title="No assessments recorded yet"
+            description="Rate current and target maturity for each capability to see position, gaps and the plan here. Figures are never estimated."
+            action={
+              <Link
+                href={capabilities()}
+                className="text-dense font-medium text-link hover:underline"
+              >
+                Start the assessment in Capabilities
+              </Link>
+            }
+          />
+          <Section title="Planning workflow" surface bodyClassName="px-5 py-4">
+            <p className="text-dense text-muted-foreground">
+              Start with a capability assessment, record its deficiencies and
+              improvements, then use position capacity and costs to plan
+              delivery and funding.
+            </p>
             <Link
-              href={capabilities()}
-              className="text-dense font-medium text-link hover:underline"
+              href={href("/guide")}
+              className="mt-2 inline-block text-dense text-link hover:underline"
             >
-              Start the assessment in Capabilities
+              Open the planning guide
             </Link>
-          }
-        />
+          </Section>
+        </div>
       ) : (
         <div className="space-y-10">
           <section
@@ -497,17 +479,6 @@ async function OverviewContent({
               />
             </Section>
           )}
-
-          {alignment.length ? (
-            <Section
-              title="Regulatory alignment"
-              description="Indicative coverage from capability mappings. This is not verified compliance."
-              surface
-              bodyClassName="px-5 py-2"
-            >
-              <AlignmentTable rows={alignment} />
-            </Section>
-          ) : null}
         </div>
       )}
     </div>

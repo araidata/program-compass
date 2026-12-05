@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     if (!data)
       throw new HttpError(
         409,
-        "Report modules were not captured in this legacy cycle",
+        "Report modules were not captured in this cycle",
       );
     const year = Number(
       params.get("year") ?? data.methods.values.planStartYear,

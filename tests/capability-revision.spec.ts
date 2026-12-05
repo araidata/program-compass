@@ -15,9 +15,9 @@ test("revised assessment distinguishes zero, persists independent dimensions and
   try {
     expect(
       await client.capability.count({
-        where: { catalogue: "strategic-44-2026-12", archived: false },
+        where: { catalogue: "strategic-2026-12-04" },
       }),
-    ).toBe(44);
+    ).toBe(45);
     const pillar = await client.pillar.findUniqueOrThrow({
       where: { key: "sae" },
     });
@@ -70,9 +70,6 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     await panel
       .getByRole("combobox", { name: "Responsible team", exact: true })
       .selectOption(team.id);
-    await panel
-      .getByRole("combobox", { name: "Operational owner", exact: true })
-      .selectOption("Security Engineering");
     await panel
       .getByRole("combobox", { name: "Desired target period", exact: true })
       .selectOption("FY2029");

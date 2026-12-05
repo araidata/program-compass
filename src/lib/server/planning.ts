@@ -34,18 +34,15 @@ const relations: Record<
   responsibility: {
     capabilityIds: { relation: "capabilities", model: "capability" },
     positionIds: { relation: "positions", model: "position" },
-    requirementIds: { relation: "requirements", model: "frameworkRequirement" },
   },
   issue: {
     capabilityIds: { relation: "capabilities", model: "capability" },
-    requirementIds: { relation: "requirements", model: "frameworkRequirement" },
     initiativeIds: { relation: "initiatives", model: "initiative" },
     objectiveIds: { relation: "objectives", model: "businessObjective" },
   },
   initiative: {
     issueIds: { relation: "issues", model: "planningIssue" },
     objectiveIds: { relation: "objectives", model: "businessObjective" },
-    requirementIds: { relation: "requirements", model: "frameworkRequirement" },
     positionIds: { relation: "positions", model: "position" },
     technologyIds: { relation: "technologies", model: "technology" },
     dependencyIds: { relation: "dependencies", model: "initiative" },
@@ -53,7 +50,6 @@ const relations: Record<
   technology: {
     alternativeIds: { relation: "alternativesFor", model: "technology" },
     capabilityIds: { relation: "capabilities", model: "capability" },
-    requirementIds: { relation: "requirements", model: "frameworkRequirement" },
     responsibilityIds: {
       relation: "responsibilities",
       model: "responsibility",
@@ -73,7 +69,10 @@ function include(kind: PlanningKind) {
     ...(kind === "initiative"
       ? [
           ["capabilities", true],
-          ["teamEfforts", true],
+          [
+            "teamEfforts",
+            { include: { position: { select: { title: true } } } },
+          ],
         ]
       : []),
   ]);
@@ -118,6 +117,8 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
     kind === "initiative"
       ? (raw.teamEfforts as {
           teamId: string;
+          positionId: string | null;
+          position: { title: string } | null;
           role: string;
           hours: unknown;
           startDate: Date | null;
@@ -143,7 +144,8 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
       ? {
           teamEfforts: efforts.map((e) => ({
             teamId: e.teamId,
-            role: e.role,
+            positionId: e.positionId,
+            role: e.position?.title ?? "",
             hours: Number(e.hours),
             startDate: e.startDate?.toISOString().slice(0, 10) ?? null,
             endDate: e.endDate?.toISOString().slice(0, 10) ?? null,
@@ -164,25 +166,18 @@ export async function loadPlanning(
     });
     rows.push(...records.map((r) => view(kind, r)));
   }
-  const [people, functions, positions, capabilities, requirements, objectives] =
-    await Promise.all([
-      tx.person.findMany({ select: { id: true, name: true } }),
-      tx.organizationalFunction.findMany({ include: { pillar: true } }),
-      tx.position.findMany({ select: { id: true, title: true } }),
-      tx.capability.findMany({
-        include: { pillars: { include: { pillar: true } } },
-        orderBy: { sortOrder: "asc" },
-      }),
-      tx.frameworkRequirement.findMany({
-        include: { framework: true },
-        orderBy: { sortOrder: "asc" },
-      }),
-      tx.businessObjective.findMany({ select: { id: true, title: true } }),
-    ]);
+  const [functions, positions, capabilities, objectives] = await Promise.all([
+    tx.organizationalFunction.findMany({ include: { pillar: true } }),
+    tx.position.findMany({ select: { id: true, title: true, teamId: true } }),
+    tx.capability.findMany({
+      include: { pillars: { include: { pillar: true } } },
+      orderBy: { sortOrder: "asc" },
+    }),
+    tx.businessObjective.findMany({ select: { id: true, title: true } }),
+  ]);
   return {
     rows,
     options: {
-      people: people.map((p) => ({ id: p.id, label: p.name })),
       functions: functions.map((f) => ({
         id: f.id,
         label:
@@ -196,7 +191,11 @@ export async function loadPlanning(
           active: f.active,
         }))
         .sort((a, b) => a.label.localeCompare(b.label)),
-      positions: positions.map((p) => ({ id: p.id, label: p.title })),
+      positions: positions.map((p) => ({
+        id: p.id,
+        label: `${p.title} · ${p.id.slice(-6)}`,
+        teamId: p.teamId,
+      })),
       capabilities: capabilities.map((c) => ({
         id: c.id,
         label: c.name,
@@ -204,10 +203,6 @@ export async function loadPlanning(
         target: c.targetLevel,
         applicable: c.applicable,
         pillars: c.pillars.map((p) => p.pillar.key),
-      })),
-      requirements: requirements.map((r) => ({
-        id: r.id,
-        label: `${r.framework.name} ${r.identifier} · ${r.title}`,
       })),
       objectives: objectives.map((o) => ({ id: o.id, label: o.title })),
     },
@@ -252,7 +247,9 @@ export async function savePlanning(
       const data: Record<string, unknown> = {};
       if (
         values.ownerId &&
-        !(await tx.person.findUnique({ where: { id: String(values.ownerId) } }))
+        !(await tx.position.findUnique({
+          where: { id: String(values.ownerId) },
+        }))
       )
         throw new HttpError(400, "Owner not found");
       if (
@@ -351,6 +348,29 @@ export async function savePlanning(
             })) !== teamIds.length
           )
             throw new HttpError(400, "Team not found");
+          const positions = await tx.position.findMany({
+            where: {
+              id: {
+                in: teamEfforts.flatMap((e) =>
+                  e.positionId ? [e.positionId] : [],
+                ),
+              },
+            },
+          });
+          for (const e of teamEfforts)
+            if (
+              e.positionId &&
+              !positions.some(
+                (p) =>
+                  p.id === e.positionId &&
+                  p.teamId === e.teamId &&
+                  p.status !== "eliminated",
+              )
+            )
+              throw new HttpError(
+                400,
+                "Labor position must belong to its team",
+              );
           await tx.initiativeTeamEffort.deleteMany({
             where: { initiativeId: recordId },
           });
@@ -358,7 +378,8 @@ export async function savePlanning(
             data: teamEfforts.map((e) => ({
               initiativeId: recordId,
               teamId: e.teamId,
-              role: e.role ?? "",
+              positionId: e.positionId,
+              role: positions.find((p) => p.id === e.positionId)?.title ?? "",
               hours: e.hours,
               notes: e.notes,
               startDate: e.startDate
@@ -367,6 +388,14 @@ export async function savePlanning(
               endDate: e.endDate ? new Date(`${e.endDate}T00:00:00Z`) : null,
             })),
           });
+          if (
+            teamEfforts.length === 0 &&
+            ((before?.teamEfforts as unknown[] | undefined)?.length ?? 0) > 0
+          )
+            await tx.initiative.update({
+              where: { id: recordId },
+              data: { effortHours: null },
+            });
           // The initiative's total stays in step with its team estimates.
           if (teamEfforts.length)
             await tx.initiative.update({

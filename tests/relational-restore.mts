@@ -26,6 +26,12 @@ if (
   throw new Error(
     "Restore checks require the isolated Development database and RUN_DATABASE_TESTS=true",
   );
+if (
+  !["127.0.0.1", "localhost"].includes(
+    new URL(process.env.DIRECT_URL!).hostname,
+  )
+)
+  throw new Error("Restore fixtures require an isolated loopback database");
 const schema = `compass_restore_${randomUUID().replaceAll("-", "")}`;
 if (!/^compass_restore_[a-f0-9]{32}$/.test(schema))
   throw new Error("Invalid isolated schema name");
@@ -80,13 +86,13 @@ try {
     "Relational rows, money, history, captures and joins must round-trip exactly",
   );
   const bad = structuredClone(restored);
-  const person = bad.tables.Person[0];
-  if (person) {
-    person.managerId = person.id;
-    person.updatedAt = new Date().toISOString();
+  const position = bad.tables.Position[0];
+  if (position) {
+    position.managerPositionId = position.id;
+    position.updatedAt = new Date().toISOString();
   } else {
     const cap = bad.tables.Capability[0];
-    cap.ownerPersonId = "missing-person";
+    cap.ownerPositionId = "missing-position";
   }
   let rolledBack = false;
   try {
@@ -139,7 +145,7 @@ try {
   duplicate.tables.Capability.push(duplicate.tables.Capability[0]);
   assert.throws(() => parseBundle(duplicate, meta), ExchangeError);
   const tampered = structuredClone(restored);
-  tampered.tables.FrameworkRequirement[0].description =
+  tampered.tables.NiceElement[0].description =
     "Locally changed official source";
   assert.throws(() => validateReferenceBundle(tampered), ExchangeError);
   assert.equal(
@@ -172,6 +178,7 @@ try {
     if (!/^compass_restore_[a-f0-9]{32}$/.test(schema))
       throw new Error("Unsafe cleanup target");
     await admin.query(`DROP SCHEMA ${quoted(schema)} CASCADE`);
+    await admin.query("SET search_path TO public");
   }
   await admin.end();
 }

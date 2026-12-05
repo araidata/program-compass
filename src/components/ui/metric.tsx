@@ -33,7 +33,7 @@ export function Metric({
       <span className="block text-meta font-medium text-muted-foreground">
         {label}
       </span>
-      <span className="mt-1.5 flex items-baseline gap-1">
+      <span className="mt-1.5 flex flex-wrap items-baseline gap-1">
         <span
           className={cn(
             "font-semibold text-foreground tabular",

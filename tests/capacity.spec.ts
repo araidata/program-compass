@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
+import { niceTitle } from "../src/lib/domain/capacity";
 import { authenticationDisabled } from "../src/lib/auth-mode";
 import { loginPage, signIn } from "./helpers";
 test("sourced workload, dated capacity, skills and position justification persist without duplicate demand", async ({
@@ -35,14 +36,15 @@ test("sourced workload, dated capacity, skills and position justification persis
       where: { pillarId: pillar.id },
     });
     const caps = await client.capability.findMany({ take: 2 });
-    const req = await client.frameworkRequirement.findFirstOrThrow({
-      where: { kind: "subcategory" },
-    });
     const skill = await client.niceElement.findFirstOrThrow({
       where: { kind: "skill" },
     });
-    const person = await client.person.create({
-      data: { name: `Synthetic capacity person ${run}`, title: "Engineer" },
+    const person = await client.position.create({
+      data: {
+        title: `Synthetic capacity person ${run}`,
+        fte: 1,
+        status: "filled",
+      },
     });
     personId = person.id;
     const position = await client.position.create({
@@ -77,7 +79,6 @@ test("sourced workload, dated capacity, skills and position justification persis
         ownerId: personId,
         positions: { connect: [{ id: positionId }, { id: proposalId }] },
         capabilities: { connect: caps.map((c) => ({ id: c.id })) },
-        requirements: { connect: [{ id: req.id }] },
       },
     });
     responsibilityId = responsibility.id;
@@ -101,7 +102,6 @@ test("sourced workload, dated capacity, skills and position justification persis
       productiveHoursPerFte: 1000,
       workType: "run",
       capabilityIds: caps.map((c) => c.id),
-      requirementIds: [req.id],
       niceIds: [skill.id],
     };
     const activityId = await create("activity", activity);
@@ -110,7 +110,6 @@ test("sourced workload, dated capacity, skills and position justification persis
       source: "Synthetic capacity estimate, annual hours per FTE",
       active: true,
       positionId,
-      personId,
       responsibilityId,
       startDate: "2027-01-01",
       endDate: "2027-12-31",
@@ -146,8 +145,8 @@ test("sourced workload, dated capacity, skills and position justification persis
       title: `Synthetic skill ${run}`,
       source: "Synthetic observed skill",
       active: true,
-      personId,
       niceElementId: skill.id,
+      positionId,
       currentLevel: 3,
       targetLevel: 4,
       assessedDate: "2026-11-24",
@@ -204,7 +203,7 @@ test("sourced workload, dated capacity, skills and position justification persis
     );
     await page.getByRole("button", { name: "Coverage", exact: true }).click();
     await expect(
-      page.getByText(/Unmet · 1 qualified\/distinct people/),
+      page.getByText(/Unmet · 1 qualified filled positions/),
     ).toBeVisible();
     await page.getByRole("button", { name: "Skills", exact: true }).click();
     await expect(
@@ -212,7 +211,7 @@ test("sourced workload, dated capacity, skills and position justification persis
     ).toBeVisible();
     await expect(
       page.getByRole("button", {
-        name: `Synthetic capacity person ${run}, ${skill.identifier}: current 3, target 4`,
+        name: `Synthetic authorized position ${run}, ${niceTitle(skill)}: current 3, target 4`,
         exact: true,
       }),
     ).toBeVisible();
@@ -314,7 +313,7 @@ test("sourced workload, dated capacity, skills and position justification persis
       await client.position.deleteMany({
         where: { id: { in: [positionId, proposalId].filter(Boolean) } },
       });
-    if (personId) await client.person.delete({ where: { id: personId } });
+    if (personId) await client.position.delete({ where: { id: personId } });
     await client.$disconnect();
   }
 });

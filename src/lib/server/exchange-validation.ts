@@ -1,19 +1,21 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { capabilityUpdateSchema } from "@/lib/validation";
-import { assessmentValues } from "@/lib/domain/workforce-assessment";
 import { loadWorkforce } from "./workforce";
 import { loadPlanning } from "./planning";
 import { loadContext } from "./context";
 import { loadCapacity } from "./capacity";
 import { loadFinance } from "./finance";
-import { loadAlignment } from "./alignment";
 import {
-  personInput,
   positionInput,
   positionAnnualCost,
   reportingCycle,
+  bauInput,
 } from "@/lib/domain/workforce";
-import { planningSchemas, dependencyCycle } from "@/lib/domain/planning";
+import {
+  planningSchemas,
+  dependencyCycle,
+  teamEffortsInput,
+} from "@/lib/domain/planning";
 import {
   capacitySchemas,
   allocationExceeded,
@@ -26,7 +28,6 @@ import {
   threatInput,
 } from "@/lib/domain/context";
 import { methodValuesSchema } from "@/lib/domain/methods";
-import { requirementInput } from "@/lib/domain/alignment";
 import { ExchangeError, type RelationalBundle } from "./exchange-core";
 const strip = (row: Record<string, unknown>, keys: string[]) =>
   Object.fromEntries(Object.entries(row).filter(([k]) => !keys.includes(k)));
@@ -37,24 +38,6 @@ export async function validateRestoredData(
 ) {
   const workforce = await loadWorkforce(tx);
   if (!workforce) throw new ExchangeError(409, "Workforce schema unavailable");
-  const capabilityIds = new Set(
-    (await tx.capability.findMany({ select: { id: true } })).map((c) => c.id),
-  );
-  for (const a of workforce.assessments ?? []) {
-    assessmentValues.parse(a.values);
-    for (const d of a.values.demand)
-      if (d.owner_id && !workforce.people.some((p) => p.id === d.owner_id))
-        throw new ExchangeError(400, "Assessment owner not found");
-    for (const r of [...a.values.roles, ...a.values.demand])
-      for (const id of r.capability_ids)
-        if (!capabilityIds.has(id))
-          throw new ExchangeError(400, "Assessment capability not found");
-  }
-  for (const p of workforce.people) {
-    personInput.parse(strip(p, ["id", "revision"]));
-    if (reportingCycle(workforce.people, p.id, p.managerId))
-      throw new ExchangeError(400, "Reporting hierarchy cycle");
-  }
   for (const p of workforce.positions) {
     positionInput.parse(strip(p, ["id", "revision", "statusReview"]));
     if (p.annualCost !== positionAnnualCost(p))
@@ -74,9 +57,25 @@ export async function validateRestoredData(
     )
       throw new ExchangeError(400, "Position reporting hierarchy cycle");
   }
+  for (const bau of workforce.bauWork ?? [])
+    bauInput.parse(strip(bau, ["id", "revision"]));
   const planning = await loadPlanning(tx);
   for (const r of planning.rows) {
     planningSchemas[r.kind].parse(r.values);
+    if (r.kind === "initiative") {
+      teamEffortsInput.parse(r.teamEfforts ?? []);
+      for (const effort of r.teamEfforts ?? [])
+        if (
+          effort.positionId &&
+          !workforce.positions.some(
+            (p) => p.id === effort.positionId && p.teamId === effort.teamId,
+          )
+        )
+          throw new ExchangeError(
+            400,
+            "Labor position must belong to its team",
+          );
+    }
     if (r.kind === "initiative" || r.kind === "technology") {
       const peers = planning.rows
         .filter((p) => p.kind === r.kind)
@@ -114,14 +113,6 @@ export async function validateRestoredData(
       )
     )
       throw new ExchangeError(400, "Dated assignments exceed position FTE");
-  for (const p of workforce.people)
-    if (
-      allocationExceeded(
-        assignments.filter((a) => a.personId === p.id),
-        1,
-      )
-    )
-      throw new ExchangeError(400, "Dated assignments exceed person FTE");
   const finance = await loadFinance(tx);
   for (const r of finance.rows) {
     financeSchemas[r.kind].parse(r.values);
@@ -146,8 +137,6 @@ export async function validateRestoredData(
     }
   }
   for (const m of finance.methods) methodValuesSchema.parse(m.values);
-  const alignment = await loadAlignment(tx);
-  for (const r of alignment.requirements) requirementInput.parse(r.values);
   for (const c of await tx.capability.findMany({
     include: { pillars: true, indicators: true },
   })) {
@@ -159,15 +148,10 @@ export async function validateRestoredData(
     )
       throw new ExchangeError(400, "Capability maturity/scope is invalid");
     capabilityUpdateSchema.parse({
-      functionalOwner: c.functionalOwner,
-      primaryFunction: c.primaryFunction,
-      supportingFunctions: c.supportingFunctions,
-      operationalOwner: c.operationalOwner,
       coverage: c.coverage,
       riskExposure: c.riskExposure,
       planningPriority: c.planningPriority,
       planningDecision: c.planningDecision,
-      components: c.components,
     });
     for (const k of c.indicators)
       if (

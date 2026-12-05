@@ -10,8 +10,6 @@ import {
   type PositionStatus,
 } from "./position-status";
 
-/** Used when neither the position nor the current workforce assessment gives productive hours. */
-export const FALLBACK_PRODUCTIVE_HOURS = 1500;
 /** Initiatives in these states place no further demand on a team. */
 const closed = new Set(["completed", "cancelled", "deferred"]);
 
@@ -22,6 +20,7 @@ export type RoleCapacity = {
   filled: boolean;
   fte: number;
   productiveHours: number;
+  capacityKnown: boolean;
   capacityHours: number;
   bauHours: number;
   bauPct: number | null;
@@ -41,7 +40,8 @@ export type TeamCapacity = {
   initiativeHours: number;
   unscheduledHours: number;
   remainingHours: number;
-  fteNeeded: number;
+  fteNeeded: number | null;
+  missingCapacity: number;
   efforts: (TeamEffortView & { yearHours: number | null })[];
 };
 
@@ -85,7 +85,7 @@ export function teamCapacity(
     positions: PositionView[];
     bauWork: BauView[];
     efforts: TeamEffortView[];
-    defaultProductiveHours: number;
+    defaultProductiveHours: number | null;
   },
   year: number,
 ): TeamCapacity {
@@ -94,7 +94,7 @@ export function teamCapacity(
     .map((p) => {
       const filled = providesCapacity(p);
       const productiveHours = p.productiveHours ?? input.defaultProductiveHours;
-      const capacityHours = p.fte * productiveHours;
+      const capacityHours = p.fte * (productiveHours ?? 0);
       const bauHours = input.bauWork
         .filter((b) => b.active && b.positionId === p.id)
         .reduce((s, b) => s + b.hoursPerYear, 0);
@@ -104,7 +104,8 @@ export function teamCapacity(
         status: p.status,
         filled,
         fte: p.fte,
-        productiveHours,
+        productiveHours: productiveHours ?? 0,
+        capacityKnown: productiveHours !== null,
         capacityHours,
         bauHours,
         bauPct: capacityHours > 0 ? bauHours / capacityHours : null,
@@ -113,6 +114,7 @@ export function teamCapacity(
     });
   const filled = roles.filter((r) => r.filled);
   const capacityHours = sum(filled.map((r) => r.capacityHours));
+  const missingCapacity = filled.filter((r) => !r.capacityKnown).length;
   const bauHours = sum(filled.map((r) => r.bauHours));
   const efforts = input.efforts
     .filter((e) => e.teamId === team.id && !closed.has(e.initiativeStatus))
@@ -125,6 +127,7 @@ export function teamCapacity(
   const remainingHours = availableHours - initiativeHours;
   return {
     teamId: team.id,
+    missingCapacity,
     roles,
     filledRoles: filled.length,
     openRoles: roles.length - filled.length,
@@ -139,11 +142,27 @@ export function teamCapacity(
     initiativeHours,
     unscheduledHours,
     remainingHours,
-    fteNeeded:
-      remainingHours < 0 ? -remainingHours / input.defaultProductiveHours : 0,
+    fteNeeded: missingCapacity
+      ? null
+      : additionalFte(
+          Math.max(0, -remainingHours),
+          input.defaultProductiveHours,
+        ),
     efforts,
   };
 }
 function sum(values: number[]) {
   return values.reduce((s, v) => s + v, 0);
+}
+
+/** BAU is already deducted from the shortage; do not deduct it again from new staffing capacity. */
+export function additionalFte(
+  shortfall: number,
+  productiveHours: number | null,
+) {
+  return shortfall <= 0
+    ? 0
+    : productiveHours != null && productiveHours > 0
+      ? shortfall / productiveHours
+      : null;
 }

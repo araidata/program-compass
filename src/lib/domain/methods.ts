@@ -13,21 +13,25 @@ export const methodValuesSchema = z
           })
           .strict(),
       )
-      .min(5)
-      .max(6)
+      .length(6)
       .refine(
-        (v) => v.every((l, i) => l.level === i + (v.length === 5 ? 1 : 0)),
-        "Preserve historical 1–5 or approved 0–5 levels in order",
+        (v) =>
+          v.every(
+            (l, i) =>
+              l.level === i &&
+              l.name === maturityLevels[i].name &&
+              l.definition === maturityLevels[i].definition,
+          ),
+        "Use the approved 0–5 maturity definitions",
       ),
     reviewDueMonths: z.number().int().min(1).max(120),
     reviewOverdueMonths: z.number().int().min(1).max(240),
     readinessDefended: ordinal,
     readinessPartial: ordinal,
-    coverageThreshold: ordinal,
     projectionCap: ordinal.default(5),
     projectionRequiresApproval: z.boolean().default(true),
     projectionStatuses: z
-      .array(z.enum(["planned", "in-progress", "on-hold"]))
+      .array(z.enum(["planned", "in-progress", "blocked"]))
       .min(1)
       .max(3)
       .refine((v) => new Set(v).size === v.length)
@@ -60,7 +64,6 @@ export const defaultMethodValues: MethodValues = {
   reviewOverdueMonths: 12,
   readinessDefended: 3,
   readinessPartial: 2,
-  coverageThreshold: 3,
   projectionCap: 5,
   projectionRequiresApproval: true,
   projectionStatuses: ["planned", "in-progress"],
@@ -71,7 +74,7 @@ export const defaultMethodValues: MethodValues = {
   licensingEscalation: 0,
 };
 export const defaultMethods: Methods = {
-  id: "strategic-maturity-2",
+  id: "strategic-planning-2026-12-04",
   values: defaultMethodValues,
   basis:
     "Owner-approved 0–5 capability maturity scale; editable organizational planning estimates. Zero escalation means no assumed change, not a market forecast.",

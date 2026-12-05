@@ -6,7 +6,6 @@ import { requirePage } from "@/lib/server/access";
 import {
   listFunctionOptions,
   loadCapabilities,
-  hasDemoData,
 } from "@/lib/server/capabilities";
 import { SchemaPending } from "@/components/schema-pending";
 import { loadWorkforce } from "@/lib/server/workforce";
@@ -25,21 +24,14 @@ export default async function CapabilitiesPage({
 }) {
   const { cycle: cycleId } = await searchParams;
   const user = await requirePage();
-  const [live, functions, workforce, archived] = await Promise.all([
+  const [live, functions, workforce] = await Promise.all([
     loadCapabilities(),
     listFunctionOptions(),
     loadWorkforce(),
-    loadCapabilities(true),
   ]);
   const cycle = await readPageCycle(cycleId);
   const capabilities = cycle?.capabilities ?? live;
-  const synthetic = cycle
-    ? (capabilities?.some(
-        (c) => c.rationale === "Synthetic development rating.",
-      ) ?? false)
-    : capabilities != null && (await hasDemoData());
-  const applicable =
-    capabilities?.filter((c) => c.applicable && !c.archived) ?? [];
+  const applicable = capabilities?.filter((c) => c.applicable) ?? [];
   const assessed = applicable.filter((c) => c.currentLevel != null).length;
   const content = (
     <div>
@@ -63,7 +55,7 @@ export default async function CapabilitiesPage({
         <section className="rounded-lg border bg-card px-6 py-10 text-center">
           <h2>The topic catalogue is not loaded</h2>
           <p className="mx-auto mt-1 max-w-2xl text-dense text-muted-foreground">
-            The database migration establishes the 44 standard capabilities.
+            The database migration establishes the standard capabilities.
             Organizational assessments remain unassessed until reviewed.
           </p>
         </section>
@@ -72,19 +64,19 @@ export default async function CapabilitiesPage({
           <CapabilityWorkspace
             key={cycleId ?? "live"}
             initial={capabilities}
-            archived={
-              cycle
-                ? (cycle.dataset?.legacyCapabilities ?? [])
-                : (archived ?? [])
-            }
-            synthetic={synthetic}
             functions={
               cycle ? (cycle.dataset?.functionOptions ?? []) : functions
             }
-            people={
+            positions={
               cycle
-                ? (cycle.dataset?.workforce?.people ?? [])
-                : (workforce?.people ?? [])
+                ? (cycle.dataset?.workforce?.positions.map((p) => ({
+                    id: p.id,
+                    name: `${p.title} · ${p.id.slice(-6)}`,
+                  })) ?? [])
+                : (workforce?.positions.map((p) => ({
+                    id: p.id,
+                    name: `${p.title} · ${p.id.slice(-6)}`,
+                  })) ?? [])
             }
             canEdit={!cycleId && permits(user.role, "write")}
             now={cycle?.createdAt.toISOString() ?? new Date().toISOString()}

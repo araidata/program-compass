@@ -32,7 +32,6 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
     description: "Synthetic linked strategic planning record",
     ownerId: null as string | null,
     capabilityIds: [cap.id],
-    requirementIds: [],
   };
   const initiativeValues = {
     ...base,
@@ -56,8 +55,12 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
     dependencyIds: [],
   };
   try {
-    const owner = await client.person.create({
-      data: { name: `Synthetic planning owner ${run}`, title: "Owner" },
+    const owner = await client.position.create({
+      data: {
+        title: `Synthetic planning owner ${run}`,
+        fte: 1,
+        status: "filled",
+      },
     });
     ownerId = owner.id;
     base.ownerId = ownerId;
@@ -212,7 +215,7 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
     await client.technology.deleteMany({ where: { id: { in: ids } } });
     await client.planningIssue.deleteMany({ where: { id: { in: ids } } });
     await client.responsibility.deleteMany({ where: { id: { in: ids } } });
-    if (ownerId) await client.person.delete({ where: { id: ownerId } });
+    if (ownerId) await client.position.delete({ where: { id: ownerId } });
     await client.$disconnect();
   }
 });

@@ -7,63 +7,6 @@ import {
 /** Validate imported official content against committed, checksum-checked sources. */
 export function validateReferenceBundle(bundle: RelationalBundle) {
   const inputs = referenceInputs();
-  for (const filename of ["nist-csf-2.0.json", "cjis-6.0.json"]) {
-    const source = inputs.get(filename) as {
-      key: string;
-      version: string;
-      sourceSha256: string;
-      requirements: {
-        identifier: string;
-        title: string;
-        description: string;
-        parent: string | null;
-        kind: string;
-        sourcePage: number | null;
-        sourceUrl: string;
-        deadline: string | null;
-      }[];
-    };
-    const framework = bundle.tables.Framework.find(
-      (f) => f.key === source.key && f.version === source.version,
-    );
-    if (!framework || framework.sourceHash !== source.sourceSha256)
-      throw new ExchangeError(
-        409,
-        `Pinned framework version/source missing: ${filename}`,
-      );
-    const rows = bundle.tables.FrameworkRequirement.filter(
-      (r) => r.frameworkId === framework.id,
-    );
-    if (rows.length !== source.requirements.length)
-      throw new ExchangeError(409, `Incomplete pinned reference: ${filename}`);
-    for (let i = 0; i < source.requirements.length; i++) {
-      const expected = source.requirements[i];
-      const r = rows.find((r) => r.identifier === expected.identifier);
-      const expectedId = `${framework.id}:${expected.identifier}`;
-      if (
-        !r ||
-        r.id !== expectedId ||
-        r.title !== expected.title ||
-        r.description !== expected.description ||
-        r.kind !== expected.kind ||
-        r.parentId !==
-          (expected.parent ? `${framework.id}:${expected.parent}` : null) ||
-        r.sourceUrl !== expected.sourceUrl ||
-        r.sourcePage !== expected.sourcePage ||
-        r.deadline !== expected.deadline ||
-        r.sortOrder !== i
-      )
-        throw new ExchangeError(
-          409,
-          `Official reference differs: ${source.key} ${expected.identifier}`,
-        );
-    }
-  }
-  if (bundle.tables.Framework.length !== 2)
-    throw new ExchangeError(
-      409,
-      "Only the pinned official framework versions are supported by this interchange version",
-    );
   const nice = inputs.get("nice-2.2.0.json") as {
     version: string;
     sourceUrl: string;

@@ -41,7 +41,7 @@ function fixture(): SnapshotDataset {
       { ...capability, id: "c2", code: "GV.02", currentLevel: null },
     ],
     context: null,
-    workforce: { people: [], positions: [], ownership: [], pillars: [] },
+    workforce: { positions: [], pillars: [], ownership: [] },
     planning: {
       rows: [
         {
@@ -63,7 +63,6 @@ function fixture(): SnapshotDataset {
             dependencyIds: [],
             positionIds: [],
             technologyIds: [],
-            requirementIds: [],
             outcomes: "Improve governance",
             justification: "Close gap",
             deferral: "Gap persists",
@@ -74,15 +73,12 @@ function fixture(): SnapshotDataset {
         },
       ],
       options: {
-        people: [],
         functions: [],
         positions: [],
         capabilities: [],
-        requirements: [],
         objectives: [],
       },
     },
-    alignment: { frameworks: [], requirements: [], people: [] },
     finance: {
       methods: [defaultMethods],
       rows: [
@@ -186,7 +182,6 @@ test("missing scenario and legacy captures expose unavailable modules rather tha
   const data = fixture();
   delete data.finance;
   delete data.planning;
-  delete data.alignment;
   data.workforce = null;
   const model = buildPresentation(data, { ...options, scenarioId: null });
   assert.equal(model.total, null);

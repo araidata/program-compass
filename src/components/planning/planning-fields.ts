@@ -4,6 +4,7 @@ import type {
   PlanningKind,
   FieldValue,
 } from "@/lib/domain/planning";
+import { improvementStatuses } from "@/lib/domain/improvements";
 import type { MethodValues } from "@/lib/domain/methods";
 const select = (key: string, label: string, values: string[]): FieldSpec => ({
   key,
@@ -18,21 +19,15 @@ export function planningFields(
 ): FieldSpec[] {
   const owner: FieldSpec = {
     key: "ownerId",
-    label: "Accountable person",
+    label: "Accountable position",
     type: "select",
-    options: data.options.people,
+    options: data.options.positions,
   };
   const caps: FieldSpec = {
     key: "capabilityIds",
     label: "Capabilities",
     type: "multi",
     options: data.options.capabilities,
-  };
-  const reqs: FieldSpec = {
-    key: "requirementIds",
-    label: "Requirement drivers",
-    type: "multi",
-    options: data.options.requirements,
   };
   const multi = (
     key: string,
@@ -80,17 +75,7 @@ export function planningFields(
     { key: "title", label: "Title", required: true },
     prose("description", "Description and planning scope"),
     owner,
-    ...(kind === "initiative"
-      ? [
-          {
-            key: "accountableTitle",
-            label: "Accountable title",
-            help: "Enter the accountable role or position title, with or without selecting a person.",
-          },
-        ]
-      : []),
     caps,
-    reqs,
   ];
   if (kind === "responsibility")
     return [
@@ -108,13 +93,11 @@ export function planningFields(
         type: "multi",
         options: data.options.positions,
       },
-      prose("source", "Source/basis and planning decision"),
       { key: "active", label: "Active", type: "checkbox" },
     ];
   if (kind === "issue")
     return [
       ...base,
-      prose("source", "Source or external reference"),
       prose("consequence", "Planning consequence and investment decision"),
       ...dates(["openedDate", "dueDate"]),
       select("risk", "Risk", [
@@ -128,7 +111,6 @@ export function planningFields(
         "open",
         "in-progress",
         "resolved",
-        "risk-accepted",
         "deferred",
       ]),
       {
@@ -167,7 +149,6 @@ export function planningFields(
       ),
       { key: "vendor", label: "Vendor" },
       { key: "category", label: "Category" },
-      prose("source", "Estimate source/basis"),
       prose(
         "alternatives",
         "Existing coverage, options and investment rationale",
@@ -214,14 +195,7 @@ export function planningFields(
     prose("outcomes", "Expected outcomes"),
     prose("deferral", "Consequences of deferral"),
     select("investmentState", "Investment decision", ["proposed", "approved"]),
-    select("status", "Status", [
-      "proposed",
-      "planned",
-      "in-progress",
-      "blocked",
-      "completed",
-      "deferred",
-    ]),
+    select("status", "Status", [...improvementStatuses]),
     {
       key: "teamId",
       label: "Responsible team",
@@ -288,7 +262,6 @@ export function newPlanningValues(
     description: "",
     ownerId: null,
     capabilityIds: [],
-    requirementIds: [],
   };
   if (kind === "responsibility")
     return {

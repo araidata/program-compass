@@ -35,14 +35,7 @@ export function financeFields(
     max,
     step: key === "escalationPercent" ? 0.0001 : 1,
   });
-  const base: FieldSpec[] = [
-    { key: "title", label: "Title", required: true },
-    {
-      key: "source",
-      label: "Source / calculation basis / planning decision",
-      type: "textarea",
-    },
-  ];
+  const base: FieldSpec[] = [{ key: "title", label: "Title", required: true }];
   const resource: FieldSpec[] = [
     select(
       "initiativeId",
@@ -119,11 +112,6 @@ export function financeFields(
         label:
           "Reported annual baseline cost (replaces itemized baseline; blank uses existing detail)",
         help: "Includes existing personnel, tools and services once. Additional selected investments remain incremental.",
-      },
-      {
-        key: "baselineSource",
-        label: "Reported baseline source and evidence status",
-        type: "textarea",
       },
       {
         key: "conditional",

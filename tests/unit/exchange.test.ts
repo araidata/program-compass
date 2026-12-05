@@ -64,13 +64,13 @@ test("relational parsing rejects duplicate identities, dangling references, auth
   assert.throws(() => quoted('Person"; DROP TABLE User'), ExchangeError);
 });
 
-test("relational text arrays preserve supporting functions and reject nested or non-string values", () => {
+test("relational text arrays preserve text metadata and reject nested or non-string values", () => {
   const arrayMeta: TableMeta[] = [
     {
       name: "Capability",
       columns: [
         column("id"),
-        { ...column("supportingFunctions", "_text"), dataType: "ARRAY" },
+        { ...column("labels", "_text"), dataType: "ARRAY" },
       ],
       keys: ["id"],
       references: [],
@@ -79,14 +79,14 @@ test("relational text arrays preserve supporting functions and reject nested or 
   const b: RelationalBundle = {
     ...bundle(),
     schemaHash: sha256(canonical(arrayMeta)),
-    tables: { Capability: [{ id: "c", supportingFunctions: ["SA&E", "GRC"] }] },
+    tables: { Capability: [{ id: "c", labels: ["SA&E", "GRC"] }] },
   };
-  assert.deepEqual(
-    parseBundle(b, arrayMeta).tables.Capability[0].supportingFunctions,
-    ["SA&E", "GRC"],
-  );
+  assert.deepEqual(parseBundle(b, arrayMeta).tables.Capability[0].labels, [
+    "SA&E",
+    "GRC",
+  ]);
   for (const value of ["SA&E", [1], [["GRC"]]]) {
-    b.tables.Capability[0].supportingFunctions = value;
+    b.tables.Capability[0].labels = value;
     assert.throws(() => parseBundle(b, arrayMeta), /Invalid value type/);
   }
 });

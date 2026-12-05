@@ -12,6 +12,14 @@ export default async function setup() {
     throw new Error(
       "Tests require RUN_DATABASE_TESTS=true and the isolated development database",
     );
+  if (
+    !["127.0.0.1", "localhost"].includes(
+      new URL(process.env.DIRECT_URL ?? "http://invalid").hostname,
+    )
+  )
+    throw new Error(
+      "Browser fixtures require an isolated local PostgreSQL database; active Development/Production are prohibited",
+    );
   const client = database();
   const run = randomUUID();
   const password = randomBytes(24).toString("base64url");

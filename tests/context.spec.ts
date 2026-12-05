@@ -37,7 +37,7 @@ test("business objectives and threats persist, matrix and reciprocal capability 
     await expect(page.getByRole("dialog")).not.toBeVisible();
     await page.reload();
     await expect(
-      page.getByRole("heading", { name: objectiveName, exact: true }),
+      page.getByRole("button", { name: objectiveName, exact: true }),
     ).toBeVisible();
     await client.businessObjective.findFirstOrThrow({
       where: { title: objectiveName },
@@ -76,6 +76,10 @@ test("business objectives and threats persist, matrix and reciprocal capability 
       page.getByRole("cell", { name: "Linked", exact: true }).first(),
     ).toBeVisible();
     await page.goto(`/capabilities?topic=${capability.id}`);
+    await page
+      .locator("summary")
+      .filter({ hasText: "Business context" })
+      .click();
     await expect(
       page.getByRole("link", { name: objectiveName, exact: true }),
     ).toBeVisible();
@@ -84,7 +88,7 @@ test("business objectives and threats persist, matrix and reciprocal capability 
     ).toBeVisible();
     await page.getByRole("link", { name: objectiveName, exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: objectiveName, exact: true }),
+      page.getByRole("button", { name: objectiveName, exact: true }),
     ).toBeVisible();
     const invalid = await request.post("/api/context", {
       data: {
@@ -115,7 +119,7 @@ test("business objectives and threats persist, matrix and reciprocal capability 
     for (const aside of await page.locator("aside").all())
       await expect(aside).not.toBeVisible();
     await expect(
-      page.getByRole("heading", { name: objectiveName, exact: true }),
+      page.getByRole("button", { name: objectiveName, exact: true }),
     ).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath("context-print.png"),

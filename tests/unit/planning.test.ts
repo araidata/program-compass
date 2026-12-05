@@ -67,7 +67,6 @@ test("planning issues need only a title and valid dates", () => {
     dueDate: null,
     status: "open",
     capabilityIds: [],
-    requirementIds: [],
     initiativeIds: [],
   };
   const parsed = planningSchemas.issue.safeParse(v);
@@ -94,7 +93,7 @@ test("projection eligibility is saved configuration and never lowers actual matu
     revision: "fixture",
     values: {
       investmentState: "proposed",
-      status: "on-hold",
+      status: "blocked",
       endDate: "2027-01-01",
     },
     uplifts: [{ capabilityId: "c", uplift: 4, rationale: "provisional" }],
@@ -103,7 +102,7 @@ test("projection eligibility is saved configuration and never lowers actual matu
   const methods = {
     ...defaultMethodValues,
     projectionRequiresApproval: false,
-    projectionStatuses: ["on-hold" as const],
+    projectionStatuses: ["blocked" as const],
     projectionCap: 3,
   };
   assert.equal(projectedLevel(2, [row], "c", "2027-12-31", methods), 3);

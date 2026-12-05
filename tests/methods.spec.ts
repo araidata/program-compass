@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 import { authenticationDisabled } from "../src/lib/auth-mode";
 import { loginPage, signIn } from "./helpers";
-test("method versions, captured context/people and shared cycle selection preserve historical facts", async ({
+test("method versions, captured context/positions and shared cycle selection preserve historical facts", async ({
   page,
   request,
 }) => {
@@ -17,19 +17,23 @@ test("method versions, captured context/people and shared cycle selection preser
   const versionIds: string[] = [];
   let cycleId = "";
   let objectiveId = "";
-  let personId = "";
+  let positionId = "";
   const initial = (await (await request.get("/api/methods")).json()).data;
   try {
-    const person = await client.person.create({
-      data: { name: `Synthetic historic owner ${run}`, title: "Owner" },
+    const position = await client.position.create({
+      data: {
+        title: `Synthetic historic owner ${run}`,
+        fte: 1,
+        status: "filled",
+      },
     });
-    personId = person.id;
+    positionId = position.id;
     const objective = await client.businessObjective.create({
       data: {
         title: `Synthetic original objective ${run}`,
         rationale: "Snapshot planning decision",
         priority: 3,
-        ownerId: person.id,
+        ownerId: position.id,
       },
     });
     objectiveId = objective.id;
@@ -60,7 +64,7 @@ test("method versions, captured context/people and shared cycle selection preser
         revision: initial.id,
       },
     });
-    expect(saved.status()).toBe(201);
+    expect(saved.status(), await saved.text()).toBe(201);
     const first = (await saved.json()).data.id;
     versionIds.push(first);
     const stale = await request.post("/api/methods", {
@@ -96,9 +100,9 @@ test("method versions, captured context/people and shared cycle selection preser
       where: { id: objective.id },
       data: { title: `Changed live objective ${run}` },
     });
-    await client.person.update({
-      where: { id: person.id },
-      data: { name: `Changed live owner ${run}` },
+    await client.position.update({
+      where: { id: position.id },
+      data: { title: `Changed live owner ${run}` },
     });
     await page.goto(`/capabilities?cycle=${cycleId}`);
     await expect(
@@ -127,7 +131,7 @@ test("method versions, captured context/people and shared cycle selection preser
       .click();
     await expect(page).toHaveURL(new RegExp(`cycle=${cycleId}`));
     await expect(
-      page.getByRole("heading", { name: objective.title, exact: true }),
+      page.getByRole("button", { name: objective.title, exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Add objective", exact: true }),
@@ -136,12 +140,12 @@ test("method versions, captured context/people and shared cycle selection preser
       .getByRole("navigation", { name: "Main navigation" })
       .getByRole("link", { name: "Workforce", exact: true })
       .click();
-    await page.goto(`/workforce?cycle=${cycleId}&view=people`);
+    await page.goto(`/workforce?cycle=${cycleId}&view=positions`);
     await expect(
-      page.getByRole("button", { name: person.name, exact: true }),
+      page.getByRole("button", { name: position.title, exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: person.name, exact: true }),
+      page.getByRole("button", { name: position.title, exact: true }),
     ).toBeDisabled();
     await page.goto("/settings?tab=methods");
     await expect(
@@ -159,7 +163,7 @@ test("method versions, captured context/people and shared cycle selection preser
     }
     if (objectiveId)
       await client.businessObjective.delete({ where: { id: objectiveId } });
-    if (personId) await client.person.delete({ where: { id: personId } });
+    if (positionId) await client.position.delete({ where: { id: positionId } });
     await client.changeEvent.deleteMany({
       where: {
         entityType: "PlanningMethodVersion",

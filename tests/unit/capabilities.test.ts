@@ -15,7 +15,6 @@ import {
   type CapabilityView,
   type IndicatorView,
 } from "../../src/lib/domain/capabilities";
-import { catalogueTopics, displayGroups } from "../../src/lib/domain/catalogue";
 import {
   capabilityUpdateSchema,
   indicatorSchema,
@@ -61,32 +60,6 @@ function topic(partial: Partial<CapabilityView> = {}): CapabilityView {
     ...partial,
   };
 }
-
-test("historical catalogue preserves the 30 reference topics and 60 KPIs", () => {
-  assert.equal(catalogueTopics.length, 30);
-  assert.equal(catalogueTopics.flatMap((entry) => entry.kpis).length, 60);
-  assert.equal(new Set(catalogueTopics.map((entry) => entry.code)).size, 30);
-  const groups = new Set(displayGroups.map((entry) => entry.code));
-  for (const entry of catalogueTopics) {
-    assert.ok(groups.has(entry.code.slice(0, 2) as never), entry.code);
-    assert.ok(entry.pillars.length > 0, entry.code);
-    for (const [, pass, fail, direction] of entry.kpis)
-      assert.ok(
-        direction === "lower" ? pass <= fail : pass >= fail,
-        entry.code,
-      );
-  }
-  const lower = catalogueTopics
-    .flatMap((entry) => entry.kpis)
-    .filter((entry) => entry[3] === "lower")
-    .map((entry) => entry[0]);
-  assert.deepEqual(lower, [
-    "Budget variance",
-    "Overly permissive rules",
-    "Phishing click rate",
-    "False positive rate",
-  ]);
-});
 
 test("KPI status uses directional pass and fail boundaries", () => {
   // Reference fixture: policy review coverage 88 is at risk, 95 passes.

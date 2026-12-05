@@ -1,13 +1,10 @@
 import "server-only";
 import {
-  assessmentValues,
   productiveHours,
-} from "@/lib/domain/workforce-assessment";
+  workforceConfigurationSchema,
+} from "@/lib/domain/workforce-configuration";
 import { allocationExceeded } from "@/lib/domain/capacity";
-import {
-  effectiveEffortDates,
-  FALLBACK_PRODUCTIVE_HOURS,
-} from "@/lib/domain/team-capacity";
+import { effectiveEffortDates } from "@/lib/domain/team-capacity";
 import type { Prisma } from "@/generated/prisma/client";
 import { improvementLabor, parsePeriod } from "@/lib/domain/improvements";
 import { loadMethods } from "./methods";
@@ -27,16 +24,14 @@ export async function loadWorkforce(
 ): Promise<WorkforceData | null> {
   try {
     const [
-      people,
       positions,
       pillars,
       capabilities,
-      assessments,
+      settings,
       teams,
       bauWork,
       efforts,
     ] = await Promise.all([
-      client.person.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }] }),
       client.position.findMany({
         orderBy: [{ title: "asc" }, { id: "asc" }],
       }),
@@ -45,9 +40,7 @@ export async function loadWorkforce(
         include: { pillars: { include: { pillar: true } } },
         orderBy: { sortOrder: "asc" },
       }),
-      client.workforceAssessment.findMany({
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      }),
+      client.applicationSettings.findUnique({ where: { id: "application" } }),
       client.organizationalFunction.findMany({
         include: { _count: { select: { responsibilities: true } } },
         orderBy: [{ name: "asc" }, { id: "asc" }],
@@ -65,32 +58,24 @@ export async function loadWorkforce(
           teamId: true,
           effortHours: true,
           targetPeriod: true,
-          teamEfforts: true,
+          teamEfforts: { include: { position: { select: { title: true } } } },
         },
       }),
     ]);
     const fiscalStartMonth = (await loadMethods(client)).values
       .fiscalStartMonth;
     const date = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
-    const parsedAssessments = assessments.map((a) => ({
-      ...a,
-      values: assessmentValues.parse(a.values),
-      revision: a.updatedAt.toISOString(),
-      createdAt: undefined,
-      updatedAt: undefined,
-    }));
-    // Gross hours minus deductions, so editing the assumptions changes team capacity.
-    const activeCapacity = parsedAssessments.find((a) => a.active)?.values
-      .capacity;
-    const assessed = activeCapacity ? productiveHours(activeCapacity) : null;
+    const config = settings?.workforceConfiguration
+      ? workforceConfigurationSchema.parse(settings.workforceConfiguration)
+      : null;
+    const assessed = config ? productiveHours(config.capacity) : null;
     return {
-      defaultProductiveHours:
-        assessed && assessed > 0 ? assessed : FALLBACK_PRODUCTIVE_HOURS,
+      configuration: config ?? undefined,
+      defaultProductiveHours: assessed,
       teams: teams.map((t) => ({
         id: t.id,
         name: t.name,
         pillarId: t.pillarId,
-        leadPersonId: t.leadPersonId,
         leadPositionId: t.leadPositionId,
         description: t.description,
         active: t.active,
@@ -119,7 +104,7 @@ export async function loadWorkforce(
           effortHours: i.effortHours == null ? null : Number(i.effortHours),
           teamEfforts: i.teamEfforts.map((e) => ({
             teamId: e.teamId,
-            role: e.role,
+            role: e.position?.title ?? "",
             hours: Number(e.hours),
           })),
         });
@@ -147,37 +132,6 @@ export async function loadWorkforce(
             };
           });
       }),
-      connectedPlan: await (async () => {
-        const receipt = await client.changeEvent.findFirst({
-          where: { action: "acme.plan.linked" },
-          orderBy: { createdAt: "desc" },
-        });
-        const details = receipt?.details as
-          | {
-              name?: string;
-              positionIds?: string[];
-              preferredScenarioId?: string;
-            }
-          | undefined;
-        return details?.name &&
-          details.positionIds &&
-          details.preferredScenarioId
-          ? {
-              name: details.name,
-              positionIds: details.positionIds,
-              preferredScenarioId: details.preferredScenarioId,
-            }
-          : undefined;
-      })(),
-      assessments: parsedAssessments,
-      people: people.map((p) => ({
-        id: p.id,
-        name: p.name,
-        title: p.title,
-        managerId: p.managerId,
-        active: p.active,
-        revision: p.updatedAt.toISOString(),
-      })),
       positions: positions.map((p) => ({
         id: p.id,
         title: p.title,
@@ -206,7 +160,7 @@ export async function loadWorkforce(
         id: c.id,
         code: c.code,
         name: c.name,
-        ownerPersonId: c.ownerPersonId,
+        ownerPositionId: c.ownerPositionId,
         pillarKeys: c.pillars.map((p) => p.pillar.key),
         targetDate: c.targetDate?.toISOString().slice(0, 10) ?? null,
         currentLevel: c.currentLevel,
@@ -273,9 +227,6 @@ export async function saveWorkforce(
             where: { id },
             data: {
               ...values,
-              ...(values.leadPositionId !== undefined
-                ? { leadPersonId: null }
-                : {}),
             },
           })
         : await tx.organizationalFunction.create({ data: values });
@@ -286,18 +237,6 @@ export async function saveWorkforce(
       record = id
         ? await tx.bauWork.update({ where: { id }, data: values })
         : await tx.bauWork.create({ data: values });
-    } else if (input.kind === "person") {
-      const values = input.values;
-      const people = await tx.person.findMany({
-        select: { id: true, managerId: true },
-      });
-      if (values.managerId && !people.some((p) => p.id === values.managerId))
-        throw new HttpError(400, "Manager not found");
-      if (reportingCycle(people, id ?? "new", values.managerId))
-        throw new HttpError(400, "Reporting lines cannot contain a cycle");
-      record = id
-        ? await tx.person.update({ where: { id }, data: values })
-        : await tx.person.create({ data: values });
     } else {
       const values = input.values;
       values.annualCost = positionAnnualCost(values);
@@ -380,7 +319,6 @@ export async function saveWorkforce(
   });
 }
 const entityType: Record<WorkforceKind, string> = {
-  person: "Person",
   position: "Position",
   team: "OrganizationalFunction",
   bau: "BauWork",
@@ -390,7 +328,6 @@ async function findRecord(
   kind: WorkforceKind,
   id: string,
 ): Promise<{ updatedAt: Date; name?: string; title?: string } | null> {
-  if (kind === "person") return tx.person.findUnique({ where: { id } });
   if (kind === "position") return tx.position.findUnique({ where: { id } });
   if (kind === "team")
     return tx.organizationalFunction.findUnique({ where: { id } });
@@ -434,39 +371,24 @@ export async function deleteWorkforce(
           `Cannot delete: ${blockers.join(", ")}. Move those first, or mark the team inactive.`,
         );
       await tx.organizationalFunction.delete({ where: { id } });
-    } else if (kind === "person") {
-      const [reports, assignments, skills] = await Promise.all([
-        tx.person.count({ where: { managerId: id } }),
-        tx.capacityAssignment.count({ where: { personId: id } }),
-        tx.skillObservation.count({ where: { personId: id } }),
-      ]);
-      if (reports)
-        blockers.push(
-          `manager of ${reports} ${reports === 1 ? "person" : "people"}`,
-        );
-      if (assignments)
-        blockers.push(plural(assignments, "capacity assignment"));
-      if (skills) blockers.push(plural(skills, "skill observation"));
-      if (blockers.length)
-        throw new HttpError(
-          409,
-          `Cannot delete: ${blockers.join(", ")}. Reassign or delete those first, or mark the person inactive.`,
-        );
-      // Ownership of capabilities, objectives and planning records is cleared (on delete set null).
-      await tx.person.delete({ where: { id } });
     } else {
-      const [reporting, items, costs, assignments] = await Promise.all([
-        tx.position.count({ where: { managerPositionId: id } }),
-        tx.scenarioItem.count({ where: { positionId: id } }),
-        tx.financialCost.count({ where: { positionId: id } }),
-        tx.capacityAssignment.count({ where: { positionId: id } }),
-      ]);
+      const [reporting, items, costs, assignments, skills, efforts] =
+        await Promise.all([
+          tx.position.count({ where: { managerPositionId: id } }),
+          tx.scenarioItem.count({ where: { positionId: id } }),
+          tx.financialCost.count({ where: { positionId: id } }),
+          tx.capacityAssignment.count({ where: { positionId: id } }),
+          tx.skillObservation.count({ where: { positionId: id } }),
+          tx.initiativeTeamEffort.count({ where: { positionId: id } }),
+        ]);
       if (reporting)
         blockers.push(`${plural(reporting, "position")} report to it`);
       if (items) blockers.push(`used by ${plural(items, "scenario item")}`);
       if (costs) blockers.push(`has ${plural(costs, "financial cost")}`);
       if (assignments)
         blockers.push(plural(assignments, "capacity assignment"));
+      if (skills) blockers.push(plural(skills, "skill observation"));
+      if (efforts) blockers.push(plural(efforts, "initiative labor line"));
       if (blockers.length)
         throw new HttpError(
           409,

@@ -13,7 +13,6 @@ import {
 } from "./improvements";
 import type { SnapshotDataset } from "../server/snapshots";
 import { summarize, indicatorStatus, gap } from "./capabilities";
-import { alignmentSummary } from "./alignment";
 import { objectiveCapabilities, readiness } from "./context";
 import {
   capacityReport,
@@ -23,7 +22,6 @@ import {
   type Constraint,
 } from "./capacity";
 import { scenarioReport } from "./finance";
-import { staffingProjection, staffingPlan } from "./workforce-assessment";
 export type ReportCell =
   string | number | null | { label: string; href: string };
 export type ReportSection = {
@@ -63,117 +61,11 @@ export function buildReport(
   const link = (label: string, href: string): ReportCell => ({ label, href });
   const n = (value: number | null) =>
     value === null ? null : Math.round(value * 100) / 100;
-  if (!options.scope && !data.assessmentName)
-    for (const a of data.workforce?.assessments?.filter((a) => a.active) ??
-      []) {
-      add(
-        `workforce-assessment-${a.id}`,
-        `${a.title} — staffing alternatives`,
-        "Reconstructed baseline; occupancy unverified. Preferred target is subject to evidence. Conditional ceilings are illustrative only. Annualized USD costs are isolated alternatives, excluded from shared investment totals to prevent double counting. Source: " +
-          a.values.source,
-        [
-          "Scenario",
-          "Status",
-          "FTE",
-          "Added salary",
-          "Added loaded cost",
-          "Security budget",
-          "Capacity ceiling hours",
-        ],
-        a.values.scenarios
-          .filter((s) => s.active)
-          .map((s) => {
-            const p = staffingProjection(a.values, s.additional_role_ids);
-            return [
-              s.id,
-              s.status,
-              p.fte,
-              p.salary,
-              p.loaded,
-              p.security,
-              p.capacityCeiling,
-            ];
-          }),
-      );
-      add(
-        `workforce-plan-${a.id}`,
-        `${a.title} — three-year detail / five-year outlook`,
-        "One editable plan; proposed timing, years four/five hold for reassessment. Leadership and protected strategic time reduce transactional capacity. This is not measured available capacity.",
-        [
-          "Year",
-          "Status",
-          "FTE",
-          "Added loaded cost",
-          "Security budget",
-          "Transactional ceiling hours",
-          "Protected strategy hours",
-        ],
-        staffingPlan(a.values).map((p) => [
-          p.year,
-          p.status,
-          p.fte,
-          p.loaded,
-          p.security,
-          n(p.delivery),
-          n(p.strategic),
-        ]),
-      );
-    }
-  if (!options.scope && !data.assessmentName)
-    for (const a of data.workforce?.assessments?.filter((a) => a.active) ??
-      []) {
-      if (options.pack === "management") {
-        add(
-          `workforce-roles-${a.id}`,
-          `${a.title} — position-level planning justifications`,
-          "Role groups are reconstructed, proposed or conditional; no occupancy is inferred. Reporting lines and capability mappings are planning inputs. Approval references do not delegate risk-acceptance authority.",
-          [
-            "Role / pillar",
-            "FTE / reporting / phase",
-            "Responsibilities and justification",
-            "Salary / evidence / alternatives",
-          ],
-          a.values.roles.map((r) => [
-            `${r.title} · ${r.pillar}`,
-            `Baseline ${r.current_fte}; proposed +${r.additional_fte}; conditional +${r.conditional_fte}. Reports to ${a.values.roles.find((x) => x.id === r.reports_to)?.title ?? "External leadership / unassigned"}. Phase ${a.values.phase_plan.find((p) => p.additional_role_ids.includes(r.id))?.year ?? "Unscheduled"}.`,
-            `${r.responsibilities}\n${r.justification_basis}: ${r.justification}\nCapability drivers: ${r.capability_ids.map((id) => data.capabilities.find((c) => c.id === id)?.code ?? id).join(", ") || "Not mapped"}\nTrigger: ${r.hiring_trigger ?? "Not conditional"}`,
-            `Illustrative salary/FTE: ${r.incremental_annual_salary ?? "Unknown"} USD. ${r.status}. Source: ${r.evidence_source}. Demand: ${r.demand_evidence || "Not measured"}. Impact: ${r.service_impact || "Not entered"}. Alternatives: ${r.alternatives || "Not entered"}. Funding: ${r.funding || "Unconfirmed"}. Approval: ${r.approval || "Not approved"}.`,
-          ]),
-        );
-        add(
-          `workforce-assumptions-${a.id}`,
-          `${a.title} — assumptions and unresolved evidence`,
-          `Source checksum ${a.sourceHash}; effective ${a.values.effective_date}. Original SOF accountabilities and benchmark caveats remain in the immutable source specification.`,
-          ["Input", "Basis / planning consequence"],
-          [
-            ["Source", a.values.source],
-            ...Object.entries(a.values.organization).map(([key, value]) => [
-              `Organization · ${key.replaceAll("_", " ")}`,
-              String(value),
-            ]),
-            ...Object.entries(a.values.budget).map(([key, value]) => [
-              `Budget · ${key.replaceAll("_", " ")}`,
-              String(value),
-            ]),
-            ...Object.entries(a.values.capacity).map(([key, value]) => [
-              `Productivity · ${key.replaceAll("_", " ")}`,
-              String(value),
-            ]),
-            ["Governance", a.values.governance],
-            ["Technology", a.values.technology_context],
-            ...a.values.verification_notes.map((note) => [
-              "Unresolved verification",
-              note,
-            ]),
-          ],
-        );
-      }
-    }
   const summary = summarize(caps, new Date(data.capturedAt));
   add(
     "summary",
     "Leadership summary",
-    "Scope totals exclude unknown observations from means and disclose them separately; framework alignment is indicative planning coverage, not verified compliance.",
+    "Scope totals exclude unknown observations from means and disclose them separately.",
     ["Measure", "Value"],
     [
       ["Applicable capabilities", summary.applicable],
@@ -278,7 +170,7 @@ export function buildReport(
     caps.map((c) => [
       link(c.name, `/capabilities?topic=${c.id}`),
       `${c.currentLevel ?? "unknown"} → ${c.targetLevel ?? "unknown"}`,
-      c.ownerPersonName ?? c.accountableFunctionName ?? "Unassigned",
+      c.ownerPositionTitle ?? c.accountableFunctionName ?? "Unassigned",
       c.assessedAt,
       c.rationale,
     ]),
@@ -295,12 +187,7 @@ export function buildReport(
         "Result",
         "Measured date",
       ],
-      [
-        ...caps,
-        ...(data.legacyCapabilities ?? []).filter(
-          (c) => !options.scope || c.pillarKeys.includes(options.scope),
-        ),
-      ].flatMap((c) =>
+      caps.flatMap((c) =>
         c.indicators.map((k) => [
           link(`${c.name} · ${k.name}`, `/capabilities?topic=${c.id}`),
           k.value === null ? null : `${k.value} ${k.unit}`,
@@ -310,72 +197,6 @@ export function buildReport(
         ]),
       ),
     );
-  if (data.alignment) {
-    const alignment = data.alignment;
-    const scoped = {
-      ...alignment,
-      requirements: options.scope
-        ? alignment.requirements.filter((r) =>
-            r.values.capabilityIds.some((id) => capIds.has(id)),
-          )
-        : alignment.requirements,
-    };
-    add(
-      "alignment",
-      "Framework Alignment summaries",
-      "Applicable leaf requirements form the denominator. Unknown applicability and draft/unmapped requirements are separately disclosed. Pillar scope includes mapped requirements only; Enterprise shows all unmapped requirements.",
-      [
-        "Official framework/version",
-        "Covered / applicable leaves",
-        "Unknown applicability",
-        "Unmapped applicable",
-        "Implemented applicable",
-      ],
-      alignment.frameworks.map((f) => {
-        const s = alignmentSummary(
-          scoped,
-          data.capabilities,
-          data.methods,
-          f.id,
-          alignment.requirements,
-        );
-        return [
-          link(`${f.name} ${f.version}`, `/compliance?framework=${f.id}`),
-          `${s.covered} / ${s.applicable} (${s.coverage === null ? "unknown" : n(s.coverage) + "%"})`,
-          s.unknown,
-          s.unmapped,
-          s.implemented,
-        ];
-      }),
-    );
-    if (options.pack === "management")
-      add(
-        "requirements",
-        "Requirement observations and mappings",
-        "Independent requirement maturity never overwrites shared capability maturity. Unreviewed mappings do not contribute coverage.",
-        [
-          "Requirement",
-          "Applicability / implementation",
-          "Current → target",
-          "Mapped capabilities / review",
-          "Deadline / notes",
-        ],
-        scoped.requirements
-          .filter(
-            (r) => !alignment.requirements.some((c) => c.parentId === r.id),
-          )
-          .map((r) => [
-            link(
-              `${r.identifier} · ${r.title}`,
-              `/compliance?framework=${r.frameworkId}&search=${encodeURIComponent(r.identifier)}`,
-            ),
-            `${r.values.applicability} / ${r.values.implementation} · Owner: ${r.values.ownerGroup ?? alignment.people.find((p) => p.id === r.values.ownerId)?.label ?? "Unassigned"}`,
-            `${r.values.currentLevel ?? "unknown"} → ${r.values.targetLevel ?? "unknown"}`,
-            `${r.values.capabilityIds.map((id) => data.capabilities.find((c) => c.id === id)?.code ?? id).join(", ")} · ${r.values.reviewed ? "reviewed" : "draft"}`,
-            `${r.values.applicableDeadline ?? r.sourceDeadline ?? "no source deadline"} · ${r.values.notes ?? ""}`,
-          ]),
-      );
-  }
   const planning = data.planning;
   const responsibilities =
     planning?.rows.filter(
@@ -389,10 +210,10 @@ export function buildReport(
     add(
       "ownership",
       "Responsibilities and ownership",
-      "Shared responsibilities are counted once across capability/framework mappings.",
+      "Shared responsibilities are counted once across capability links.",
       [
         "Responsibility",
-        "Function / person",
+        "Team / position",
         "Capability drivers",
         "Responsible positions",
         "Source",
@@ -402,7 +223,7 @@ export function buildReport(
           String(r.values.title),
           `/capabilities/planning?view=responsibility&search=${encodeURIComponent(String(r.values.title))}`,
         ),
-        `${planning.options.functions.find((f) => f.id === r.values.functionId)?.label ?? "Unknown"} / ${planning.options.people.find((p) => p.id === r.values.ownerId)?.label ?? "Unassigned"}`,
+        `${planning.options.functions.find((f) => f.id === r.values.functionId)?.label ?? "Unknown"} / ${planning.options.positions.find((p) => p.id === r.values.ownerId)?.label ?? "Unassigned"}`,
         (r.values.capabilityIds as string[])
           .map(
             (id) =>
@@ -466,7 +287,7 @@ export function buildReport(
             .filter(Boolean)
             .join("; ") || "Not yet addressed",
           `${r.values.status} · ${r.values.dueDate ?? "undated"}${r.values.dueDate && String(r.values.dueDate) < data.capturedAt.slice(0, 10) && r.values.status !== "deferred" ? " · overdue" : ""}`,
-          planning.options.people.find((p) => p.id === r.values.ownerId)
+          planning.options.positions.find((p) => p.id === r.values.ownerId)
             ?.label ?? "Unassigned",
           String(r.values.consequence),
           String(r.values.source),
@@ -642,19 +463,12 @@ export function buildReport(
     (r) => r.kind === "scenario" && r.id === options.scenarioId,
   );
   let financial: ReturnType<typeof scenarioReport> | null = null;
-  if (
-    selected &&
-    data.finance &&
-    planning &&
-    data.workforce &&
-    data.alignment
-  ) {
+  if (selected && data.finance && planning && data.workforce) {
     financial = scenarioReport(
       data.finance,
       planning,
       data.workforce,
       data.capabilities,
-      data.alignment,
       selected,
     );
     add(
@@ -781,7 +595,7 @@ export function buildReport(
           : "Unavailable";
         return [
           link(imp.title, "/roadmap?search=" + encodeURIComponent(imp.title)),
-          planningAccountability(r.values, planning.options.people) ??
+          planningAccountability(r.values, planning.options.positions) ??
             "Unassigned",
           (selected
             ? (included(r.id) ? "Included in " : "Outside ") +
@@ -891,7 +705,7 @@ export function buildReport(
   add(
     "assumptions",
     "Assumptions and source provenance",
-    "Captured definitions and provisional inputs; framework observations are not certification. NICE describes work, not headcount benchmarks.",
+    "Captured definitions and provisional inputs; NICE describes work, not headcount benchmarks.",
     ["Assumption", "Value / provenance"],
     [
       ["Method version", data.methods.id],
@@ -907,8 +721,8 @@ export function buildReport(
         `${data.methods.values.reviewDueMonths}/${data.methods.values.reviewOverdueMonths} months`,
       ],
       [
-        "Readiness / coverage",
-        `${data.methods.values.readinessDefended}/${data.methods.values.readinessPartial}; coverage ${data.methods.values.coverageThreshold}`,
+        "Readiness thresholds",
+        `${data.methods.values.readinessDefended}/${data.methods.values.readinessPartial}`,
       ],
       ...(financial
         ? [
@@ -916,10 +730,6 @@ export function buildReport(
             ["Scenario method basis", financial.methods.basis],
           ]
         : []),
-      ...(data.alignment?.frameworks.map((f) => [
-        f.name + " " + f.version,
-        f.sourceUrl ?? "Source missing",
-      ]) ?? []),
     ],
   );
   return {
@@ -930,7 +740,6 @@ export function buildReport(
     completeModules: {
       context: !!data.context,
       planning: !!planning,
-      alignment: !!data.alignment,
       capacity: !!data.capacity,
       finance: !!data.finance,
     },

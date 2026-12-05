@@ -1,5 +1,4 @@
 "use client";
-import { FrameworkLinks } from "./framework-links";
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -62,18 +61,13 @@ const fieldLabels: Record<string, string> = {
   description: "description",
   reviewState: "review state",
   targetDate: "target date",
-  ownerPersonId: "accountable person",
+  ownerPositionId: "accountable position",
   accountableFunctionId: "accountable team",
   pillarKeys: "pillars",
 };
 
 function describe(entry: HistoryEntry, levelName = defaultLevelName): string {
   const d = entry.details;
-  if (entry.action === "catalogue.revised") {
-    const before = d.before as Record<string, unknown> | undefined;
-    if (before)
-      return `Catalogue revision: previous ${before.name}; current ${before.currentLevel ?? "Not Assessed"}, target ${before.targetLevel ?? "Not Assessed"}; scale ${before.scaleVersion}. ${before.rationale ?? ""} ${d.reassessmentRequired ? "Manual reassessment required." : "Assessment retained."}`;
-  }
   if (entry.action === "catalogue.seeded")
     return `Added from catalogue ${String(d.catalogue ?? "")}`;
   if (entry.action.startsWith("indicator.")) {
@@ -107,7 +101,7 @@ const WIDE_KEY = "pc.capabilityPanel.wide";
 export function CapabilityPanel({
   capability,
   functions,
-  people,
+  positions,
   canEdit,
   now,
   onClose,
@@ -117,7 +111,7 @@ export function CapabilityPanel({
 }: {
   capability: CapabilityView | null;
   functions: FunctionGroup[];
-  people: { id: string; name: string }[];
+  positions: { id: string; name: string }[];
   canEdit: boolean;
   now: Date;
   onClose: () => void;
@@ -156,7 +150,7 @@ export function CapabilityPanel({
           <PanelShell
             capability={capability}
             functions={functions}
-            people={people}
+            positions={positions}
             canEdit={canEdit}
             now={now}
             onUpdate={(patch) => onUpdate(capability.id, patch)}
@@ -182,7 +176,7 @@ function PanelShell(props: Omit<PanelProps, "planning">) {
 type PanelProps = {
   capability: CapabilityView;
   functions: FunctionGroup[];
-  people: { id: string; name: string }[];
+  positions: { id: string; name: string }[];
   canEdit: boolean;
   now: Date;
   onUpdate: (patch: CapabilityPatch) => void;
@@ -198,7 +192,7 @@ type PanelProps = {
 function PanelBody({
   capability: item,
   functions,
-  people,
+  positions,
   canEdit,
   onUpdate,
   onStep,
@@ -235,7 +229,6 @@ function PanelBody({
     item.riskExposure,
     item.planningPriority,
     item.planningDecision,
-    item.operationalOwner,
     item.targetState,
     item.targetPeriod,
     item.name,
@@ -244,7 +237,7 @@ function PanelBody({
     item.reviewState,
     item.rationale,
     item.pillarKeys,
-    item.ownerPersonId,
+    item.ownerPositionId,
     item.accountableFunctionId,
     item.targetDate,
     item.applicable,
@@ -333,9 +326,6 @@ function PanelBody({
 
   const secondary = (
     <>
-      <Disclosure title="Framework mappings">
-        <FrameworkLinks capabilityId={item.id} />
-      </Disclosure>
       <Disclosure title="Business context" hint="Objectives and threats">
         <ContextLinks capabilityId={item.id} />
       </Disclosure>
@@ -559,7 +549,7 @@ function PanelBody({
           <AssessmentTab
             item={item}
             functions={functions}
-            people={people}
+            positions={positions}
             disabled={disabled}
             onUpdate={onUpdate}
             readyForReassessment={summary?.readyForReassessment ?? false}

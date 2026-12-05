@@ -15,11 +15,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import {
-  FALLBACK_PRODUCTIVE_HOURS,
-  teamCapacity,
-  type TeamCapacity,
-} from "@/lib/domain/team-capacity";
+import { teamCapacity, type TeamCapacity } from "@/lib/domain/team-capacity";
 import type {
   BauView,
   PositionView,
@@ -32,8 +28,10 @@ import { leadPositionLabel, TeamLeadSelect } from "./team-lead-select";
 type Draft =
   { kind: "team"; value: TeamView } | { kind: "bau"; value: BauView };
 
-const hours = (n: number) =>
-  Math.round(n).toLocaleString("en-US", { maximumFractionDigits: 0 });
+const hours = (n: number | null) =>
+  n == null
+    ? "Unknown"
+    : Math.round(n).toLocaleString("en-US", { maximumFractionDigits: 0 });
 const pct = (n: number | null) =>
   n === null ? "—" : `${Math.round(n * 100)}%`;
 
@@ -65,15 +63,11 @@ export function TeamsView({
   const busy = saving || deleting;
   const teams = data.teams ?? [];
   const bauWork = data.bauWork ?? [];
-  const defaultHours = data.defaultProductiveHours ?? FALLBACK_PRODUCTIVE_HOURS;
-  const person = (id: string | null | undefined) =>
-    data.people.find((p) => p.id === id)?.name ?? null;
+  const defaultHours = data.defaultProductiveHours ?? null;
   function leadLabel(team: TeamView) {
     const position = data.positions.find((p) => p.id === team.leadPositionId);
     if (position) return leadPositionLabel(position, data.pillars);
-    return team.leadPersonId
-      ? `${person(team.leadPersonId) ?? "Previous lead"} (previous person assignment)`
-      : null;
+    return null;
   }
 
   const visible = teams.filter(
@@ -106,9 +100,11 @@ export function TeamsView({
       capacity: s.capacity + cap.capacityHours,
       bau: s.bau + cap.bauHours,
       initiative: s.initiative + cap.initiativeHours,
-      fte: s.fte + cap.fteNeeded,
+      fte: s.fte + (cap.fteNeeded ?? 0),
+      missing: s.missing + cap.missingCapacity,
+      unknownFte: s.unknownFte + (cap.fteNeeded == null ? 1 : 0),
     }),
-    { capacity: 0, bau: 0, initiative: 0, fte: 0 },
+    { capacity: 0, bau: 0, initiative: 0, fte: 0, missing: 0, unknownFte: 0 },
   );
 
   function toggle(id: string) {
@@ -161,7 +157,6 @@ export function TeamsView({
       const { id, revision, ...rest } = draft.value;
       const values = { ...rest } as Record<string, unknown>;
       delete values.responsibilityCount;
-      delete values.leadPersonId;
       const response = await fetch(`/api/workforce${id ? `/${id}` : ""}`, {
         method: id ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -195,13 +190,21 @@ export function TeamsView({
       <MetricStrip columns={4}>
         <Metric
           label="Team capacity"
-          value={hours(totals.capacity)}
+          value={
+            totals.missing
+              ? `${hours(totals.capacity)} + unknown`
+              : hours(totals.capacity)
+          }
           unit="h"
           detail={`Filled roles, ${year}`}
         />
         <Metric
           label="Spent on BAU"
-          value={pct(totals.capacity ? totals.bau / totals.capacity : null)}
+          value={
+            totals.missing
+              ? "Unknown"
+              : pct(totals.capacity ? totals.bau / totals.capacity : null)
+          }
           detail={`${hours(totals.bau)} h of recurring work`}
         />
         <Metric
@@ -212,7 +215,11 @@ export function TeamsView({
         />
         <Metric
           label="Additional FTE needed"
-          value={totals.fte.toFixed(1)}
+          value={
+            totals.unknownFte
+              ? `${totals.fte.toFixed(1)} + unknown`
+              : totals.fte.toFixed(1)
+          }
           detail="Sum of team shortfalls"
         />
       </MetricStrip>
@@ -293,9 +300,7 @@ export function TeamsView({
                       kind: "team",
                       value: {
                         ...team,
-                        leadPositionId:
-                          team.leadPositionId ??
-                          (team.leadPersonId ? undefined : null),
+                        leadPositionId: team.leadPositionId ?? null,
                       },
                     });
                   }}
@@ -406,7 +411,6 @@ export function TeamsView({
                     <TeamLeadSelect
                       className="form-input mt-1"
                       value={draft.value.leadPositionId}
-                      legacyLead={person(draft.value.leadPersonId)}
                       positions={data.positions}
                       pillars={data.pillars}
                       onChange={(leadPositionId) =>
@@ -644,7 +648,9 @@ function TeamRows({
           {cap.filledFte.toFixed(1)}
         </Td>
         <Td align="right" className="tabular">
-          {hours(cap.capacityHours)}
+          {cap.missingCapacity
+            ? `${hours(cap.capacityHours)} + unknown`
+            : hours(cap.capacityHours)}
         </Td>
         <Td align="right" className="tabular">
           {hours(cap.bauHours)}
@@ -662,7 +668,7 @@ function TeamRows({
           align="right"
           className={cn("tabular", negative(cap.availableHours))}
         >
-          {hours(cap.availableHours)}
+          {cap.missingCapacity ? "Unknown" : hours(cap.availableHours)}
         </Td>
         <Td align="right" className="tabular">
           {hours(cap.initiativeHours)}
@@ -679,16 +685,20 @@ function TeamRows({
           align="right"
           className={cn("tabular", negative(cap.remainingHours))}
         >
-          {hours(cap.remainingHours)}
+          {cap.missingCapacity ? "Unknown" : hours(cap.remainingHours)}
         </Td>
         <Td
           align="right"
           className={cn(
             "tabular",
-            cap.fteNeeded > 0 && "text-critical font-medium",
+            (cap.fteNeeded ?? 0) > 0 && "text-critical font-medium",
           )}
         >
-          {cap.fteNeeded > 0 ? cap.fteNeeded.toFixed(1) : "—"}
+          {cap.fteNeeded == null
+            ? "Unknown"
+            : cap.fteNeeded > 0
+              ? cap.fteNeeded.toFixed(1)
+              : "—"}
         </Td>
         {canEdit && (
           <Td align="right">
@@ -765,7 +775,7 @@ function TeamRows({
                             r.filled ? undefined : "Not counted until filled"
                           }
                         >
-                          {hours(r.capacityHours)}
+                          {r.capacityKnown ? hours(r.capacityHours) : "Unknown"}
                         </td>
                         <td className="py-1.5 text-right tabular">
                           {hours(r.bauHours)}
@@ -790,7 +800,9 @@ function TeamRows({
                             r.filled ? undefined : "Not counted until filled"
                           }
                         >
-                          {hours(r.availableHours)}
+                          {r.capacityKnown
+                            ? hours(r.availableHours)
+                            : "Unknown"}
                         </td>
                         <td className="py-1.5 pl-4">
                           <ul className="space-y-0.5">

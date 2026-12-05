@@ -10,3 +10,6 @@ outputs
 # Preserve the supplied planning import artifact byte-for-byte.
 /plan/Program_Compass_Workforce_Seed.json
 /plan/Program_Compass_Workforce_Spec.md
+
+# Preserve historical authority snapshots byte-for-byte.
+/docs/history/pre-stabilization-20261204

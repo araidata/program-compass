@@ -50,10 +50,11 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       },
     });
     positionId = position.id;
-    const owner = await client.person.create({
+    const owner = await client.position.create({
       data: {
-        name: `Synthetic integrated owner ${run}`,
-        title: "Planning owner",
+        title: `Synthetic integrated owner ${run}`,
+        fte: 1,
+        status: "filled",
       },
     });
     personId = owner.id;
@@ -82,9 +83,6 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       },
     });
     responsibilityId = responsibility.id;
-    const req = await client.frameworkRequirement.findFirstOrThrow({
-      where: { kind: "subcategory" },
-    });
     const tech = await client.technology.create({
       data: {
         title: `Synthetic integrated technology ${run}`,
@@ -102,7 +100,6 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
         implementationCost: 0,
         currency: "USD",
         capabilities: { connect: [{ id: cap.id }] },
-        requirements: { connect: [{ id: req.id }] },
         responsibilities: { connect: [{ id: responsibilityId }] },
       },
     });
@@ -141,7 +138,6 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
         productiveHoursPerFte: 1000,
         workType: "run",
         capabilities: { connect: [{ id: cap.id }] },
-        requirements: { connect: [{ id: req.id }] },
       },
     });
     activityId = activity.id;
@@ -164,7 +160,6 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
         objectives: { connect: [{ id: objectiveId }] },
         issues: { connect: [{ id: issueId }] },
         technologies: { connect: [{ id: technologyId }] },
-        requirements: { connect: [{ id: req.id }] },
         ownerId: personId,
         capabilities: {
           create: {
@@ -441,7 +436,7 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
     if (objectiveId)
       await client.businessObjective.delete({ where: { id: objectiveId } });
     if (positionId) await client.position.delete({ where: { id: positionId } });
-    if (personId) await client.person.delete({ where: { id: personId } });
+    if (personId) await client.position.delete({ where: { id: personId } });
     await client.$disconnect();
   }
 });

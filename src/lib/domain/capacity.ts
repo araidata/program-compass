@@ -8,7 +8,8 @@ const source = z
   .trim()
   .max(4000)
   .nullable()
-  .transform((v) => v ?? "");
+  .transform((v) => v ?? "")
+  .default("");
 const today = () => new Date().toISOString().slice(0, 10);
 const dateOrToday = z.iso
   .date()
@@ -49,7 +50,6 @@ export const activityInput = z
     productiveHoursPerFte: z.number().finite().positive().max(8784).nullable(),
     workType: z.enum(["run", "change"]),
     capabilityIds: ids,
-    requirementIds: ids,
     niceIds: ids,
   })
   .strict()
@@ -66,7 +66,6 @@ export const assignmentInput = z
   .object({
     ...base,
     positionId: id,
-    personId: id.nullable(),
     responsibilityId: id,
     startDate: dateOrToday,
     endDate: z.iso.date().nullable(),
@@ -87,7 +86,7 @@ export const assignmentInput = z
 export const skillInput = z
   .object({
     ...base,
-    personId: id,
+    positionId: id,
     niceElementId: id,
     currentLevel: z.number().int().min(1).max(5).nullable(),
     targetLevel: z.number().int().min(1).max(5).nullable(),
@@ -279,7 +278,7 @@ export function capacityReport(
     const actual = !!p && providesCapacity(p);
     return {
       id: r.id,
-      personId: v.personId,
+      positionId: v.positionId,
       responsibilityId: v.responsibilityId,
       fraction,
       actual,
@@ -382,16 +381,12 @@ export function constraintStatus(
   }
   const qualified =
     v.kind === "expertise"
-      ? // Skill observations remain person-based; a position qualifies through
-        // a person recorded on one of its existing assignments.
-        people.filter((id) =>
+      ? people.filter((id) =>
           data.rows.some(
             (r) =>
               r.kind === "skill" &&
               r.values.active &&
-              applicable.some(
-                (a) => a.positionId === id && a.personId === r.values.personId,
-              ) &&
+              r.values.positionId === id &&
               r.values.niceElementId === v.niceElementId &&
               String(r.values.assessedDate) <= asOf &&
               typeof r.values.currentLevel === "number" &&

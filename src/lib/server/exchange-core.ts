@@ -15,15 +15,11 @@ export const businessTables = [
   "Pillar",
   "OrganizationalFunction",
   "PlanningMethodVersion",
-  "Person",
+  "Position",
   "Capability",
   "CapabilityPillar",
   "CapabilityIndicator",
-  "Framework",
-  "FrameworkRequirement",
-  "CapabilityRequirementMapping",
-  "Position",
-  "WorkforceAssessment",
+  "BauWork",
   "OrganizationProfile",
   "BusinessObjective",
   "BusinessThreat",
@@ -34,8 +30,8 @@ export const businessTables = [
   "PlanningIssue",
   "Technology",
   "Initiative",
+  "InitiativeTeamEffort",
   "InitiativeCapability",
-  "RequirementAssessment",
   "NiceElement",
   "NiceRelation",
   "WorkActivity",
@@ -53,8 +49,6 @@ export const businessTables = [
 ] as const;
 const immutable = new Set([
   "PlanningMethodVersion",
-  "Framework",
-  "FrameworkRequirement",
   "NiceElement",
   "NiceRelation",
   "PlanningCycle",
@@ -63,11 +57,8 @@ const immutable = new Set([
 ]);
 const authColumns = new Set(["assessedById", "updatedById", "actorId"]);
 const mutableJoins: Record<string, { field: string; target: string }> = {
+  InitiativeTeamEffort: { field: "initiativeId", target: "Initiative" },
   CapabilityPillar: { field: "capabilityId", target: "Capability" },
-  CapabilityRequirementMapping: {
-    field: "capabilityId",
-    target: "Capability",
-  },
   ObjectiveCapability: { field: "objectiveId", target: "BusinessObjective" },
   ThreatObjective: { field: "threatId", target: "BusinessThreat" },
   ThreatCapability: { field: "threatId", target: "BusinessThreat" },
@@ -471,6 +462,13 @@ export async function writeBundle(
   schema = "public",
 ) {
   const deferred: ImportChange[] = [];
+  for (const change of changes.filter(
+    (c) => c.table === "InitiativeTeamEffort" && c.action === "unlink",
+  ))
+    await tx.$executeRawUnsafe(
+      `DELETE FROM ${quoted(schema)}."InitiativeTeamEffort" WHERE id=$1`,
+      change.before?.id,
+    );
   const oldDefaults = changes
     .filter(
       (c) =>
@@ -529,7 +527,7 @@ export async function writeBundle(
         // Defer lead references on both creates and updates until positions exist.
         if (m.name === "OrganizationalFunction") {
           let hasDeferredLead = false;
-          for (const field of ["leadPositionId", "leadPersonId"]) {
+          for (const field of ["leadPositionId"]) {
             if (row[field]) {
               row[field] = change.before?.[field] ?? null;
               hasDeferredLead = true;
@@ -537,16 +535,8 @@ export async function writeBundle(
           }
           if (hasDeferredLead) deferred.push(change);
         }
-        if (
-          !change.before &&
-          ["Person", "FrameworkRequirement", "Position"].includes(m.name)
-        ) {
-          const field =
-            m.name === "Person"
-              ? "managerId"
-              : m.name === "Position"
-                ? "managerPositionId"
-                : "parentId";
+        if (!change.before && m.name === "Position") {
+          const field = "managerPositionId";
           if (row[field]) {
             row[field] = null;
             deferred.push(change);

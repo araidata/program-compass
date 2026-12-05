@@ -15,7 +15,7 @@ export default function GuidePage() {
         <h2 className="text-section">Your first pass</h2>
         <p className="mt-2 max-w-4xl text-dense">
           Start by assessing one capability: record current maturity and set a
-          target. Use business objectives and framework requirements to
+          target. Use business objectives and capability deficiencies to
           prioritize the gap, then propose an initiative. Add workforce,
           technology, and costs as you learn what the work needs. You can return
           to any step; this is an iterative planning process.
@@ -127,7 +127,7 @@ export default function GuidePage() {
           <li>
             <strong>Deficiencies and responsibilities:</strong> describe
             “Response procedures are not rehearsed,” explain the operational
-            consequence, and name the responsible person or function.
+            consequence, and choose the responsible position or team.
           </li>
           <li>
             <strong>Resources:</strong> record the rehearsal and procedure work
@@ -161,8 +161,8 @@ export default function GuidePage() {
         <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-5 text-dense">
           {[
             [
-              "Capability / requirement",
-              "A capability is something your program can do and is assessed once. A requirement is a framework statement with its own applicability, implementation, and assessment. Mappings connect them.",
+              "Capability",
+              "A capability is something your security program needs to do. Assess its maturity and coverage, describe its deficiencies, and plan improvements.",
             ],
             [
               "Current / target / projected maturity",
@@ -190,7 +190,7 @@ export default function GuidePage() {
             ],
             [
               "Coverage",
-              "Indicative framework coverage uses applicable leaf requirements and the saved threshold. Unknown applicability is reported separately; uncovered or unmapped requirements remain visible. It is not verified compliance.",
+              "Capability coverage describes how broadly an assessed capability is implemented across its intended organizational scope. Leave it Not Assessed when unknown.",
             ],
           ].map(([term, meaning]) => (
             <div key={term}>

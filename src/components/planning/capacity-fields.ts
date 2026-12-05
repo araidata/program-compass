@@ -46,11 +46,6 @@ export function capacityFields(
   );
   const common: FieldSpec[] = [
     { key: "title", label: "Title", required: true },
-    {
-      key: "source",
-      label: "Source / estimate basis (include units and provenance)",
-      type: "textarea",
-    },
     { key: "active", label: "Active (clear to archive)", type: "checkbox" },
   ];
   if (kind === "activity")
@@ -59,7 +54,7 @@ export function capacityFields(
       {
         key: "workKey",
         label: "Unique activity identity",
-        help: "One business activity, regardless of how many capabilities/frameworks it supports.",
+        help: "One business activity, regardless of how many capabilities it supports.",
       },
       responsibility,
       num("year", "Workload year", 2000, 2200),
@@ -96,12 +91,6 @@ export function capacityFields(
         options: planning.options.capabilities,
       },
       {
-        key: "requirementIds",
-        label: "Requirement drivers",
-        type: "multi",
-        options: planning.options.requirements,
-      },
-      {
         key: "niceIds",
         label: "Skills and knowledge this work needs (NICE)",
         type: "multi",
@@ -128,10 +117,10 @@ export function capacityFields(
       },
       { key: "endDate", label: "Assignment end (inclusive)", type: "date" },
       num("allocatedFte", "Allocated position FTE", 0.0001, 1),
-      num("paidHours", "Annual paid hours per full-time person", 0, 8784),
+      num("paidHours", "Annual paid hours per full-time position", 0, 8784),
       num(
         "productiveHours",
-        "Annual productive hours per full-time person",
+        "Annual productive hours per full-time position",
         0,
         8784,
       ),
@@ -141,9 +130,9 @@ export function capacityFields(
     return [
       ...common,
       select(
-        "personId",
-        "Person",
-        workforce.people.map((p) => ({ id: p.id, label: p.name })),
+        "positionId",
+        "Position",
+        workforce.positions.map((p) => ({ id: p.id, label: p.title })),
         true,
       ),
       select("niceElementId", "NICE element", nice, true),
@@ -184,7 +173,7 @@ export function capacityFields(
       "Responsibility requiring a different assignee",
       responsibilities,
     ),
-    num("minimumPeople", "Minimum distinct people", 1, 10000),
+    num("minimumPeople", "Minimum distinct filled positions", 1, 10000),
     num("minimumFte", "Minimum coverage FTE", 0, 10000),
     select("niceElementId", "Required NICE expertise", nice),
     num("minimumSkill", "Required observed expertise level", 1, 5),
@@ -223,13 +212,11 @@ export function newCapacityDraft(
       automatedHours: null,
       productiveHoursPerFte: null,
       capabilityIds: [],
-      requirementIds: [],
       niceIds: [],
     });
   if (kind === "assignment")
     Object.assign(values, {
       positionId: null,
-      personId: null,
       responsibilityId: null,
       startDate: new Date().toISOString().slice(0, 10),
       endDate: null,
@@ -240,7 +227,7 @@ export function newCapacityDraft(
     });
   if (kind === "skill")
     Object.assign(values, {
-      personId: null,
+      positionId: null,
       niceElementId: null,
       currentLevel: null,
       targetLevel: null,

@@ -23,7 +23,6 @@ import {
 import type { PlanningData } from "@/lib/domain/planning";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import type { CapabilityView } from "@/lib/domain/capabilities";
-import type { AlignmentData } from "@/lib/domain/alignment";
 import { statusLabel } from "@/lib/domain/position-status";
 
 const steps = [
@@ -45,7 +44,6 @@ type Props = {
   planning: PlanningData;
   workforce: WorkforceData;
   capabilities: CapabilityView[];
-  alignment: AlignmentData;
   selected?: FinanceRow;
   onChange: (data: FinanceData) => void;
 };
@@ -54,7 +52,6 @@ export function PlanBuilder({
   planning,
   workforce,
   capabilities,
-  alignment,
   selected,
   onChange,
 }: Props) {
@@ -139,14 +136,7 @@ export function PlanBuilder({
     })),
   ];
   const report = current
-    ? scenarioReport(
-        data,
-        planning,
-        workforce,
-        capabilities,
-        alignment,
-        current,
-      )
+    ? scenarioReport(data, planning, workforce, capabilities, current)
     : null;
   function definitionField(key: string, value: string | number) {
     setDefinition((v) => ({ ...v, [key]: value }));
@@ -482,18 +472,6 @@ export function PlanBuilder({
                       </select>
                     </label>
                   </div>
-                  <label className="block">
-                    Source, assumptions and planning rationale
-                    <textarea
-                      className="form-input mt-2"
-                      maxLength={4000}
-                      rows={4}
-                      value={String(definition.source)}
-                      onChange={(e) =>
-                        definitionField("source", e.target.value)
-                      }
-                    />
-                  </label>
                   <p className="chart-note">
                     Saving creates or updates a scenario. It does not create an
                     approval or change the shared baseline.
@@ -657,8 +635,7 @@ export function PlanBuilder({
                     ))}
                   </div>
                   <p className="chart-note">
-                    Budget provenance uses the source and rationale saved in
-                    step 1.
+                    Budget assumptions use the rationale saved in step 1.
                   </p>
                   <Button
                     variant="outline"

@@ -3,8 +3,6 @@ import { loadFinance } from "./finance";
 import type { FinanceData } from "@/lib/domain/finance";
 import { loadCapacity } from "./capacity";
 import type { CapacityData } from "@/lib/domain/capacity";
-import { loadAlignment } from "./alignment";
-import type { AlignmentData } from "@/lib/domain/alignment";
 import { loadPlanning } from "./planning";
 import type { PlanningData } from "@/lib/domain/planning";
 import { capabilityInclude, toView } from "./capabilities";
@@ -25,11 +23,9 @@ export type SnapshotDataset = {
   capacity?: CapacityData;
   finance?: FinanceData;
   planning?: PlanningData;
-  alignment?: AlignmentData;
   capturedAt: string;
   methods: Methods;
   capabilities: CapabilityView[];
-  legacyCapabilities?: CapabilityView[];
   context: ContextData | null;
   workforce: WorkforceData | null;
   references: unknown;
@@ -71,8 +67,7 @@ export async function captureDataset(
   const assessmentName =
     (await tx.applicationSettings.findUnique({ where: { id: "application" } }))
       ?.currentAssessmentName ?? null;
-  const capacity = await loadCapacity(tx);
-  const alignment = await loadAlignment(tx);
+  const capacity = await loadCapacity(tx, "linked");
   const planning = await loadPlanning(tx);
   const context = await loadContext(tx);
   const workforce = await loadWorkforce(tx);
@@ -81,9 +76,7 @@ export async function captureDataset(
       entityType: {
         in: [
           "Capability",
-          "Person",
           "Position",
-          "WorkforceAssessment",
           "BusinessObjective",
           "BusinessThreat",
           "PlanningMethodVersion",
@@ -91,7 +84,6 @@ export async function captureDataset(
           "planningIssue",
           "initiative",
           "technology",
-          "RequirementAssessment",
           "planningScenario",
           "scenarioItem",
           "annualCapabilityTarget",
@@ -114,19 +106,13 @@ export async function captureDataset(
       capacity,
       finance,
       planning,
-      alignment,
       capturedAt: new Date().toISOString(),
       methods,
-      capabilities: caps
-        .filter((c) => !c.archived)
-        .map((c) => toView(c, methods)),
-      legacyCapabilities: caps
-        .filter((c) => c.archived)
-        .map((c) => toView(c, methods)),
+      capabilities: caps.map((c) => toView(c, methods)),
       context,
       workforce,
       functionOptions,
-      references: { frameworks: alignment.frameworks },
+      references: {},
       history,
     }),
   ) as SnapshotDataset;

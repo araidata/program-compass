@@ -13,7 +13,6 @@ const implemented = new Set([
   "/settings",
   "/workforce",
   "/roadmap",
-  "/compliance",
   "/reports",
   "/risks",
   "/technology",

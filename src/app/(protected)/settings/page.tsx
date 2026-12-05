@@ -101,7 +101,16 @@ async function Workforce({ tab }: { tab: "teams" | "workforce" }) {
   const data = await loadWorkforce();
   if (!data) return <SchemaPending />;
   if (tab === "workforce")
-    return <WorkforceAssumptionSettings initial={data.assessments ?? []} />;
+    return (
+      <WorkforceAssumptionSettings
+        initial={data.configuration}
+        revision={(
+          await db().applicationSettings.findUniqueOrThrow({
+            where: { id: "application" },
+          })
+        ).updatedAt.toISOString()}
+      />
+    );
   const positions = new Map<string, number>();
   for (const p of data.positions)
     if (p.teamId) positions.set(p.teamId, (positions.get(p.teamId) ?? 0) + 1);
@@ -115,8 +124,6 @@ async function Workforce({ tab }: { tab: "teams" | "workforce" }) {
           name: t.name,
           pillarId: t.pillarId,
           leadPositionId: t.leadPositionId,
-          legacyLead:
-            data.people.find((p) => p.id === t.leadPersonId)?.name ?? null,
           description: t.description,
           active: t.active,
           revision: t.revision,

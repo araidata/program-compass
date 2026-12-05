@@ -1,4 +1,3 @@
-import { z } from "zod";
 export const coverageOptions = [
   {
     value: "None",
@@ -120,67 +119,3 @@ export const decisionOptions = [
     definition: "A planning decision has not yet been established.",
   },
 ] as const;
-export const componentStatusOptions = [
-  {
-    value: "Established",
-    definition: "The component is implemented and meets current expectations.",
-  },
-  {
-    value: "Needs Improvement",
-    definition: "The component exists but has identifiable deficiencies.",
-  },
-  {
-    value: "Not Established",
-    definition: "The component has not been implemented.",
-  },
-  {
-    value: "Not Applicable",
-    definition: "The component is outside the applicable organizational scope.",
-  },
-  {
-    value: "Not Assessed",
-    definition: "The component has not yet been evaluated.",
-  },
-] as const;
-export const functionalOwners = [
-  "CISO",
-  "SecOps",
-  "SA&E",
-  "GRC",
-  "IT Operations",
-  "Shared ownership",
-] as const;
-export const operationalOwners = [
-  "Executive Leadership",
-  "Governance, Risk & Compliance",
-  "Security Monitoring / Security Operations",
-  "Security Architecture",
-  "Security Engineering",
-  "Network",
-  "Server",
-  "Applications",
-  "Endpoint",
-  "Asset Management",
-  "Service Desk",
-  "Administration",
-  "Other",
-  "Shared",
-  "Unassigned",
-] as const;
-export const componentSchema = z
-  .object({
-    id: z.string().min(1).max(100),
-    name: z.string().trim().min(1).max(200),
-    description: z.string().trim().max(2000).nullable(),
-    status: z.enum(componentStatusOptions.map((o) => o.value)),
-    notes: z.string().trim().max(4000).nullable(),
-  })
-  .strict();
-export const componentsSchema = z
-  .array(componentSchema)
-  .max(200)
-  .refine(
-    (v) => new Set(v.map((c) => c.id)).size === v.length,
-    "Component IDs must be unique",
-  );
-export type CapabilityComponent = z.infer<typeof componentSchema>;

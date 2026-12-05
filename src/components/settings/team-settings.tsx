@@ -11,7 +11,6 @@ export type TeamRow = {
   name: string;
   pillarId: string;
   leadPositionId?: string | null;
-  legacyLead?: string | null;
   description: string;
   active: boolean;
   revision: string;
@@ -19,7 +18,7 @@ export type TeamRow = {
 };
 type Pillar = { id: string; name: string };
 type Position = Pick<PositionView, "id" | "title" | "status" | "pillarId">;
-type Values = Omit<TeamRow, "id" | "revision" | "positionCount" | "legacyLead">;
+type Values = Omit<TeamRow, "id" | "revision" | "positionCount">;
 
 async function send(url: string, method: string, body: unknown) {
   const response = await fetch(url, {
@@ -239,8 +238,7 @@ function TeamEditRow({
     ? {
         name: team.name,
         pillarId: team.pillarId,
-        leadPositionId:
-          team.leadPositionId ?? (team.legacyLead ? undefined : null),
+        leadPositionId: team.leadPositionId ?? null,
         description: team.description,
         active: team.active,
       }
@@ -308,7 +306,6 @@ function TeamEditRow({
           onChange={(leadPositionId) => set({ leadPositionId })}
           positions={positions}
           pillars={pillars}
-          legacyLead={team?.legacyLead}
           aria-label={`Team lead for ${label}`}
         />
       </Td>

@@ -11,11 +11,9 @@ const data = (title = "Original", revision = "1"): PlanningData => ({
     { id: "i", kind: "initiative", revision, values: { title, priority: 1 } },
   ],
   options: {
-    people: [],
     functions: [],
     positions: [],
     capabilities: [],
-    requirements: [],
     objectives: [],
   },
 });

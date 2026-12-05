@@ -8,6 +8,7 @@ export function TeamEffortEditor({
   value,
   onChange,
   teams,
+  positions,
   disabled = false,
   initialTeamId,
   initialHours,
@@ -16,6 +17,7 @@ export function TeamEffortEditor({
   value: TeamEffort[];
   onChange: (v: TeamEffort[]) => void;
   teams: { id: string; label: string; active: boolean }[];
+  positions: { id: string; label: string; teamId?: string | null }[];
   disabled?: boolean;
   initialTeamId?: string | null;
   initialHours?: number | null;
@@ -44,7 +46,9 @@ export function TeamEffortEditor({
     }
     if (
       draft.identity !== null &&
-      !value.some((e) => JSON.stringify([e.teamId, e.role]) === draft.identity)
+      !value.some(
+        (e) => JSON.stringify([e.teamId, e.positionId]) === draft.identity,
+      )
     ) {
       setError(
         "This labor line changed elsewhere. Cancel and reopen it before editing.",
@@ -55,7 +59,7 @@ export function TeamEffortEditor({
       draft.identity === null
         ? [...value, draft.line]
         : value.map((e) =>
-            JSON.stringify([e.teamId, e.role]) === draft.identity
+            JSON.stringify([e.teamId, e.positionId]) === draft.identity
               ? draft.line
               : e,
           );
@@ -75,8 +79,9 @@ export function TeamEffortEditor({
         Team and role effort
       </h3>
       <p className="text-meta text-muted-foreground">
-        A breakdown replaces the summary estimate. Each team and role
-        combination can appear once; blank roles represent the whole team.
+        A breakdown replaces the summary estimate. Choose an authorized position
+        or a whole-team estimate. A position can appear once; positions with the
+        same title remain separate.
       </p>
       {value.length > 0 && (
         <div className="overflow-x-auto">
@@ -93,7 +98,7 @@ export function TeamEffortEditor({
             <tbody>
               {value.map((e, i) => (
                 <tr
-                  key={`${e.teamId}:${e.role}`}
+                  key={`${e.teamId}:${e.positionId}`}
                   className="border-t border-hairline"
                 >
                   <td className="max-w-56 p-2 break-words">
@@ -123,7 +128,7 @@ export function TeamEffortEditor({
                         onClick={() => {
                           onDraftChange?.(true);
                           setDraft({
-                            identity: JSON.stringify([e.teamId, e.role]),
+                            identity: JSON.stringify([e.teamId, e.positionId]),
                             line: { ...e },
                           });
                           setError("");
@@ -171,7 +176,9 @@ export function TeamEffortEditor({
                 autoFocus
                 className="form-input mt-1 w-full"
                 value={draft.line.teamId}
-                onChange={(e) => patch({ teamId: e.target.value })}
+                onChange={(e) =>
+                  patch({ teamId: e.target.value, positionId: null, role: "" })
+                }
               >
                 <option value="">Choose a team</option>
                 {teams
@@ -184,14 +191,28 @@ export function TeamEffortEditor({
               </select>
             </label>
             <label className="min-w-0 text-dense">
-              Role (optional)
-              <input
+              Position (optional)
+              <select
                 className="form-input mt-1 w-full"
-                value={draft.line.role}
-                maxLength={100}
-                placeholder="Whole team"
-                onChange={(e) => patch({ role: e.target.value })}
-              />
+                value={draft.line.positionId ?? ""}
+                onChange={(e) =>
+                  patch({
+                    positionId: e.target.value || null,
+                    role:
+                      positions.find((p) => p.id === e.target.value)?.label ??
+                      "",
+                  })
+                }
+              >
+                <option value="">Whole team</option>
+                {positions
+                  .filter((p) => p.teamId === draft.line.teamId)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+              </select>
             </label>
             <label className="text-dense">
               Labor hours
@@ -277,6 +298,7 @@ export function TeamEffortEditor({
               identity: null,
               line: {
                 teamId: initialTeamId ?? "",
+                positionId: null,
                 role: "",
                 hours: value.length ? 0 : (initialHours ?? 0),
                 startDate: null,

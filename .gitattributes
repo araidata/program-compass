@@ -1,3 +1,5 @@
 # Preserve source bytes so Windows and hosted imports use the same checksum.
 /plan/Program_Compass_Workforce_Spec.md -text
 /plan/Program_Compass_Workforce_Seed.json -text
+# Keep pending migration checksums stable across Windows and hosted builds.
+/prisma/migrations/**/migration.sql text eol=lf

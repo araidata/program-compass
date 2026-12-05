@@ -1,6 +1,4 @@
 "use client";
-import { WorkforceAssessmentPanel } from "./workforce-assessment";
-import { StaffingDecisionBrief } from "./staffing-decision-brief";
 import { TeamsView } from "./teams-view";
 import { PositionStatusFields } from "./position-status-fields";
 import { ScopedLink } from "@/components/scoped-link";
@@ -14,7 +12,6 @@ import { DeleteRecordButton } from "@/components/planning/delete-record-button";
 import { RowActions } from "@/components/ui/row-actions";
 import { Badge } from "@/components/ui/badge";
 import { Metric, MetricStrip } from "@/components/ui/metric";
-import { Section } from "@/components/ui/section";
 import { DataTable, EmptyRow, Td, Th, Tr } from "@/components/ui/table";
 import {
   Count,
@@ -35,7 +32,6 @@ import {
   descendants,
   positionAnnualCost,
   type WorkforceData,
-  type PersonView,
   type PositionView,
 } from "@/lib/domain/workforce";
 import { downloadCsv } from "@/lib/domain/csv";
@@ -75,9 +71,7 @@ function statusDetail(p: PositionView): string | null {
   return parts.length ? parts.join(" · ") : null;
 }
 
-type Draft =
-  | { kind: "person"; value: PersonView }
-  | { kind: "position"; value: PositionView };
+type Draft = { kind: "position"; value: PositionView };
 export function WorkforceWorkspace({
   initial,
   canEdit,
@@ -97,15 +91,13 @@ export function WorkforceWorkspace({
   const router = useRouter();
   const scope = useScope();
   const view =
-    params.get("view") === "people"
-      ? "people"
-      : params.get("view") === "ownership"
-        ? "ownership"
-        : params.get("view") === "positions"
-          ? "positions"
-          : "teams";
+    params.get("view") === "ownership"
+      ? "ownership"
+      : params.get("view") === "positions"
+        ? "positions"
+        : "teams";
   const search = params.get("search") ?? "";
-  const personId = params.get("person") ?? "";
+  const positionId = params.get("position") ?? "";
   const rollup = params.get("rollup") === "true";
   const statusFilter = params.get("status") ?? "";
   const scopedPositions = data.positions.filter(
@@ -122,67 +114,51 @@ export function WorkforceWorkspace({
         ? !!p.statusReview
         : p.status === statusFilter),
   );
-  const people = data.people.filter(
-    (p) =>
-      p.name.toLowerCase().includes(search.toLowerCase()) &&
-      (!scope ||
-        data.ownership.some(
-          (c) => c.ownerPersonId === p.id && c.pillarKeys.includes(scope.id),
-        )),
-  );
-  const ownerIds = personId
+  const ownerIds = positionId
     ? rollup
-      ? descendants(data.people, personId)
-      : new Set([personId])
+      ? descendants(
+          data.positions.map((p) => ({
+            id: p.id,
+            managerId: p.managerPositionId ?? null,
+          })),
+          positionId,
+        )
+      : new Set([positionId])
     : null;
   const owned = data.ownership.filter(
     (c) =>
       (!scope || c.pillarKeys.includes(scope.id)) &&
-      (!ownerIds || (c.ownerPersonId && ownerIds.has(c.ownerPersonId))) &&
+      (!ownerIds || (c.ownerPositionId && ownerIds.has(c.ownerPositionId))) &&
       `${c.code} ${c.name}`.toLowerCase().includes(search.toLowerCase()),
   );
   function filter(key: string, value: string) {
     setFilters({ [key]: value });
   }
-  function add(kind: "person" | "position") {
+  function add(kind: "position") {
     setError("");
-    setDraft(
-      kind === "person"
-        ? {
-            kind,
-            value: {
-              id: "",
-              revision: "",
-              name: "",
-              title: "",
-              managerId: null,
-              active: true,
-            },
-          }
-        : {
-            kind,
-            value: {
-              id: "",
-              revision: "",
-              title: "",
-              pillarId:
-                data.pillars.find((p) => p.key === scope?.id)?.id ??
-                data.pillars[0]?.id ??
-                "",
-              status: "proposed",
-              effectiveDate: null,
-              anticipatedFillDate: null,
-              triggerCondition: null,
-              fte: 1,
-              annualCost: null,
-              currency: "USD",
-              startYear: null,
-              justification: null,
-              teamId: null,
-              productiveHours: null,
-            },
-          },
-    );
+    setDraft({
+      kind,
+      value: {
+        id: "",
+        revision: "",
+        title: "",
+        pillarId:
+          data.pillars.find((p) => p.key === scope?.id)?.id ??
+          data.pillars[0]?.id ??
+          "",
+        status: "proposed",
+        effectiveDate: null,
+        anticipatedFillDate: null,
+        triggerCondition: null,
+        fte: 1,
+        annualCost: null,
+        currency: "USD",
+        startYear: null,
+        justification: null,
+        teamId: null,
+        productiveHours: null,
+      },
+    });
   }
   async function reload(message: string) {
     setDraft(null);
@@ -225,24 +201,13 @@ export function WorkforceWorkspace({
     }
   }
   function exportView() {
-    if (view === "people")
-      downloadCsv("people.csv", [
-        ["ID", "Name", "Title", "Manager", "Active"],
-        ...people.map((p) => [
-          p.id,
-          p.name,
-          p.title,
-          data.people.find((x) => x.id === p.managerId)?.name,
-          p.active,
-        ]),
-      ]);
-    else if (view === "ownership")
+    if (view === "ownership")
       downloadCsv("ownership.csv", [
         ["Capability", "Name", "Owner", "Target date", "Current", "Target"],
         ...owned.map((c) => [
           c.code,
           c.name,
-          data.people.find((p) => p.id === c.ownerPersonId)?.name,
+          data.positions.find((p) => p.id === c.ownerPositionId)?.title,
           c.targetDate,
           c.currentLevel,
           c.targetLevel,
@@ -289,19 +254,15 @@ export function WorkforceWorkspace({
   const money = (n: number) =>
     n.toLocaleString("en-US", { maximumFractionDigits: 0 });
   const unknownNote = (n: number) => (n ? ` · ${n} without a cost` : "");
-  const isSource = params.get("view") === "source";
-  const tab = isSource ? "source" : view;
-  const isTeams = !isSource && view === "teams";
-  const rowsShown = (
-    view === "people" ? people : view === "positions" ? visiblePositions : owned
-  ).length;
+  const tab = view;
+  const isTeams = view === "teams";
+  const rowsShown = (view === "positions" ? visiblePositions : owned).length;
   return (
     <fieldset
       disabled={!hydrated}
       aria-label="Workforce workspace"
       className="min-w-0 space-y-8"
     >
-      <StaffingDecisionBrief data={data} />
       <div className="space-y-4">
         <MetricStrip columns={4}>
           <Metric
@@ -370,7 +331,7 @@ export function WorkforceWorkspace({
       <div className="space-y-3">
         <Toolbar
           actions={
-            isSource || isTeams ? null : (
+            isTeams ? null : (
               <>
                 <Button variant="outline" size="sm" onClick={exportView}>
                   <Download aria-hidden="true" />
@@ -385,14 +346,9 @@ export function WorkforceWorkspace({
                   Print
                 </Button>
                 {canEdit && view !== "ownership" && (
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      add(view === "people" ? "person" : "position")
-                    }
-                  >
+                  <Button size="sm" onClick={() => add("position")}>
                     <Plus aria-hidden="true" />
-                    {view === "people" ? "Add person" : "Add position"}
+                    Add position
                   </Button>
                 )}
                 {canEdit && view === "ownership" && (
@@ -411,38 +367,34 @@ export function WorkforceWorkspace({
             options={[
               { value: "teams", label: "Teams and capacity" },
               { value: "positions", label: "Positions" },
-              { value: "people", label: "People and reporting lines" },
               { value: "ownership", label: "Assigned capabilities" },
-              { value: "source", label: "Source model & sensitivity" },
             ]}
             onChange={(v) => filter("view", v)}
           />
         </Toolbar>
-        {!isSource && !isTeams && (
+        {!isTeams && (
           <Toolbar>
             <SearchField
               label="Search"
               value={search}
               onChange={(v) => filter("search", v)}
               placeholder={
-                view === "people"
-                  ? "Search people"
-                  : view === "ownership"
-                    ? "Search capabilities"
-                    : "Search positions"
+                view === "ownership"
+                  ? "Search capabilities"
+                  : "Search positions"
               }
             />
             {view === "ownership" && (
               <>
                 <FilterSelect
-                  label="Person"
-                  value={personId}
-                  onChange={(v) => filter("person", v)}
+                  label="Position"
+                  value={positionId}
+                  onChange={(v) => filter("position", v)}
                 >
-                  <option value="">All people and unassigned</option>
-                  {data.people.map((p) => (
+                  <option value="">All positions and unassigned</option>
+                  {data.positions.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}
+                      {`${p.title} · ${p.id.slice(-6)}`}
                     </option>
                   ))}
                 </FilterSelect>
@@ -489,8 +441,8 @@ export function WorkforceWorkspace({
       <p className="print-only text-xs">
         View: {view} · Scope: {scope?.name ?? "Enterprise"} · Search:{" "}
         {search || "All"}
-        {personId
-          ? ` · Person: ${data.people.find((p) => p.id === personId)?.name ?? "Unknown"} · ${rollup ? "Includes reports" : "Direct assignments"}`
+        {positionId
+          ? ` · Position: ${data.positions.find((p) => p.id === positionId)?.title ?? "Unknown"} · ${rollup ? "Includes reports" : "Direct assignments"}`
           : ""}
       </p>
       {isTeams ? (
@@ -509,18 +461,6 @@ export function WorkforceWorkspace({
             }}
           />
         </>
-      ) : isSource ? (
-        <Section
-          title="Source assumptions and illustrative sensitivity calculations"
-          description="The imported staffing model and its sensitivity calculations. Connected positions, responsibilities, technology and funding are edited in the main planning views."
-        >
-          <WorkforceAssessmentPanel
-            initial={data.assessments ?? []}
-            canEdit={canEdit}
-            capabilities={data.ownership}
-            people={data.people}
-          />
-        </Section>
       ) : view === "positions" ? (
         <DataTable caption="Positions">
           <thead>
@@ -632,95 +572,6 @@ export function WorkforceWorkspace({
             )}
           </tbody>
         </DataTable>
-      ) : view === "people" ? (
-        <DataTable caption="People and reporting lines">
-          <thead>
-            <tr>
-              <Th className="w-[28%]">Person</Th>
-              <Th>Title</Th>
-              <Th>Reports to</Th>
-              <Th>State</Th>
-              <Th>Assigned capabilities</Th>
-              {canEdit && (
-                <Th className="w-16" align="right">
-                  <span className="sr-only">Actions</span>
-                </Th>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {people.map((p) => (
-              <Tr key={p.id}>
-                <Td>
-                  <button
-                    type="button"
-                    className="text-left font-medium text-foreground hover:text-primary hover:underline disabled:no-underline disabled:hover:text-foreground"
-                    disabled={!canEdit}
-                    onClick={() => {
-                      setError("");
-                      setDraft({ kind: "person", value: { ...p } });
-                    }}
-                  >
-                    {p.name}
-                  </button>
-                  <ScopedLink
-                    className="mt-0.5 block text-meta text-primary hover:underline"
-                    href={`/capabilities/planning?view=responsibility&owner=${p.id}`}
-                  >
-                    Responsibilities and deficiencies
-                  </ScopedLink>
-                </Td>
-                <Td className="text-muted-foreground">{p.title}</Td>
-                <Td>
-                  {data.people.find((x) => x.id === p.managerId)?.name ?? (
-                    <span className="text-subtle-foreground">No manager</span>
-                  )}
-                </Td>
-                <Td>
-                  <Badge tone={p.active ? "positive" : "muted"}>
-                    {p.active ? "Active" : "Inactive"}
-                  </Badge>
-                </Td>
-                <Td>
-                  <button
-                    type="button"
-                    className="text-primary hover:underline"
-                    onClick={() => {
-                      setFilters({ view: "ownership", person: p.id });
-                    }}
-                  >
-                    {
-                      data.ownership.filter((c) => c.ownerPersonId === p.id)
-                        .length
-                    }{" "}
-                    direct
-                  </button>
-                </Td>
-                {canEdit && (
-                  <Td align="right">
-                    <RowActions
-                      name={p.name}
-                      onEdit={() => {
-                        setError("");
-                        setDraft({ kind: "person", value: { ...p } });
-                      }}
-                      url={`/api/workforce/${p.id}`}
-                      body={{ kind: "person", revision: p.revision }}
-                      onDeleted={() => void reload("Deleted")}
-                    />
-                  </Td>
-                )}
-              </Tr>
-            ))}
-            {!people.length && (
-              <EmptyRow
-                colSpan={canEdit ? 6 : 5}
-                title="No matching people"
-                description="Add personnel to assign accountability."
-              />
-            )}
-          </tbody>
-        </DataTable>
       ) : (
         <>
           <DataTable caption="Assigned capabilities">
@@ -744,8 +595,8 @@ export function WorkforceWorkspace({
                     </Link>
                   </Td>
                   <Td>
-                    {data.people.find((p) => p.id === c.ownerPersonId)
-                      ?.name ?? (
+                    {data.positions.find((p) => p.id === c.ownerPositionId)
+                      ?.title ?? (
                       <span className="text-subtle-foreground">Unassigned</span>
                     )}
                   </Td>
@@ -774,7 +625,7 @@ export function WorkforceWorkspace({
                 <EmptyRow
                   colSpan={4}
                   title="No matching capabilities"
-                  description="Assign people from capability details to build this worklist."
+                  description="Assign positions from capability details to build this worklist."
                 />
               )}
             </tbody>
@@ -797,8 +648,8 @@ export function WorkforceWorkspace({
             {draft?.value.id ? "Edit" : "Add"} {draft?.kind}
           </SheetTitle>
           <SheetDescription>
-            Save personnel and position planning records. Login accounts are
-            managed separately.
+            Save position planning records. Login accounts are managed
+            separately.
           </SheetDescription>
           {draft && (
             <form
@@ -808,259 +659,224 @@ export function WorkforceWorkspace({
                 void save();
               }}
             >
-              {draft.kind === "person" ? (
-                <>
-                  <label className="block">
-                    Name
-                    <input
-                      required
-                      maxLength={150}
-                      className="form-input mt-1"
-                      value={draft.value.name}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: { ...draft.value, name: e.target.value },
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="block">
-                    Title
-                    <input
-                      required
-                      maxLength={150}
-                      className="form-input mt-1"
-                      value={draft.value.title}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: { ...draft.value, title: e.target.value },
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="block">
-                    Reports to
-                    <select
-                      className="form-input mt-1"
-                      value={draft.value.managerId ?? ""}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: {
-                            ...draft.value,
-                            managerId: e.target.value || null,
-                          },
-                        })
-                      }
-                    >
-                      <option value="">No manager</option>
-                      {data.people
-                        .filter((p) => p.id !== draft.value.id)
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <label className="flex gap-2">
-                    <input
-                      type="checkbox"
-                      checked={draft.value.active}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: { ...draft.value, active: e.target.checked },
-                        })
-                      }
-                    />
-                    Active
-                  </label>
-                </>
-              ) : (
-                <>
-                  <label className="block">
-                    Position title
-                    <input
-                      required
-                      maxLength={150}
-                      className="form-input mt-1"
-                      value={draft.value.title}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: { ...draft.value, title: e.target.value },
-                        })
-                      }
-                    />
-                  </label>
-                  <PositionStatusFields
-                    value={draft.value}
-                    onChange={(value) => setDraft({ ...draft, value })}
+              <>
+                <label className="block">
+                  Position title
+                  <input
+                    required
+                    maxLength={150}
+                    className="form-input mt-1"
+                    value={draft.value.title}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        value: { ...draft.value, title: e.target.value },
+                      })
+                    }
                   />
-                  <label className="block">
-                    Pillar
-                    <select
-                      className="form-input mt-1"
-                      value={draft.value.pillarId ?? ""}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: {
-                            ...draft.value,
-                            pillarId: e.target.value || null,
-                            teamId:
-                              data.teams?.find(
-                                (t) => t.id === draft.value.teamId,
-                              )?.pillarId === e.target.value
-                                ? draft.value.teamId
-                                : null,
-                          },
-                        })
-                      }
-                    >
-                      <option value="">
-                        Enterprise leadership (cross-pillar)
+                </label>
+                <PositionStatusFields
+                  value={draft.value}
+                  onChange={(value) => setDraft({ ...draft, value })}
+                />
+                <label className="block">
+                  Pillar
+                  <select
+                    className="form-input mt-1"
+                    value={draft.value.pillarId ?? ""}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        value: {
+                          ...draft.value,
+                          pillarId: e.target.value || null,
+                          teamId:
+                            data.teams?.find((t) => t.id === draft.value.teamId)
+                              ?.pillarId === e.target.value
+                              ? draft.value.teamId
+                              : null,
+                        },
+                      })
+                    }
+                  >
+                    <option value="">
+                      Enterprise leadership (cross-pillar)
+                    </option>
+                    {data.pillars.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
                       </option>
-                      {data.pillars.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  Team
+                  <select
+                    className="form-input mt-1"
+                    value={draft.value.teamId ?? ""}
+                    onChange={(e) => {
+                      const teamId = e.target.value || null;
+                      const team = data.teams?.find((t) => t.id === teamId);
+                      setDraft({
+                        ...draft,
+                        value: {
+                          ...draft.value,
+                          teamId,
+                          pillarId: team ? team.pillarId : draft.value.pillarId,
+                        },
+                      });
+                    }}
+                  >
+                    <option value="">
+                      No team (excluded from team capacity)
+                    </option>
+                    {(data.teams ?? [])
+                      .filter(
+                        (t) =>
+                          (t.active || t.id === draft.value.teamId) &&
+                          (!draft.value.pillarId ||
+                            t.pillarId === draft.value.pillarId),
+                      )
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
                         </option>
                       ))}
-                    </select>
-                  </label>
-                  <label className="block">
-                    Team
-                    <select
-                      className="form-input mt-1"
-                      value={draft.value.teamId ?? ""}
-                      onChange={(e) => {
-                        const teamId = e.target.value || null;
-                        const team = data.teams?.find((t) => t.id === teamId);
-                        setDraft({
-                          ...draft,
-                          value: {
-                            ...draft.value,
-                            teamId,
-                            pillarId: team
-                              ? team.pillarId
-                              : draft.value.pillarId,
-                          },
-                        });
-                      }}
-                    >
-                      <option value="">
-                        No team (excluded from team capacity)
-                      </option>
-                      {(data.teams ?? [])
-                        .filter(
-                          (t) =>
-                            (t.active || t.id === draft.value.teamId) &&
-                            (!draft.value.pillarId ||
-                              t.pillarId === draft.value.pillarId),
-                        )
-                        .map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <label className="block">
-                    Productive hours per year at 1.0 FTE
+                  </select>
+                </label>
+                <label className="block">
+                  Productive hours per year at 1.0 FTE
+                  <input
+                    type="number"
+                    min="1"
+                    max="8784"
+                    step="1"
+                    placeholder={`Default ${data.defaultProductiveHours ?? "unknown; configure in Settings"}`}
+                    className="form-input mt-1"
+                    value={draft.value.productiveHours ?? ""}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        value: {
+                          ...draft.value,
+                          productiveHours:
+                            e.target.value === ""
+                              ? null
+                              : Number(e.target.value),
+                        },
+                      })
+                    }
+                  />
+                  <span className="mt-1 block font-normal text-meta text-muted-foreground">
+                    Paid hours minus holidays, leave, training and admin. Leave
+                    blank to use the default.
+                  </span>
+                </label>
+                <label className="block">
+                  Reports to position
+                  <select
+                    className="form-input mt-1"
+                    value={draft.value.managerPositionId ?? ""}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        value: {
+                          ...draft.value,
+                          managerPositionId: e.target.value || null,
+                        },
+                      })
+                    }
+                  >
+                    <option value="">External leadership / unassigned</option>
+                    {data.positions
+                      .filter((p) => p.id !== draft.value.id)
+                      .map((p) => (
+                        <option value={p.id} key={p.id}>
+                          {p.title}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="block">
+                  Position FTE
+                  <input
+                    required
+                    type="number"
+                    min="0.01"
+                    max="1"
+                    step="0.01"
+                    className="form-input mt-1"
+                    value={draft.value.fte}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        value: {
+                          ...draft.value,
+                          fte: Number(e.target.value),
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <label className="block">
+                  Fully burdened annual cost
+                  <input
+                    type="number"
+                    min="0"
+                    max="10000000000"
+                    step="0.01"
+                    className="form-input mt-1"
+                    value={positionAnnualCost(draft.value) ?? ""}
+                    readOnly={
+                      draft.value.annualSalary != null ||
+                      draft.value.benefitsRate != null
+                    }
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        value: {
+                          ...draft.value,
+                          annualCost:
+                            e.target.value === ""
+                              ? null
+                              : Number(e.target.value),
+                        },
+                      })
+                    }
+                  />
+                </label>
+                {(
+                  [
+                    {
+                      key: "annualSalary",
+                      label: "Annual salary per full-time position",
+                      step: "0.01",
+                      max: 10000000000,
+                    },
+                    {
+                      key: "benefitsRate",
+                      label:
+                        "Incremental benefits / overhead rate (0.30 means 30%)",
+                      step: "0.0001",
+                      max: 3,
+                    },
+                  ] as const
+                ).map((field) => (
+                  <label className="block" key={field.key}>
+                    {field.label}
                     <input
-                      type="number"
-                      min="1"
-                      max="8784"
-                      step="1"
-                      placeholder={`Default ${data.defaultProductiveHours ?? 1500}`}
                       className="form-input mt-1"
-                      value={draft.value.productiveHours ?? ""}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: {
-                            ...draft.value,
-                            productiveHours:
-                              e.target.value === ""
-                                ? null
-                                : Number(e.target.value),
-                          },
-                        })
-                      }
-                    />
-                    <span className="mt-1 block font-normal text-meta text-muted-foreground">
-                      Paid hours minus holidays, leave, training and admin.
-                      Leave blank to use the default.
-                    </span>
-                  </label>
-                  <label className="block">
-                    Reports to position
-                    <select
-                      className="form-input mt-1"
-                      value={draft.value.managerPositionId ?? ""}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: {
-                            ...draft.value,
-                            managerPositionId: e.target.value || null,
-                          },
-                        })
-                      }
-                    >
-                      <option value="">External leadership / unassigned</option>
-                      {data.positions
-                        .filter((p) => p.id !== draft.value.id)
-                        .map((p) => (
-                          <option value={p.id} key={p.id}>
-                            {p.title}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <label className="block">
-                    Position FTE
-                    <input
-                      required
-                      type="number"
-                      min="0.01"
-                      max="1"
-                      step="0.01"
-                      className="form-input mt-1"
-                      value={draft.value.fte}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: {
-                            ...draft.value,
-                            fte: Number(e.target.value),
-                          },
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="block">
-                    Fully burdened annual cost
-                    <input
                       type="number"
                       min="0"
-                      max="10000000000"
-                      step="0.01"
-                      className="form-input mt-1"
-                      value={positionAnnualCost(draft.value) ?? ""}
-                      readOnly={
-                        draft.value.annualSalary != null ||
-                        draft.value.benefitsRate != null
-                      }
+                      max={field.max}
+                      step={field.step}
+                      value={draft.value[field.key] ?? ""}
                       onChange={(e) =>
                         setDraft({
                           ...draft,
                           value: {
                             ...draft.value,
-                            annualCost:
+                            [field.key]:
                               e.target.value === ""
                                 ? null
                                 : Number(e.target.value),
@@ -1069,74 +885,33 @@ export function WorkforceWorkspace({
                       }
                     />
                   </label>
-                  {(
-                    [
-                      {
-                        key: "annualSalary",
-                        label: "Annual salary per full-time position",
-                        step: "0.01",
-                        max: 10000000000,
-                      },
-                      {
-                        key: "benefitsRate",
-                        label:
-                          "Incremental benefits / overhead rate (0.30 means 30%)",
-                        step: "0.0001",
-                        max: 3,
-                      },
-                    ] as const
-                  ).map((field) => (
-                    <label className="block" key={field.key}>
-                      {field.label}
-                      <input
-                        className="form-input mt-1"
-                        type="number"
-                        min="0"
-                        max={field.max}
-                        step={field.step}
-                        value={draft.value[field.key] ?? ""}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            value: {
-                              ...draft.value,
-                              [field.key]:
-                                e.target.value === ""
-                                  ? null
-                                  : Number(e.target.value),
-                            },
-                          })
-                        }
-                      />
-                    </label>
-                  ))}
-                  <p className="text-meta text-muted-foreground">
-                    When salary and benefits are entered, loaded annual cost is
-                    salary × position FTE × (1 + benefits). Both are editable
-                    planning assumptions; unknown inputs stay incomplete. Clear
-                    both to use a separately sourced fully burdened amount.
-                  </p>
-                  <label className="block">
-                    Currency
-                    <input
-                      required
-                      pattern="[A-Z]{3}"
-                      maxLength={3}
-                      className="form-input mt-1"
-                      value={draft.value.currency}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: {
-                            ...draft.value,
-                            currency: e.target.value.toUpperCase(),
-                          },
-                        })
-                      }
-                    />
-                  </label>
-                </>
-              )}
+                ))}
+                <p className="text-meta text-muted-foreground">
+                  When salary and benefits are entered, loaded annual cost is
+                  salary × position FTE × (1 + benefits). Both are editable
+                  planning assumptions; unknown inputs stay incomplete. Clear
+                  both to use a separately sourced fully burdened amount.
+                </p>
+                <label className="block">
+                  Currency
+                  <input
+                    required
+                    pattern="[A-Z]{3}"
+                    maxLength={3}
+                    className="form-input mt-1"
+                    value={draft.value.currency}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        value: {
+                          ...draft.value,
+                          currency: e.target.value.toUpperCase(),
+                        },
+                      })
+                    }
+                  />
+                </label>
+              </>
               {error && (
                 <p role="alert" className="text-critical">
                   {error}

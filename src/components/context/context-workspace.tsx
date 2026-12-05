@@ -58,13 +58,11 @@ export function ContextWorkspace({
   capabilities,
   planning,
   canEdit,
-  synthetic,
 }: {
   initial: ContextData;
   capabilities: CapabilityView[];
   planning: PlanningData | null;
   canEdit: boolean;
-  synthetic: boolean;
 }) {
   const methods = useMethods();
   const ready = (ids: string[], items: CapabilityView[]) =>
@@ -146,7 +144,10 @@ export function ContextWorkspace({
               key: "ownerId",
               label: "Business owner",
               type: "select",
-              options: data.people.map((p) => ({ id: p.id, label: p.name })),
+              options: data.positions.map((p) => ({
+                id: p.id,
+                label: p.title,
+              })),
             },
             {
               key: "capabilityIds",
@@ -304,21 +305,12 @@ export function ContextWorkspace({
     const [header, ...body] = rows;
     const at = new Date().toISOString();
     saveCsv(name, [
-      [
-        ...header,
-        "Scope",
-        "Exported at (UTC)",
-        "Readiness method",
-        "Assessment provenance",
-      ],
+      [...header, "Scope", "Exported at (UTC)", "Readiness method"],
       ...body.map((row) => [
         ...row,
         scope?.name ?? "Enterprise",
         at,
         `${methods.id} (${methods.provisional ? "provisional" : "organization approved"})`,
-        synthetic
-          ? "Contains synthetic demo assessments"
-          : "Recorded assessments",
       ]),
     ]);
   }
@@ -408,7 +400,7 @@ export function ContextWorkspace({
             o.title,
             o.rationale,
             o.priority,
-            data.people.find((p) => p.id === o.ownerId)?.name,
+            data.positions.find((p) => p.id === o.ownerId)?.title,
             capabilities
               .filter((c) => ids.includes(c.id))
               .map((c) => c.name)
@@ -555,7 +547,7 @@ export function ContextWorkspace({
       {view === "profile" ? (
         <Section
           title="Organization profile"
-          description="Enterprise context. Record sources and planning assumptions; no synthetic organizational facts are generated."
+          description="Enterprise context. Record planning assumptions; no synthetic organizational facts are generated."
         >
           <dl className="divide-y divide-hairline rounded-lg border bg-card">
             {Object.entries(profileLabels).map(([key, label]) => {
@@ -583,7 +575,7 @@ export function ContextWorkspace({
         <ObjectivesTable
           objectives={objectives}
           threats={data.threats}
-          people={data.people}
+          positions={data.positions}
           capabilities={capabilities}
           planning={planning}
           canEdit={canEdit}

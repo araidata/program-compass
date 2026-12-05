@@ -230,7 +230,8 @@ test("team shortfall converts to FTE at the team's improvement hours per person"
   });
   assert.equal(sae.years[0].demand, 3200);
   assert.equal(sae.years[0].shortfall, 1760);
-  assert.ok(Math.abs((sae.years[0].fteNeeded ?? 0) - 1760 / 480) < 1e-9);
+  // The fixed BAU load is already deducted: a new FTE supplies configured productive hours.
+  assert.ok(Math.abs((sae.years[0].fteNeeded ?? 0) - 1760 / 1500) < 1e-9);
   assert.equal(sae.undeterminedRoleHours, 3200);
 });
 

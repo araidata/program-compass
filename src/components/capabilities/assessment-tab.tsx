@@ -7,7 +7,6 @@ import type { CapabilityView } from "@/lib/domain/capabilities";
 import {
   coverageOptions,
   decisionOptions,
-  operationalOwners,
   priorityOptions,
   riskOptions,
 } from "@/lib/domain/capability-assessment";
@@ -74,7 +73,7 @@ export function Disclosure({
 export function AssessmentTab({
   item,
   functions,
-  people,
+  positions,
   disabled,
   onUpdate,
   readyForReassessment,
@@ -83,12 +82,12 @@ export function AssessmentTab({
 }: {
   item: CapabilityView;
   functions: FunctionGroup[];
-  people: { id: string; name: string }[];
+  positions: { id: string; name: string }[];
   disabled: boolean;
   onUpdate: (patch: CapabilityPatch) => void;
   readyForReassessment: boolean;
   currentQ: number | null;
-  /** Framework mappings, context, responsibilities and history, collapsed. */
+  /** Context, responsibilities and history, collapsed. */
   secondary: React.ReactNode;
 }) {
   const { levels, values } = useMethods();
@@ -102,26 +101,9 @@ export function AssessmentTab({
     currentPeriod && !periods.includes(currentPeriod)
       ? [currentPeriod, ...periods]
       : periods;
-  const legacyPeriod =
-    !item.targetPeriod && item.targetDate
-      ? (parsePeriod(item.targetDate, fsm)?.label ?? null)
-      : null;
-  const retired = [
-    ["Business rationale", item.businessRationale],
-    ["Intended planning action", item.planningAction],
-    ["Functional owner", item.functionalOwner],
-    ["Accountable function (shared ownership)", item.primaryFunction],
-    ["Supporting functions", item.supportingFunctions?.join(", ")],
-  ].filter(([, v]) => v);
   return (
     <div>
       <section aria-label="Assessment" className="space-y-4 px-6 py-4">
-        {item.reassessmentRequired && (
-          <p className="rounded-md border border-hairline bg-caution-subtle px-3 py-2 text-meta">
-            Manual reassessment required after the catalogue revision. Prior
-            observations are preserved in record history.
-          </p>
-        )}
         {readyForReassessment && (
           <p className="rounded-md border border-hairline bg-positive-subtle px-3 py-2 text-meta">
             All improvements needed for the target are complete. This capability
@@ -212,16 +194,21 @@ export function AssessmentTab({
               ))}
             </select>
           </Field>
-          <Field label="Operational owner">
+          <Field label="Accountable position">
             <select
-              aria-label="Operational owner"
+              aria-label="Accountable position"
               className={selectClass}
-              value={item.operationalOwner ?? "Unassigned"}
+              value={item.ownerPositionId ?? ""}
               disabled={disabled}
-              onChange={(e) => onUpdate({ operationalOwner: e.target.value })}
+              onChange={(e) =>
+                onUpdate({ ownerPositionId: e.target.value || null })
+              }
             >
-              {operationalOwners.map((o) => (
-                <option key={o}>{o}</option>
+              <option value="">Unassigned</option>
+              {positions.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
               ))}
             </select>
           </Field>
@@ -240,15 +227,21 @@ export function AssessmentTab({
                 });
               }}
             >
-              <option value="">
-                {legacyPeriod ? `Not set (date in ${legacyPeriod})` : "Not set"}
-              </option>
+              <option value="">Not set</option>
               {periodList.map((p) => (
                 <option key={p}>{p}</option>
               ))}
             </select>
           </Field>
         </div>
+        <TextBlock
+          label="Business rationale"
+          value={item.businessRationale ?? ""}
+          disabled={disabled}
+          rows={2}
+          placeholder="Why this capability matters to the organization"
+          onCommit={(v) => onUpdate({ businessRationale: v || null })}
+        />
         <div className="grid grid-cols-2 gap-x-4">
           <TextBlock
             label="Current state"
@@ -277,32 +270,10 @@ export function AssessmentTab({
 
       <Disclosure
         title="More details"
-        hint="Description, CSF function, pillars, applicability"
+        hint="Description, Capability group, pillars, applicability"
       >
-        <MoreDetails
-          item={item}
-          people={people}
-          disabled={disabled}
-          onUpdate={onUpdate}
-        />
+        <MoreDetails item={item} disabled={disabled} onUpdate={onUpdate} />
       </Disclosure>
-      {retired.length > 0 && (
-        <Disclosure
-          title="Retired fields"
-          hint="Kept for history; no longer edited"
-        >
-          <dl className="space-y-2 px-6 text-dense">
-            {retired.map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-meta font-medium text-muted-foreground">
-                  {label}
-                </dt>
-                <dd className="whitespace-pre-wrap">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </Disclosure>
-      )}
       {secondary}
     </div>
   );
@@ -310,12 +281,10 @@ export function AssessmentTab({
 
 function MoreDetails({
   item,
-  people,
   disabled,
   onUpdate,
 }: {
   item: CapabilityView;
-  people: { id: string; name: string }[];
   disabled: boolean;
   onUpdate: (patch: CapabilityPatch) => void;
 }) {
@@ -339,7 +308,7 @@ function MoreDetails({
           }}
         />
       </label>
-      <Field label="CSF function">
+      <Field label="Capability group">
         <select
           className={selectClass}
           disabled={disabled}
@@ -355,21 +324,6 @@ function MoreDetails({
           ].map(([v, n]) => (
             <option key={v} value={v}>
               {n}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Accountable person">
-        <select
-          className={selectClass}
-          disabled={disabled}
-          value={item.ownerPersonId ?? ""}
-          onChange={(e) => onUpdate({ ownerPersonId: e.target.value || null })}
-        >
-          <option value="">Unassigned</option>
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
             </option>
           ))}
         </select>

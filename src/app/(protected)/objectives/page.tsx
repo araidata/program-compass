@@ -10,7 +10,7 @@ import { ContextWorkspace } from "@/components/context/context-workspace";
 import { requirePage } from "@/lib/server/access";
 import { loadContext } from "@/lib/server/context";
 import { loadPlanning } from "@/lib/server/planning";
-import { loadCapabilities, hasDemoData } from "@/lib/server/capabilities";
+import { loadCapabilities } from "@/lib/server/capabilities";
 import { permits } from "@/lib/permissions";
 export const metadata = { title: "Objectives" };
 export default async function ObjectivesPage({
@@ -27,11 +27,6 @@ export default async function ObjectivesPage({
       ? Promise.resolve(cycle.dataset?.planning ?? null)
       : loadPlanning().catch(() => null),
   ]);
-  const synthetic = cycle
-    ? cycle.capabilities.some(
-        (c) => c.rationale === "Synthetic development rating.",
-      )
-    : capabilities && (await hasDemoData());
   const content = (
     <div className="space-y-4">
       <PageHeader
@@ -49,7 +44,6 @@ export default async function ObjectivesPage({
             capabilities={capabilities}
             planning={planning}
             canEdit={!cycle && permits(user.role, "write")}
-            synthetic={!!synthetic}
           />
         </Suspense>
       ) : (

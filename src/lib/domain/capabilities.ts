@@ -1,4 +1,3 @@
-import type { CapabilityComponent } from "./capability-assessment";
 /**
  * Capability assessment calculations. Pure and deterministic so they are tested
  * independently of React and the database (CALCULATION_METHODOLOGY.md).
@@ -24,12 +23,6 @@ export type IndicatorView = {
 };
 
 export type CapabilityView = {
-  archived?: boolean;
-  reassessmentRequired?: boolean;
-  primaryFunction?: string | null;
-  functionalOwner?: string | null;
-  supportingFunctions?: string[];
-  operationalOwner?: string;
   coverage?: string | null;
   riskExposure?: string;
   planningPriority?: string;
@@ -39,11 +32,9 @@ export type CapabilityView = {
   targetState?: string | null;
   targetPeriod?: string | null;
   lastReviewed?: string | null;
-  components?: CapabilityComponent[];
   id: string;
   code: string;
   catalogue?: string;
-  scaleVersion?: string;
   methods?: Methods;
   groupCode: string;
   name: string;
@@ -55,8 +46,8 @@ export type CapabilityView = {
   rationale: string | null;
   reviewState: "draft" | "submitted" | "reviewed";
   targetDate: string | null;
-  ownerPersonId?: string | null;
-  ownerPersonName?: string | null;
+  ownerPositionId?: string | null;
+  ownerPositionTitle?: string | null;
   accountableFunctionId: string | null;
   accountableFunctionName: string | null;
   assessedAt: string | null;
@@ -209,7 +200,7 @@ export function summarize(
     ).length,
     noTarget: applicable.filter((item) => item.targetLevel == null).length,
     noOwner: applicable.filter(
-      (item) => !item.ownerPersonId && !item.accountableFunctionId,
+      (item) => !item.ownerPositionId && !item.accountableFunctionId,
     ).length,
     reviewDue: reviews.filter((value) => value === "due").length,
     reviewOverdue: reviews.filter((value) => value === "overdue").length,
@@ -420,7 +411,7 @@ export function matchesFilter(
     case "no-owner":
       return (
         capability.applicable &&
-        !capability.ownerPersonId &&
+        !capability.ownerPositionId &&
         !capability.accountableFunctionId
       );
   }

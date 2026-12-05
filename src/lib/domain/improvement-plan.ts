@@ -59,7 +59,7 @@ export function buildImprovementPlan(
   const technologies = planning.rows
     .filter((r) => r.kind === "technology")
     .map(technologyFromRow);
-  const defaultHoursPerFte = workforce?.defaultProductiveHours ?? 1500;
+  const defaultHoursPerFte = workforce?.defaultProductiveHours ?? null;
   const teams = (workforce?.teams ?? []).map((team) => {
     const cap = teamCapacity(
       team,
@@ -67,7 +67,7 @@ export function buildImprovementPlan(
         positions: workforce?.positions ?? [],
         bauWork: workforce?.bauWork ?? [],
         efforts: [],
-        defaultProductiveHours: defaultHoursPerFte,
+        defaultProductiveHours: workforce?.defaultProductiveHours ?? null,
       },
       firstFy,
     );
@@ -77,8 +77,9 @@ export function buildImprovementPlan(
     return {
       id: team.id,
       name: team.name,
-      availableHours:
-        cap.capacityHours > 0 ? cap.availableHours - operational : null,
+      availableHours: cap.missingCapacity
+        ? null
+        : cap.availableHours - operational,
       filledFte: cap.filledFte,
     };
   });

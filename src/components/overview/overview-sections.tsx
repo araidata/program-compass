@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import type { GroupSummary, CapabilityView } from "@/lib/domain/capabilities";
 import type { ReportPresentation } from "@/lib/domain/report-presentation";
 import { formatMoney, readableDate } from "@/lib/domain/report-presentation";
@@ -483,94 +482,5 @@ export function MilestoneList({ items }: { items: Milestone[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-export type AlignmentRow = {
-  id: string;
-  name: string;
-  covered: number;
-  applicable: number;
-  unknown: number;
-  unmapped: number;
-  href: string;
-};
-
-export function AlignmentTable({ rows }: { rows: AlignmentRow[] }) {
-  return (
-    <table className="w-full text-left text-dense">
-      <thead>
-        <tr className="border-b text-meta text-muted-foreground">
-          <th className="py-2 font-medium">Framework</th>
-          <th className="w-[40%] py-2 font-medium">
-            Covered / applicable requirements
-          </th>
-          <th className="py-2 text-right font-medium">Unknown applicability</th>
-          <th className="py-2 text-right font-medium">Unmapped applicable</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => {
-          const percent = r.applicable
-            ? Math.round((r.covered / r.applicable) * 100)
-            : null;
-          return (
-            <tr key={r.id} className="border-b border-hairline">
-              <th className="py-2 pr-4 font-medium">
-                <Link
-                  href={r.href}
-                  className="inline-flex items-center gap-1 text-foreground hover:underline"
-                >
-                  {r.name}
-                  <ArrowRight
-                    aria-hidden="true"
-                    className="size-3 text-subtle-foreground"
-                  />
-                </Link>
-              </th>
-              <td className="py-2 pr-4">
-                <span className="flex items-center gap-3">
-                  <span
-                    role="meter"
-                    aria-label={`${r.name} indicative coverage`}
-                    aria-valuemin={0}
-                    aria-valuemax={r.applicable}
-                    aria-valuenow={r.covered}
-                    className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
-                  >
-                    <span
-                      className="absolute inset-y-0 left-0 rounded-full bg-primary"
-                      style={{ width: `${percent ?? 0}%` }}
-                    />
-                  </span>
-                  <span className="w-24 shrink-0 text-right tabular">
-                    {r.covered} / {r.applicable}
-                    <span className="text-muted-foreground">
-                      {percent != null ? ` · ${percent}%` : ""}
-                    </span>
-                  </span>
-                </span>
-              </td>
-              <td
-                className={cn(
-                  "py-2 text-right tabular",
-                  r.unknown ? "text-caution" : "text-muted-foreground",
-                )}
-              >
-                {r.unknown}
-              </td>
-              <td
-                className={cn(
-                  "py-2 text-right tabular",
-                  r.unmapped ? "text-caution" : "text-muted-foreground",
-                )}
-              >
-                {r.unmapped}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
   );
 }

@@ -1,8 +1,8 @@
 // Build entry point. Every build generates the Prisma client and builds Next.js.
 // Local and CI builds never need a database. At the owner's request, Vercel
 // builds also update their database before building (DECISION_LOG C-06, C-07):
-// pending migrations, the idempotent catalogue seed, and demo data only when no
-// topic has a rating yet. Demo data is removed with `npm run db:demo:clear`.
+// pending migrations and foundational configuration only. Builds never import
+// organizational plans or create synthetic assessments.
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -38,25 +38,6 @@ if (target === "preview" || target === "production") {
   };
   run("tsx", ["scripts/migrate.mts", "deploy"], env);
   run("tsx", ["scripts/seed.mts"], env);
-  run(
-    "tsx",
-    ["scripts/seed-workforce.mts", "--name=Acme", "--rename-legacy-title"],
-    env,
-  );
-  run("tsx", ["scripts/seed-acme-connected.mts"], {
-    ...env,
-    NODE_OPTIONS:
-      `${process.env.NODE_OPTIONS ?? ""} --conditions=react-server`.trim(),
-  });
-  run(
-    "tsx",
-    [
-      "scripts/seed-synthetic.mts",
-      "--if-empty",
-      ...(target === "production" ? ["--allow-production"] : []),
-    ],
-    env,
-  );
 }
 
 run("next", ["build"]);

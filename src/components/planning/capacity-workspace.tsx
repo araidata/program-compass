@@ -100,33 +100,12 @@ export function CapacityWorkspace({
       ),
   );
   const selectedResponsibility = params.get("responsibility") ?? "";
-  const driverRequirement = params.get("requirement");
-  const driverResponsibilities = new Set([
-    ...responsibilities
-      .filter((r) =>
-        (r.values.requirementIds as string[]).includes(driverRequirement ?? ""),
-      )
-      .map((r) => r.id),
-    ...data.rows
-      .filter(
-        (r) =>
-          r.kind === "activity" &&
-          (r.values.requirementIds as string[]).includes(
-            driverRequirement ?? "",
-          ),
-      )
-      .map((r) => String(r.values.responsibilityId)),
-  ]);
-  const matchedResponsibilities = driverRequirement
-    ? scopedResponsibilities.filter((r) => driverResponsibilities.has(r.id))
-    : scopedResponsibilities;
   const responsibilityIds = selectedResponsibility
-    ? matchedResponsibilities
+    ? scopedResponsibilities
         .filter((r) => r.id === selectedResponsibility)
         .map((r) => r.id)
-    : matchedResponsibilities.map((r) => r.id);
-  // Positions no longer name people; a person is in scope through an
-  // assignment on a scoped position or a capability they own in scope.
+    : scopedResponsibilities.map((r) => r.id);
+  // Resource and skill scope follows authoritative position identities.
   const scopedPositionIds = new Set(
     workforce.positions
       .filter(
@@ -138,23 +117,11 @@ export function CapacityWorkspace({
       )
       .map((p) => p.id),
   );
-  const scopedPeople = new Set([
-    ...data.rows
-      .filter(
-        (r) =>
-          r.kind === "assignment" &&
-          scopedPositionIds.has(String(r.values.positionId)),
-      )
-      .map((r) => String(r.values.personId ?? "")),
-    ...workforce.ownership
-      .filter((c) => !scope || c.pillarKeys.includes(scope.id))
-      .map((c) => c.ownerPersonId ?? ""),
-  ]);
   const scopedData = {
     ...data,
     rows: data.rows.filter((r) =>
       r.kind === "skill"
-        ? !scope || scopedPeople.has(String(r.values.personId))
+        ? !scope || scopedPositionIds.has(String(r.values.positionId))
         : responsibilityIds.includes(String(r.values.responsibilityId)),
     ),
   };
@@ -174,7 +141,7 @@ export function CapacityWorkspace({
   );
   const label = (id: unknown) =>
     responsibilities.find((r) => r.id === id)?.values.title ??
-    workforce.people.find((r) => r.id === id)?.name ??
+    workforce.positions.find((r) => r.id === id)?.title ??
     workforce.positions.find((r) => r.id === id)?.title ??
     data.nice.find((r) => r.id === id)?.title ??
     String(id ?? "Unknown");
@@ -212,37 +179,37 @@ export function CapacityWorkspace({
       ]),
     ]);
   }
-  function personTree(
+  function positionTree(
     managerId: string | null,
     seen = new Set<string>(),
   ): React.ReactNode {
     return (
       <ol className="ml-3 space-y-1.5 border-l border-hairline pl-4">
-        {workforce.people
+        {workforce.positions
           .filter(
             (p) =>
-              (p.managerId === managerId ||
+              (p.managerPositionId === managerId ||
                 (managerId === null &&
                   scope &&
-                  p.managerId &&
-                  !scopedPeople.has(p.managerId))) &&
-              (!scope || scopedPeople.has(p.id)),
+                  p.managerPositionId &&
+                  !scopedPositionIds.has(p.managerPositionId))) &&
+              (!scope || scopedPositionIds.has(p.id)),
           )
           .map((p) => (
             <li key={p.id}>
               <p>
                 <Link
                   className="font-medium text-primary hover:underline"
-                  href={href(`/workforce?view=ownership&person=${p.id}`)}
+                  href={href(`/workforce?view=ownership&position=${p.id}`)}
                 >
-                  {p.name}
+                  {p.title}
                 </Link>{" "}
                 <span className="text-muted-foreground">
                   · {p.title}
-                  {!p.active ? " · inactive" : ""}
+                  {p.status !== "filled" ? " · " + p.status : ""}
                 </span>
               </p>
-              {!seen.has(p.id) && personTree(p.id, new Set([...seen, p.id]))}
+              {!seen.has(p.id) && positionTree(p.id, new Set([...seen, p.id]))}
             </li>
           ))}
       </ol>
@@ -449,15 +416,15 @@ export function CapacityWorkspace({
       {view === "chart" ? (
         <Section
           title="Organization chart / accessible reporting tree"
-          description="Shared personnel records; this hierarchy assigns no additional workload or headcount."
+          description="Shared position records; this hierarchy assigns no additional workload or headcount."
         >
           <div className="rounded-lg border bg-card p-4 text-dense">
-            {personTree(null)}
+            {positionTree(null)}
           </div>
         </Section>
       ) : view === "nice" ? (
         <Section
-          title="NICE Framework Components 2.2.0"
+          title="NICE work roles and skills 2.2.0"
           description="Official workforce reference, not a staffing ratio. Roles may span positions; a role is not automatically one job. Showing first 150 matches; narrow Search."
         >
           <div className="space-y-1.5">
@@ -620,20 +587,13 @@ export function CapacityWorkspace({
                               {String(r.values.title)}
                             </Link>{" "}
                             <span className="text-meta text-muted-foreground">
-                              · Capability/requirement drivers:{" "}
-                              {[
-                                ...(r.values.capabilityIds as string[]),
-                                ...(r.values.requirementIds as string[]),
-                              ]
+                              · Capability drivers:{" "}
+                              {[...(r.values.capabilityIds as string[])]
                                 .map(
                                   (id) =>
                                     planning.options.capabilities.find(
                                       (c) => c.id === id,
-                                    )?.label ??
-                                    planning.options.requirements.find(
-                                      (c) => c.id === id,
-                                    )?.label ??
-                                    id,
+                                    )?.label ?? id,
                                 )
                                 .join("; ")}
                             </span>
@@ -757,13 +717,13 @@ export function CapacityWorkspace({
                   </Td>
                   <Td>
                     {String(
-                      label(r.values.responsibilityId ?? r.values.personId),
+                      label(r.values.responsibilityId ?? r.values.positionId),
                     )}
                     {r.kind === "assignment" && (
                       <p className="text-meta text-muted-foreground">
                         {String(label(r.values.positionId))} ·{" "}
-                        {r.values.personId
-                          ? String(label(r.values.personId))
+                        {r.values.positionId
+                          ? String(label(r.values.positionId))
                           : "Vacancy/proposal — no actual capacity"}
                       </p>
                     )}

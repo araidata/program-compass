@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { standardCapabilities } from "../../src/lib/domain/capability-catalogue";
 import { maturityLevels, isLevel } from "../../src/lib/domain/maturity";
-import { componentsSchema } from "../../src/lib/domain/capability-assessment";
 import { capabilityUpdateSchema } from "../../src/lib/validation";
 import {
   distribution,
@@ -32,23 +31,27 @@ const topic = (partial: Partial<CapabilityView>): CapabilityView => ({
   ...partial,
 });
 test("approved catalogue has exact groups and independent architecture, privileged access and AI scopes", () => {
-  assert.equal(standardCapabilities.length, 44);
-  assert.equal(new Set(standardCapabilities.map((c) => c.code)).size, 44);
+  assert.equal(standardCapabilities.length, 45);
+  assert.equal(new Set(standardCapabilities.map((c) => c.code)).size, 45);
   assert.deepEqual(
     ["GV", "ID", "PR", "DE", "RR"].map(
       (g) => standardCapabilities.filter((c) => c.code.startsWith(g)).length,
     ),
-    [9, 7, 19, 5, 4],
-  );
-  assert.ok(
-    standardCapabilities
-      .find((c) => c.code === "PR.01")!
-      .components.some((c) => c.name === "Strategic architecture roadmap"),
+    [9, 7, 19, 6, 4],
   );
   for (const code of ["GV.08", "PR.17", "PR.18", "PR.19", "PR.06", "PR.12"])
     assert.ok(standardCapabilities.find((c) => c.code === code));
-  for (const c of standardCapabilities)
-    assert.ok(componentsSchema.safeParse(c.components).success);
+  assert.ok(standardCapabilities.some((c) => c.name === "Email Security"));
+  assert.equal(
+    standardCapabilities.filter(
+      (c) => c.name === "Security Operations Center (SOC)",
+    ).length,
+    1,
+  );
+  assert.equal(
+    standardCapabilities.some((c) => String(c.code) === "PR.11"),
+    false,
+  );
 });
 test("zero contributes to means, distributions and all gap directions while null stays unscored", () => {
   const items = [
@@ -78,27 +81,10 @@ test("assessment dimensions are independent and component detail cannot smuggle 
     riskExposure: "Moderate",
     planningPriority: "High",
     planningDecision: "Defer",
-    functionalOwner: "Shared ownership",
-    primaryFunction: "GRC",
-    supportingFunctions: ["SA&E"],
-    operationalOwner: "Other",
-    components: [],
   };
   assert.deepEqual(capabilityUpdateSchema.parse(patch), patch);
-  const component = {
-    id: "one",
-    name: "Scope",
-    description: null,
-    status: "Needs Improvement",
-    notes: null,
-  };
-  assert.ok(componentsSchema.safeParse([component]).success);
   assert.equal(
-    componentsSchema.safeParse([component, component]).success,
-    false,
-  );
-  assert.equal(
-    componentsSchema.safeParse([{ ...component, currentLevel: 1 }]).success,
+    capabilityUpdateSchema.safeParse({ components: [] }).success,
     false,
   );
   for (const p of [

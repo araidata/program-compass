@@ -7,7 +7,6 @@ import { loadFinance } from "@/lib/server/finance";
 import { loadPlanning } from "@/lib/server/planning";
 import { loadWorkforce } from "@/lib/server/workforce";
 import { loadCapabilities } from "@/lib/server/capabilities";
-import { loadAlignment } from "@/lib/server/alignment";
 import { PageHeader } from "@/components/page-header";
 import { FinanceWorkspace } from "@/components/planning/finance-workspace";
 import { MethodProvider } from "@/components/planning/method-provider";
@@ -22,14 +21,12 @@ export default async function Page({
 }) {
   const user = await requirePage();
   const cycle = await readPageCycle((await searchParams).cycle);
-  const [data, planning, workforce, capabilities, alignment] =
-    await Promise.all([
-      cycle ? (cycle.dataset?.finance ?? null) : loadFinance(),
-      cycle ? (cycle.dataset?.planning ?? null) : loadPlanning(),
-      cycle ? (cycle.dataset?.workforce ?? null) : loadWorkforce(),
-      cycle ? cycle.capabilities : loadCapabilities(),
-      cycle ? (cycle.dataset?.alignment ?? null) : loadAlignment(),
-    ]);
+  const [data, planning, workforce, capabilities] = await Promise.all([
+    cycle ? (cycle.dataset?.finance ?? null) : loadFinance(),
+    cycle ? (cycle.dataset?.planning ?? null) : loadPlanning(),
+    cycle ? (cycle.dataset?.workforce ?? null) : loadWorkforce(),
+    cycle ? cycle.capabilities : loadCapabilities(),
+  ]);
   const content = (
     <div className="space-y-4">
       <PageHeader
@@ -37,7 +34,7 @@ export default async function Page({
         description="Compare shared initiatives and resource investments over three detailed years and a five-year outlook."
         actions={<SettingsLink tab="methods" label="Planning assumptions" />}
       />
-      {data && planning && workforce && capabilities && alignment ? (
+      {data && planning && workforce && capabilities ? (
         <Suspense>
           <FinanceWorkspace
             key={cycle?.id ?? "current"}
@@ -45,7 +42,6 @@ export default async function Page({
             planning={planning}
             workforce={workforce}
             capabilities={capabilities}
-            alignment={alignment}
             canEdit={!cycle && permits(user.role, "write")}
           />
         </Suspense>

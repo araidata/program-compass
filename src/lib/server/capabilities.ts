@@ -1,5 +1,3 @@
-import { componentsSchema } from "@/lib/domain/capability-assessment";
-import { SCALE_VERSION } from "@/lib/domain/maturity";
 import "server-only";
 import { loadMethods } from "./methods";
 import { defaultMethods, type Methods } from "@/lib/domain/methods";
@@ -15,7 +13,7 @@ import type {
 import type { z } from "zod";
 
 export const capabilityInclude = {
-  ownerPerson: { select: { name: true } },
+  ownerPosition: { select: { title: true } },
   accountableFunction: { select: { name: true } },
   assessedBy: { select: { name: true } },
   pillars: { select: { pillar: { select: { key: true, sortOrder: true } } } },
@@ -50,12 +48,6 @@ export function toView(
 ): CapabilityView {
   return {
     methods,
-    archived: record.archived,
-    reassessmentRequired: record.reassessmentRequired,
-    primaryFunction: record.primaryFunction,
-    functionalOwner: record.functionalOwner,
-    supportingFunctions: record.supportingFunctions,
-    operationalOwner: record.operationalOwner,
     coverage: record.coverage,
     riskExposure: record.riskExposure,
     planningPriority: record.planningPriority,
@@ -65,11 +57,9 @@ export function toView(
     targetState: record.targetState,
     targetPeriod: record.targetPeriod,
     lastReviewed: day(record.lastReviewed),
-    components: componentsSchema.parse(record.components),
     id: record.id,
     code: record.code,
     catalogue: record.catalogue,
-    scaleVersion: record.scaleVersion,
     groupCode: record.groupCode,
     name: record.name,
     description: record.description,
@@ -80,8 +70,8 @@ export function toView(
     rationale: record.rationale,
     reviewState: record.reviewState,
     targetDate: day(record.targetDate),
-    ownerPersonId: record.ownerPersonId,
-    ownerPersonName: record.ownerPerson?.name ?? null,
+    ownerPositionId: record.ownerPositionId,
+    ownerPositionTitle: record.ownerPosition?.title ?? null,
     accountableFunctionId: record.accountableFunctionId,
     accountableFunctionName: record.accountableFunction?.name ?? null,
     assessedAt: record.assessedAt?.toISOString() ?? null,
@@ -100,12 +90,9 @@ export class SchemaPendingError extends Error {}
 const isMissingTable = (error: unknown) =>
   ["P2021", "P2022"].includes((error as { code?: string })?.code ?? "");
 
-export async function listCapabilities(
-  archived = false,
-): Promise<CapabilityView[]> {
+export async function listCapabilities(): Promise<CapabilityView[]> {
   try {
     const records = await db().capability.findMany({
-      where: { archived },
       include: capabilityInclude,
       orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
     });
@@ -121,11 +108,9 @@ export async function listCapabilities(
  * Capabilities, or null when the database has not been migrated yet, so
  * pages can explain the pending update instead of failing.
  */
-export async function loadCapabilities(
-  archived = false,
-): Promise<CapabilityView[] | null> {
+export async function loadCapabilities(): Promise<CapabilityView[] | null> {
   try {
-    return await listCapabilities(archived);
+    return await listCapabilities();
   } catch (error) {
     if (error instanceof SchemaPendingError) return null;
     throw error;
@@ -185,22 +170,23 @@ export async function updateCapability(
     const before = await tx.capability.findUnique({ where: { id } });
     if (!before) throw new HttpError(404, "Capability not found");
     if (
-      input.ownerPersonId &&
-      !(await tx.person.findFirst({
-        where: { id: input.ownerPersonId, active: true },
+      input.ownerPositionId &&
+      !(await tx.position.findFirst({
+        where: { id: input.ownerPositionId, status: { not: "eliminated" } },
       }))
     )
-      throw new HttpError(400, "Choose an active person");
+      throw new HttpError(
+        400,
+        "Choose a position that has not been eliminated",
+      );
     if (input.accountableFunctionId) {
       const exists = await tx.organizationalFunction.findUnique({
         where: { id: input.accountableFunctionId },
       });
       if (!exists) throw new HttpError(400, "Invalid request");
     }
-    const { pillarKeys, targetDate, lastReviewed, components, ...fields } =
-      input;
+    const { pillarKeys, targetDate, lastReviewed, ...fields } = input;
     const data: Prisma.CapabilityUncheckedUpdateInput = { ...fields };
-    if (components !== undefined) data.components = components;
     if (lastReviewed !== undefined)
       data.lastReviewed = lastReviewed
         ? new Date(lastReviewed + "T00:00:00Z")
@@ -210,8 +196,6 @@ export async function updateCapability(
     const rated = ratingFields.some((field) => field in input);
     if (rated) {
       if ("currentLevel" in input) {
-        data.scaleVersion = SCALE_VERSION;
-        data.reassessmentRequired = input.currentLevel == null;
       }
       if (lastReviewed === undefined) data.lastReviewed = new Date();
       const current =
@@ -371,16 +355,3 @@ export async function deleteIndicator(actorId: string | null, id: string) {
 }
 
 /** Keep generated demo values visibly separate from organizational assessments. */
-export async function hasDemoData() {
-  if (
-    await db().capability.count({
-      where: { rationale: "Synthetic development rating." },
-    })
-  )
-    return true;
-  const latest = await db().changeEvent.findFirst({
-    where: { action: { in: ["demo.seeded", "demo.cleared"] } },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-  });
-  return latest?.action === "demo.seeded";
-}

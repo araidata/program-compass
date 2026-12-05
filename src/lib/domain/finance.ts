@@ -7,7 +7,6 @@ import { projectedLevel } from "./planning";
 import type { WorkforceData } from "./workforce";
 import { costStart } from "./position-status";
 import type { CapabilityView } from "./capabilities";
-import type { AlignmentData } from "./alignment";
 const id = z.string().min(1).max(150);
 /** Narrative fields are optional: blank or null is stored as an empty string. */
 const source = z
@@ -15,7 +14,8 @@ const source = z
   .trim()
   .max(4000)
   .nullable()
-  .transform((v) => v ?? "");
+  .transform((v) => v ?? "")
+  .default("");
 const title = z.string().trim().min(1).max(150);
 const money = z
   .string()
@@ -561,7 +561,6 @@ export function scenarioReport(
   planning: PlanningData,
   workforce: WorkforceData,
   capabilities: CapabilityView[],
-  alignment: AlignmentData,
   scenarioRow: FinanceRow,
 ) {
   const scenario = scenarioRow.values as Scenario;
@@ -726,29 +725,6 @@ export function scenarioReport(
             message: `${v.title}: required ${key} ${resource} is not included`,
           });
       }
-  }
-  const parents = new Set(alignment.requirements.map((r) => r.parentId));
-  for (const r of alignment.requirements.filter(
-    (r) =>
-      !parents.has(r.id) &&
-      r.values.applicability === "applicable" &&
-      r.values.implementation !== "implemented",
-  )) {
-    const deadline = r.values.applicableDeadline ?? r.sourceDeadline;
-    if (!deadline) continue;
-    const covering = selectedInitiatives.filter((i) =>
-      (i.values.requirementIds as string[]).includes(r.id),
-    );
-    if (
-      !covering.some(
-        (i) => i.values.endDate && String(i.values.endDate) <= deadline,
-      )
-    )
-      constraints.push({
-        type: "Mandatory deadline",
-        recordId: r.id,
-        message: `${r.identifier}: no selected initiative scheduled by ${deadline}`,
-      });
   }
   for (const a of annual) {
     if (a.overBudget)

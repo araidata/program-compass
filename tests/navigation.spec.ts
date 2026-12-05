@@ -8,7 +8,6 @@ test.beforeEach(async ({ page }) => {
 
 const modules = [
   ["Capabilities", "/capabilities"],
-  ["Framework Alignment", "/compliance"],
   ["Objectives", "/objectives"],
   ["Roadmap", "/roadmap"],
   ["Workforce", "/workforce"],
@@ -58,7 +57,6 @@ test("overview and all protected navigation modules work", async ({
       path !== "/objectives" &&
       path !== "/roadmap" &&
       path !== "/technology" &&
-      path !== "/compliance" &&
       path !== "/reports"
     )
       await expect(

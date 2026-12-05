@@ -3,24 +3,6 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { z } from "zod";
 import type { PrismaClient } from "../src/generated/prisma/client";
-const requirement = z.object({
-  identifier: z.string(),
-  title: z.string(),
-  description: z.string(),
-  parent: z.string().nullable(),
-  kind: z.string(),
-  sourceUrl: z.url(),
-  sourcePage: z.number().int().nullable(),
-  deadline: z.iso.date().nullable(),
-});
-const framework = z.object({
-  key: z.string(),
-  name: z.string(),
-  version: z.string(),
-  sourceUrl: z.url(),
-  sourceSha256: z.string().length(64),
-  requirements: z.array(requirement),
-});
 const manifestSchema = z.object({
   normalizerVersion: z.literal(1),
   sources: z.array(
@@ -56,84 +38,6 @@ export async function seedReferences(client: PrismaClient) {
   await client.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 5)`;
-      for (const filename of ["nist-csf-2.0.json", "cjis-6.0.json"]) {
-        const source = framework.parse(inputs.get(filename));
-        const known = await tx.framework.findUnique({
-          where: { key_version: { key: source.key, version: source.version } },
-          include: { _count: { select: { requirements: true } } },
-        });
-        if (known?.sourceHash && known.sourceHash !== source.sourceSha256)
-          throw new Error(
-            `Changed authoritative source for pinned ${filename}`,
-          );
-        if (known?._count.requirements) {
-          if (
-            !known.sourceHash ||
-            known._count.requirements !== source.requirements.length
-          )
-            throw new Error(
-              `Existing reference content needs review: ${filename}`,
-            );
-          continue;
-        }
-        const record = await tx.framework.upsert({
-          where: { key_version: { key: source.key, version: source.version } },
-          create: {
-            id: `${source.key}@${source.version}`,
-            key: source.key,
-            name: source.name,
-            version: source.version,
-            sourceUrl: source.sourceUrl,
-            sourceHash: source.sourceSha256,
-          },
-          update: {
-            sourceUrl: source.sourceUrl,
-            sourceHash: source.sourceSha256,
-          },
-        });
-        const identifiers = new Set(
-          source.requirements.map((r) => r.identifier),
-        );
-        if (identifiers.size !== source.requirements.length)
-          throw new Error("Duplicate reference identifiers");
-        const inserted = new Set<string>();
-        let pending = [...source.requirements];
-        while (pending.length) {
-          const ready = pending.filter(
-            (r) => r.parent === null || inserted.has(r.parent),
-          );
-          if (!ready.length) throw new Error("Invalid reference hierarchy");
-          await tx.frameworkRequirement.createMany({
-            data: ready.map((r) => ({
-              id: `${record.id}:${r.identifier}`,
-              frameworkId: record.id,
-              identifier: r.identifier,
-              title: r.title,
-              description: r.description,
-              parentId: r.parent ? `${record.id}:${r.parent}` : null,
-              kind: r.kind,
-              sourceUrl: r.sourceUrl,
-              sourcePage: r.sourcePage,
-              deadline: r.deadline ? new Date(`${r.deadline}T00:00:00Z`) : null,
-              sortOrder: source.requirements.indexOf(r),
-            })),
-          });
-          for (const r of ready) inserted.add(r.identifier);
-          pending = pending.filter((r) => !inserted.has(r.identifier));
-        }
-        await tx.changeEvent.create({
-          data: {
-            entityType: "Framework",
-            entityId: record.id,
-            action: "framework.referenceImported",
-            details: {
-              version: source.version,
-              sourceHash: source.sourceSha256,
-              count: source.requirements.length,
-            },
-          },
-        });
-      }
       const nice = z
         .object({
           version: z.literal("2.2.0"),

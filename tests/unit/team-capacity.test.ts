@@ -87,7 +87,7 @@ test("BAU above capacity gives negative availability and FTE needed", () => {
   assert.equal(r.bauPct, 1.2);
   assert.equal(r.availableHours, -200);
   assert.ok(Math.abs(r.remainingHours - -500) < 1e-9);
-  assert.ok(Math.abs(r.fteNeeded - 500 / 1500) < 1e-9);
+  assert.ok(Math.abs(r.fteNeeded! - 500 / 1500) < 1e-9);
 });
 
 test("effort spanning two years is pro-rated by days", () => {
@@ -127,4 +127,34 @@ test("blank effort dates inherit the initiative's dates", () => {
     ),
     { startDate: "2027-01-01", endDate: "2027-06-30" },
   );
+});
+
+test("a filled position with unknown productive hours does not manufacture capacity or a staffing recommendation", () => {
+  const r = teamCapacity(
+    { id: "t" },
+    {
+      positions: [
+        {
+          id: "p",
+          revision: "r",
+          title: "Architect",
+          status: "filled",
+          fte: 1,
+          pillarId: null,
+          teamId: "t",
+          annualCost: null,
+          currency: "USD",
+          startYear: null,
+          justification: null,
+        },
+      ],
+      bauWork: [],
+      efforts: [],
+      defaultProductiveHours: null,
+    },
+    2027,
+  );
+  assert.equal(r.missingCapacity, 1);
+  assert.equal(r.roles[0].capacityKnown, false);
+  assert.equal(r.fteNeeded, null);
 });

@@ -30,8 +30,6 @@ async function restore(
     assessedAt: Date | null;
     assessedById: string | null;
     lastReviewed: Date | null;
-    scaleVersion: string;
-    reassessmentRequired: boolean;
     updatedAt: Date;
   },
 ) {
@@ -45,8 +43,6 @@ async function restore(
         assessedAt: data.assessedAt,
         assessedById: data.assessedById,
         lastReviewed: data.lastReviewed,
-        scaleVersion: data.scaleVersion,
-        reassessmentRequired: data.reassessmentRequired,
         updatedAt: data.updatedAt,
       },
     });
@@ -72,12 +68,12 @@ async function restore(
   }
 }
 
-test("catalogue has 44 capabilities and no KPI assessment interface", async ({
+test("catalogue has 45 capabilities and no KPI assessment interface", async ({
   page,
 }) => {
   await login(page);
   await page.goto("/capabilities?view=gaps");
-  await expect(page.getByText("44 of 44 topics")).toBeVisible();
+  await expect(page.getByText("45 of 45 topics")).toBeVisible();
   await expect(page.getByRole("tab", { name: "KPI performance" })).toHaveCount(
     0,
   );
@@ -346,7 +342,7 @@ test("capability filters survive reload and exports contain independent planning
   await login(page);
   await page.goto("/capabilities?group=GV&view=gaps");
   await page.reload();
-  await expect(page.getByText("9 of 44 topics")).toBeVisible();
+  await expect(page.getByText("9 of 45 topics")).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
   const stream = await (await download).createReadStream();

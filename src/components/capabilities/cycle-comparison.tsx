@@ -16,8 +16,8 @@ export function CycleComparison({
         Compare captured cycle with current assessment
       </summary>
       <p className="my-2 text-xs text-muted-foreground">
-        Recorded values only. Different assessment scale versions are not
-        subtracted.
+        Recorded values use the current approved maturity scale. Unassessed
+        values remain unknown.
       </p>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
@@ -44,11 +44,9 @@ export function CycleComparison({
                 <td>{before.currentLevel ?? "Unknown"}</td>
                 <td>{after?.currentLevel ?? "Unknown"}</td>
                 <td>
-                  {before.scaleVersion !== after?.scaleVersion
-                    ? "Different scale versions"
-                    : before.currentLevel == null || after?.currentLevel == null
-                      ? "Unknown"
-                      : after.currentLevel - before.currentLevel}
+                  {before.currentLevel == null || after?.currentLevel == null
+                    ? "Unknown"
+                    : after.currentLevel - before.currentLevel}
                 </td>
                 <td>{before.targetLevel ?? "Unknown"}</td>
                 <td>{after?.targetLevel ?? "Unknown"}</td>

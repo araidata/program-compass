@@ -108,37 +108,36 @@ model Pillar {
 }
 
 model OrganizationalFunction {
-  id             String       @id @default(uuid())
-  name           String
-  pillarId       String
-  pillar         Pillar       @relation(fields: [pillarId], references: [id], onDelete: Restrict)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  accountableFor Capability[]
-  responsibilities Responsibility[]
+  id                String                 @id @default(uuid())
+  name              String
+  pillarId          String
+  pillar            Pillar                 @relation(fields: [pillarId], references: [id], onDelete: Restrict)
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  accountableFor    Capability[]
+  responsibilities  Responsibility[]
   // Shown as "Team" in the UI; positions belong to a team for capacity roll-up.
-  description    String       @default("")
-  leadPersonId   String?
-  leadPerson     Person?      @relation("TeamLead", fields: [leadPersonId], references: [id], onDelete: SetNull)
-  // Position-based leadership; the person reference is retained for legacy review.
-  leadPositionId String?
-  leadPosition   Position? @relation("TeamLeadPosition", fields: [leadPositionId], references: [id], onDelete: SetNull)
-  active         Boolean      @default(true)
-  positions      Position[]
+  description       String                 @default("")
+  // Position-based team leadership.
+  leadPositionId    String?
+  leadPosition      Position?              @relation("TeamLeadPosition", fields: [leadPositionId], references: [id], onDelete: SetNull)
+  active            Boolean                @default(true)
+  positions         Position[]
   initiativeEfforts InitiativeTeamEffort[]
-  improvements   Initiative[] @relation("ImprovementTeam")
+  improvements      Initiative[]           @relation("ImprovementTeam")
 
   @@unique([pillarId, name])
   @@index([leadPositionId])
 }
 
 model ApplicationSettings {
-  id         String   @id @default("application")
+  workforceConfiguration Json?
+  id                     String   @id @default("application")
   // Explicit safe setting; never store secrets in application settings.
-  dateFormat String   @default("YYYY-MM-DD")
-  currentAssessmentName String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  dateFormat             String   @default("YYYY-MM-DD")
+  currentAssessmentName  String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 }
 
 model ChangeEvent {
@@ -174,58 +173,49 @@ enum IndicatorDirection {
 }
 
 // Capability catalogue entry plus its current assessment. The catalogue code and
-// framework function come from reference data; assessment fields are observations.
+// capability group come from the catalogue; assessment fields are observations.
 // currentLevel/targetLevel null means unassessed or no target, never zero.
 model Capability {
-  archived Boolean @default(false)
-  reassessmentRequired Boolean @default(false)
-  primaryFunction String?
-  functionalOwner String?
-  supportingFunctions String[] @default([])
-  operationalOwner String @default("Unassigned")
-  coverage String?
-  riskExposure String @default("Not Assessed")
-  planningPriority String @default("Not Assigned")
-  planningDecision String @default("Not Determined")
-  businessRationale String?
-  planningAction String?
-  lastReviewed DateTime? @db.Date
-  components Json @default("[]")
+  coverage              String?
+  riskExposure          String                   @default("Not Assessed")
+  planningPriority      String                   @default("Not Assigned")
+  planningDecision      String                   @default("Not Determined")
+  businessRationale     String?
+  planningAction        String?
+  lastReviewed          DateTime?                @db.Date
   // What the capability looks like at target maturity; current state is `rationale`.
-  targetState String?
+  targetState           String?
   // Desired period ("Q4 2027", "FY2028"); targetDate is kept in step with its end.
-  targetPeriod String?
- annualTargets AnnualCapabilityTarget[]
- financialCosts FinancialCost[]
- workActivities WorkActivity[]
-  id                    String                         @id @default(uuid())
-  catalogue             String                         @default("reference-baseline-1")
-  code                  String                         @unique
+  targetPeriod          String?
+  annualTargets         AnnualCapabilityTarget[]
+  financialCosts        FinancialCost[]
+  workActivities        WorkActivity[]
+  id                    String                   @id @default(uuid())
+  catalogue             String                   @default("strategic-2026-12-04")
+  code                  String                   @unique
   groupCode             String
   name                  String
   description           String?
-  sortOrder             Int                            @default(0)
-  applicable            Boolean                        @default(true)
+  sortOrder             Int                      @default(0)
+  applicable            Boolean                  @default(true)
   currentLevel          Int?
   targetLevel           Int?
-  scaleVersion          String                         @default("strategic-maturity-2")
   confidence            Confidence?
   rationale             String?
-  reviewState           ReviewState                    @default(draft)
-  targetDate            DateTime?                      @db.Date
+  reviewState           ReviewState              @default(draft)
+  targetDate            DateTime?                @db.Date
   accountableFunctionId String?
-  accountableFunction   OrganizationalFunction?        @relation(fields: [accountableFunctionId], references: [id], onDelete: SetNull)
+  accountableFunction   OrganizationalFunction?  @relation(fields: [accountableFunctionId], references: [id], onDelete: SetNull)
   assessedAt            DateTime?
   assessedById          String?
   assessorLabel         String?
-  assessedBy            User?                          @relation(fields: [assessedById], references: [id], onDelete: SetNull)
-  createdAt             DateTime                       @default(now())
-  updatedAt             DateTime                       @updatedAt
+  assessedBy            User?                    @relation(fields: [assessedById], references: [id], onDelete: SetNull)
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
   pillars               CapabilityPillar[]
   indicators            CapabilityIndicator[]
-  requirements          CapabilityRequirementMapping[]
-  ownerPersonId         String?
-  ownerPerson           Person?                        @relation(fields: [ownerPersonId], references: [id], onDelete: SetNull)
+  ownerPositionId       String?
+  ownerPosition         Position?                @relation("CapabilityOwner", fields: [ownerPositionId], references: [id], onDelete: SetNull)
   snapshots             CapabilitySnapshot[]
   responsibilities      Responsibility[]
   planningIssues        PlanningIssue[]
@@ -274,101 +264,6 @@ model CapabilityIndicator {
   @@unique([capabilityId, name])
 }
 
-// Versioned external framework reference (for example NIST CSF 2.0 or the
-// CJIS Security Policy 6.0). Reference data only; loaded from authoritative
-// sources in a later slice. Organizational assessments stay on Capability.
-model Framework {
-  id           String                 @id @default(uuid())
-  key          String
-  name         String
-  version      String
-  sourceUrl    String?
-  sourceHash   String?
-  createdAt    DateTime               @default(now())
-  updatedAt    DateTime               @updatedAt
-  requirements FrameworkRequirement[]
-
-  @@unique([key, version])
-}
-
-// Official requirement, function, category or control, with its hierarchy.
-model FrameworkRequirement {
- workActivities WorkActivity[]
-  id          String                         @id @default(uuid())
-  frameworkId String
-  framework   Framework                      @relation(fields: [frameworkId], references: [id], onDelete: Restrict)
-  identifier  String
-  title       String
-  description String?
-  sourceUrl   String?
-  sourcePage  Int?
-  kind        String @default("requirement")
-  deadline    DateTime? @db.Date
-  assessment  RequirementAssessment?
-  parentId    String?
-  parent      FrameworkRequirement?          @relation("RequirementHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
-  children    FrameworkRequirement[]         @relation("RequirementHierarchy")
-  sortOrder   Int                            @default(0)
-  createdAt   DateTime                       @default(now())
-  updatedAt   DateTime                       @updatedAt
-  mappings    CapabilityRequirementMapping[]
-  responsibilities Responsibility[]
-  planningIssues PlanningIssue[]
-  initiatives Initiative[]
-  technologies Technology[]
-
-  @@unique([frameworkId, identifier])
-}
-
-// A capability is assessed once and mapped to many requirements; a mapping
-// never creates a second maturity value.
-model CapabilityRequirementMapping {
-  capabilityId  String
-  capability    Capability           @relation(fields: [capabilityId], references: [id], onDelete: Cascade)
-  requirementId String
-  requirement   FrameworkRequirement @relation(fields: [requirementId], references: [id], onDelete: Restrict)
-  rationale     String?
-  reviewed      Boolean @default(false)
-  createdAt     DateTime             @default(now())
-
-  @@id([capabilityId, requirementId])
-  @@index([requirementId])
-}
-
-// Personnel are planning records, independent of application login accounts.
-model Person {
- capacityAssignments CapacityAssignment[]
- skillObservations SkillObservation[]
-  id           String       @id @default(uuid())
-  name         String
-  title        String
-  managerId    String?
-  manager      Person?      @relation("ReportingLine", fields: [managerId], references: [id], onDelete: Restrict)
-  reports      Person[]     @relation("ReportingLine")
-  active       Boolean      @default(true)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
-  capabilities Capability[]
-  objectives   BusinessObjective[]
-  responsibilities Responsibility[]
-  planningIssues PlanningIssue[]
-  initiatives Initiative[]
-  technologies Technology[]
-  ledTeams     OrganizationalFunction[] @relation("TeamLead")
-
-  @@index([managerId])
-  requirementAssessments RequirementAssessment[]
-}
-
-// Retired: kept only to preserve each position's pre-2026-12-04 value in legacyState.
-enum PositionState {
-  authorized
-  proposed
-  retired
-  reconstructed
-  conditional
-}
-
 // Single source of truth for occupancy, authorization and planning treatment.
 enum PositionStatus {
   filled
@@ -380,46 +275,52 @@ enum PositionStatus {
 }
 
 model Position {
-  managerPositionId String?
-  managerPosition Position? @relation("PositionReporting",fields:[managerPositionId],references:[id],onDelete:Restrict)
-  reportingPositions Position[] @relation("PositionReporting")
-  ledTeams OrganizationalFunction[] @relation("TeamLeadPosition")
- scenarioItems ScenarioItem[]
- financialCosts FinancialCost[]
- capacityAssignments CapacityAssignment[]
-  id             String        @id @default(uuid())
-  title          String
-  pillarId       String?
-  pillar         Pillar?       @relation(fields: [pillarId], references: [id], onDelete: Restrict)
-  status         PositionStatus @default(proposed)
+  initiativeEfforts     InitiativeTeamEffort[]
+  ownedCapabilities     Capability[]             @relation("CapabilityOwner")
+  ownedObjectives       BusinessObjective[]      @relation("ObjectiveOwner")
+  ownedResponsibilities Responsibility[]         @relation("ResponsibilityOwner")
+  ownedIssues           PlanningIssue[]          @relation("IssueOwner")
+  ownedInitiatives      Initiative[]             @relation("InitiativeOwner")
+  ownedTechnologies     Technology[]             @relation("TechnologyOwner")
+  skillObservations     SkillObservation[]
+  managerPositionId     String?
+  managerPosition       Position?                @relation("PositionReporting", fields: [managerPositionId], references: [id], onDelete: Restrict)
+  reportingPositions    Position[]               @relation("PositionReporting")
+  ledTeams              OrganizationalFunction[] @relation("TeamLeadPosition")
+  scenarioItems         ScenarioItem[]
+  financialCosts        FinancialCost[]
+  capacityAssignments   CapacityAssignment[]
+  id                    String                   @id @default(uuid())
+  title                 String
+  pillarId              String?
+  pillar                Pillar?                  @relation(fields: [pillarId], references: [id], onDelete: Restrict)
+  status                PositionStatus           @default(proposed)
   // Why the migrated status needs a planner's confirmation; null once confirmed.
-  statusReview   String?
+  statusReview          String?
   // Approved – Future: when the position takes effect. Eliminated: when it ends.
-  effectiveDate  DateTime?     @db.Date
+  effectiveDate         DateTime?                @db.Date
   // Vacant / Approved – Future: when the position is expected to be filled.
-  anticipatedFillDate DateTime? @db.Date
+  anticipatedFillDate   DateTime?                @db.Date
   // Conditional: what would cause the position to be created.
-  triggerCondition String?
+  triggerCondition      String?
   // Pre-migration state and incumbent reference, retained for history only.
-  legacyState    PositionState?
-  legacyPersonId String?
-  fte            Decimal       @db.Decimal(8, 4)
-  annualCost     Decimal?      @db.Decimal(16, 2)
-  annualSalary   Decimal?      @db.Decimal(16, 2)
-  benefitsRate   Decimal?      @db.Decimal(7, 4)
-  currency       String        @default("USD")
+  fte                   Decimal                  @db.Decimal(8, 4)
+  annualCost            Decimal?                 @db.Decimal(16, 2)
+  annualSalary          Decimal?                 @db.Decimal(16, 2)
+  benefitsRate          Decimal?                 @db.Decimal(7, 4)
+  currency              String                   @default("USD")
   // Target implementation year (Proposed and Conditional).
-  startYear      Int?
-  justification  String?
-  teamId         String?
-  team           OrganizationalFunction? @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  startYear             Int?
+  justification         String?
+  teamId                String?
+  team                  OrganizationalFunction?  @relation(fields: [teamId], references: [id], onDelete: Restrict)
   // Productive hours per 1.0 FTE per year; null uses the default.
-  productiveHours Decimal?     @db.Decimal(8, 2)
-  bauWork        BauWork[]
-  responsibilities Responsibility[]
-  initiatives Initiative[]
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  productiveHours       Decimal?                 @db.Decimal(8, 2)
+  bauWork               BauWork[]
+  responsibilities      Responsibility[]
+  initiatives           Initiative[]
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
 
   @@index([pillarId])
   @@index([teamId])
@@ -443,6 +344,9 @@ model BauWork {
 
 // Estimated hours a team must contribute to an initiative.
 model InitiativeTeamEffort {
+  id           String                 @id @default(uuid())
+  positionId   String?
+  position     Position?              @relation(fields: [positionId], references: [id], onDelete: Restrict)
   initiativeId String
   initiative   Initiative             @relation(fields: [initiativeId], references: [id], onDelete: Cascade)
   teamId       String
@@ -454,43 +358,43 @@ model InitiativeTeamEffort {
   // Optional role within the team ("Security Architect"); blank means the team as a whole.
   role         String                 @default("")
 
-  @@id([initiativeId, teamId, role])
+  @@unique([initiativeId, positionId])
   @@index([teamId])
 }
 
 // Immutable assessment snapshots; the live capability remains authoritative.
 model PlanningCycle {
-  id             String               @id @default(uuid())
-  name           String
-  asOf           DateTime             @db.Date
-  notes          String?
-  createdAt      DateTime             @default(now())
-  snapshots      CapabilitySnapshot[]
-  dataset        Json?
-  summary        Json?
+  id        String               @id @default(uuid())
+  name      String
+  asOf      DateTime             @db.Date
+  notes     String?
+  createdAt DateTime             @default(now())
+  snapshots CapabilitySnapshot[]
+  dataset   Json?
+  summary   Json?
 }
 
 model CapabilitySnapshot {
-  cycleId        String
-  cycle          PlanningCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
-  capabilityId   String
-  capability     Capability    @relation(fields: [capabilityId], references: [id], onDelete: Restrict)
+  cycleId      String
+  cycle        PlanningCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  capabilityId String
+  capability   Capability    @relation(fields: [capabilityId], references: [id], onDelete: Restrict)
   // Full serializable assessment, indicators and scope at capture time.
-  assessment     Json
+  assessment   Json
 
   @@id([cycleId, capabilityId])
 }
 
 model OrganizationProfile {
-  id                   String   @id @default("organization")
-  mission              String?
-  sector               String?
-  criticalServices     String?
-  dependencies         String?
-  publicSafetyImpact   String?
-  regulatoryDrivers    String?
-  complexityNotes      String?
-  updatedAt            DateTime @updatedAt
+  id                 String   @id @default("organization")
+  mission            String?
+  sector             String?
+  criticalServices   String?
+  dependencies       String?
+  publicSafetyImpact String?
+  regulatoryDrivers  String?
+  complexityNotes    String?
+  updatedAt          DateTime @updatedAt
 }
 
 model BusinessObjective {
@@ -499,7 +403,7 @@ model BusinessObjective {
   rationale    String
   priority     Int
   ownerId      String?
-  owner        Person?               @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  owner        Position?             @relation("ObjectiveOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   active       Boolean               @default(true)
   createdAt    DateTime              @default(now())
   updatedAt    DateTime              @updatedAt
@@ -529,6 +433,7 @@ model ObjectiveCapability {
   objective    BusinessObjective @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
   capabilityId String
   capability   Capability        @relation(fields: [capabilityId], references: [id], onDelete: Restrict)
+
   @@id([objectiveId, capabilityId])
 }
 
@@ -537,6 +442,7 @@ model ThreatObjective {
   threat      BusinessThreat    @relation(fields: [threatId], references: [id], onDelete: Cascade)
   objectiveId String
   objective   BusinessObjective @relation(fields: [objectiveId], references: [id], onDelete: Restrict)
+
   @@id([threatId, objectiveId])
 }
 
@@ -545,421 +451,403 @@ model ThreatCapability {
   threat       BusinessThreat @relation(fields: [threatId], references: [id], onDelete: Cascade)
   capabilityId String
   capability   Capability     @relation(fields: [capabilityId], references: [id], onDelete: Restrict)
+
   @@id([threatId, capabilityId])
 }
 
 // Reconstructed and proposed role-group planning is separate from actual occupancy.
-model WorkforceAssessment {
-  id String @id @default(uuid())
-  title String
-  active Boolean @default(true)
-  values Json
-  sourceSpec String
-  sourceHash String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
 
 // Immutable method versions; live reads select the newest version. Snapshots retain their version.
 model PlanningMethodVersion {
- scenarios PlanningScenario[]
-  id            String   @id @default(uuid())
+  scenarios     PlanningScenario[]
+  id            String             @id @default(uuid())
   values        Json
   basis         String
-  effectiveDate DateTime @db.Date
-  provisional   Boolean  @default(true)
-  createdAt     DateTime @default(now())
+  effectiveDate DateTime           @db.Date
+  provisional   Boolean            @default(true)
+  createdAt     DateTime           @default(now())
 }
 
 model Responsibility {
- workActivities WorkActivity[]
- capacityAssignments CapacityAssignment[]
- coverageConstraints WorkforceConstraint[] @relation("CoverageResponsibility")
- conflictingConstraints WorkforceConstraint[] @relation("ConflictingResponsibility")
- id String @id @default(uuid())
- title String
- description String
- source String
- functionId String
- function OrganizationalFunction @relation(fields:[functionId],references:[id],onDelete:Restrict)
- ownerId String?
- owner Person? @relation(fields:[ownerId],references:[id],onDelete:SetNull)
- active Boolean @default(true)
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
- capabilities Capability[]
- positions Position[]
- requirements FrameworkRequirement[]
- technologies Technology[]
+  workActivities         WorkActivity[]
+  capacityAssignments    CapacityAssignment[]
+  coverageConstraints    WorkforceConstraint[]  @relation("CoverageResponsibility")
+  conflictingConstraints WorkforceConstraint[]  @relation("ConflictingResponsibility")
+  id                     String                 @id @default(uuid())
+  title                  String
+  description            String
+  source                 String
+  functionId             String
+  function               OrganizationalFunction @relation(fields: [functionId], references: [id], onDelete: Restrict)
+  ownerId                String?
+  owner                  Position?              @relation("ResponsibilityOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  active                 Boolean                @default(true)
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+  capabilities           Capability[]
+  positions              Position[]
+  technologies           Technology[]
 }
 
 model PlanningIssue {
- id String @id @default(uuid())
- title String
- description String
- source String
- consequence String
- ownerId String?
- owner Person? @relation(fields:[ownerId],references:[id],onDelete:SetNull)
- openedDate DateTime @db.Date
- dueDate DateTime? @db.Date
- status String @default("open")
- risk String @default("Not Assessed")
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
- capabilities Capability[]
- requirements FrameworkRequirement[]
- initiatives Initiative[]
- objectives BusinessObjective[]
+  id           String              @id @default(uuid())
+  title        String
+  description  String
+  source       String
+  consequence  String
+  ownerId      String?
+  owner        Position?           @relation("IssueOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  openedDate   DateTime            @db.Date
+  dueDate      DateTime?           @db.Date
+  status       String              @default("open")
+  risk         String              @default("Not Assessed")
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  capabilities Capability[]
+  initiatives  Initiative[]
+  objectives   BusinessObjective[]
 }
 
 model Initiative {
- accountableTitle String @default("")
- scenarioItems ScenarioItem[]
- financialCosts FinancialCost[]
- id String @id @default(uuid())
- title String
- description String
- justification String
- outcomes String
- deferral String
- ownerId String?
- owner Person? @relation(fields:[ownerId],references:[id],onDelete:SetNull)
- investmentState String @default("proposed")
- status String @default("proposed")
- // Responsible team; with effortHours it is the simple labor estimate.
- teamId String?
- team OrganizationalFunction? @relation("ImprovementTeam", fields:[teamId], references:[id], onDelete:SetNull)
- // Desired completion period ("Q1 2027", "FY2028"); forecasts are calculated, never stored here.
- targetPeriod String?
- // Ongoing operational hours per month once operational; negative values are savings.
- recurringHoursPerMonth Decimal? @db.Decimal(10,2)
- priority Int @default(3)
- startDate DateTime? @db.Date
- endDate DateTime? @db.Date
- effortHours Decimal? @db.Decimal(16,4)
- oneTimeCost Decimal? @db.Decimal(16,2)
- recurringCost Decimal? @db.Decimal(16,2)
- currency String @default("USD")
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
- capabilities InitiativeCapability[]
- issues PlanningIssue[]
- objectives BusinessObjective[]
- requirements FrameworkRequirement[]
- positions Position[]
- technologies Technology[]
- dependencies Initiative[] @relation("InitiativeDependencies")
- dependents Initiative[] @relation("InitiativeDependencies")
- teamEfforts InitiativeTeamEffort[]
- @@index([teamId])
+  scenarioItems          ScenarioItem[]
+  financialCosts         FinancialCost[]
+  id                     String                  @id @default(uuid())
+  title                  String
+  description            String
+  justification          String
+  outcomes               String
+  deferral               String
+  ownerId                String?
+  owner                  Position?               @relation("InitiativeOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  investmentState        String                  @default("proposed")
+  status                 String                  @default("proposed")
+  // Responsible team; with effortHours it is the simple labor estimate.
+  teamId                 String?
+  team                   OrganizationalFunction? @relation("ImprovementTeam", fields: [teamId], references: [id], onDelete: SetNull)
+  // Desired completion period ("Q1 2027", "FY2028"); forecasts are calculated, never stored here.
+  targetPeriod           String?
+  // Ongoing operational hours per month once operational; negative values are savings.
+  recurringHoursPerMonth Decimal?                @db.Decimal(10, 2)
+  priority               Int                     @default(3)
+  startDate              DateTime?               @db.Date
+  endDate                DateTime?               @db.Date
+  effortHours            Decimal?                @db.Decimal(16, 4)
+  oneTimeCost            Decimal?                @db.Decimal(16, 2)
+  recurringCost          Decimal?                @db.Decimal(16, 2)
+  currency               String                  @default("USD")
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  capabilities           InitiativeCapability[]
+  issues                 PlanningIssue[]
+  objectives             BusinessObjective[]
+  positions              Position[]
+  technologies           Technology[]
+  dependencies           Initiative[]            @relation("InitiativeDependencies")
+  dependents             Initiative[]            @relation("InitiativeDependencies")
+  teamEfforts            InitiativeTeamEffort[]
+
+  @@index([teamId])
 }
 
 model InitiativeCapability {
- initiativeId String
- initiative Initiative @relation(fields:[initiativeId],references:[id],onDelete:Cascade)
- capabilityId String
- capability Capability @relation(fields:[capabilityId],references:[id],onDelete:Restrict)
- uplift Int @default(0)
- rationale String
- // False marks a longer-term enhancement not needed to reach the current target.
- requiredForTarget Boolean @default(true)
- @@id([initiativeId,capabilityId])
+  initiativeId      String
+  initiative        Initiative @relation(fields: [initiativeId], references: [id], onDelete: Cascade)
+  capabilityId      String
+  capability        Capability @relation(fields: [capabilityId], references: [id], onDelete: Restrict)
+  uplift            Int        @default(0)
+  rationale         String
+  // False marks a longer-term enhancement not needed to reach the current target.
+  requiredForTarget Boolean    @default(true)
+
+  @@id([initiativeId, capabilityId])
 }
 
 model Technology {
- decision String @default("inventory")
- deploymentState String @default("unknown")
- retirementDate DateTime? @db.Date
- alternativesFor Technology[] @relation("TechnologyAlternatives")
- alternativeOptions Technology[] @relation("TechnologyAlternatives")
- scenarioItems ScenarioItem[]
- financialCosts FinancialCost[]
- id String @id @default(uuid())
- title String
- vendor String
- category String
- description String
- source String
- alternatives String
- deficiencyType String @default("technology")
- state String @default("proposed")
- ownerId String?
- owner Person? @relation(fields:[ownerId],references:[id],onDelete:SetNull)
- coveragePercent Decimal? @db.Decimal(7,4)
- utilizationPercent Decimal? @db.Decimal(7,4)
- startDate DateTime? @db.Date
- renewalDate DateTime? @db.Date
- annualLicenseCost Decimal? @db.Decimal(16,2)
- annualOperatingCost Decimal? @db.Decimal(16,2)
- implementationCost Decimal? @db.Decimal(16,2)
- // Candidate products [{name, oneTimeCost, annualCost, notes}]; only the selected one is costed.
- productOptions Json @default("[]")
- selectedOption String?
- currency String @default("USD")
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
- capabilities Capability[]
- requirements FrameworkRequirement[]
- responsibilities Responsibility[]
- initiatives Initiative[]
- dependencies Technology[] @relation("TechnologyDependencies")
- dependents Technology[] @relation("TechnologyDependencies")
-}
-
-model RequirementAssessment {
- id String @id @default(uuid())
- requirementId String @unique
- requirement FrameworkRequirement @relation(fields:[requirementId],references:[id],onDelete:Restrict)
- applicability String @default("unknown")
- implementation String @default("unassessed")
- currentLevel Int?
- targetLevel Int?
- notes String?
- ownerId String?
- ownerGroup String?
- owner Person? @relation(fields:[ownerId],references:[id],onDelete:SetNull)
- applicableDeadline DateTime? @db.Date
- scaleVersion String @default("provisional-1")
- assessedAt DateTime?
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
+  decision            String           @default("inventory")
+  deploymentState     String           @default("unknown")
+  retirementDate      DateTime?        @db.Date
+  alternativesFor     Technology[]     @relation("TechnologyAlternatives")
+  alternativeOptions  Technology[]     @relation("TechnologyAlternatives")
+  scenarioItems       ScenarioItem[]
+  financialCosts      FinancialCost[]
+  id                  String           @id @default(uuid())
+  title               String
+  vendor              String
+  category            String
+  description         String
+  source              String
+  alternatives        String
+  deficiencyType      String           @default("technology")
+  state               String           @default("proposed")
+  ownerId             String?
+  owner               Position?        @relation("TechnologyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  coveragePercent     Decimal?         @db.Decimal(7, 4)
+  utilizationPercent  Decimal?         @db.Decimal(7, 4)
+  startDate           DateTime?        @db.Date
+  renewalDate         DateTime?        @db.Date
+  annualLicenseCost   Decimal?         @db.Decimal(16, 2)
+  annualOperatingCost Decimal?         @db.Decimal(16, 2)
+  implementationCost  Decimal?         @db.Decimal(16, 2)
+  // Candidate products [{name, oneTimeCost, annualCost, notes}]; only the selected one is costed.
+  productOptions      Json             @default("[]")
+  selectedOption      String?
+  currency            String           @default("USD")
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  capabilities        Capability[]
+  responsibilities    Responsibility[]
+  initiatives         Initiative[]
+  dependencies        Technology[]     @relation("TechnologyDependencies")
+  dependents          Technology[]     @relation("TechnologyDependencies")
 }
 
 model NiceElement {
- workActivities WorkActivity[]
- skillObservations SkillObservation[]
- coverageConstraints WorkforceConstraint[]
- id String @id
- version String
- identifier String
- kind String
- title String
- description String
- sourceUrl String
- sourceHash String
- outgoing NiceRelation[] @relation("NiceSource")
- incoming NiceRelation[] @relation("NiceTarget")
- @@unique([version,identifier])
-}
-model NiceRelation {
- sourceId String
- source NiceElement @relation("NiceSource",fields:[sourceId],references:[id],onDelete:Restrict)
- targetId String
- target NiceElement @relation("NiceTarget",fields:[targetId],references:[id],onDelete:Restrict)
- @@id([sourceId,targetId])
+  workActivities      WorkActivity[]
+  skillObservations   SkillObservation[]
+  coverageConstraints WorkforceConstraint[]
+  id                  String                @id
+  version             String
+  identifier          String
+  kind                String
+  title               String
+  description         String
+  sourceUrl           String
+  sourceHash          String
+  outgoing            NiceRelation[]        @relation("NiceSource")
+  incoming            NiceRelation[]        @relation("NiceTarget")
+
+  @@unique([version, identifier])
 }
 
-// Unique activities are counted once regardless of capability/framework mappings.
+model NiceRelation {
+  sourceId String
+  source   NiceElement @relation("NiceSource", fields: [sourceId], references: [id], onDelete: Restrict)
+  targetId String
+  target   NiceElement @relation("NiceTarget", fields: [targetId], references: [id], onDelete: Restrict)
+
+  @@id([sourceId, targetId])
+}
+
+// Unique activities are counted once regardless of capability links.
 model WorkActivity {
- id String @id @default(uuid())
- workKey String @unique
- title String
- responsibilityId String
- responsibility Responsibility @relation(fields:[responsibilityId],references:[id],onDelete:Restrict)
- source String
- effectiveDate DateTime @db.Date
- provisional Boolean @default(true)
- year Int
- volume Decimal? @db.Decimal(16,4)
- frequency Decimal? @db.Decimal(16,4)
- hoursPerUnit Decimal? @db.Decimal(16,4)
- fixedHours Decimal? @db.Decimal(16,4)
- projectHours Decimal? @db.Decimal(16,4)
- growth Decimal? @db.Decimal(12,6)
- outsourcedHours Decimal? @db.Decimal(16,4)
- automatedHours Decimal? @db.Decimal(16,4)
- productiveHoursPerFte Decimal? @db.Decimal(12,4)
- workType String
- active Boolean @default(true)
- capabilities Capability[]
- requirements FrameworkRequirement[]
- niceElements NiceElement[]
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
+  id                    String         @id @default(uuid())
+  workKey               String         @unique
+  title                 String
+  responsibilityId      String
+  responsibility        Responsibility @relation(fields: [responsibilityId], references: [id], onDelete: Restrict)
+  source                String
+  effectiveDate         DateTime       @db.Date
+  provisional           Boolean        @default(true)
+  year                  Int
+  volume                Decimal?       @db.Decimal(16, 4)
+  frequency             Decimal?       @db.Decimal(16, 4)
+  hoursPerUnit          Decimal?       @db.Decimal(16, 4)
+  fixedHours            Decimal?       @db.Decimal(16, 4)
+  projectHours          Decimal?       @db.Decimal(16, 4)
+  growth                Decimal?       @db.Decimal(12, 6)
+  outsourcedHours       Decimal?       @db.Decimal(16, 4)
+  automatedHours        Decimal?       @db.Decimal(16, 4)
+  productiveHoursPerFte Decimal?       @db.Decimal(12, 4)
+  workType              String
+  active                Boolean        @default(true)
+  capabilities          Capability[]
+  niceElements          NiceElement[]
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
 }
+
 model CapacityAssignment {
- id String @id @default(uuid())
- title String
- positionId String
- position Position @relation(fields:[positionId],references:[id],onDelete:Restrict)
- personId String?
- person Person? @relation(fields:[personId],references:[id],onDelete:Restrict)
- responsibilityId String
- responsibility Responsibility @relation(fields:[responsibilityId],references:[id],onDelete:Restrict)
- startDate DateTime @db.Date
- endDate DateTime? @db.Date
- allocatedFte Decimal @db.Decimal(8,4)
- paidHours Decimal? @db.Decimal(12,4)
- productiveHours Decimal? @db.Decimal(12,4)
- runShare Decimal @db.Decimal(8,4)
- source String
- active Boolean @default(true)
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
+  id               String         @id @default(uuid())
+  title            String
+  positionId       String
+  position         Position       @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  responsibilityId String
+  responsibility   Responsibility @relation(fields: [responsibilityId], references: [id], onDelete: Restrict)
+  startDate        DateTime       @db.Date
+  endDate          DateTime?      @db.Date
+  allocatedFte     Decimal        @db.Decimal(8, 4)
+  paidHours        Decimal?       @db.Decimal(12, 4)
+  productiveHours  Decimal?       @db.Decimal(12, 4)
+  runShare         Decimal        @db.Decimal(8, 4)
+  source           String
+  active           Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 }
+
 model SkillObservation {
- id String @id @default(uuid())
- title String
- personId String
- person Person @relation(fields:[personId],references:[id],onDelete:Restrict)
- niceElementId String
- niceElement NiceElement @relation(fields:[niceElementId],references:[id],onDelete:Restrict)
- currentLevel Int?
- targetLevel Int?
- assessedDate DateTime @db.Date
- notes String
- source String
- active Boolean @default(true)
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
- @@unique([personId,niceElementId])
+  id            String      @id @default(uuid())
+  title         String
+  positionId    String
+  position      Position    @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  niceElementId String
+  niceElement   NiceElement @relation(fields: [niceElementId], references: [id], onDelete: Restrict)
+  currentLevel  Int?
+  targetLevel   Int?
+  assessedDate  DateTime    @db.Date
+  notes         String
+  source        String
+  active        Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([positionId, niceElementId])
 }
+
 model WorkforceConstraint {
- id String @id @default(uuid())
- title String
- responsibilityId String
- responsibility Responsibility @relation("CoverageResponsibility",fields:[responsibilityId],references:[id],onDelete:Restrict)
- conflictingResponsibilityId String?
- conflictingResponsibility Responsibility? @relation("ConflictingResponsibility",fields:[conflictingResponsibilityId],references:[id],onDelete:Restrict)
- kind String
- minimumPeople Int?
- minimumFte Decimal? @db.Decimal(8,4)
- niceElementId String?
- niceElement NiceElement? @relation(fields:[niceElementId],references:[id],onDelete:Restrict)
- minimumSkill Int?
- source String
- consequence String
- alternatives String
- active Boolean @default(true)
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
+  id                          String          @id @default(uuid())
+  title                       String
+  responsibilityId            String
+  responsibility              Responsibility  @relation("CoverageResponsibility", fields: [responsibilityId], references: [id], onDelete: Restrict)
+  conflictingResponsibilityId String?
+  conflictingResponsibility   Responsibility? @relation("ConflictingResponsibility", fields: [conflictingResponsibilityId], references: [id], onDelete: Restrict)
+  kind                        String
+  minimumPeople               Int?
+  minimumFte                  Decimal?        @db.Decimal(8, 4)
+  niceElementId               String?
+  niceElement                 NiceElement?    @relation(fields: [niceElementId], references: [id], onDelete: Restrict)
+  minimumSkill                Int?
+  source                      String
+  consequence                 String
+  alternatives                String
+  active                      Boolean         @default(true)
+  createdAt                   DateTime        @default(now())
+  updatedAt                   DateTime        @updatedAt
 }
 
 model PlanningScenario {
- isDefault Boolean @default(false)
- baselineAnnualCost Decimal? @db.Decimal(16,2)
- baselineSource String?
- conditional Boolean @default(false)
- evidenceStatus String @default("proposed")
- id String @id @default(uuid())
- title String
- kind String
- source String
- methodVersionId String
- methodVersion PlanningMethodVersion @relation(fields:[methodVersionId],references:[id],onDelete:Restrict)
- startYear Int
- fiscalStartMonth Int
- currency String
- active Boolean @default(true)
- items ScenarioItem[]
- targets AnnualCapabilityTarget[]
- budgets ScenarioBudget[]
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
+  isDefault          Boolean                  @default(false)
+  baselineAnnualCost Decimal?                 @db.Decimal(16, 2)
+  baselineSource     String?
+  conditional        Boolean                  @default(false)
+  evidenceStatus     String                   @default("proposed")
+  id                 String                   @id @default(uuid())
+  title              String
+  kind               String
+  source             String
+  methodVersionId    String
+  methodVersion      PlanningMethodVersion    @relation(fields: [methodVersionId], references: [id], onDelete: Restrict)
+  startYear          Int
+  fiscalStartMonth   Int
+  currency           String
+  active             Boolean                  @default(true)
+  items              ScenarioItem[]
+  targets            AnnualCapabilityTarget[]
+  budgets            ScenarioBudget[]
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
 }
+
 model ScenarioItem {
- id String @id @default(uuid())
- scenarioId String
- scenario PlanningScenario @relation(fields:[scenarioId],references:[id],onDelete:Restrict)
- title String
- initiativeId String?
- initiative Initiative? @relation(fields:[initiativeId],references:[id],onDelete:Restrict)
- positionId String?
- position Position? @relation(fields:[positionId],references:[id],onDelete:Restrict)
- technologyId String?
- technology Technology? @relation(fields:[technologyId],references:[id],onDelete:Restrict)
- included Boolean
- startDate DateTime? @db.Date
- endDate DateTime? @db.Date
- source String
- deferral String
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
- @@unique([scenarioId,initiativeId])
- @@unique([scenarioId,positionId])
- @@unique([scenarioId,technologyId])
+  id           String           @id @default(uuid())
+  scenarioId   String
+  scenario     PlanningScenario @relation(fields: [scenarioId], references: [id], onDelete: Restrict)
+  title        String
+  initiativeId String?
+  initiative   Initiative?      @relation(fields: [initiativeId], references: [id], onDelete: Restrict)
+  positionId   String?
+  position     Position?        @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  technologyId String?
+  technology   Technology?      @relation(fields: [technologyId], references: [id], onDelete: Restrict)
+  included     Boolean
+  startDate    DateTime?        @db.Date
+  endDate      DateTime?        @db.Date
+  source       String
+  deferral     String
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([scenarioId, initiativeId])
+  @@unique([scenarioId, positionId])
+  @@unique([scenarioId, technologyId])
 }
+
 model AnnualCapabilityTarget {
- id String @id @default(uuid())
- scenarioId String
- scenario PlanningScenario @relation(fields:[scenarioId],references:[id],onDelete:Restrict)
- capabilityId String
- capability Capability @relation(fields:[capabilityId],references:[id],onDelete:Restrict)
- title String
- year Int
- level Int
- source String
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
- @@unique([scenarioId,capabilityId,year])
+  id           String           @id @default(uuid())
+  scenarioId   String
+  scenario     PlanningScenario @relation(fields: [scenarioId], references: [id], onDelete: Restrict)
+  capabilityId String
+  capability   Capability       @relation(fields: [capabilityId], references: [id], onDelete: Restrict)
+  title        String
+  year         Int
+  level        Int
+  source       String
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([scenarioId, capabilityId, year])
 }
+
 model ScenarioBudget {
- id String @id @default(uuid())
- scenarioId String
- scenario PlanningScenario @relation(fields:[scenarioId],references:[id],onDelete:Restrict)
- title String
- year Int
- amount Decimal? @db.Decimal(16,2)
- source String
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
- @@unique([scenarioId,year])
+  id         String           @id @default(uuid())
+  scenarioId String
+  scenario   PlanningScenario @relation(fields: [scenarioId], references: [id], onDelete: Restrict)
+  title      String
+  year       Int
+  amount     Decimal?         @db.Decimal(16, 2)
+  source     String
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@unique([scenarioId, year])
 }
+
 model FinancialCost {
- id String @id @default(uuid())
- identity String @unique
- title String
- positionId String?
- position Position? @relation(fields:[positionId],references:[id],onDelete:Restrict)
- technologyId String?
- technology Technology? @relation(fields:[technologyId],references:[id],onDelete:Restrict)
- initiativeId String?
- initiative Initiative? @relation(fields:[initiativeId],references:[id],onDelete:Restrict)
- capabilityId String?
- capability Capability? @relation(fields:[capabilityId],references:[id],onDelete:Restrict)
- component String
- category String
- frequency String
- amount Decimal? @db.Decimal(16,2)
- currency String
- startDate DateTime? @db.Date
- endDate DateTime? @db.Date
- escalationPercent Decimal? @db.Decimal(8,4)
- baseline Boolean
- saving Boolean
- source String
- active Boolean @default(true)
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
+  id                String      @id @default(uuid())
+  identity          String      @unique
+  title             String
+  positionId        String?
+  position          Position?   @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  technologyId      String?
+  technology        Technology? @relation(fields: [technologyId], references: [id], onDelete: Restrict)
+  initiativeId      String?
+  initiative        Initiative? @relation(fields: [initiativeId], references: [id], onDelete: Restrict)
+  capabilityId      String?
+  capability        Capability? @relation(fields: [capabilityId], references: [id], onDelete: Restrict)
+  component         String
+  category          String
+  frequency         String
+  amount            Decimal?    @db.Decimal(16, 2)
+  currency          String
+  startDate         DateTime?   @db.Date
+  endDate           DateTime?   @db.Date
+  escalationPercent Decimal?    @db.Decimal(8, 4)
+  baseline          Boolean
+  saving            Boolean
+  source            String
+  active            Boolean     @default(true)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
 }
 
 model ImportPreview {
- id String @id @default(uuid())
- createdAt DateTime @default(now())
- expiresAt DateTime
- appliedAt DateTime?
- schemaHash String
- payloadHash String
- baseHash String
- changes Json
- payload Json
+  id          String    @id @default(uuid())
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime
+  appliedAt   DateTime?
+  schemaHash  String
+  payloadHash String
+  baseHash    String
+  changes     Json
+  payload     Json
 }
 
 model DataUpload {
- id String @id @default(uuid())
- createdAt DateTime @default(now())
- expiresAt DateTime
- finalizedAt DateTime?
- byteLength Int
- partCount Int
- sha256 String
- parts DataUploadPart[]
+  id          String           @id @default(uuid())
+  createdAt   DateTime         @default(now())
+  expiresAt   DateTime
+  finalizedAt DateTime?
+  byteLength  Int
+  partCount   Int
+  sha256      String
+  parts       DataUploadPart[]
 }
+
 model DataUploadPart {
- uploadId String
- upload DataUpload @relation(fields:[uploadId],references:[id],onDelete:Cascade)
- part Int
- base64 String
- @@id([uploadId,part])
+  uploadId String
+  upload   DataUpload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+  part     Int
+  base64   String
+
+  @@id([uploadId, part])
 }

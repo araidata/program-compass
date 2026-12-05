@@ -7,6 +7,7 @@
  * `PlanningIssue`; a technology requirement is a `Technology` record.
  */
 import { z } from "zod";
+import { additionalFte } from "./team-capacity";
 
 /* ------------------------------------------------------------------ */
 /* Vocabularies                                                        */
@@ -19,10 +20,9 @@ export const improvementStatuses = [
   "blocked",
   "completed",
   "deferred",
+  "cancelled",
 ] as const;
 export type ImprovementStatus = (typeof improvementStatuses)[number];
-/** Legacy values still accepted from older records and imports. */
-export const legacyImprovementStatuses = ["on-hold", "cancelled"] as const;
 export const statusLabels: Record<string, string> = {
   proposed: "Proposed",
   planned: "Planned",
@@ -31,7 +31,6 @@ export const statusLabels: Record<string, string> = {
   completed: "Completed",
   deferred: "Deferred",
   cancelled: "Cancelled",
-  "on-hold": "Blocked",
 };
 /** Statuses that place no further implementation demand on teams. */
 export const closedStatuses = new Set(["completed", "deferred", "cancelled"]);
@@ -55,14 +54,12 @@ export const deficiencyStatuses = [
   "open",
   "in-progress",
   "resolved",
-  "risk-accepted",
   "deferred",
 ] as const;
 export const deficiencyStatusLabels: Record<string, string> = {
   open: "Open",
   "in-progress": "In progress",
   resolved: "Resolved",
-  "risk-accepted": "Risk accepted",
   deferred: "Deferred",
 };
 export const deficiencyRisks = [
@@ -566,7 +563,7 @@ export function forecastSchedule(input: ScheduleInput): Schedule {
       });
       continue;
     }
-    if (imp.status === "blocked" || imp.status === "on-hold") {
+    if (imp.status === "blocked") {
       set(imp, { ...none, state: "blocked", reasons: ["Status is Blocked"] });
       continue;
     }
@@ -703,7 +700,7 @@ export type TeamYear = {
   available: number | null;
   recurring: number;
   shortfall: number;
-  /** Additional people needed, at this team's improvement hours per filled FTE. */
+  /** Additional filled FTE at the configured productive hours; existing BAU is deducted once. */
   fteNeeded: number | null;
 };
 export type TeamPlan = {
@@ -737,15 +734,12 @@ export function teamPlans(input: {
   firstFy: number;
   years?: number;
   fiscalStartMonth?: number;
-  defaultHoursPerFte: number;
+  defaultHoursPerFte: number | null;
 }): TeamPlan[] {
   const fsm = input.fiscalStartMonth ?? 1;
   const years = input.years ?? 5;
   return input.teams.map((team) => {
-    const hoursPerFte =
-      team.availableHours != null && team.filledFte > 0
-        ? team.availableHours / team.filledFte
-        : null;
+    const hoursPerFte = input.defaultHoursPerFte;
     const yearRows = Array.from({ length: years }, (_, i) => ({
       fy: input.firstFy + i,
       demand: 0,
@@ -822,9 +816,7 @@ export function teamPlans(input: {
           available,
           shortfall,
           fteNeeded:
-            available == null
-              ? null
-              : shortfall / (hoursPerFte ?? input.defaultHoursPerFte),
+            available == null ? null : additionalFte(shortfall, hoursPerFte),
         };
       }),
     };
@@ -993,7 +985,7 @@ export type ImprovementPlan = {
   fiscalStartMonth: number;
   currentQ: number;
   firstFy: number;
-  defaultHoursPerFte: number;
+  defaultHoursPerFte: number | null;
   forecasts: Record<string, Forecast>;
   readiness: Record<string, { level: Readiness; missing: string[] }>;
   teams: (TeamPlan & {

@@ -33,7 +33,6 @@ const activity: Activity = {
   productiveHoursPerFte: 1000,
   workType: "run",
   capabilityIds: ["a", "b"],
-  requirementIds: ["x", "y"],
   niceIds: [],
 };
 const assignment: Assignment = {
@@ -41,7 +40,6 @@ const assignment: Assignment = {
   source: "Synthetic sourced hours",
   active: true,
   positionId: "p",
-  personId: "person",
   responsibilityId: "r",
   startDate: "2027-01-01",
   endDate: null,
@@ -51,16 +49,6 @@ const assignment: Assignment = {
   runShare: 0.8,
 };
 const workforce: WorkforceData = {
-  people: [
-    {
-      id: "person",
-      active: true,
-      name: "Person",
-      title: "Engineer",
-      managerId: null,
-      revision: "fixture",
-    },
-  ],
   positions: [
     {
       id: "p",

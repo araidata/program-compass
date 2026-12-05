@@ -1,7 +1,6 @@
 import {
   LayoutGrid,
   Gauge,
-  ListChecks,
   Target,
   GanttChart,
   Users,
@@ -60,15 +59,6 @@ export const navigationGroups: readonly NavGroup[] = [
           "Capability catalogue by pillar with current and target maturity and assessment cycles.",
         phase: 2,
         views: ["Matrix", "Targets", "Assessment history"],
-      },
-      {
-        title: "Framework Alignment",
-        href: "/compliance",
-        icon: ListChecks,
-        description:
-          "Framework requirements, their mapping to capabilities, and coverage status.",
-        phase: 2,
-        views: ["Coverage", "Requirements", "Mappings"],
       },
       {
         title: "Responsibilities & deficiencies",
@@ -191,7 +181,7 @@ export const settingsItem: NavItem = {
   href: "/settings",
   icon: Settings,
   description:
-    "Reference data (pillars, capability catalogue, frameworks, scales), users and roles.",
+    "Reference data (pillars, capability catalogue, scales), users and roles.",
   phase: 1,
   views: ["Reference data", "Users and roles", "Glossary"],
 };

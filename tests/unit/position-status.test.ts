@@ -186,16 +186,13 @@ test("five-year plan cost lines start and end by status", () => {
   const planning: PlanningData = {
     rows: [],
     options: {
-      people: [],
       positions: [],
       functions: [],
       capabilities: [],
-      requirements: [],
       objectives: [],
     },
   };
   const workforce: WorkforceData = {
-    people: [],
     positions: all,
     ownership: [],
     pillars: [],

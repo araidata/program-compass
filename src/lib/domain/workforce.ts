@@ -1,17 +1,8 @@
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
-import type { WorkforceAssessment } from "./workforce-assessment";
 import { positionStatuses } from "./position-status";
 
 const id = z.string().min(1).max(100);
-export const personInput = z
-  .object({
-    name: z.string().trim().min(1).max(150),
-    title: z.string().trim().min(1).max(150),
-    managerId: id.nullable(),
-    active: z.boolean(),
-  })
-  .strict();
 export const positionInput = z
   .object({
     title: z.string().trim().min(1).max(150),
@@ -56,13 +47,6 @@ export const bauInput = z
 export const workforceInput = z.discriminatedUnion("kind", [
   z
     .object({
-      kind: z.literal("person"),
-      values: personInput,
-      revision: z.string().optional(),
-    })
-    .strict(),
-  z
-    .object({
       kind: z.literal("position"),
       values: positionInput,
       revision: z.string().optional(),
@@ -83,7 +67,7 @@ export const workforceInput = z.discriminatedUnion("kind", [
     })
     .strict(),
 ]);
-export const workforceKinds = ["person", "position", "team", "bau"] as const;
+export const workforceKinds = ["position", "team", "bau"] as const;
 export type WorkforceKind = (typeof workforceKinds)[number];
 export const cycleInput = z
   .object({
@@ -91,10 +75,6 @@ export const cycleInput = z
     notes: z.string().trim().max(4000).nullable(),
   })
   .strict();
-export type PersonView = z.infer<typeof personInput> & {
-  id: string;
-  revision: string;
-};
 export type PositionView = z.infer<typeof positionInput> & {
   id: string;
   revision: string;
@@ -102,8 +82,6 @@ export type PositionView = z.infer<typeof positionInput> & {
   statusReview?: string | null;
 };
 export type TeamView = z.infer<typeof teamInput> & {
-  /** Historical person lead, retained until explicitly replaced or cleared. */
-  leadPersonId?: string | null;
   id: string;
   revision: string;
   responsibilityCount: number;
@@ -134,24 +112,18 @@ export function positionAnnualCost(v: z.infer<typeof positionInput>) {
     .toNumber();
 }
 export type WorkforceData = {
-  connectedPlan?: {
-    name: string;
-    positionIds: string[];
-    preferredScenarioId: string;
-  };
-  assessments?: WorkforceAssessment[];
-  people: PersonView[];
   positions: PositionView[];
   teams?: TeamView[];
   bauWork?: BauView[];
   teamEfforts?: TeamEffortView[];
-  defaultProductiveHours?: number;
+  defaultProductiveHours?: number | null;
+  configuration?: import("./workforce-configuration").WorkforceConfiguration;
   pillars: { id: string; key: string; name: string }[];
   ownership: {
     id: string;
     code: string;
     name: string;
-    ownerPersonId: string | null;
+    ownerPositionId: string | null;
     pillarKeys: string[];
     targetDate: string | null;
     currentLevel: number | null;
@@ -160,7 +132,7 @@ export type WorkforceData = {
 };
 /** A reporting line must be a forest, including when the proposed manager is a descendant. */
 export function reportingCycle(
-  people: Pick<PersonView, "id" | "managerId">[],
+  people: { id: string; managerId: string | null }[],
   id: string,
   managerId: string | null,
 ) {
@@ -176,7 +148,7 @@ export function reportingCycle(
   return false;
 }
 export function descendants(
-  people: Pick<PersonView, "id" | "managerId">[],
+  people: { id: string; managerId: string | null }[],
   id: string,
 ) {
   const result = new Set<string>([id]);

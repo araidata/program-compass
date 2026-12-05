@@ -477,7 +477,7 @@ export function ImprovementsTab({
                   <td>
                     <CellSelect
                       label={`Status for ${imp.title}`}
-                      value={imp.status === "on-hold" ? "blocked" : imp.status}
+                      value={imp.status}
                       options={
                         imp.status === "cancelled"
                           ? [
@@ -749,7 +749,6 @@ function ImprovementDetail({
           selectedOption: null,
           currency: "USD",
           capabilityIds: [item.id],
-          requirementIds: [],
           responsibilityIds: [],
           dependencyIds: [],
         },
@@ -899,6 +898,7 @@ function ImprovementDetail({
       <div className="space-y-4">
         <Sub title="Labor">
           <TeamEffortEditor
+            positions={data?.options.positions ?? []}
             key={row.id}
             value={efforts}
             onChange={setEfforts}

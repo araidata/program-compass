@@ -106,8 +106,10 @@ export function buildPresentation(
       title: String(r.values.title),
       priority: Number(r.values.priority),
       owner:
-        planningAccountability(r.values, data.planning?.options.people ?? []) ??
-        "Unassigned",
+        planningAccountability(
+          r.values,
+          data.planning?.options.positions ?? [],
+        ) ?? "Unassigned",
       ...(() => {
         const timing = improvementTiming(
           improvementFromRow(r),
@@ -221,9 +223,6 @@ export function buildPresentation(
     missingModules: Object.entries(report.completeModules)
       .filter(([, present]) => !present)
       .map(([name]) => name),
-    synthetic: capabilities.some(
-      (c) => c.rationale === "Synthetic development rating.",
-    ),
     method: finance?.methods ?? data.methods,
   };
 }

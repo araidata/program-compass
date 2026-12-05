@@ -81,7 +81,7 @@ export type ContextData = {
   profile: Profile | null;
   objectives: Objective[];
   threats: Threat[];
-  people: { id: string; name: string }[];
+  positions: { id: string; title: string }[];
 };
 /** Provisional reference readiness: no missing input is treated as defended. */
 export function readiness(

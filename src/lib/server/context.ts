@@ -8,7 +8,7 @@ export async function loadContext(
   client: Prisma.TransactionClient = db(),
 ): Promise<ContextData | null> {
   try {
-    const [profile, objectives, threats, people] = await Promise.all([
+    const [profile, objectives, threats, positions] = await Promise.all([
       client.organizationProfile.findUnique({ where: { id: "organization" } }),
       client.businessObjective.findMany({
         include: { capabilities: true, deficiencies: { select: { id: true } } },
@@ -18,9 +18,9 @@ export async function loadContext(
         include: { capabilities: true, objectives: true },
         orderBy: [{ title: "asc" }, { id: "asc" }],
       }),
-      client.person.findMany({
-        select: { id: true, name: true },
-        orderBy: { name: "asc" },
+      client.position.findMany({
+        select: { id: true, title: true },
+        orderBy: { title: "asc" },
       }),
     ]);
     return {
@@ -60,7 +60,7 @@ export async function loadContext(
         objectiveIds: t.objectives.map((o) => o.objectiveId),
         capabilityIds: t.capabilities.map((c) => c.capabilityId),
       })),
-      people,
+      positions,
     };
   } catch (e) {
     if (["P2021", "P2022"].includes((e as { code?: string }).code ?? ""))
@@ -115,8 +115,8 @@ export async function saveContext(
           throw new HttpError(400, "Deficiency not found");
         if (
           fields.ownerId &&
-          !(await tx.person.findFirst({
-            where: { id: fields.ownerId, active: true },
+          !(await tx.position.findFirst({
+            where: { id: fields.ownerId, status: { not: "eliminated" } },
           }))
         )
           throw new HttpError(400, "Choose an active owner");

@@ -29,7 +29,6 @@ const models = {
 } as const;
 const activityRelations = {
   capabilityIds: { relation: "capabilities", model: "capability" },
-  requirementIds: { relation: "requirements", model: "frameworkRequirement" },
   niceIds: { relation: "niceElements", model: "niceElement" },
 };
 function store(tx: Prisma.TransactionClient, name: string) {
@@ -70,6 +69,7 @@ function view(kind: CapacityKind, raw: Raw): CapacityRow {
 }
 export async function loadCapacity(
   tx: Prisma.TransactionClient = db(),
+  catalogue: "all" | "linked" = "all",
 ): Promise<CapacityData> {
   const rows: CapacityRow[] = [];
   for (const kind of capacityKinds)
@@ -81,8 +81,19 @@ export async function loadCapacity(
         })
       ).map((r) => view(kind, r)),
     );
+  const referenced = new Set(
+    rows.flatMap((r) => [
+      ...(Array.isArray(r.values.niceIds) ? r.values.niceIds : []),
+      ...(typeof r.values.niceElementId === "string"
+        ? [r.values.niceElementId]
+        : []),
+    ]),
+  );
+  const selected =
+    catalogue === "linked" ? { id: { in: [...referenced] } } : {};
   const [nice, niceRelations] = await Promise.all([
     tx.niceElement.findMany({
+      where: selected,
       select: {
         id: true,
         identifier: true,
@@ -94,7 +105,15 @@ export async function loadCapacity(
       },
       orderBy: [{ kind: "asc" }, { identifier: "asc" }],
     }),
-    tx.niceRelation.findMany(),
+    tx.niceRelation.findMany({
+      where:
+        catalogue === "linked"
+          ? {
+              sourceId: { in: [...referenced] },
+              targetId: { in: [...referenced] },
+            }
+          : {},
+    }),
   ]);
   return {
     rows,
@@ -115,7 +134,7 @@ export async function saveCapacity(
   try {
     return await db().$transaction(
       async (tx) => {
-        // Shared with roster edits: an incumbent/FTE change cannot race assignment validation.
+        // Shared with roster edits: a position status/FTE change cannot race assignment validation.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 1)`;
         const target = store(tx, models[kind]);
         const before = id
@@ -130,7 +149,6 @@ export async function saveCapacity(
           );
         const data: Record<string, unknown> = {};
         const singles = {
-          personId: "person",
           positionId: "position",
           responsibilityId: "responsibility",
           conflictingResponsibilityId: "responsibility",
@@ -193,17 +211,6 @@ export async function saveCapacity(
               400,
               "Overlapping assignments exceed position FTE",
             );
-          if (
-            v.personId &&
-            allocationExceeded(
-              [...others.filter((a) => a.personId === v.personId), v],
-              1,
-            )
-          )
-            throw new HttpError(
-              400,
-              "Overlapping assignments exceed person FTE",
-            );
         }
         if (kind === "skill") {
           const nice = await tx.niceElement.findUniqueOrThrow({
@@ -253,7 +260,7 @@ export async function saveCapacity(
     if ((error as { code?: string }).code === "P2002")
       throw new HttpError(
         409,
-        "That work identity or person/NICE observation already exists. Edit the existing record.",
+        "That work identity or position/NICE observation already exists. Edit the existing record.",
       );
     throw error;
   }

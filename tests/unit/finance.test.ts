@@ -46,7 +46,6 @@ const line: CostLine = {
   derived: false,
 };
 const workforce: WorkforceData = {
-  people: [],
   positions: [],
   ownership: [],
   pillars: [],
@@ -114,39 +113,23 @@ test("reported baseline replaces itemized baseline only in its own scenario", ()
       },
     ],
   };
-  const report = scenarioReport(
-    data,
-    planning,
-    w,
-    [],
-    { frameworks: [], requirements: [], people: [] },
-    selected,
-  );
+  const report = scenarioReport(data, planning, w, [], selected);
   assert.equal(report.annual[0].baseline, "5000.00");
   assert.equal(report.annual[0].incremental, "1000.00");
   assert.equal(report.annual[0].total, "6000.00");
   assert.equal(report.lines.filter((l) => l.baseline).length, 1);
   const other = { ...selected, id: "other", values: { ...scenario } };
   assert.equal(
-    scenarioReport(
-      data,
-      planning,
-      w,
-      [],
-      { frameworks: [], requirements: [], people: [] },
-      other,
-    ).annual[0].baseline,
+    scenarioReport(data, planning, w, [], other).annual[0].baseline,
     "20000.00",
   );
 });
 const planning: PlanningData = {
   rows: [],
   options: {
-    people: [],
     positions: [],
     functions: [],
     capabilities: [],
-    requirements: [],
     objectives: [],
   },
 };
@@ -335,7 +318,6 @@ test("scenario timing and budgets are isolated; initiative completion dates do n
       dependencyIds: ["unfunded"],
       positionIds: [],
       technologyIds: [],
-      requirementIds: [],
     },
     uplifts: [{ capabilityId: "c", uplift: 1, rationale: "Synthetic uplift" }],
   };
@@ -357,22 +339,8 @@ test("scenario timing and budgets are isolated; initiative completion dates do n
     ],
   };
   const saved = JSON.stringify({ d, p, cap });
-  const a = scenarioReport(
-    d,
-    p,
-    workforce,
-    [cap],
-    { frameworks: [], requirements: [], people: [] },
-    s1,
-  );
-  const b = scenarioReport(
-    d,
-    p,
-    workforce,
-    [cap],
-    { frameworks: [], requirements: [], people: [] },
-    s2,
-  );
+  const a = scenarioReport(d, p, workforce, [cap], s1);
+  const b = scenarioReport(d, p, workforce, [cap], s2);
   assert.equal(a.annual[0].total, "1320.00");
   assert.equal(a.annual[1].total, "1200.00");
   assert.equal(b.annual[0].total, "0.00");

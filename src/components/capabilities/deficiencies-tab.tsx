@@ -32,7 +32,7 @@ const riskTone: Record<string, string> = {
   Critical: "text-critical font-medium",
   High: "text-caution font-medium",
 };
-const closed = new Set(["resolved", "risk-accepted", "deferred"]);
+const closed = new Set(["resolved", "deferred"]);
 
 export function newDeficiency(capabilityId: string, title: string) {
   return {
@@ -46,7 +46,6 @@ export function newDeficiency(capabilityId: string, title: string) {
     status: "open",
     risk: "Not Assessed",
     capabilityIds: [capabilityId],
-    requirementIds: [],
     initiativeIds: [],
     objectiveIds: [],
   };
@@ -86,7 +85,6 @@ export function newImprovement(
     enhancementCapabilityIds: [],
     issueIds: [],
     objectiveIds: [],
-    requirementIds: [],
     positionIds: [],
     technologyIds: [],
     dependencyIds: [],

@@ -50,13 +50,6 @@ const numericFields: {
     max: 5,
   },
   {
-    key: "coverageThreshold",
-    label: "Indicative framework coverage threshold",
-    unit: "maturity level",
-    min: 1,
-    max: 5,
-  },
-  {
     key: "planStartYear",
     label: "First planning year",
     unit: "year",
@@ -264,7 +257,7 @@ export function MethodSettings({ initial }: { initial: Methods }) {
               />
               Require approved investment
             </label>
-            {(["planned", "in-progress", "on-hold"] as const).map((status) => (
+            {(["planned", "in-progress", "blocked"] as const).map((status) => (
               <label className="mr-5 inline-flex gap-2" key={status}>
                 <input
                   type="checkbox"

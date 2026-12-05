@@ -6,38 +6,25 @@ import {
 } from "../../src/lib/domain/planning";
 import { newPlanningValues } from "../../src/components/planning/planning-fields";
 import { defaultMethodValues } from "../../src/lib/domain/methods";
-
-test("initiative accountability permits a title before a person and retains both", () => {
+test("planning accountability uses a stable position identity and does not infer an owner from text", () => {
   const values = newPlanningValues(
     "initiative",
     defaultMethodValues,
     "2026-12-04",
   );
   values.title = "Improve capacity";
-  const titleOnly = planningSchemas.initiative.parse({
-    ...values,
-    accountableTitle: "  Security Operations Manager  ",
-  });
   assert.equal(
-    planningAccountability(titleOnly, []),
-    "Security Operations Manager",
-  );
-  assert.equal(
-    planningAccountability({ ...titleOnly, ownerId: "person" }, [
-      { id: "person", label: "Alex" },
+    planningAccountability({ ...values, ownerId: "slot-2" }, [
+      { id: "slot-1", label: "Architect · slot 1" },
+      { id: "slot-2", label: "Architect · slot 2" },
     ]),
-    "Alex · Security Operations Manager",
+    "Architect · slot 2",
   );
-  assert.equal(
-    planningSchemas.initiative.parse({ ...values, accountableTitle: null })
-      .accountableTitle,
-    "",
-  );
-  assert.equal(planningAccountability(values, []), null);
+  assert.equal(planningAccountability({ ...values, ownerId: null }, []), null);
   assert.equal(
     planningSchemas.initiative.safeParse({
       ...values,
-      accountableTitle: "x".repeat(151),
+      accountableTitle: "Unlinked title",
     }).success,
     false,
   );

@@ -24,29 +24,12 @@ export const planningSteps = [
     first: "Add one business objective and select the capabilities it needs.",
     steps: [
       "Describe the outcome you need to protect or enable, and why it matters.",
-      "Choose the required capabilities. Add a business owner once that person is in Workforce.",
+      "Choose the required capabilities. Add a business owner from the authoritative positions in Workforce.",
       "Add relevant threats only where they explain a planning priority.",
     ],
     result: "A business reason for improving specific capabilities.",
-    next: "/compliance",
-    nextLabel: "Review requirement drivers",
-  },
-  {
-    id: "alignment",
-    title: "Identify the requirements that drive the work",
-    area: "Framework Alignment",
-    href: "/compliance",
-    first:
-      "Choose a framework and open a requirement to record whether it applies to your organization.",
-    steps: [
-      "Read the official reference, then record applicability, implementation status, notes, and an owner.",
-      "Map the relevant capabilities and explain the mapping. Review suggested mappings before relying on them.",
-      "Use requirement maturity for that requirement's own assessment. It stays separate from capability maturity.",
-    ],
-    result:
-      "Traceable requirement drivers and visible unknown or uncovered requirements. Coverage is indicative; it does not establish verified compliance.",
-    next: "/capabilities/planning?view=responsibility",
-    nextLabel: "Assign responsibility",
+    next: "/capabilities/planning?view=issue",
+    nextLabel: "Describe the deficiencies to address",
   },
   {
     id: "ownership",
@@ -57,22 +40,22 @@ export const planningSteps = [
       "Record each deficiency on the capability's detail panel, or here with its consequence, owner, and due date.",
     steps: [
       "Use Deficiencies for a specific gap in a capability. Objectives and improvements then record which deficiencies they address.",
-      "Use Responsibilities for ongoing work: connect the function, person or position, capability, and requirement drivers.",
-      "Reuse the same responsibility across mappings. Add people and positions in Workforce when an owner is missing.",
+      "Use Responsibilities for ongoing work: connect the team, position and capability.",
+      "Reuse the same responsibility across mappings. Add positions in Workforce when an owner is missing.",
     ],
     result: "An owned deficiency with a clear consequence if work is deferred.",
     next: "/workforce",
     nextLabel: "Identify the resources needed",
   },
   {
-    id: "people",
-    title: "Record the people and positions you have",
+    id: "positions",
+    title: "Record your authorized and planned positions",
     area: "Workforce",
     href: "/workforce",
     first:
-      "Add the people and authorized positions involved in your plan, including vacancies.",
+      "Add the authorized positions involved in your plan, including vacancies.",
     steps: [
-      "People are individuals; positions are jobs that may be filled, vacant, or proposed.",
+      "Each position has a stable identifier and may be filled, vacant, or proposed. No employee name is needed.",
       "Record reporting relationships and position allocations. Link owners to capabilities and responsibilities.",
       "Then open workload and capacity to calculate whether available productive time can meet the work.",
     ],
@@ -87,7 +70,7 @@ export const planningSteps = [
     area: "Workload & capacity",
     href: "/workforce/planning",
     first:
-      "Add a sourced work activity, then enter productive hours and dated allocations for the people doing it.",
+      "Add a sourced work activity, then enter productive hours and dated allocations for the positions doing it.",
     steps: [
       "Describe each activity once. Enter its volume, annual frequency, hours per unit, fixed or project hours, and the basis for your estimate.",
       "Enter productive hours and allocated FTE for the planning year. Vacant positions contribute no actual capacity.",
@@ -108,7 +91,7 @@ export const planningSteps = [
     steps: [
       "Add ownership, deployment, utilization, lifecycle dates, and sourced costs for existing tools.",
       "Explain whether the gap is missing technology, underutilization, staffing, or process.",
-      "Compare an investment with optimization, consolidation, replacement, retirement, or managed services. Link the relevant capabilities and requirements.",
+      "Compare an investment with optimization, consolidation, replacement, retirement, or managed services. Link the relevant capabilities and deficiencies.",
     ],
     result:
       "A technology decision justified against existing coverage and alternatives.",

@@ -32,7 +32,7 @@ type Readiness = {
   total: number;
 };
 
-/** Hours of an initiative: the sum of its team estimates, else the legacy total. */
+/** Hours of an initiative: the sum of its team estimates, otherwise the summary estimate. */
 export function initiativeHours(r: PlanningRow) {
   if (r.teamEfforts?.length)
     return r.teamEfforts.reduce((s, e) => s + e.hours, 0);
@@ -88,7 +88,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 export function ObjectivesTable({
   objectives,
   threats,
-  people,
+  positions,
   capabilities,
   planning,
   canEdit,
@@ -99,7 +99,7 @@ export function ObjectivesTable({
 }: {
   objectives: Objective[];
   threats: Threat[];
-  people: { id: string; name: string }[];
+  positions: { id: string; title: string }[];
   capabilities: CapabilityView[];
   planning: PlanningData | null;
   canEdit: boolean;
@@ -244,7 +244,7 @@ export function ObjectivesTable({
                   </div>
                 </Td>
                 <Td className="whitespace-nowrap text-muted-foreground">
-                  {people.find((p) => p.id === row.o.ownerId)?.name ?? (
+                  {positions.find((p) => p.id === row.o.ownerId)?.title ?? (
                     <span className="text-subtle-foreground">Unassigned</span>
                   )}
                 </Td>

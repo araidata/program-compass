@@ -234,9 +234,9 @@ export function AssessmentView({
                 if (hidden) return null;
                 const selected = item.id === selectedId;
                 const owner =
-                  item.ownerPersonName ??
+                  item.ownerPositionTitle ??
                   item.accountableFunctionName ??
-                  item.operationalOwner;
+                  item.ownerPositionTitle;
                 const cell = "border-b border-hairline px-2 py-1";
                 return (
                   <tr

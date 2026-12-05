@@ -230,7 +230,7 @@ function SearchTrigger() {
         Search
         <span className="hidden 2xl:inline">
           {" "}
-          capabilities, initiatives, people…
+          capabilities, initiatives, positions…
         </span>
       </span>
       <Kbd>Ctrl K</Kbd>

@@ -74,10 +74,11 @@ test("relational browser preview applies atomically, rejects stale workspace and
       return data.id;
     }
     const first = await preview();
-    const person = await client.person.create({
+    const person = await client.position.create({
       data: {
-        name: `Synthetic import-stale ${run}`,
-        title: "Synthetic import test",
+        title: `Synthetic import-stale ${run}`,
+        fte: 1,
+        status: "filled",
       },
     });
     personId = person.id;
@@ -87,7 +88,7 @@ test("relational browser preview applies atomically, rejects stale workspace and
     );
     expect(stale.status()).toBe(409);
     expect((await stale.json()).error.message).toContain("workspace changed");
-    await client.person.delete({ where: { id: personId } });
+    await client.position.delete({ where: { id: personId } });
     personId = "";
     await preview();
     await page
@@ -104,7 +105,7 @@ test("relational browser preview applies atomically, rejects stale workspace and
       }),
     ).toEqual(caps);
   } finally {
-    if (personId) await client.person.delete({ where: { id: personId } });
+    if (personId) await client.position.delete({ where: { id: personId } });
     await client.changeEvent.deleteMany({
       where: { entityType: "DataExchange", entityId: { in: previews } },
     });
@@ -143,9 +144,9 @@ test("leadership reports reconcile with domain APIs and print a readable multipa
   const report = (await api.json()).data;
   const client = database();
   try {
-    const count = await client.capability.count({ where: { archived: false } });
+    const count = await client.capability.count({ where: {} });
     const mean = await client.capability.aggregate({
-      where: { archived: false, applicable: true, currentLevel: { not: null } },
+      where: { applicable: true, currentLevel: { not: null } },
       _avg: { currentLevel: true },
     });
     expect(report.summary.total).toBe(count);

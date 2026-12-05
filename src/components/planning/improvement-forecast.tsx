@@ -12,7 +12,8 @@ import {
   statusLabels,
 } from "@/lib/domain/improvements";
 
-const n = (v: number) => Math.round(v).toLocaleString("en-US");
+const n = (v: number | null) =>
+  v == null ? "Unknown" : Math.round(v).toLocaleString("en-US");
 const tone: Record<string, string> = {
   scheduled: "text-positive",
   late: "text-caution",
@@ -59,7 +60,7 @@ export function ImprovementForecast({
     <div className="mt-8 space-y-8">
       <Section
         title="Team demand and capacity"
-        description={`Improvement hours by the fiscal year of desired completion, against each team's improvement capacity (filled positions × productive hours − BAU − recurring workload of completed improvements). Additional FTE uses the team's own improvement hours per person, or ${n(plan.defaultHoursPerFte)} h when unknown.`}
+        description={`Improvement hours by the fiscal year of desired completion, against each team's improvement capacity (filled positions × productive hours − BAU − recurring workload of completed improvements). Additional FTE uses configured productive hours per additional filled position (${n(plan.defaultHoursPerFte)} h/year). Unknown assumptions remain unknown.`}
       >
         {teams.length ? (
           <DataTable caption="Team demand and capacity by fiscal year">
@@ -98,7 +99,10 @@ export function ImprovementForecast({
                         ) : null
                       ) : y.shortfall > 0 ? (
                         <span className="block text-meta text-critical">
-                          −{n(y.shortfall)} h · {y.fteNeeded?.toFixed(1)} FTE
+                          −{n(y.shortfall)} h ·{" "}
+                          {y.fteNeeded == null
+                            ? "FTE unknown"
+                            : `${y.fteNeeded.toFixed(1)} FTE`}
                         </span>
                       ) : y.demand > 0 ? (
                         <span className="block text-meta text-positive">

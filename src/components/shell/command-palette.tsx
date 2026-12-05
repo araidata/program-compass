@@ -149,8 +149,8 @@ export function CommandPalette() {
               aria-activedescendant={
                 entries[active] ? `cmd-${active}` : undefined
               }
-              aria-label="Search capabilities, initiatives, people and pages"
-              placeholder="Search capabilities, initiatives, people, pages…"
+              aria-label="Search capabilities, initiatives, positions and pages"
+              placeholder="Search capabilities, initiatives, positions, pages…"
               className="h-12 flex-1 bg-transparent text-body outline-none placeholder:text-subtle-foreground"
               value={query}
               onChange={(e) => {

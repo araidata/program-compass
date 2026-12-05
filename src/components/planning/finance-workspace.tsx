@@ -38,7 +38,6 @@ import {
 import type { PlanningData } from "@/lib/domain/planning";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import type { CapabilityView } from "@/lib/domain/capabilities";
-import type { AlignmentData } from "@/lib/domain/alignment";
 const models = {
   scenario: "planningScenario",
   item: "scenarioItem",
@@ -51,14 +50,12 @@ export function FinanceWorkspace({
   planning,
   workforce,
   capabilities,
-  alignment,
   canEdit,
 }: {
   initial: FinanceData;
   planning: PlanningData;
   workforce: WorkforceData;
   capabilities: CapabilityView[];
-  alignment: AlignmentData;
   canEdit: boolean;
 }) {
   const [data, setData] = useState(initial);
@@ -79,24 +76,10 @@ export function FinanceWorkspace({
   const query = (params.get("search") ?? "").toLowerCase();
   const view = params.get("view") ?? "plan";
   const report = selected
-    ? scenarioReport(
-        data,
-        planning,
-        workforce,
-        capabilities,
-        alignment,
-        selected,
-      )
+    ? scenarioReport(data, planning, workforce, capabilities, selected)
     : null;
   const comparison = compare
-    ? scenarioReport(
-        data,
-        planning,
-        workforce,
-        capabilities,
-        alignment,
-        compare,
-      )
+    ? scenarioReport(data, planning, workforce, capabilities, compare)
     : null;
   const rows = data.rows.filter(
     (r) =>
@@ -225,7 +208,6 @@ export function FinanceWorkspace({
         planning={planning}
         workforce={workforce}
         capabilities={capabilities}
-        alignment={alignment}
         selected={selected}
         onChange={setData}
       />
@@ -249,21 +231,6 @@ export function FinanceWorkspace({
   };
   return (
     <fieldset disabled={!hydrated} className="min-w-0 space-y-6">
-      {(workforce.assessments?.length ?? 0) > 0 && (
-        <InlineNotice>
-          Revised workforce staffing alternatives and the editable
-          three-/five-year hiring plan are available in{" "}
-          <Link
-            className="text-primary hover:underline"
-            href={link("/workforce?view=source")}
-          >
-            Workforce planning assessments
-          </Link>
-          . Their baseline budget and incremental staffing costs are alternative
-          forecasts; reconcile their scope before adding them to shared
-          investment costs. Management reports retain both with separate totals.
-        </InlineNotice>
-      )}
       <Toolbar
         actions={
           <>

@@ -111,9 +111,6 @@ test("guided plan persists each step, retains failed inputs, isolates shared fac
     await page
       .getByLabel("Plan title", { exact: true })
       .fill(`Synthetic premium plan ${run}`);
-    await page
-      .getByLabel("Source, assumptions and planning rationale", { exact: true })
-      .fill("Synthetic acceptance estimates; not real organizational data");
     await page.getByLabel("First planning year", { exact: true }).fill("2027");
     await page.route("**/api/finance", async (route) => {
       if (route.request().method() === "GET")

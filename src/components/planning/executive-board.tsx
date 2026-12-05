@@ -242,6 +242,12 @@ export function ExecutiveBoard({
         <h3 className="text-lg font-semibold">Priority decisions</h3>
         {model.priorities.length ? (
           <table className="board-table">
+            <colgroup>
+              <col style={{ width: "35%" }} />
+              <col style={{ width: "15%" }} />
+              <col style={{ width: "38%" }} />
+              <col style={{ width: "12%" }} />
+            </colgroup>
             <thead>
               <tr>
                 <th>Improvement</th>
@@ -551,6 +557,10 @@ export function ExecutiveBoard({
           <div>
             <h3 className="text-lg font-semibold">Planning assumptions</h3>
             <table className="board-table">
+              <colgroup>
+                <col style={{ width: "30%" }} />
+                <col style={{ width: "70%" }} />
+              </colgroup>
               <tbody>
                 <tr>
                   <th>Basis</th>
@@ -578,9 +588,8 @@ export function ExecutiveBoard({
         </div>
         <p className="board-note">
           Review the full management pack for every constraint, source cost
-          identity, mapping, workload assumption and record history. Framework
-          coverage supports planning and never establishes verified compliance.
-          Projections never replace observed capability maturity.
+          identity, workload assumption and record history. Projections never
+          replace observed capability maturity.
         </p>
         <details className="report-screen-only">
           <summary>Technical provenance</summary>
