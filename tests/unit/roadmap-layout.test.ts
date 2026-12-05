@@ -5,6 +5,7 @@ import {
   dependencyConflicts,
   improvementPillar,
   packLanes,
+  packWithDependencies,
   pillarOf,
   roadmapFill,
   shortTitle,
@@ -170,4 +171,30 @@ test("dependency conflicts propose dates after the latest prerequisite", () => {
       end: "2028-06-30",
     },
   ]);
+});
+
+test("prerequisite chains sit on consecutive tracks, prerequisite first", () => {
+  const e = (id: string, start: number, end: number, deps: string[] = []) => ({
+    item: id,
+    id,
+    start,
+    end,
+    dependencyIds: deps,
+  });
+  const packed = packWithDependencies([
+    e("a", 0, 30),
+    e("b", 0, 30),
+    e("strategy", 5, 20),
+    e("c", 10, 40),
+    e("deploy", 40, 90, ["evaluate"]),
+    e("evaluate", 20, 40, ["strategy"]),
+  ]);
+  const track = (id: string) => packed.find((p) => p.item === id)!.track;
+  assert.equal(track("evaluate"), track("strategy") + 1);
+  assert.equal(track("deploy"), track("evaluate") + 1);
+  // Unlinked items never overlap on a track.
+  for (const x of packed)
+    for (const y of packed)
+      if (x !== y && x.track === y.track)
+        assert.ok(x.end <= y.start || y.end <= x.start);
 });

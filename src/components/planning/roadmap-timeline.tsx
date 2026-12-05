@@ -7,7 +7,7 @@ import {
   compactNumber,
   dependencyConflicts,
   fillLabels,
-  packLanes,
+  packWithDependencies,
   type RoadmapFill,
 } from "@/lib/domain/roadmap-layout";
 import { pillars, type Pillar } from "@/lib/pillars";
@@ -284,7 +284,7 @@ export function RoadmapTimeline({
 
   const pxToPct = (px: number) => (px / width) * 100;
   const layout = (lane: Lane) =>
-    packLanes(
+    packWithDependencies(
       lane.items.map((item) => {
         const left = pct(item.start!);
         const right = Math.max(pct(item.end!), left + pxToPct(6));
@@ -296,6 +296,8 @@ export function RoadmapTimeline({
           : right + pxToPct(10 + Math.min(labelPx, 320));
         return {
           item: { item, left, right, inside },
+          id: item.row.id,
+          dependencyIds: item.dependencyIds,
           start: left,
           end: reserve,
         };
@@ -375,16 +377,18 @@ export function RoadmapTimeline({
           const a = box(l.from);
           const b = box(l.to);
           if (!a || !b) return [];
-          const x1 = a.right;
+          // Drop from the underside of the prerequisite near its end, run
+          // along the empty gap between rows, then into the dependent's
+          // leading edge, so the line never crosses an unrelated bar.
+          const x1 = Math.max(a.left + 6, Math.min(a.right - 10, b.left - 14));
           const x2 = b.left;
-          let d: string;
-          if (x2 - x1 >= 16) {
-            const mid = x1 + Math.min(14, (x2 - x1) / 2);
-            d = `M${x1} ${a.mid} H${mid} V${b.mid} H${x2 - 2}`;
-          } else {
-            const gutter = b.mid > a.mid ? b.top - 5 : b.bottom + 5;
-            d = `M${x1} ${a.mid} h8 V${gutter} H${x2 - 10} V${b.mid} H${x2 - 2}`;
-          }
+          const below = b.mid > a.mid;
+          const y1 = below ? a.bottom : a.top;
+          const gutter = below ? b.top - 5 : b.bottom + 5;
+          const d =
+            Math.abs(gutter - y1) < 2 || x2 - 8 === x1
+              ? `M${x1} ${y1} V${b.mid} H${x2 - 2}`
+              : `M${x1} ${y1} V${gutter} H${x2 - 8} V${b.mid} H${x2 - 2}`;
           return [{ key: `${l.from}>${l.to}`, d, ...l }];
         }),
       );

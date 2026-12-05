@@ -163,6 +163,112 @@ export function packLanes<T>(
   });
 }
 
+/**
+ * Packing that keeps prerequisite chains together. Items linked by
+ * dependencies (within the same lane) form a block placed on consecutive
+ * tracks, each prerequisite directly above what depends on it, at the first
+ * position where every row of the block is free. Unlinked items then fill the
+ * remaining space greedily by start.
+ */
+export function packWithDependencies<T>(
+  items: {
+    item: T;
+    id: string;
+    start: number;
+    end: number;
+    dependencyIds: string[];
+  }[],
+  gap = 0,
+): { item: T; start: number; end: number; track: number }[] {
+  const byId = new Map(items.map((e) => [e.id, e]));
+  const neighbours = new Map<string, Set<string>>(
+    items.map((e) => [e.id, new Set<string>()]),
+  );
+  for (const e of items)
+    for (const d of e.dependencyIds)
+      if (byId.has(d) && d !== e.id) {
+        neighbours.get(e.id)!.add(d);
+        neighbours.get(d)!.add(e.id);
+      }
+  // Connected components of the dependency graph.
+  const seen = new Set<string>();
+  const components: (typeof items)[] = [];
+  for (const e of items) {
+    if (seen.has(e.id)) continue;
+    const stack = [e.id];
+    const group: typeof items = [];
+    seen.add(e.id);
+    while (stack.length) {
+      const id = stack.pop()!;
+      group.push(byId.get(id)!);
+      for (const n of neighbours.get(id)!)
+        if (!seen.has(n)) {
+          seen.add(n);
+          stack.push(n);
+        }
+    }
+    components.push(group);
+  }
+  // Depth = longest prerequisite path, so prerequisites sit above dependents.
+  const depth = new Map<string, number>();
+  const depthOf = (id: string, trail = new Set<string>()): number => {
+    if (depth.has(id)) return depth.get(id)!;
+    if (trail.has(id)) return 0;
+    trail.add(id);
+    const deps = byId.get(id)!.dependencyIds.filter((d) => byId.has(d));
+    const value = deps.length
+      ? 1 + Math.max(...deps.map((d) => depthOf(d, trail)))
+      : 0;
+    trail.delete(id);
+    depth.set(id, value);
+    return value;
+  };
+  const rows: { start: number; end: number }[][] = [];
+  const free = (track: number, start: number, end: number) =>
+    (rows[track] ?? []).every(
+      (r) => r.end + gap <= start || end + gap <= r.start,
+    );
+  const place = (track: number, start: number, end: number) =>
+    (rows[track] ??= []).push({ start, end });
+  const placed: { item: T; start: number; end: number; track: number }[] = [];
+  const blocks = components
+    .filter((c) => c.length > 1)
+    .map((c) =>
+      [...c].sort(
+        (a, b) =>
+          depthOf(a.id) - depthOf(b.id) || a.start - b.start || a.end - b.end,
+      ),
+    )
+    .sort(
+      (a, b) =>
+        Math.min(...a.map((e) => e.start)) - Math.min(...b.map((e) => e.start)),
+    );
+  for (const block of blocks) {
+    let base = 0;
+    while (!block.every((e, i) => free(base + i, e.start, e.end))) base += 1;
+    block.forEach((e, i) => {
+      place(base + i, e.start, e.end);
+      placed.push({
+        item: e.item,
+        start: e.start,
+        end: e.end,
+        track: base + i,
+      });
+    });
+  }
+  const singles = components
+    .filter((c) => c.length === 1)
+    .map((c) => c[0])
+    .sort((a, b) => a.start - b.start || b.end - b.start - (a.end - a.start));
+  for (const e of singles) {
+    let track = 0;
+    while (!free(track, e.start, e.end)) track += 1;
+    place(track, e.start, e.end);
+    placed.push({ item: e.item, start: e.start, end: e.end, track });
+  }
+  return placed;
+}
+
 /** How committed an improvement is, shown as the bar's fill. */
 export type RoadmapFill =
   "funded" | "proposed" | "tentative" | "complete" | "paused";
