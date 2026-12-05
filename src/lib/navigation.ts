@@ -136,6 +136,20 @@ export const navigationGroups: readonly NavGroup[] = [
     ],
   },
   {
+    label: "Financial Management",
+    items: [
+      {
+        title: "Maintenance & Renewals",
+        href: "/renewals",
+        icon: CalendarRange,
+        description:
+          "Recurring technology and service obligations, renewal exposure and costs.",
+        phase: 4,
+        views: ["Register", "Financial", "History"],
+      },
+    ],
+  },
+  {
     label: "Reporting",
     items: [
       {

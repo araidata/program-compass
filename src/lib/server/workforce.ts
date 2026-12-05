@@ -430,8 +430,20 @@ export async function deleteWorkforce(
           409,
           `Cannot delete: ${blockers.join(", ")}. Move those first, or mark the team inactive.`,
         );
+      if (await tx.renewalCycle.count({ where: { departmentId: id } }))
+        throw new HttpError(
+          409,
+          "Renewal history retains this paying department; mark it inactive instead",
+        );
       await tx.organizationalFunction.delete({ where: { id } });
     } else {
+      const renewalOwners = await tx.renewalCycle.count({
+        where: { ownerId: id },
+      });
+      if (renewalOwners)
+        blockers.push(
+          `${renewalOwners} renewal cycles retain this accountable position`,
+        );
       const [reporting, items, costs, assignments, skills, efforts] =
         await Promise.all([
           tx.position.count({ where: { managerPositionId: id } }),

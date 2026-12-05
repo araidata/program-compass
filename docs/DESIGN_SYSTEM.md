@@ -54,7 +54,7 @@ Inter Variable, bundled locally through `next/font/local`. Tabular numerals in t
 
 ## Shell and navigation
 
-- Sidebar groups (sentence case): Overview · Assessment · Strategy · Resources · Reporting, with How to use and Settings in the footer. The 13 current routes use the shared shell; retired routes are listed in INFORMATION_ARCHITECTURE.
+- Sidebar groups (sentence case): Overview · Assessment · Strategy · Resources · Financial Management · Reporting, with How to use and Settings in the footer. The 14 current routes use the shared shell; retired routes are listed in INFORMATION_ARCHITECTURE.
 - Top bar: breadcrumb (group / page), search trigger (Ctrl/⌘K), Scope segmented links, planning-cycle select with "Capture cycle" popover, theme menu.
 - Captured cycles show a slim read-only bar below the top bar with "Return to current assessment".
 - Command palette (`src/components/shell/command-palette.tsx`): navigation plus records from the read-only `GET /api/search` (capabilities, initiatives, technologies, people, positions, requirements; 8 per type). Selecting a record opens its existing deep link with pillar and cycle preserved.
@@ -102,3 +102,5 @@ Native SVG with tokens and an accessible text label or values table:
 ## Phase status
 
 Phases 3 and 4 are complete: tokens, themes, shell, navigation, palette/search, and all current routes on the component system, with `.legacy-workspace` retired. Phase 5 (systematic QA at 1920/2560, axe scan, print/PDF re-inspection) remains.
+
+Maintenance & Renewals preserves the FinSec Ops register and selected-detail layout, including its original columns, density, surfaces and underline section tabs. Native theme tokens and shared controls provide light/dark contrast and keyboard access; do not replace this register with the standard planning workspace pattern. FINANCIAL_INTEGRATION records the bounded native-reference, financial-basis and excluded-integration adaptations.

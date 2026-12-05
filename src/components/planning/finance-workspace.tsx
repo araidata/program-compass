@@ -36,6 +36,7 @@ import {
   type FinanceKind,
   type FinanceRow,
   type CostLine,
+  type ResolvedCostLine,
 } from "@/lib/domain/finance";
 import type { PlanningData } from "@/lib/domain/planning";
 import type { WorkforceData } from "@/lib/domain/workforce";
@@ -97,15 +98,24 @@ export function FinanceWorkspace({
       revision: r.revision,
       values: r.values,
     });
-  function editCost(line: CostLine) {
+  function editCost(line: ResolvedCostLine) {
+    if (line.renewalBasis) {
+      router.push(
+        `/renewals?renewal=${line.renewalBasis.cycleId}${historical ? `&cycle=${historical.cycleId}` : ""}`,
+      );
+      return;
+    }
+    if (!canEdit) return;
     if (line.identity === "scenario:reported-baseline" && selected)
       return edit(selected);
     const r = data.rows.find(
       (r) => r.kind === "cost" && r.values.identity === line.identity,
     );
     if (r) return edit(r);
-    const { derived, ...values } = line;
+    const { derived, excludedPeriods, renewalBasis, ...values } = line;
     void derived;
+    void excludedPeriods;
+    void renewalBasis;
     setDraft({ kind: "cost", values });
   }
   async function saved(
@@ -588,6 +598,7 @@ export function FinanceWorkspace({
                               {l.title}
                             </button>
                             {canEdit &&
+                              !l.renewalBasis &&
                               (() => {
                                 const r = savedCost(l);
                                 return (

@@ -270,6 +270,22 @@ export async function savePlanningInTransaction(
     throw new HttpError(409, "Record changed. Reload before saving.");
   const recordId = id ?? options.createId ?? randomUUID();
   if (kind === "technology") {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
+    if (
+      values.state !== "existing" &&
+      values.selectedOption &&
+      (await tx.renewalObligation.count({
+        where: {
+          technologyId: recordId,
+          coverage: { in: ["resource-license", "resource-operating"] },
+          cycles: { some: {} },
+        },
+      }))
+    )
+      throw new HttpError(
+        400,
+        "This technology has split renewal coverage; preserve a split estimate or use a distinct technology for the proposed product",
+      );
     if ((values.alternativeIds as string[] | undefined)?.includes(recordId))
       throw new HttpError(400, "A technology cannot be its own alternative");
     if (
@@ -530,6 +546,15 @@ export async function deletePlanning(
             `Delete or reassign its ${blockers.join(", ")} in Capacity planning first.`,
           );
       }
+      if (
+        kind === "technology" &&
+        ((await tx.renewalObligation.count({ where: { technologyId: id } })) ||
+          (await tx.renewalProduct.count({ where: { technologyId: id } })))
+      )
+        throw new HttpError(
+          409,
+          "Technology is referenced by renewal history; retire it instead of deleting it",
+        );
       let removedFinance = 0;
       if (kind === "initiative" || kind === "technology") {
         // Scenario inclusions and cost lines exist only for this record.

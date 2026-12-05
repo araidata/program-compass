@@ -44,11 +44,17 @@ export const businessTables = [
   "AnnualCapabilityTarget",
   "ScenarioBudget",
   "FinancialCost",
+  "RenewalObligation",
+  "RenewalCycle",
+  "RenewalProduct",
+  "RenewalComment",
   "PlanningCycle",
   "CapabilitySnapshot",
   "ChangeEvent",
 ] as const;
 const immutable = new Set([
+  "RenewalObligation",
+  "RenewalComment",
   "PlanningMethodVersion",
   "NiceElement",
   "NiceRelation",
@@ -390,7 +396,12 @@ export function previewChanges(
           409,
           "Original capability identity/catalogue cannot be replaced",
         );
-      if (before && immutable.has(m.name))
+      if (
+        before &&
+        (immutable.has(m.name) ||
+          (m.name === "RenewalCycle" &&
+            current.tables.RenewalCycle.some((c) => c.priorCycleId === row.id)))
+      )
         throw new ExchangeError(
           409,
           `Immutable historical/reference identity differs: ${m.name} ${identity}`,
@@ -540,8 +551,9 @@ export async function writeBundle(
           }
           if (hasDeferredLead) deferred.push(change);
         }
-        if (!change.before && m.name === "Position") {
-          const field = "managerPositionId";
+        if (!change.before && ["Position", "RenewalCycle"].includes(m.name)) {
+          const field =
+            m.name === "Position" ? "managerPositionId" : "priorCycleId";
           if (row[field]) {
             row[field] = null;
             deferred.push(change);

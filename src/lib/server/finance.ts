@@ -1,4 +1,5 @@
 import "server-only";
+import { loadRenewals } from "./renewals";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
@@ -67,7 +68,7 @@ export async function loadFinance(
     effectiveDate: m.effectiveDate.toISOString().slice(0, 10),
     createdAt: m.createdAt.toISOString(),
   }));
-  return { rows, methods };
+  return { rows, methods, renewals: await loadRenewals(tx) };
 }
 export async function saveFinance(
   actorId: string | null,

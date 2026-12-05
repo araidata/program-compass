@@ -1,3 +1,5 @@
+import { reconcileRenewals } from "./renewal-finance";
+import type { RenewalsData } from "./renewals";
 import { MAX_LEVEL } from "./maturity";
 import { parsePeriod, technologyCost } from "./improvements";
 import { z } from "zod";
@@ -189,7 +191,11 @@ export type FinanceRow = {
   revision: string;
   values: Record<string, string | number | boolean | null>;
 };
-export type FinanceData = { rows: FinanceRow[]; methods: Methods[] };
+export type FinanceData = {
+  rows: FinanceRow[];
+  methods: Methods[];
+  renewals?: RenewalsData;
+};
 export const resourceIdentity = (v: {
   initiativeId?: string | null;
   positionId?: string | null;
@@ -209,14 +215,26 @@ export function costIdentity(v: Cost) {
     : v.identity;
 }
 export type CostLine = Cost & { derived: boolean };
+export type ResolvedCostLine = CostLine & {
+  excludedPeriods?: { start: string; end: string }[];
+  renewalBasis?: {
+    obligationId: string;
+    cycleId: string;
+    revision: string;
+    basis: string;
+    coverage: string;
+    periodStart: string;
+    periodEnd: string;
+  };
+};
 /** Primary resource amounts appear once. Explicit financial lines replace the same identity. */
 export function costLines(
   data: FinanceData,
   planning: PlanningData,
   workforce: WorkforceData,
   scenario: Scenario,
-): CostLine[] {
-  const lines = new Map<string, CostLine>();
+): ResolvedCostLine[] {
+  const lines = new Map<string, ResolvedCostLine>();
   const horizonStart = `${scenario.startYear}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`;
   const add = (
     resource: {
@@ -397,6 +415,11 @@ export function costLines(
       lines.delete(`technology:${line.technologyId}:resource-operating`);
     }
   }
+  if (data.renewals) {
+    const reconciled = reconcileRenewals([...lines.values()], data.renewals);
+    lines.clear();
+    for (const line of reconciled) lines.set(line.identity, line);
+  }
   if (scenario.baselineAnnualCost != null) {
     // The reported figure covers spending from the horizon start; approved
     // positions that start later are growth on top of it and stay itemized.
@@ -439,13 +462,13 @@ function shiftMonth(date: string | null, delta: number) {
 }
 /** Preserve the offset of distinct training/service costs when an investment moves. */
 export function scheduledCost(
-  line: CostLine,
+  line: ResolvedCostLine,
   member: ScenarioItem | undefined,
   planning: PlanningData,
   workforce: WorkforceData,
   scenario: Scenario,
-): CostLine {
-  if (!member) return line;
+): ResolvedCostLine {
+  if (!member || line.renewalBasis || line.excludedPeriods?.length) return line;
   const resource = planning.rows.find(
     (r) => r.id === (line.initiativeId ?? line.technologyId),
   );
@@ -486,7 +509,7 @@ export function scheduledCost(
 }
 const moneyString = (v: InstanceType<typeof Prisma.Decimal>) => v.toFixed(2);
 export function annualCost(
-  line: CostLine,
+  line: ResolvedCostLine,
   scenario: Scenario,
   year: number,
   methods: Methods,
@@ -503,6 +526,19 @@ export function annualCost(
     )
       return { amount: "0.00", missing: [] };
   }
+  // Completely replaced months carry no fallback unknown/currency warning.
+  const relevantMonths = Array.from(
+    { length: 12 },
+    (_, i) => firstMonth + i,
+  ).filter(
+    (m) =>
+      m >= (line.startDate ? month(line.startDate) : -Infinity) &&
+      m <= (line.endDate ? month(line.endDate) : Infinity) &&
+      !line.excludedPeriods?.some(
+        (p) => m >= month(p.start) && m <= month(p.end),
+      ),
+  );
+  if (!relevantMonths.length) return { amount: "0.00", missing: [] };
   const missing = [
     ...(line.amount === null ? ["amount"] : []),
     ...(!line.startDate ? ["activation date"] : []),
@@ -527,7 +563,13 @@ export function annualCost(
     new Prisma.Decimal(escalation).div(100),
   );
   for (let m = first; m < first + 12; m++)
-    if (m >= start && m <= end) {
+    if (
+      m >= start &&
+      m <= end &&
+      !line.excludedPeriods?.some(
+        (p) => m >= month(p.start) && m <= month(p.end),
+      )
+    ) {
       if (line.frequency === "once") {
         if (m === start) total = total.plus(base);
       } else
@@ -621,6 +663,8 @@ export function scenarioReport(
           baseline: original.amount,
           total: adjusted.amount,
           currency: line.currency,
+          source: line.source,
+          renewalBasis: line.renewalBasis ?? null,
         };
       });
     const budget = data.rows.find(
@@ -774,5 +818,76 @@ export function scenarioReport(
       (g) =>
         g.target !== null && (g.projected === null || g.projected < g.target),
     ),
+  };
+}
+
+/** Fiscal exposure uses the same resolved lines and monthly Decimal calculator as scenarios. */
+export function renewalPeriodSummary(
+  data: RenewalsData,
+  periodStart: string,
+  methods: Methods,
+  currency: string,
+) {
+  const scenario: Scenario = {
+    title: "Renewal exposure",
+    kind: "existing-funding",
+    source: "Renewal cycles",
+    methodVersionId: methods.id,
+    startYear: Number(periodStart.slice(0, 4)),
+    fiscalStartMonth: Number(periodStart.slice(5, 7)),
+    currency,
+    active: true,
+  };
+  const lines = reconcileRenewals([], data).filter(
+    (l) => l.currency === currency,
+  );
+  const perspectives = [
+    "current",
+    "estimate",
+    "quote",
+    "confirmed",
+    "forecast",
+  ] as const;
+  const result = Object.fromEntries(
+    perspectives.map((p) => {
+      let amount = new Prisma.Decimal(0),
+        unknown = 0;
+      for (const line of lines) {
+        const cycle = data.cycles.find(
+          (c) => c.id === line.renewalBasis!.cycleId,
+        )!;
+        const entered =
+          p === "forecast"
+            ? line.amount
+            : p === "current"
+              ? cycle.currentAnnualCost
+              : p === "estimate"
+                ? cycle.estimatedCost
+                : p === "quote"
+                  ? cycle.quotedCost
+                  : cycle.confirmedCost;
+        const annual = annualCost(
+          { ...line, amount: entered },
+          scenario,
+          scenario.startYear,
+          methods,
+        );
+        if (annual.amount === null) unknown++;
+        else amount = amount.plus(annual.amount);
+      }
+      return [p, { amount: amount.toFixed(2), unknown }];
+    }),
+  ) as Record<
+    (typeof perspectives)[number],
+    { amount: string; unknown: number }
+  >;
+  return {
+    ...result,
+    change:
+      result.current.unknown || result.forecast.unknown
+        ? null
+        : new Prisma.Decimal(result.forecast.amount)
+            .minus(result.current.amount)
+            .toFixed(2),
   };
 }

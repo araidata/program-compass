@@ -1,3 +1,7 @@
+import {
+  validateRenewalCoverage,
+  renewalProductInput,
+} from "@/lib/domain/renewals";
 import { MAX_LEVEL } from "@/lib/domain/maturity";
 import { jobGradeInput } from "@/lib/domain/compensation";
 import type { Prisma } from "@/generated/prisma/client";
@@ -131,6 +135,34 @@ export async function validateRestoredData(
     )
       throw new ExchangeError(400, "Dated assignments exceed position FTE");
   const finance = await loadFinance(tx);
+  if (finance.renewals) {
+    validateRenewalCoverage(finance.renewals);
+    for (const { id, revision, ...values } of finance.renewals.products ?? []) {
+      void id;
+      void revision;
+      renewalProductInput.parse(values);
+    }
+    for (const o of finance.renewals.obligations) {
+      if (["additional", "resource-recurring"].includes(o.coverage)) continue;
+      const t = planning.rows.find(
+        (t) => t.kind === "technology" && t.id === o.technologyId,
+      );
+      if (
+        (t?.values.state !== "existing" && t?.values.selectedOption) ||
+        finance.rows.some(
+          (r) =>
+            r.kind === "cost" &&
+            r.values.technologyId === o.technologyId &&
+            r.values.component === "resource-recurring" &&
+            r.values.active,
+        )
+      )
+        throw new ExchangeError(
+          400,
+          "Split renewal cannot replace an aggregate technology estimate",
+        );
+    }
+  }
   for (const r of finance.rows) {
     financeSchemas[r.kind].parse(r.values);
     if (

@@ -8,6 +8,7 @@ test("every business workspace is directly reachable and nested routes select th
     "/workforce/planning",
     "/roadmap/plan",
     "/reports/data",
+    "/renewals",
   ]) {
     assert.ok(navigation.some((item) => item.href === path));
     assert.equal(findNavItem(path)?.href, path);
