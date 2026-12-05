@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -574,6 +575,12 @@ export function CapabilityWorkspace({
           </>
         ) : null}
         <div className="ml-auto flex items-center gap-3">
+          <Link
+            href="/reports/data#spreadsheets"
+            className="inline-flex h-8 items-center rounded-md border bg-card px-3 text-dense font-medium hover:bg-muted"
+          >
+            Excel import / templates
+          </Link>
           <SaveIndicator
             state={save.state}
             message={

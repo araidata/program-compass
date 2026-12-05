@@ -392,6 +392,52 @@
   background-color: var(--track);
 }
 
+/* Roadmap bars: commitment is a fill, never a word. --lane is the pillar colour. */
+@utility roadmap-funded {
+  background-color: var(--lane);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--lane) 70%, black),
+    0 1px 2px color-mix(in oklch, var(--lane) 30%, transparent);
+}
+[data-theme="dark"] .roadmap-funded {
+  color: #0b1020;
+}
+@utility roadmap-proposed {
+  background-color: color-mix(in oklch, var(--lane) 17%, var(--card));
+  color: color-mix(in oklch, var(--lane) 45%, var(--foreground));
+  box-shadow:
+    inset 3px 0 0 var(--lane),
+    inset 0 0 0 1px color-mix(in oklch, var(--lane) 38%, transparent);
+}
+@utility roadmap-tentative {
+  background-color: var(--card);
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklch, var(--lane) 18%, transparent) 0 1.5px,
+    transparent 1.5px 6px
+  );
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--lane) 45%, transparent);
+}
+@utility roadmap-complete {
+  background-color: color-mix(in oklch, var(--lane) 26%, var(--card));
+  color: var(--muted-foreground);
+}
+@utility roadmap-paused {
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+/* Directional planning years: a faint wash, not a heavier colour. */
+@utility directional-wash {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklch, var(--foreground) 3.5%, transparent) 0 1px,
+    transparent 1px 8px
+  );
+}
+
 .print-only {
   display: none;
 }

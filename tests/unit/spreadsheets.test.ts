@@ -1,0 +1,692 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import ExcelJS from "exceljs";
+import JSZip from "jszip";
+import { randomUUID } from "node:crypto";
+import {
+  compileSpreadsheet,
+  spreadsheetRecordId,
+  type SpreadsheetSnapshot,
+} from "../../src/lib/domain/spreadsheet-import";
+import {
+  SpreadsheetError,
+  spreadsheetFormat,
+  spreadsheetVersion,
+  workbookSheets,
+  type SpreadsheetInput,
+  type SpreadsheetRow,
+  type WorkbookKind,
+} from "../../src/lib/domain/spreadsheet-contract";
+import {
+  readSpreadsheet,
+  writeSpreadsheet,
+} from "../../src/lib/server/spreadsheet-workbook";
+import { newPlanningValues } from "../../src/lib/domain/planning-defaults";
+import { defaultMethodValues } from "../../src/lib/domain/methods";
+import type { PlanningRow } from "../../src/lib/domain/planning";
+const revision = "2026-12-04T12:00:00.000Z";
+const namespace = "12345678-1234-4234-a234-123456789abc";
+const snapshot = (): SpreadsheetSnapshot => ({
+  rows: [],
+  capabilities: [
+    { id: "cap-a", code: "GV.01", name: "Governance" },
+    { id: "cap-b", code: "GV.02", name: "Data Governance" },
+  ],
+  teams: [{ id: "team-a", name: "Security" }],
+  positions: [
+    { id: "pos-a", title: "Engineer", teamId: "team-a", status: "filled" },
+    { id: "pos-b", title: "Engineer", teamId: null, status: "proposed" },
+  ],
+  objectives: [{ id: "obj-a", title: "Improve capability maturity" }],
+  currency: "USD",
+});
+const row = (
+  sheet: string,
+  cells: SpreadsheetRow["cells"],
+  at = 6,
+): SpreadsheetRow => ({ sheet, row: at, cells });
+const input = (
+  rows: SpreadsheetRow[],
+  kind: WorkbookKind = "planning",
+): SpreadsheetInput => ({
+  format: spreadsheetFormat,
+  version: spreadsheetVersion,
+  namespace,
+  kind,
+  rows,
+});
+function saved(
+  kind: "issue" | "initiative" | "technology",
+  id: string,
+  patch: PlanningRow["values"] = {},
+): PlanningRow {
+  return {
+    id,
+    kind,
+    revision,
+    values: {
+      ...newPlanningValues(kind, defaultMethodValues, "2026-12-04"),
+      title: id,
+      ...patch,
+    },
+    ...(kind === "initiative" ? { uplifts: [], teamEfforts: [] } : {}),
+  };
+}
+function withSaved(
+  s: SpreadsheetSnapshot,
+  plan: ReturnType<typeof compileSpreadsheet>,
+) {
+  const rows = new Map(s.rows.map((r) => [r.id, r]));
+  plan.changes.forEach((c) => rows.set(c.id, { ...c.after, revision }));
+  return { ...s, rows: [...rows.values()] };
+}
+function assertInvalid(
+  fn: () => unknown,
+  text: RegExp,
+  sheet?: string,
+  at?: number,
+) {
+  assert.throws(
+    fn,
+    (e) =>
+      e instanceof SpreadsheetError &&
+      text.test(e.message) &&
+      (!sheet ||
+        e.issues.some((i) => i.sheet === sheet && (!at || i.row === at))),
+  );
+}
+async function editTemplate(
+  kind: WorkbookKind,
+  edit: (workbook: ExcelJS.Workbook) => void,
+) {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(
+    (await writeSpreadsheet(kind, snapshot())) as unknown as ExcelJS.Buffer,
+  );
+  edit(workbook);
+  return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
+test("templates have versioned metadata, typed headers and no importable examples", async () => {
+  for (const kind of ["planning", "technology"] as const) {
+    const bytes = await writeSpreadsheet(kind, snapshot());
+    const parsed = await readSpreadsheet(bytes);
+    assert.equal(parsed.kind, kind);
+    assert.equal(parsed.rows.length, 0);
+    assert.equal(compileSpreadsheet(parsed, snapshot()).changes.length, 0);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(bytes as unknown as ExcelJS.Buffer);
+    assert.equal(workbook.getWorksheet("Template")!.state, "veryHidden");
+    assert.ok(workbook.getWorksheet("Examples")!.rowCount > 6);
+    for (const name of Object.keys(workbookSheets(kind))) {
+      assert.ok(workbook.getWorksheet(name)!.autoFilter);
+      assert.equal(workbook.getWorksheet(name)!.views[0].state, "frozen");
+    }
+  }
+});
+
+test("multiple deficiencies and improvements share capability links without copying labor or costs", () => {
+  const data = input([
+    row("Record Links", {
+      action: "Add/Update",
+      kind: "Improvement",
+      record: "IMP-1",
+      relationship: "deficiency",
+      target: "DEF-1",
+    }),
+    row(
+      "Record Links",
+      {
+        action: "Add/Update",
+        kind: "Improvement",
+        record: "IMP-1",
+        relationship: "deficiency",
+        target: "DEF-2",
+      },
+      7,
+    ),
+    row("Deficiencies", { key: "DEF-1", title: "Backlog" }),
+    row("Deficiencies", { key: "DEF-2", title: "Ownership" }, 7),
+    row("Improvements", {
+      key: "IMP-1",
+      title: "Shared improvement",
+      oneTimeCost: 1000,
+    }),
+    row("Improvements", { key: "IMP-2", title: "Second improvement" }, 7),
+    row("Improvements", { key: "IMP-3", title: "Third improvement" }, 8),
+    ...["IMP-1", "IMP-2", "IMP-3"].map((record, i) =>
+      row(
+        "Capability Links",
+        {
+          action: "Add/Update",
+          kind: "Improvement",
+          record,
+          capability: "GV.01",
+          uplift: 0,
+          requiredForTarget: i !== 2,
+        },
+        6 + i,
+      ),
+    ),
+    row(
+      "Capability Links",
+      {
+        action: "Add/Update",
+        kind: "Improvement",
+        record: "IMP-1",
+        capability: "GV.02",
+        uplift: 2,
+        rationale: "Automated oversight",
+      },
+      9,
+    ),
+    row("Labor", {
+      action: "Add/Update",
+      record: "IMP-1",
+      teamId: "team-a",
+      positionId: "pos-a",
+      hours: 120,
+    }),
+  ]);
+  const plan = compileSpreadsheet(data, snapshot(), "2026-12-04");
+  assert.equal(plan.changes.length, 5);
+  const shared = plan.changes.find(
+    (c) => c.after.values.title === "Shared improvement",
+  )!.after;
+  assert.equal((shared.values.issueIds as string[]).length, 2);
+  assert.equal(shared.values.effortHours, 120);
+  assert.equal(shared.values.oneTimeCost, 1000);
+  assert.equal(shared.teamEfforts!.length, 1);
+  assert.equal(shared.uplifts!.length, 2);
+  const replay = compileSpreadsheet(data, withSaved(snapshot(), plan));
+  assert.equal(replay.changes.length, 0);
+  data.rows.find((r) => r.sheet === "Improvements")!.cells.title =
+    "Different content";
+  assertInvalid(
+    () => compileSpreadsheet(data, withSaved(snapshot(), plan)),
+    /already imported/,
+  );
+});
+
+test("exports round-trip all scalars, relationships, labor and selected products", async () => {
+  const s = snapshot();
+  const deficiency = saved("issue", "issue-a", {
+    capabilityIds: ["cap-a"],
+    initiativeIds: ["initiative-a"],
+    objectiveIds: ["obj-a"],
+    description: "Details",
+    consequence: "Delayed response",
+    ownerId: "pos-a",
+    dueDate: "2027-01-01",
+    risk: "High",
+  });
+  const improvement = saved("initiative", "initiative-a", {
+    capabilityIds: ["cap-a", "cap-b"],
+    issueIds: ["issue-a"],
+    objectiveIds: ["obj-a"],
+    positionIds: ["pos-a"],
+    technologyIds: ["tech-a"],
+    enhancementCapabilityIds: ["cap-b"],
+    description: "Deliver",
+    justification: "Invest",
+    outcomes: "Faster",
+    deferral: "Delay",
+    teamId: "team-a",
+    effortHours: 30,
+    oneTimeCost: 0,
+    recurringCost: 120,
+    recurringHoursPerMonth: -5,
+    startDate: "2027-01-01",
+    endDate: "2027-03-31",
+    targetPeriod: "Q1 2027",
+    ownerId: "pos-a",
+    priority: 5,
+    status: "planned",
+    investmentState: "approved",
+  });
+  improvement.uplifts = [
+    { capabilityId: "cap-a", uplift: 2, rationale: "Testing" },
+    { capabilityId: "cap-b", uplift: 0, rationale: "Later" },
+  ];
+  improvement.teamEfforts = [
+    {
+      teamId: "team-a",
+      positionId: "pos-a",
+      role: "Engineer",
+      hours: 30,
+      startDate: "2027-02-01",
+      endDate: null,
+      notes: "Design",
+    },
+  ];
+  const tech = saved("technology", "tech-a", {
+    title: "Platform",
+    vendor: "Vendor",
+    category: "IAM",
+    description: "Scope",
+    alternatives: "Compare",
+    decision: "acquisition",
+    deploymentState: "pilot",
+    deficiencyType: "process",
+    state: "proposed",
+    ownerId: "pos-a",
+    coveragePercent: 0,
+    utilizationPercent: 55.5,
+    startDate: "2027-02-01",
+    renewalDate: "2028-02-01",
+    retirementDate: "2030-01-01",
+    annualLicenseCost: 100,
+    annualOperatingCost: null,
+    implementationCost: 0,
+    capabilityIds: ["cap-a"],
+    responsibilityIds: ["resp-a"],
+    alternativeIds: ["tech-b"],
+    dependencyIds: ["tech-b"],
+    productOptions: [
+      { name: "A", oneTimeCost: 0, annualCost: 500, notes: "Selected" },
+      { name: "B", oneTimeCost: null, annualCost: 1000, notes: "Alternative" },
+    ],
+    selectedOption: "A",
+  });
+  s.rows = [
+    deficiency,
+    improvement,
+    tech,
+    saved("technology", "tech-b"),
+    {
+      id: "resp-a",
+      kind: "responsibility",
+      revision,
+      values: {
+        ...newPlanningValues(
+          "responsibility",
+          defaultMethodValues,
+          "2026-12-04",
+        ),
+        title: "Responsibility",
+        functionId: "team-a",
+      },
+    },
+  ];
+  for (const kind of ["planning", "technology"] as const) {
+    const parsed = await readSpreadsheet(await writeSpreadsheet(kind, s, true));
+    const plan = compileSpreadsheet(parsed, s);
+    assert.deepEqual(plan.changes, []);
+  }
+});
+
+test("blank cells preserve, explicit clear removes optional values, and zero remains known", () => {
+  const s = snapshot();
+  s.rows = [
+    saved("initiative", "imp-a", {
+      description: "Keep",
+      oneTimeCost: 50,
+      recurringCost: null,
+      effortHours: 40,
+    }),
+  ];
+  const plan = compileSpreadsheet(
+    input([
+      row("Improvements", {
+        id: "imp-a",
+        revision,
+        description: "",
+        oneTimeCost: 0,
+        effortHours: "[[CLEAR]]",
+      }),
+    ]),
+    s,
+  );
+  assert.equal(plan.changes[0].after.values.description, "Keep");
+  assert.equal(plan.changes[0].after.values.oneTimeCost, 0);
+  assert.equal(plan.changes[0].after.values.effortHours, null);
+  assert.equal(plan.changes[0].after.values.recurringCost, null);
+  assertInvalid(
+    () =>
+      compileSpreadsheet(
+        input([
+          row("Improvements", { id: "imp-a", revision, title: "[[CLEAR]]" }),
+        ]),
+        s,
+      ),
+    /cannot be cleared/,
+  );
+});
+
+test("omission preserves details while explicit removals clear final labor demand and products", () => {
+  const s = snapshot();
+  const imp = saved("initiative", "imp-a", {
+    effortHours: 30,
+    capabilityIds: ["cap-a"],
+  });
+  imp.teamEfforts = [
+    {
+      teamId: "team-a",
+      positionId: null,
+      role: "",
+      hours: 30,
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+  ];
+  s.rows = [imp];
+  assert.deepEqual(compileSpreadsheet(input([]), s).changes, []);
+  const plan = compileSpreadsheet(
+    input([
+      row("Labor", {
+        action: "Remove",
+        record: "imp-a",
+        revision,
+        teamId: "team-a",
+      }),
+    ]),
+    s,
+  );
+  assert.equal(plan.changes[0].after.values.effortHours, null);
+  assert.deepEqual(plan.changes[0].after.teamEfforts, []);
+  assert.deepEqual(plan.changes[0].after.values.capabilityIds, ["cap-a"]);
+  const tech = saved("technology", "tech-a", {
+    productOptions: [{ name: "A", oneTimeCost: 0, annualCost: 10, notes: "" }],
+    selectedOption: "A",
+  });
+  s.rows = [tech];
+  assertInvalid(
+    () =>
+      compileSpreadsheet(
+        input(
+          [
+            row("Product Options", {
+              action: "Remove",
+              record: "tech-a",
+              revision,
+              name: "A",
+            }),
+          ],
+          "technology",
+        ),
+        s,
+      ),
+    /Selected product/,
+  );
+  const removed = compileSpreadsheet(
+    input(
+      [
+        row("Technologies", {
+          id: "tech-a",
+          revision,
+          selectedOption: "[[CLEAR]]",
+        }),
+        row("Product Options", {
+          action: "Remove",
+          record: "tech-a",
+          name: "A",
+        }),
+      ],
+      "technology",
+    ),
+    s,
+  );
+  assert.deepEqual(removed.changes[0].after.values.productOptions, []);
+});
+
+test("stale revisions, duplicate keys, missing references and cycles fail with source coordinates", () => {
+  const s = snapshot();
+  s.rows = [saved("issue", "issue-a")];
+  assertInvalid(
+    () =>
+      compileSpreadsheet(
+        input([
+          row(
+            "Deficiencies",
+            { id: "issue-a", revision: "old", title: "Edit" },
+            9,
+          ),
+        ]),
+        s,
+      ),
+    /stale revision/,
+    "Deficiencies",
+    9,
+  );
+  assertInvalid(
+    () =>
+      compileSpreadsheet(
+        input([
+          row("Deficiencies", { key: "D", title: "One" }),
+          row("Deficiencies", { key: "D", title: "Two" }, 7),
+        ]),
+        snapshot(),
+      ),
+    /unique key/,
+    "Deficiencies",
+    7,
+  );
+  assertInvalid(
+    () =>
+      compileSpreadsheet(
+        input([
+          row("Improvements", { key: "I", title: "One" }),
+          row(
+            "Record Links",
+            {
+              action: "Add/Update",
+              kind: "Improvement",
+              record: "I",
+              relationship: "technology",
+              target: "missing",
+            },
+            10,
+          ),
+        ]),
+        snapshot(),
+      ),
+    /Unknown technology/,
+    "Record Links",
+    10,
+  );
+  const cycle = input([
+    row("Improvements", { key: "A", title: "One" }),
+    row("Improvements", { key: "B", title: "Two" }, 7),
+    ...[
+      ["A", "B"],
+      ["B", "A"],
+    ].map(([record, target], i) =>
+      row(
+        "Record Links",
+        {
+          action: "Add/Update",
+          kind: "Improvement",
+          record,
+          relationship: "dependency",
+          target,
+        },
+        6 + i,
+      ),
+    ),
+  ]);
+  assertInvalid(() => compileSpreadsheet(cycle, snapshot()), /cycle/);
+  const badLabor = input([
+    row("Improvements", { key: "I", title: "One" }),
+    row("Labor", {
+      action: "Add/Update",
+      record: "I",
+      teamId: "team-a",
+      positionId: "pos-b",
+      hours: 2,
+    }),
+  ]);
+  assertInvalid(
+    () => compileSpreadsheet(badLabor, snapshot()),
+    /Position must belong/,
+  );
+});
+
+test("typed workbook reader rejects formulas, changed headers, versions, bad files and populated extra columns", async () => {
+  await assert.rejects(readSpreadsheet(Buffer.from("x")), SpreadsheetError);
+  for (const mutate of [
+    (w: ExcelJS.Workbook) => {
+      w.getWorksheet("Improvements")!.getCell("E6").value = {
+        formula: '"Bad"',
+        result: "Bad",
+      };
+    },
+    (w: ExcelJS.Workbook) => {
+      w.getWorksheet("Improvements")!.getCell("B5").value = "Changed";
+    },
+    (w: ExcelJS.Workbook) => {
+      w.getWorksheet("Template")!.getCell("B2").value = 999;
+    },
+    (w: ExcelJS.Workbook) => {
+      w.getWorksheet("Improvements")!.getCell("AZ6").value = "Extra";
+    },
+  ])
+    await assert.rejects(
+      readSpreadsheet(await editTemplate("planning", mutate)),
+      SpreadsheetError,
+    );
+  const bytes = await editTemplate("planning", (w) => {
+    const sheet = w.getWorksheet("Improvements")!;
+    const columns = workbookSheets("planning").Improvements;
+    const put = (key: string, v: ExcelJS.CellValue) => {
+      sheet.getCell(6, columns.findIndex((c) => c.key === key) + 2).value = v;
+    };
+    put("key", "I");
+    put("title", "Typed");
+    put("startDate", new Date("2027-01-01T00:00:00Z"));
+    put("oneTimeCost", 0);
+    sheet.getCell(
+      6,
+      columns.findIndex((c) => c.key === "startDate") + 2,
+    ).numFmt = "yyyy-mm-dd";
+  });
+  const parsed = await readSpreadsheet(bytes);
+  assert.equal(parsed.rows[0].cells.startDate, "2027-01-01");
+  assert.equal(parsed.rows[0].cells.oneTimeCost, 0);
+});
+
+test("namespace identities are deterministic, distinct across workbooks and reject bad namespaces", () => {
+  assert.equal(
+    spreadsheetRecordId(namespace, "initiative", "I"),
+    spreadsheetRecordId(namespace, "initiative", "I"),
+  );
+  assert.notEqual(
+    spreadsheetRecordId(namespace, "initiative", "I"),
+    spreadsheetRecordId(randomUUID(), "initiative", "I"),
+  );
+  assertInvalid(
+    () => compileSpreadsheet({ ...input([]), namespace: "bad" }, snapshot()),
+    /Unsupported template/,
+  );
+  assertInvalid(
+    () =>
+      compileSpreadsheet(
+        input(Array.from({ length: 20001 }, () => row("Improvements", {}))),
+        snapshot(),
+      ),
+    /20,000/,
+  );
+});
+
+test("invalid worksheet, record type and relationship names return validation errors", async () => {
+  const malformed = await editTemplate("planning", (w) => {
+    w.addWorksheet("constructor").getCell("B6").value = "Unexpected";
+  });
+  await assert.rejects(readSpreadsheet(malformed), SpreadsheetError);
+  for (const patch of [
+    { kind: "constructor" },
+    { relationship: "__proto__" },
+  ]) {
+    assertInvalid(
+      () =>
+        compileSpreadsheet(
+          input([
+            row("Improvements", { key: "I", title: "Improvement" }),
+            row("Record Links", {
+              action: "Add/Update",
+              kind: "Improvement",
+              record: "I",
+              relationship: "dependency",
+              target: "I",
+              ...patch,
+            }),
+          ]),
+          snapshot(),
+        ),
+      /Record type|Relationship/,
+    );
+  }
+});
+
+test("edited-workbook annotation paths do not block typed cell import or formula rejection", async () => {
+  const original = await editTemplate("planning", (w) => {
+    w.getWorksheet("Improvements")!.getCell("B6").value = "IMP-1";
+    w.getWorksheet("Improvements")!.getCell("E6").value = "Preserve this title";
+  });
+  const archive = await JSZip.loadAsync(original);
+  for (const entry of archive.file(/^xl\/worksheets\/_rels\/[^/]+\.rels$/)) {
+    const xml = await entry.async("string");
+    archive.file(
+      entry.name,
+      xml
+        .replaceAll(
+          /Target="\.\.\/comments(\d+)\.xml"/g,
+          'Target="/xl/comments/comment$1.xml"',
+        )
+        .replaceAll(
+          /Target="\.\.\/drawings\/vmlDrawing(\d+)\.vml"/g,
+          'Target="/xl/drawings/commentsDrawing$1.vml"',
+        ),
+    );
+  }
+  for (const entry of archive.file(/^xl\/comments\d+\.xml$/)) {
+    const target = entry.name.replace(
+      /comments(\d+)\.xml$/,
+      "comments/comment$1.xml",
+    );
+    archive.file(target, await entry.async("nodebuffer"));
+    archive.remove(entry.name);
+  }
+  const edited = await archive.generateAsync({ type: "nodebuffer" });
+  const parsed = await readSpreadsheet(edited);
+  assert.equal(parsed.rows[0].cells.title, "Preserve this title");
+  assert.equal(parsed.rows[0].cells.key, "IMP-1");
+  const w = new ExcelJS.Workbook();
+  await w.xlsx.load(original as unknown as ExcelJS.Buffer);
+  w.getWorksheet("Improvements")!.getCell("E6").value = {
+    formula: '"Bad"',
+    result: "Bad",
+  };
+  await assert.rejects(
+    readSpreadsheet(Buffer.from(await w.xlsx.writeBuffer())),
+    SpreadsheetError,
+  );
+});
+
+test("replaying product options ignores JSONB property order while preserving every value", () => {
+  const data = input(
+    [
+      row("Technologies", { key: "TECH", title: "Platform" }),
+      row("Product Options", {
+        action: "Add/Update",
+        record: "TECH",
+        name: "Candidate",
+        oneTimeCost: 0,
+        annualCost: 200,
+        notes: "Retain this note",
+      }),
+    ],
+    "technology",
+  );
+  const plan = compileSpreadsheet(data, snapshot());
+  const current = withSaved(snapshot(), plan);
+  current.rows[0].values.productOptions = [
+    {
+      notes: "Retain this note",
+      annualCost: 200,
+      oneTimeCost: 0,
+      name: "Candidate",
+    },
+  ];
+  assert.deepEqual(compileSpreadsheet(data, current).changes, []);
+});

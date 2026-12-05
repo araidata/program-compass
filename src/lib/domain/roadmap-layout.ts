@@ -1,0 +1,99 @@
+import { pillars, type PillarId } from "@/lib/pillars";
+
+/**
+ * Pure layout rules for the executive roadmap: which pillar lane an
+ * improvement belongs to, how bars pack into tracks, and how status is
+ * expressed as a fill rather than a word.
+ */
+
+/** Leading clause of an improvement title, for use on a bar. */
+export function shortTitle(title: string) {
+  const lead = title
+    .split(";")[0]
+    .trim()
+    .replace(/[.,:]+$/, "");
+  return lead || title.trim();
+}
+
+/**
+ * Lane for an improvement: the pillar most of its linked capabilities belong
+ * to. Ties go to the pillar of the first linked capability; no pillar is null.
+ */
+export function pillarOf(
+  capabilityIds: string[],
+  capabilities: { id: string; pillars: string[] }[],
+): PillarId | null {
+  const byId = new Map(capabilities.map((c) => [c.id, c.pillars]));
+  const counts = new Map<PillarId, number>();
+  const valid = (p: string): p is PillarId => pillars.some((x) => x.id === p);
+  for (const id of capabilityIds)
+    for (const p of byId.get(id) ?? [])
+      if (valid(p)) counts.set(p, (counts.get(p) ?? 0) + 1);
+  if (!counts.size) return null;
+  const best = Math.max(...counts.values());
+  const first = capabilityIds
+    .flatMap((id) => byId.get(id) ?? [])
+    .find((p): p is PillarId => valid(p) && counts.get(p) === best);
+  return first ?? null;
+}
+
+/**
+ * Greedy interval packing: each item goes on the first track whose last item
+ * ends (plus `gap`) at or before it starts. Order is by start, then longer
+ * first, so the result is stable for equal inputs.
+ */
+export function packLanes<T>(
+  items: { item: T; start: number; end: number }[],
+  gap = 0,
+): { item: T; start: number; end: number; track: number }[] {
+  const sorted = [...items].sort(
+    (a, b) => a.start - b.start || b.end - b.start - (a.end - a.start),
+  );
+  const trackEnds: number[] = [];
+  return sorted.map((entry) => {
+    let track = trackEnds.findIndex((end) => end + gap <= entry.start);
+    if (track === -1) {
+      track = trackEnds.length;
+      trackEnds.push(entry.end);
+    } else trackEnds[track] = entry.end;
+    return { ...entry, track };
+  });
+}
+
+/** How committed an improvement is, shown as the bar's fill. */
+export type RoadmapFill =
+  "funded" | "proposed" | "tentative" | "complete" | "paused";
+
+export const fillLabels: Record<RoadmapFill, string> = {
+  funded: "Funded",
+  proposed: "Proposed",
+  tentative: "Timing not committed",
+  complete: "Complete",
+  paused: "Blocked or deferred",
+};
+
+export function roadmapFill(
+  status: unknown,
+  investmentState: unknown,
+  basis: string,
+): RoadmapFill {
+  if (status === "completed") return "complete";
+  if (status === "blocked" || status === "deferred" || status === "cancelled")
+    return "paused";
+  if (basis !== "Committed") return "tentative";
+  if (
+    investmentState === "approved" ||
+    status === "planned" ||
+    status === "in-progress"
+  )
+    return "funded";
+  return "proposed";
+}
+
+/** Compact hour figure for headline tiles: 840 → "840", 58 200 → "58.2k". */
+export function compactNumber(value: number) {
+  if (Math.abs(value) < 1000) return Math.round(value).toLocaleString("en-US");
+  if (Math.abs(value) < 1_000_000)
+    return `${(value / 1000).toFixed(value < 10_000 ? 1 : 0).replace(/\.0$/, "")}k`;
+  return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+}

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { SpreadsheetExchange } from "./spreadsheet-exchange";
 import type { ImportChange } from "@/lib/server/exchange-core";
 type Preview = {
   id: string;
@@ -110,6 +111,7 @@ export function DataExchangeWorkspace({ canAdmin }: { canAdmin: boolean }) {
   }
   return (
     <div className="grid max-w-5xl gap-6">
+      <SpreadsheetExchange canAdmin={canAdmin} />
       <section className="rounded-lg border bg-card p-5">
         <h2 className="text-section">Relational JSON export</h2>
         <p className="mt-1 max-w-[72ch] text-dense text-muted-foreground">

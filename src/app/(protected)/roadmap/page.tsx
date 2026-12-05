@@ -10,7 +10,7 @@ export default async function Page({
     <PlanningModule
       searchParams={searchParams}
       title="Roadmap"
-      description="Every improvement across capabilities: desired and forecast timing, resource requirements and expected capability improvement, without changing observed maturity."
+      description="Planned capability improvements across the five-year horizon."
       kinds={["initiative"]}
       actions={
         <ScopedLink

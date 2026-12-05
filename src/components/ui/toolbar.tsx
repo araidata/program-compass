@@ -108,7 +108,7 @@ export function SearchField({
   className?: string;
 }) {
   return (
-    <label className={cn("relative", className)}>
+    <label className={cn("relative w-60", className)}>
       <span className="sr-only">{label}</span>
       <Search
         aria-hidden="true"
@@ -119,7 +119,7 @@ export function SearchField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder ?? label}
-        className="h-8 w-60 rounded-md border border-input bg-card pr-2 pl-8 text-dense outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+        className="h-8 w-full rounded-md border border-input bg-card pr-2 pl-8 text-dense outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
       />
     </label>
   );
@@ -131,12 +131,14 @@ export function FilterSelect({
   onChange,
   children,
   className,
+  selectClassName,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   children: React.ReactNode;
   className?: string;
+  selectClassName?: string;
 }) {
   return (
     <label className={cn("flex items-center", className)}>
@@ -148,6 +150,7 @@ export function FilterSelect({
         className={cn(
           "h-8 max-w-56 rounded-md border bg-card px-2 text-dense text-foreground",
           value ? "border-primary/40 bg-selected" : "border-input",
+          selectClassName,
         )}
       >
         {children}

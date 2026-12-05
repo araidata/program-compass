@@ -216,213 +216,237 @@ export async function savePlanning(
   revision?: string,
   teamEfforts?: TeamEffort[],
 ) {
+  return db().$transaction(
+    (tx) =>
+      savePlanningInTransaction(
+        tx,
+        actorId,
+        kind,
+        id,
+        input,
+        revision,
+        teamEfforts,
+      ),
+    { timeout: 30_000, maxWait: 10_000 },
+  );
+}
+
+/** Shared by inline edits and atomic spreadsheet batches. Caller owns the transaction. */
+export async function savePlanningInTransaction(
+  tx: Prisma.TransactionClient,
+  actorId: string | null,
+  kind: PlanningKind,
+  id: string | null,
+  input: unknown,
+  revision?: string,
+  teamEfforts?: TeamEffort[],
+  options: {
+    createId?: string;
+    validatedBatch?: boolean;
+    audit?: boolean;
+    uplifts?: PlanningRow["uplifts"];
+  } = {},
+) {
   const values = planningSchemas[kind].parse(input) as Record<
     string,
     FieldValue
   >;
-  return db().$transaction(
-    async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
-      const target = store(tx, models[kind]);
-      const before = id
-        ? await target.findUnique({ where: { id }, include: include(kind) })
-        : null;
-      if (id && !before) throw new HttpError(404, "Planning record not found");
-      if (before && revision !== before.updatedAt.toISOString())
-        throw new HttpError(409, "Record changed. Reload before saving.");
-      const recordId = id ?? randomUUID();
-      if (kind === "technology") {
-        if ((values.alternativeIds as string[] | undefined)?.includes(recordId))
-          throw new HttpError(
-            400,
-            "A technology cannot be its own alternative",
-          );
-        if (
-          typeof values.startDate === "string" &&
-          typeof values.retirementDate === "string" &&
-          values.retirementDate < values.startDate
-        )
-          throw new HttpError(400, "Retirement cannot precede deployment");
-      }
-      const data: Record<string, unknown> = {};
-      if (
-        values.ownerId &&
-        !(await tx.position.findUnique({
-          where: { id: String(values.ownerId) },
-        }))
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
+  const target = store(tx, models[kind]);
+  const before = id
+    ? await target.findUnique({ where: { id }, include: include(kind) })
+    : null;
+  if (id && !before) throw new HttpError(404, "Planning record not found");
+  if (before && revision !== before.updatedAt.toISOString())
+    throw new HttpError(409, "Record changed. Reload before saving.");
+  const recordId = id ?? options.createId ?? randomUUID();
+  if (kind === "technology") {
+    if ((values.alternativeIds as string[] | undefined)?.includes(recordId))
+      throw new HttpError(400, "A technology cannot be its own alternative");
+    if (
+      typeof values.startDate === "string" &&
+      typeof values.retirementDate === "string" &&
+      values.retirementDate < values.startDate
+    )
+      throw new HttpError(400, "Retirement cannot precede deployment");
+  }
+  const data: Record<string, unknown> = {};
+  if (
+    values.ownerId &&
+    !(await tx.position.findUnique({
+      where: { id: String(values.ownerId) },
+    }))
+  )
+    throw new HttpError(400, "Owner not found");
+  if (
+    values.functionId &&
+    !(await tx.organizationalFunction.findUnique({
+      where: { id: String(values.functionId) },
+    }))
+  )
+    throw new HttpError(400, "Team not found");
+  if (
+    kind === "initiative" &&
+    values.teamId &&
+    !(await tx.organizationalFunction.findUnique({
+      where: { id: String(values.teamId) },
+    }))
+  )
+    throw new HttpError(400, "Responsible team not found");
+  for (const [key, value] of Object.entries(values)) {
+    const r = relations[kind][key];
+    if (r) {
+      const keys = value as string[];
+      const found = await store(tx, r.model).findMany({
+        where: { id: { in: keys } },
+        select: { id: true },
+      });
+      if (found.length !== keys.length)
+        throw new HttpError(400, `Invalid relationship: ${key}`);
+      data[r.relation] = {
+        [id ? "set" : "connect"]: keys.map((id) => ({ id })),
+      };
+    } else if (
+      (key === "capabilityIds" || key === "enhancementCapabilityIds") &&
+      kind === "initiative"
+    )
+      continue;
+    else
+      data[key] =
+        key.endsWith("Date") && typeof value === "string"
+          ? new Date(`${value}T00:00:00Z`)
+          : value;
+  }
+  if (values.dependencyIds && !options.validatedBatch) {
+    const existing = await target.findMany({
+      include: { dependencies: { select: { id: true } } },
+    });
+    if (
+      dependencyCycle(
+        existing.map((r) => ({
+          id: r.id,
+          dependencies: (r.dependencies as { id: string }[]).map((v) => v.id),
+        })),
+        recordId,
+        values.dependencyIds as string[],
       )
-        throw new HttpError(400, "Owner not found");
+    )
+      throw new HttpError(400, "Dependencies cannot contain a cycle");
+  }
+  const record = id
+    ? await target.update({ where: { id }, data })
+    : await target.create({ data: { ...data, id: recordId } });
+  if (kind === "initiative") {
+    const ids = values.capabilityIds as string[];
+    const enhancements = new Set(
+      (values.enhancementCapabilityIds as string[] | undefined) ?? [],
+    );
+    if (
+      (await tx.capability.count({ where: { id: { in: ids } } })) !== ids.length
+    )
+      throw new HttpError(400, "Capability not found");
+    const old = await tx.initiativeCapability.findMany({
+      where: { initiativeId: recordId },
+    });
+    await tx.initiativeCapability.deleteMany({
+      where: { initiativeId: recordId },
+    });
+    await tx.initiativeCapability.createMany({
+      data: ids.map((capabilityId) => {
+        const prior = old.find((v) => v.capabilityId === capabilityId);
+        return {
+          initiativeId: recordId,
+          capabilityId,
+          uplift:
+            options.uplifts?.find((u) => u.capabilityId === capabilityId)
+              ?.uplift ??
+            prior?.uplift ??
+            0,
+          rationale:
+            options.uplifts?.find((u) => u.capabilityId === capabilityId)
+              ?.rationale ??
+            prior?.rationale ??
+            String(values.justification),
+          requiredForTarget: !enhancements.has(capabilityId),
+        };
+      }),
+    });
+    if (teamEfforts) {
+      const teamIds = [...new Set(teamEfforts.map((e) => e.teamId))];
       if (
-        values.functionId &&
-        !(await tx.organizationalFunction.findUnique({
-          where: { id: String(values.functionId) },
-        }))
+        (await tx.organizationalFunction.count({
+          where: { id: { in: teamIds } },
+        })) !== teamIds.length
       )
         throw new HttpError(400, "Team not found");
-      if (
-        kind === "initiative" &&
-        values.teamId &&
-        !(await tx.organizationalFunction.findUnique({
-          where: { id: String(values.teamId) },
-        }))
-      )
-        throw new HttpError(400, "Responsible team not found");
-      for (const [key, value] of Object.entries(values)) {
-        const r = relations[kind][key];
-        if (r) {
-          const keys = value as string[];
-          const found = await store(tx, r.model).findMany({
-            where: { id: { in: keys } },
-            select: { id: true },
-          });
-          if (found.length !== keys.length)
-            throw new HttpError(400, `Invalid relationship: ${key}`);
-          data[r.relation] = {
-            [id ? "set" : "connect"]: keys.map((id) => ({ id })),
-          };
-        } else if (
-          (key === "capabilityIds" || key === "enhancementCapabilityIds") &&
-          kind === "initiative"
-        )
-          continue;
-        else
-          data[key] =
-            key.endsWith("Date") && typeof value === "string"
-              ? new Date(`${value}T00:00:00Z`)
-              : value;
-      }
-      if (values.dependencyIds) {
-        const existing = await target.findMany({
-          include: { dependencies: { select: { id: true } } },
-        });
-        if (
-          dependencyCycle(
-            existing.map((r) => ({
-              id: r.id,
-              dependencies: (r.dependencies as { id: string }[]).map(
-                (v) => v.id,
-              ),
-            })),
-            recordId,
-            values.dependencyIds as string[],
-          )
-        )
-          throw new HttpError(400, "Dependencies cannot contain a cycle");
-      }
-      const record = id
-        ? await target.update({ where: { id }, data })
-        : await target.create({ data: { ...data, id: recordId } });
-      if (kind === "initiative") {
-        const ids = values.capabilityIds as string[];
-        const enhancements = new Set(
-          (values.enhancementCapabilityIds as string[] | undefined) ?? [],
-        );
-        if (
-          (await tx.capability.count({ where: { id: { in: ids } } })) !==
-          ids.length
-        )
-          throw new HttpError(400, "Capability not found");
-        const old = await tx.initiativeCapability.findMany({
-          where: { initiativeId: recordId },
-        });
-        await tx.initiativeCapability.deleteMany({
-          where: { initiativeId: recordId },
-        });
-        await tx.initiativeCapability.createMany({
-          data: ids.map((capabilityId) => {
-            const prior = old.find((v) => v.capabilityId === capabilityId);
-            return {
-              initiativeId: recordId,
-              capabilityId,
-              uplift: prior?.uplift ?? 0,
-              rationale: prior?.rationale ?? String(values.justification),
-              requiredForTarget: !enhancements.has(capabilityId),
-            };
-          }),
-        });
-        if (teamEfforts) {
-          const teamIds = [...new Set(teamEfforts.map((e) => e.teamId))];
-          if (
-            (await tx.organizationalFunction.count({
-              where: { id: { in: teamIds } },
-            })) !== teamIds.length
-          )
-            throw new HttpError(400, "Team not found");
-          const positions = await tx.position.findMany({
-            where: {
-              id: {
-                in: teamEfforts.flatMap((e) =>
-                  e.positionId ? [e.positionId] : [],
-                ),
-              },
-            },
-          });
-          for (const e of teamEfforts)
-            if (
-              e.positionId &&
-              !positions.some(
-                (p) =>
-                  p.id === e.positionId &&
-                  p.teamId === e.teamId &&
-                  p.status !== "eliminated",
-              )
-            )
-              throw new HttpError(
-                400,
-                "Labor position must belong to its team",
-              );
-          await tx.initiativeTeamEffort.deleteMany({
-            where: { initiativeId: recordId },
-          });
-          await tx.initiativeTeamEffort.createMany({
-            data: teamEfforts.map((e) => ({
-              initiativeId: recordId,
-              teamId: e.teamId,
-              positionId: e.positionId,
-              role: positions.find((p) => p.id === e.positionId)?.title ?? "",
-              hours: e.hours,
-              notes: e.notes,
-              startDate: e.startDate
-                ? new Date(`${e.startDate}T00:00:00Z`)
-                : null,
-              endDate: e.endDate ? new Date(`${e.endDate}T00:00:00Z`) : null,
-            })),
-          });
-          if (
-            teamEfforts.length === 0 &&
-            ((before?.teamEfforts as unknown[] | undefined)?.length ?? 0) > 0
-          )
-            await tx.initiative.update({
-              where: { id: recordId },
-              data: { effortHours: null },
-            });
-          // The initiative's total stays in step with its team estimates.
-          if (teamEfforts.length)
-            await tx.initiative.update({
-              where: { id: recordId },
-              data: {
-                effortHours: teamEfforts.reduce((s, e) => s + e.hours, 0),
-              },
-            });
-        }
-      }
-      await tx.changeEvent.create({
-        data: {
-          actorId,
-          entityType: models[kind],
-          entityId: recordId,
-          action: `${kind}.${id ? "updated" : "created"}`,
-          details: {
-            before: before ? view(kind, before).values : null,
-            after: values,
-            ...(teamEfforts ? { teamEfforts } : {}),
-          } as Prisma.InputJsonObject,
+      const positions = await tx.position.findMany({
+        where: {
+          id: {
+            in: teamEfforts.flatMap((e) =>
+              e.positionId ? [e.positionId] : [],
+            ),
+          },
         },
       });
-      return { id: record.id };
-    },
-    { timeout: 30_000, maxWait: 10_000 },
-  );
+      for (const e of teamEfforts)
+        if (
+          e.positionId &&
+          !positions.some(
+            (p) =>
+              p.id === e.positionId &&
+              p.teamId === e.teamId &&
+              p.status !== "eliminated",
+          )
+        )
+          throw new HttpError(400, "Labor position must belong to its team");
+      await tx.initiativeTeamEffort.deleteMany({
+        where: { initiativeId: recordId },
+      });
+      await tx.initiativeTeamEffort.createMany({
+        data: teamEfforts.map((e) => ({
+          initiativeId: recordId,
+          teamId: e.teamId,
+          positionId: e.positionId,
+          role: positions.find((p) => p.id === e.positionId)?.title ?? "",
+          hours: e.hours,
+          notes: e.notes,
+          startDate: e.startDate ? new Date(`${e.startDate}T00:00:00Z`) : null,
+          endDate: e.endDate ? new Date(`${e.endDate}T00:00:00Z`) : null,
+        })),
+      });
+      if (
+        teamEfforts.length === 0 &&
+        ((before?.teamEfforts as unknown[] | undefined)?.length ?? 0) > 0
+      )
+        await tx.initiative.update({
+          where: { id: recordId },
+          data: { effortHours: null },
+        });
+      // The initiative's total stays in step with its team estimates.
+      if (teamEfforts.length)
+        await tx.initiative.update({
+          where: { id: recordId },
+          data: {
+            effortHours: teamEfforts.reduce((s, e) => s + e.hours, 0),
+          },
+        });
+    }
+  }
+  if (options.audit !== false)
+    await tx.changeEvent.create({
+      data: {
+        actorId,
+        entityType: models[kind],
+        entityId: recordId,
+        action: `${kind}.${id ? "updated" : "created"}`,
+        details: {
+          before: before ? view(kind, before).values : null,
+          after: values,
+          ...(teamEfforts ? { teamEfforts } : {}),
+        } as Prisma.InputJsonObject,
+      },
+    });
+  return { id: record.id };
 }
 export async function deletePlanning(
   actorId: string | null,

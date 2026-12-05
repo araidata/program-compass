@@ -1,5 +1,25 @@
 # Decision log
 
+## 2026-12-04 — Executive Roadmap presentation
+
+The owner identified the Roadmap timeline as the primary leadership visual and asked for a cleaner, more professional page without per-row text or status words on bars. The owner selected improvement names on bars and capability-pillar swimlanes. Commitment is encoded as bar fill using existing pillar tokens; detail moves to hover cards and the existing editor. Admin metrics (unassigned, undated, overdue) move into a Data quality control so the header carries portfolio figures.
+
+Gap coverage adds a display-only "if all proposed work is approved" projection beside the configured approved-plan projection, so leadership sees what approval would close. It reuses `projectedLevel` with approval and proposed status relaxed and stores nothing. Lane assignment uses the majority pillar of linked capabilities (ties to the first). Layout rules are pure and unit tested in `roadmap-layout.ts`. Dependency connectors and milestone markers were deferred: current records have no dependencies or recorded uplift.
+
+## 2026-12-04 — Reviewed workbook import into both live environments
+
+The owner supplied Technology Reviewed-2 and Planning Updated-2 and explicitly selected Development first, then Production. Import the data areas only; workbook instructions/comments are content, not authorization. Preserve existing capability assessments, configuration, workforce, funding and login records. Map the supplied Development team IDs to uniquely matching existing Production team names; create no workforce records. Normalize each entered desired-period range to its ending quarter, retain the full range in the description, and preserve all start/end dates. Product options remain unselected unless explicitly selected in the file.
+
+Native rehearsal of 174 new records exposed the network cost of serial editor saves. Use bulk parent/detail inserts and allowlisted, parameterized implicit joins for validated new-only batches under the existing locks and transaction. Retain revision-aware editor persistence for mixed batches. Read-back must reconcile every value/relationship, protected tables and login rows before commit; replay must be a no-op. PostgreSQL JSONB object-property reordering is semantically irrelevant and must not trigger a false replay conflict. Excel annotation packaging is also irrelevant to typed cell import; ignore comment/VML relationships in memory without changing authored cells or files. Add focused regression coverage for these behaviors.
+
+## 2026-12-04 — Excel entry for connected capability and technology planning
+
+Strategic objective: translate capability gaps into connected improvement and technology plans. Planning decisions: priorities, responsible positions/teams, labor, delivery timing and technology investments. The owner selected reusable in-app Excel upload, additions and updates, full Technology detail, and blank-preserves-existing semantics. Separate budgets, financial cost records and scenario membership remain outside these workbooks.
+
+Use separate record/link/labor/product tabs so shared work never multiplies demand or costs. Existing IDs and revisions are retained; new keys derive deterministic IDs within a template namespace. Explicit `[[CLEAR]]` and Remove actions distinguish removal from incomplete input. Reuse current domain validation, transaction-scoped planning saves, upload/preview storage, locks and business hashes. Spreadsheet apply is a focused planning batch, not a relational restore. No schema migration, account/authentication change, live import or deployment is implied.
+
+ExcelJS 4.4 supplies the requested server-side .xlsx implementation. Override its uuid dependency to compatible CommonJS uuid 11.1.1 to remove the bounds-check advisory. Remaining glob advisories arrive through ExcelJS's archive/file helpers; this feature reads/writes in-memory workbook buffers and does not expose glob-based filesystem operations. Do not force incompatible archive/glob major upgrades merely to silence the audit; record verification and residual dependency findings in PROJECT_STATUS.
+
 ## 2026-12-04 — Strategic planning stabilization supersedes framework scope
 
 The owner explicitly retired framework requirements, compliance management, associated imports/mappings/assessments/scoring and backend structures. OneTrust owns GRC. Governance-related capability definitions remain assessable. Strategic objective: a maintainable capability-improvement, staffing and investment plan. Planning decision: which improvements/resources to fund and when they can be delivered.

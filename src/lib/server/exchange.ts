@@ -108,24 +108,29 @@ export async function saveUploadPart(id: string, part: number, base64: string) {
     return { part, received: true };
   });
 }
+/** Shared transport validation for JSON and spreadsheet previews. */
+export async function readUploadBytes(id: string) {
+  const upload = await db().dataUpload.findUnique({
+    where: { id },
+    include: { parts: { orderBy: { part: "asc" } } },
+  });
+  if (!upload || upload.expiresAt < new Date() || upload.finalizedAt)
+    throw new HttpError(409, "Upload expired or finalized");
+  if (
+    upload.parts.length !== upload.partCount ||
+    upload.parts.some((p, i) => p.part !== i)
+  )
+    throw new HttpError(400, "Upload is incomplete");
+  const bytes = Buffer.concat(
+    upload.parts.map((p) => Buffer.from(p.base64, "base64")),
+  );
+  if (bytes.length !== upload.byteLength || sha256(bytes) !== upload.sha256)
+    throw new HttpError(400, "Upload checksum mismatch");
+  return bytes;
+}
 export async function previewUpload(id: string) {
   try {
-    const upload = await db().dataUpload.findUnique({
-      where: { id },
-      include: { parts: { orderBy: { part: "asc" } } },
-    });
-    if (!upload || upload.expiresAt < new Date() || upload.finalizedAt)
-      throw new HttpError(409, "Upload expired or finalized");
-    if (
-      upload.parts.length !== upload.partCount ||
-      upload.parts.some((p, i) => p.part !== i)
-    )
-      throw new HttpError(400, "Upload is incomplete");
-    const bytes = Buffer.concat(
-      upload.parts.map((p) => Buffer.from(p.base64, "base64")),
-    );
-    if (bytes.length !== upload.byteLength || sha256(bytes) !== upload.sha256)
-      throw new HttpError(400, "Upload checksum mismatch");
+    const bytes = await readUploadBytes(id);
     const input = JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(bytes),
     );
