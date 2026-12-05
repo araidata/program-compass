@@ -1,4 +1,5 @@
 "use client";
+import { ProductOptionsEditor } from "@/components/planning/product-options-editor";
 import { Fragment, useMemo, useState } from "react";
 import { ChevronRight, Plus, X } from "lucide-react";
 import { TeamEffortEditor } from "@/components/planning/team-effort-editor";
@@ -1258,15 +1259,6 @@ function TechnologyEditor({
   const set = (
     patch: Record<string, string | number | null | ProductOption[]>,
   ) => planning.update("technology", row.id, patch);
-  const setOptions = (
-    next: ProductOption[],
-    selected = v.selectedOption as string | null,
-  ) =>
-    set({
-      productOptions: next,
-      selectedOption: next.some((o) => o.name === selected) ? selected : null,
-    });
-  const [newOption, setNewOption] = useState("");
   return (
     <div className="space-y-2 rounded-md border border-hairline bg-card p-2.5">
       <div className="flex items-center gap-1">
@@ -1346,122 +1338,14 @@ function TechnologyEditor({
               />
             </div>
           )}
-          {options.length > 0 && (
-            <table className="w-full table-fixed text-dense">
-              <thead>
-                <tr className="text-left text-meta text-muted-foreground">
-                  <th className="w-14 font-medium">Planned</th>
-                  <th className="font-medium">Product option</th>
-                  <th className="w-24 text-right font-medium">One-time</th>
-                  <th className="w-24 text-right font-medium">Annual</th>
-                  <th className="w-7" />
-                </tr>
-              </thead>
-              <tbody>
-                {options.map((o, i) => (
-                  <tr key={o.name}>
-                    <td className="text-center">
-                      <input
-                        type="radio"
-                        name={`selected-${row.id}`}
-                        aria-label={`Plan with ${o.name}`}
-                        disabled={!editable}
-                        checked={v.selectedOption === o.name}
-                        onChange={() => set({ selectedOption: o.name })}
-                      />
-                    </td>
-                    <td>
-                      <CellInput
-                        label="Product name"
-                        value={o.name}
-                        disabled={!editable}
-                        onCommit={(name) => {
-                          if (
-                            !name ||
-                            options.some((x, n) => n !== i && x.name === name)
-                          )
-                            return;
-                          setOptions(
-                            options.map((x, n) =>
-                              n === i ? { ...x, name } : x,
-                            ),
-                            v.selectedOption === o.name
-                              ? name
-                              : (v.selectedOption as string | null),
-                          );
-                        }}
-                      />
-                    </td>
-                    {(["oneTimeCost", "annualCost"] as const).map((k) => (
-                      <td key={k}>
-                        <CellInput
-                          label={`${o.name} ${k === "oneTimeCost" ? "one-time" : "annual"} cost`}
-                          value={o[k] == null ? "" : String(o[k])}
-                          placeholder="?"
-                          align="right"
-                          disabled={!editable}
-                          onCommit={(t) => {
-                            const n = numOrNull(t);
-                            if (n == null || (n >= 0 && !Number.isNaN(n)))
-                              setOptions(
-                                options.map((x, m) =>
-                                  m === i ? { ...x, [k]: n } : x,
-                                ),
-                              );
-                          }}
-                        />
-                      </td>
-                    ))}
-                    <td>
-                      {editable && (
-                        <button
-                          type="button"
-                          aria-label={`Remove ${o.name}`}
-                          className="grid size-7 place-items-center text-muted-foreground hover:text-foreground"
-                          onClick={() =>
-                            setOptions(options.filter((_, n) => n !== i))
-                          }
-                        >
-                          <X className="size-3.5" />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {editable && (
-            <form
-              className="flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const name = newOption.trim().slice(0, 150);
-                if (!name || options.some((o) => o.name === name)) return;
-                setOptions([
-                  ...options,
-                  { name, oneTimeCost: null, annualCost: null, notes: "" },
-                ]);
-                setNewOption("");
-              }}
-            >
-              <input
-                aria-label="Add product option"
-                value={newOption}
-                onChange={(e) => setNewOption(e.target.value)}
-                placeholder="Add a candidate product (e.g. Axonius)"
-                className="form-input h-7 flex-1 py-0 text-meta"
-              />
-              <Button
-                type="submit"
-                size="xs"
-                variant="outline"
-                disabled={!newOption.trim()}
-              >
-                Add option
-              </Button>
-            </form>
-          )}
+          <ProductOptionsEditor
+            options={v.productOptions}
+            selected={v.selectedOption}
+            disabled={!editable}
+            onChange={(productOptions, selectedOption) =>
+              set({ productOptions, selectedOption })
+            }
+          />
           <p className="text-meta text-muted-foreground">
             {cost.basis === "selected-option"
               ? `Planned with ${cost.product}: ${cost.oneTime == null ? "one-time undetermined" : money(cost.oneTime) + " one-time"}, ${cost.annual == null ? "annual undetermined" : money(cost.annual) + " / year"}. Other options are not costed.`

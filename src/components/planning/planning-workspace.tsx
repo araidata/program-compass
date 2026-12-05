@@ -133,7 +133,7 @@ export function PlanningWorkspace({
       (!capability ||
         (r.values.capabilityIds as string[]).includes(capability)) &&
       (!owner || r.values.ownerId === owner) &&
-      `${r.values.title} ${r.values.description}`
+      `${r.values.title} ${r.values.description} ${r.values.vendor ?? ""} ${r.values.category ?? ""} ${r.values.selectedOption ?? ""} ${JSON.stringify(r.values.productOptions ?? [])}`
         .toLowerCase()
         .includes(search.toLowerCase()) &&
       (!state || rowState(r) === state) &&

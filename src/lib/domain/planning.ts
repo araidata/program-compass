@@ -139,6 +139,21 @@ export const planningSchemas = {
     ),
   technology: z
     .object({
+      recordType: z
+        .enum(["unspecified", "need", "product"])
+        .default("unspecified"),
+      procurementStatus: z
+        .enum(["unknown", "considering", "evaluating", "selected", "purchased"])
+        .default("unknown"),
+      maintenanceHoursPerMonth: z
+        .number()
+        .finite()
+        .min(0)
+        .max(100000)
+        .nullable()
+        .default(null),
+      owningDepartmentId: id.nullable().default(null),
+      payingDepartmentId: id.nullable().default(null),
       title,
       vendor: z.string().trim().max(150),
       category: z

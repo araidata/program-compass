@@ -280,6 +280,17 @@ export async function savePlanningInTransaction(
       throw new HttpError(400, "Retirement cannot precede deployment");
   }
   const data: Record<string, unknown> = {};
+  if (kind === "technology") {
+    for (const key of ["owningDepartmentId", "payingDepartmentId"]) {
+      if (
+        values[key] &&
+        !(await tx.organizationalFunction.findUnique({
+          where: { id: String(values[key]) },
+        }))
+      )
+        throw new HttpError(400, "Department not found");
+    }
+  }
   if (
     values.ownerId &&
     !(await tx.position.findUnique({

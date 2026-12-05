@@ -554,7 +554,7 @@ test("Excel preview/apply connects shared planning records and selected Technolo
       await page.goto(path);
       await expect(
         page.getByRole("link", {
-          name: "Excel import / templates",
+          name: /Excel import (\/|and) templates/,
           exact: true,
         }),
       ).toBeVisible();

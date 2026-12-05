@@ -83,6 +83,17 @@ export const scalarColumns: Record<RecordKind, Column[]> = {
   ],
   technology: [
     c("title", "Title *"),
+    select("recordType", "Record type", ["unspecified", "need", "product"]),
+    select("procurementStatus", "Procurement status", [
+      "unknown",
+      "considering",
+      "evaluating",
+      "selected",
+      "purchased",
+    ]),
+    optional("owningDepartmentId", "Owning department ID"),
+    optional("payingDepartmentId", "Paying department ID"),
+    number("maintenanceHoursPerMonth", "Maintenance hours per month"),
     text("vendor", "Vendor"),
     text("category", "Category"),
     text("description", "Description"),

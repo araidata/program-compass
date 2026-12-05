@@ -698,6 +698,20 @@ export function compileSpreadsheet(
         }
       }
       if (record.kind === "technology") {
+        for (const [key, label] of [
+          ["owningDepartmentId", "Owning department ID"],
+          ["payingDepartmentId", "Paying department ID"],
+        ]) {
+          if (
+            record.values[key] &&
+            !snapshot.teams.some((t) => t.id === record.values[key])
+          )
+            fail(
+              row,
+              label,
+              "Department not found. Use a team ID from References.",
+            );
+        }
         if ((record.values.alternativeIds as string[]).includes(id))
           fail(
             alternativeRows.get(id) ?? row,

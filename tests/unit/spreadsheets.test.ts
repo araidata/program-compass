@@ -690,3 +690,32 @@ test("replaying product options ignores JSONB property order while preserving ev
   ];
   assert.deepEqual(compileSpreadsheet(data, current).changes, []);
 });
+
+test("technology workbook preserves departments, procurement and maintenance and rejects invalid teams", () => {
+  const cells = {
+    key: "need",
+    title: "Endpoint need",
+    recordType: "need",
+    procurementStatus: "evaluating",
+    owningDepartmentId: "team-a",
+    payingDepartmentId: "team-a",
+    maintenanceHoursPerMonth: 12.5,
+  };
+  const plan = compileSpreadsheet(
+    input([row("Technologies", cells)], "technology"),
+    snapshot(),
+  );
+  assert.equal(plan.changes[0].after.values.maintenanceHoursPerMonth, 12.5);
+  assert.equal(plan.changes[0].after.values.payingDepartmentId, "team-a");
+  assertInvalid(
+    () =>
+      compileSpreadsheet(
+        input(
+          [row("Technologies", { ...cells, payingDepartmentId: "missing" })],
+          "technology",
+        ),
+        snapshot(),
+      ),
+    /Department not found/,
+  );
+});

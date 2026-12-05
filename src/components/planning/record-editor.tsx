@@ -3,6 +3,7 @@ import { Fragment, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DeleteRecordButton } from "./delete-record-button";
 import { MultiSelect } from "@/components/ui/multi-select";
+import { ProductOptionsEditor } from "./product-options-editor";
 import { cn } from "@/lib/utils";
 import {
   Sheet,
@@ -16,7 +17,14 @@ export type FieldSpec = {
   key: string;
   label: string;
   type?:
-    "text" | "textarea" | "number" | "select" | "multi" | "checkbox" | "date";
+    | "text"
+    | "textarea"
+    | "number"
+    | "select"
+    | "multi"
+    | "checkbox"
+    | "date"
+    | "products";
   required?: boolean;
   min?: number;
   max?: number;
@@ -40,7 +48,7 @@ const editorHelp: Record<string, string> = {
   initiative:
     "Describe a dated effort to improve the program. Link the gaps and resources it addresses. Investment approval and execution status are separate; completion does not change assessed maturity.",
   technology:
-    "Record an existing tool or a proposed option. Link its capability coverage and explain whether the need is missing technology, underutilization, staffing, or process. Use sourced costs.",
+    "Describe a technology need or a specific product. Compare candidates, then record selection, purchase and deployment separately. Portfolio state controls baseline versus proposed spending; selecting a product does not approve funding.",
   activity:
     "Record one unique work activity using sourced estimates. Volume, frequency, and effort determine annual demand; map it to a responsibility without entering the same work again for each capability.",
   assignment:
@@ -159,9 +167,21 @@ export function RecordEditor({
     scenarioId: "Plan relationship",
     methodVersionId: "Planning assumptions",
     identity: "Cost identity and classification",
+    ...(draft.kind === "technology"
+      ? {
+          recordType: "Need and product identity",
+          state: "Portfolio and purchase",
+          decision: "Investment and deployment",
+          maintenanceHoursPerMonth: "Ongoing resource demand",
+          productOptions: "Product evaluation and costs",
+        }
+      : {}),
   };
   const wide = (f: FieldSpec) =>
-    f.type === "textarea" || f.type === "multi" || f.key === "title";
+    f.type === "textarea" ||
+    f.type === "multi" ||
+    f.type === "products" ||
+    f.key === "title";
   const helpId = (f: FieldSpec) =>
     f.help ? `${fieldPrefix}-${f.key}-help` : undefined;
   const visibleFields = fields.filter(
@@ -213,7 +233,19 @@ export function RecordEditor({
                     </h3>
                   )}
                   <div className={cn("min-w-0", wide(f) && "col-span-2")}>
-                    {f.type === "multi" ? (
+                    {f.type === "products" ? (
+                      <ProductOptionsEditor
+                        options={values.productOptions}
+                        selected={values.selectedOption}
+                        onChange={(productOptions, selectedOption) =>
+                          setValues((v) => ({
+                            ...v,
+                            productOptions,
+                            selectedOption,
+                          }))
+                        }
+                      />
+                    ) : f.type === "multi" ? (
                       <div>
                         <FieldLabel>{f.label}</FieldLabel>
                         <MultiSelect

@@ -34,6 +34,11 @@ export function newPlanningValues(
   if (kind === "technology")
     return {
       ...base,
+      recordType: "need",
+      procurementStatus: "considering",
+      maintenanceHoursPerMonth: null,
+      owningDepartmentId: null,
+      payingDepartmentId: null,
       decision: "inventory",
       deploymentState: "unknown",
       retirementDate: null,

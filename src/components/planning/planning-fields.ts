@@ -123,7 +123,46 @@ export function planningFields(
     ];
   if (kind === "technology")
     return [
-      ...base,
+      {
+        key: "title",
+        label: "Technology need or product name",
+        required: true,
+      },
+      select("recordType", "Record type", ["unspecified", "need", "product"]),
+      {
+        key: "category",
+        label: "Technology / capability type",
+        placeholder: "e.g. Endpoint detection and response",
+      },
+      prose("description", "Need, scope and expected outcome"),
+      {
+        key: "vendor",
+        label: "Vendor",
+        help: "Leave blank while evaluating a technology need.",
+      },
+      select("state", "Portfolio state", ["existing", "proposed", "retired"]),
+      select("procurementStatus", "Procurement status", [
+        "unknown",
+        "considering",
+        "evaluating",
+        "selected",
+        "purchased",
+      ]),
+      owner,
+      {
+        key: "owningDepartmentId",
+        label: "Owning department",
+        type: "select",
+        options: data.options.functions,
+        help: "Uses the departments / teams configured in Workforce.",
+      },
+      {
+        key: "payingDepartmentId",
+        label: "Paying department",
+        type: "select",
+        options: data.options.functions,
+      },
+      caps,
       select("decision", "Investment alternative", [
         "inventory",
         "optimization",
@@ -147,8 +186,6 @@ export function planningFields(
         "Existing technologies / alternatives compared",
         "technology",
       ),
-      { key: "vendor", label: "Vendor" },
-      { key: "category", label: "Category" },
       prose(
         "alternatives",
         "Existing coverage, options and investment rationale",
@@ -160,7 +197,6 @@ export function planningFields(
         "process",
         "none",
       ]),
-      select("state", "Portfolio state", ["existing", "proposed", "retired"]),
       {
         key: "coveragePercent",
         label: "Deployment coverage (%)",
@@ -178,6 +214,16 @@ export function planningFields(
         step: 0.01,
       },
       ...dates(["startDate", "renewalDate", "retirementDate"]),
+      {
+        key: "maintenanceHoursPerMonth",
+        label: "Ongoing maintenance (hours / month)",
+        type: "number",
+        min: 0,
+        max: 100000,
+        step: 0.01,
+        help: "Recurring administration, updates and support. Blank is unknown. Planning estimate only; record allocated work once in BAU / Responsibilities for capacity.",
+      },
+      { key: "productOptions", label: "Candidate products", type: "products" },
       money("annualLicenseCost", "Annual licensing cost"),
       money("annualOperatingCost", "Annual operating cost"),
       money("implementationCost", "One-time implementation cost"),
