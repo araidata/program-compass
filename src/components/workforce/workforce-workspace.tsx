@@ -1,7 +1,11 @@
 "use client";
 import { TeamsView } from "./teams-view";
+import {
+  PositionsView,
+  type PositionContext,
+  type PositionGrouping,
+} from "./positions-view";
 import { PositionStatusFields } from "./position-status-fields";
-import { ScopedLink } from "@/components/scoped-link";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,8 +13,6 @@ import { useUrlFilters, useHydrated } from "@/components/use-url-filters";
 import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DeleteRecordButton } from "@/components/planning/delete-record-button";
-import { RowActions } from "@/components/ui/row-actions";
-import { Badge } from "@/components/ui/badge";
 import { Metric, MetricStrip } from "@/components/ui/metric";
 import { DataTable, EmptyRow, Td, Th, Tr } from "@/components/ui/table";
 import {
@@ -39,37 +41,10 @@ import {
   headcount,
   personnelCosts,
   positionStatuses,
-  positionStatusMeta,
   statusLabel,
   today,
 } from "@/lib/domain/position-status";
 import { withScope } from "@/lib/pillars";
-
-const readableDate = (d: string) =>
-  new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-/** The status-specific planning facts worth showing in a table row. */
-function statusDetail(p: PositionView): string | null {
-  const parts: string[] = [];
-  if (p.status === "approved_future" && p.effectiveDate)
-    parts.push(`Effective ${readableDate(p.effectiveDate)}`);
-  if (
-    (p.status === "vacant" || p.status === "approved_future") &&
-    p.anticipatedFillDate
-  )
-    parts.push(`Fill by ${readableDate(p.anticipatedFillDate)}`);
-  if (p.status === "proposed" || p.status === "conditional")
-    parts.push(p.startYear ? `Target ${p.startYear}` : "No target year");
-  if (p.status === "conditional" && p.triggerCondition)
-    parts.push(`Trigger: ${p.triggerCondition}`);
-  if (p.status === "eliminated" && p.effectiveDate)
-    parts.push(`Eliminated ${readableDate(p.effectiveDate)}`);
-  return parts.length ? parts.join(" · ") : null;
-}
 
 type Draft = { kind: "position"; value: PositionView };
 export function WorkforceWorkspace({
@@ -100,11 +75,41 @@ export function WorkforceWorkspace({
   const positionId = params.get("position") ?? "";
   const rollup = params.get("rollup") === "true";
   const statusFilter = params.get("status") ?? "";
+  const positionGroup: PositionGrouping =
+    params.get("group") === "pillar" || params.get("group") === "none"
+      ? (params.get("group") as PositionGrouping)
+      : "team";
+  const positionPillars = data.pillars.filter(
+    (p) => !scope || p.key === scope.id,
+  );
+  const pillarParam = params.get("positionPillar") ?? "";
+  const pillarFilter =
+    (!scope && pillarParam === "__none") ||
+    positionPillars.some((p) => p.id === pillarParam)
+      ? pillarParam
+      : "";
+  const positionTeams = (data.teams ?? []).filter(
+    (t) =>
+      positionPillars.some((p) => p.id === t.pillarId) &&
+      (!pillarFilter || t.pillarId === pillarFilter),
+  );
+  const teamParam = params.get("team") ?? "";
+  const teamFilter =
+    teamParam === "__none" || positionTeams.some((t) => t.id === teamParam)
+      ? teamParam
+      : "";
   const scopedPositions = data.positions.filter(
     (p) =>
       (!scope ||
         data.pillars.find((x) => x.id === p.pillarId)?.key === scope.id) &&
-      p.title.toLowerCase().includes(search.toLowerCase()),
+      p.title.toLowerCase().includes(search.toLowerCase()) &&
+      (view !== "positions" ||
+        ((!pillarFilter ||
+          (pillarFilter === "__none"
+            ? p.pillarId === null
+            : p.pillarId === pillarFilter)) &&
+          (!teamFilter ||
+            (teamFilter === "__none" ? !p.teamId : p.teamId === teamFilter)))),
   );
   // Metrics use the scoped set; the status filter narrows only the table.
   const visiblePositions = scopedPositions.filter(
@@ -134,18 +139,33 @@ export function WorkforceWorkspace({
   function filter(key: string, value: string) {
     setFilters({ [key]: value });
   }
-  function add(kind: "position") {
+  function add(kind: "position", context: PositionContext = {}) {
     setError("");
+    const teamId =
+      context.teamId !== undefined
+        ? context.teamId
+        : view === "positions" && teamFilter && teamFilter !== "__none"
+          ? teamFilter
+          : null;
+    const team = data.teams?.find((t) => t.id === teamId);
+    const pillarId =
+      context.pillarId !== undefined
+        ? context.pillarId
+        : (team?.pillarId ??
+          (view === "positions" && pillarFilter
+            ? pillarFilter === "__none"
+              ? null
+              : pillarFilter
+            : (data.pillars.find((p) => p.key === scope?.id)?.id ??
+              data.pillars[0]?.id ??
+              "")));
     setDraft({
       kind,
       value: {
         id: "",
         revision: "",
         title: "",
-        pillarId:
-          data.pillars.find((p) => p.key === scope?.id)?.id ??
-          data.pillars[0]?.id ??
-          "",
+        pillarId,
         status: "proposed",
         effectiveDate: null,
         anticipatedFillDate: null,
@@ -155,7 +175,7 @@ export function WorkforceWorkspace({
         currency: "USD",
         startYear: null,
         justification: null,
-        teamId: null,
+        teamId,
         productiveHours: null,
       },
     });
@@ -219,6 +239,7 @@ export function WorkforceWorkspace({
           "ID",
           "Title",
           "Pillar",
+          "Team",
           "Position status",
           "Status needs review",
           "Effective date",
@@ -234,6 +255,7 @@ export function WorkforceWorkspace({
           p.id,
           p.title,
           data.pillars.find((x) => x.id === p.pillarId)?.name,
+          data.teams?.find((t) => t.id === p.teamId)?.name ?? "No team",
           statusLabel(p.status),
           p.statusReview ?? "",
           p.effectiveDate,
@@ -416,19 +438,81 @@ export function WorkforceWorkspace({
               </>
             )}
             {view === "positions" && (
-              <FilterSelect
-                label="Status"
-                value={statusFilter}
-                onChange={(v) => filter("status", v)}
-              >
-                <option value="">All statuses</option>
-                {positionStatuses.map((s) => (
-                  <option key={s} value={s}>
-                    {statusLabel(s)}
+              <>
+                <FilterSelect
+                  label="Pillar"
+                  value={pillarFilter}
+                  onChange={(value) =>
+                    setFilters({ positionPillar: value, team: "" })
+                  }
+                >
+                  <option value="">
+                    All pillars{scope ? " in scope" : ""}
                   </option>
-                ))}
-                <option value="review">Needs status review</option>
-              </FilterSelect>
+                  {!scope && (
+                    <option value="__none">
+                      Enterprise leadership (cross-pillar)
+                    </option>
+                  )}
+                  {positionPillars.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </FilterSelect>
+                <FilterSelect
+                  label="Team"
+                  value={teamFilter}
+                  onChange={(value) => filter("team", value)}
+                >
+                  <option value="">All teams</option>
+                  <option value="__none">No team</option>
+                  {positionTeams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                      {t.active ? "" : " (inactive)"}
+                    </option>
+                  ))}
+                </FilterSelect>
+                <FilterSelect
+                  label="Status"
+                  value={statusFilter}
+                  onChange={(v) => filter("status", v)}
+                >
+                  <option value="">All statuses</option>
+                  {positionStatuses.map((s) => (
+                    <option key={s} value={s}>
+                      {statusLabel(s)}
+                    </option>
+                  ))}
+                  <option value="review">Needs status review</option>
+                </FilterSelect>
+                <FilterSelect
+                  label="Group positions"
+                  value={positionGroup}
+                  onChange={(value) => filter("group", value)}
+                >
+                  <option value="team">Group by team</option>
+                  <option value="pillar">Group by pillar</option>
+                  <option value="none">No grouping</option>
+                </FilterSelect>
+                {(search || pillarFilter || teamFilter || statusFilter) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setFilters({
+                        search: "",
+                        positionPillar: "",
+                        team: "",
+                        status: "",
+                      })
+                    }
+                  >
+                    Clear filters
+                  </Button>
+                )}
+              </>
             )}
             <Count>{rowsShown} shown</Count>
             <p role="status" className="text-dense text-positive">
@@ -437,6 +521,13 @@ export function WorkforceWorkspace({
           </Toolbar>
         )}
       </div>
+      {view === "positions" && (
+        <p className="text-meta text-muted-foreground">
+          Position totals follow pillar, team and search filters. Status narrows
+          the table only. Expand a group to manage its positions, or add a
+          position directly to that group.
+        </p>
+      )}
       {!draft && error && (
         <p role="alert" className="text-dense text-critical">
           {error}
@@ -445,6 +536,9 @@ export function WorkforceWorkspace({
       <p className="print-only text-xs">
         View: {view} · Scope: {scope?.name ?? "Enterprise"} · Search:{" "}
         {search || "All"}
+        {view === "positions"
+          ? ` · Pillar: ${pillarFilter === "__none" ? "Enterprise leadership" : (data.pillars.find((p) => p.id === pillarFilter)?.name ?? "All")} · Team: ${teamFilter === "__none" ? "No team" : (data.teams?.find((t) => t.id === teamFilter)?.name ?? "All")} · Status: ${statusFilter || "All"}`
+          : ""}
         {positionId
           ? ` · Position: ${data.positions.find((p) => p.id === positionId)?.title ?? "Unknown"} · ${rollup ? "Includes reports" : "Direct assignments"}`
           : ""}
@@ -466,116 +560,18 @@ export function WorkforceWorkspace({
           />
         </>
       ) : view === "positions" ? (
-        <DataTable caption="Positions">
-          <thead>
-            <tr>
-              <Th className="w-[34%]">Position</Th>
-              <Th>Pillar</Th>
-              <Th>Team</Th>
-              <Th>Status</Th>
-              <Th>Planning detail</Th>
-              <Th align="right">FTE</Th>
-              <Th align="right">Annual cost</Th>
-              {canEdit && (
-                <Th className="w-16" align="right">
-                  <span className="sr-only">Actions</span>
-                </Th>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {visiblePositions.map((p) => (
-              <Tr key={p.id}>
-                <Td>
-                  <button
-                    type="button"
-                    className="text-left font-medium text-foreground hover:text-primary hover:underline disabled:no-underline disabled:hover:text-foreground"
-                    disabled={!canEdit}
-                    onClick={() => {
-                      setError("");
-                      setDraft({ kind: "position", value: { ...p } });
-                    }}
-                  >
-                    {p.title}
-                  </button>
-                  {p.managerPositionId && (
-                    <p className="mt-0.5 text-meta text-muted-foreground">
-                      Reports to{" "}
-                      {data.positions.find((x) => x.id === p.managerPositionId)
-                        ?.title ?? "unassigned position"}
-                    </p>
-                  )}
-                  <ScopedLink
-                    className="mt-0.5 block text-meta text-primary hover:underline"
-                    href={`/workforce/planning?view=justifications#position-${p.id}`}
-                  >
-                    Read staffing case and linked responsibilities
-                  </ScopedLink>
-                </Td>
-                <Td className="text-muted-foreground">
-                  {data.pillars.find((x) => x.id === p.pillarId)?.name ??
-                    "Enterprise leadership"}
-                </Td>
-                <Td className="text-muted-foreground">
-                  {data.teams?.find((t) => t.id === p.teamId)?.name ?? (
-                    <span className="text-subtle-foreground">No team</span>
-                  )}
-                </Td>
-                <Td>
-                  <Badge tone={positionStatusMeta[p.status].tone}>
-                    {statusLabel(p.status)}
-                  </Badge>
-                  {p.statusReview && (
-                    <p
-                      className="mt-1 text-meta font-medium text-caution"
-                      title={p.statusReview}
-                    >
-                      Needs review
-                    </p>
-                  )}
-                </Td>
-                <Td className="text-muted-foreground">
-                  {statusDetail(p) ? (
-                    <span className="line-clamp-2" title={statusDetail(p)!}>
-                      {statusDetail(p)}
-                    </span>
-                  ) : (
-                    <span className="text-subtle-foreground">—</span>
-                  )}
-                </Td>
-                <Td align="right">{p.fte.toFixed(2)}</Td>
-                <Td align="right" className="whitespace-nowrap">
-                  {p.annualCost == null ? (
-                    <span className="text-subtle-foreground">Unknown</span>
-                  ) : (
-                    `${p.annualCost.toLocaleString("en-US")} ${p.currency}`
-                  )}
-                </Td>
-                {canEdit && (
-                  <Td align="right">
-                    <RowActions
-                      name={p.title}
-                      onEdit={() => {
-                        setError("");
-                        setDraft({ kind: "position", value: { ...p } });
-                      }}
-                      url={`/api/workforce/${p.id}`}
-                      body={{ kind: "position", revision: p.revision }}
-                      onDeleted={() => void reload("Deleted")}
-                    />
-                  </Td>
-                )}
-              </Tr>
-            ))}
-            {!visiblePositions.length && (
-              <EmptyRow
-                colSpan={canEdit ? 8 : 7}
-                title="No matching positions"
-                description="Add positions and set each one's status to begin resource planning."
-              />
-            )}
-          </tbody>
-        </DataTable>
+        <PositionsView
+          data={data}
+          positions={visiblePositions}
+          groupBy={positionGroup}
+          canEdit={canEdit}
+          onEdit={(p) => {
+            setError("");
+            setDraft({ kind: "position", value: { ...p } });
+          }}
+          onAdd={(context) => add("position", context)}
+          onDeleted={() => void reload("Deleted")}
+        />
       ) : (
         <>
           <DataTable caption="Assigned capabilities">

@@ -20,6 +20,8 @@ Technology requirements support product alternatives and one selected product. S
 
 ## 4. Positions, workload and capacity
 
+The Workforce Positions view supports URL-backed pillar and team filters alongside search/status, including cross-pillar Enterprise leadership and No team. Pillar changes clear the team filter; team choices respect pillar and global scope. Default to expanded team groups, with optional pillar grouping or an ungrouped list, individual keyboard-accessible expand/collapse controls and Expand all / Collapse all. Group headers show position count and total position FTE (not staffed capacity). New positions inherit the selected team/pillar or the group used to add them, retaining proposed status. Position metrics follow pillar/team/search; status narrows the table only. CSV includes team and all filtered rows; printing includes filtered positions even when groups are collapsed. These controls do not change Teams/capacity or Assigned capabilities filters.
+
 Use authoritative position IDs for ownership, assignments and labor. Multiple positions can share a title and remain distinct. Filled, vacant, approved-future, proposed, conditional and eliminated status is independent of employee identity. Team ownership remains supported. Preserve login users for security and audit history.
 
 Only Filled positions provide actual capacity. Productive capacity is configured hours times FTE; BAU consumes capacity, and improvement breakdowns consume it once. Missing productive-hour settings stay unknown. Improvement resource demand feeds capacity, forecasts and reports automatically. Dated assignments cannot exceed position FTE. Coverage/skills constraints count distinct filled positions separately from workload-derived FTE.

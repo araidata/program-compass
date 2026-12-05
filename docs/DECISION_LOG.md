@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-05 — Organize position management by pillar and team
+
+Strategic objective: maintain position-based staffing plans. Planning decision: inspect and add the right roles within each organizational pillar/team. The owner requested easier filtering/separation/expansion on Workforce Positions. Add pillar/team filters and collapsible groups (team by default, optionally pillar or no grouping); inherit the selected/group context when adding. Use existing position/team IDs, editor and persistence. Preserve duplicate titles, unassigned positions, inactive-team visibility, global scope and status/capacity rules. Position metrics narrow by pillar/team/search while status remains a table filter. No schema, infrastructure, live-data or authentication changes.
+
 ## 2026-12-05 — Filter roadmap demand while retaining total team shortfall
 
 Strategic objective: understand the resources consumed by capability improvements. Planning decision: prioritize selected work while seeing the delivering teams' overall staffing constraints. The owner chose filtered demand hours alongside unchanged enterprise team capacity, shortfall and FTE. Use explicit Selected demand and Total team shortfall labels and explanatory copy; reuse team labor/fiscal-year calculations without rescheduling the enterprise plan. Undated and role hours follow the same filters. The separate forecast stays enterprise-wide. No schema, infrastructure or authentication changes.

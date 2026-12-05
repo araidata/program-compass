@@ -117,7 +117,9 @@ test("position leadership and initiative ownership persist without employee reco
     await expect(
       dialog.getByRole("textbox", { name: "Accountable title", exact: true }),
     ).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
     await expect(dialog).not.toBeVisible();
     await page.reload();
     expect(
