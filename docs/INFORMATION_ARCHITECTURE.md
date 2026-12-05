@@ -6,10 +6,10 @@ Desktop support begins at 1280 px. Navigation is defined once in src/lib/navigat
 | ---------- | ------------------------------- | ---------------------- |
 | Overview   | Overview                        | /                      |
 | Assessment | Capabilities                    | /capabilities          |
-| Assessment | Responsibilities & deficiencies | /capabilities/planning |
+| Assessment | Responsibilities & Deficiencies | /capabilities/planning |
 | Strategy   | Objectives                      | /objectives            |
 | Strategy   | Roadmap                         | /roadmap               |
-| Strategy   | Five-year plan & funding        | /roadmap/plan          |
+| Strategy   | Planning & Funding              | /roadmap/plan          |
 | Resources  | Workforce                       | /workforce             |
 | Resources  | Workload & capacity             | /workforce/planning    |
 | Resources  | Technology                      | /technology            |

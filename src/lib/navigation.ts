@@ -61,7 +61,7 @@ export const navigationGroups: readonly NavGroup[] = [
         views: ["Matrix", "Targets", "Assessment history"],
       },
       {
-        title: "Responsibilities & deficiencies",
+        title: "Responsibilities & Deficiencies",
         href: "/capabilities/planning",
         icon: ClipboardList,
         description:
@@ -98,7 +98,7 @@ export const navigationGroups: readonly NavGroup[] = [
         views: ["Timeline", "List", "Coverage"],
       },
       {
-        title: "Five-year plan & funding",
+        title: "Planning & Funding",
         href: "/roadmap/plan",
         icon: CalendarRange,
         description:

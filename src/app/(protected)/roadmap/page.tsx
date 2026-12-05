@@ -17,7 +17,7 @@ export default async function Page({
           href="/roadmap/plan"
           className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
         >
-          Five-year plan, scenarios and finances
+          Planning & Funding
         </ScopedLink>
       }
     />

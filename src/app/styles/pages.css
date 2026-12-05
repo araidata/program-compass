@@ -344,8 +344,8 @@
 /* Guided plan builder */
 .plan-builder {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 28px;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 20px;
 }
 .builder-steps {
   align-self: start;
@@ -388,18 +388,6 @@
 }
 .builder-body label small {
   font-weight: 400;
-}
-.builder-resource {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 12px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
-}
-.builder-resource small {
-  display: block;
-  margin-top: 4px;
-  color: var(--muted-foreground);
 }
 .builder-actions {
   display: flex;

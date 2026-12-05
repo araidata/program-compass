@@ -34,7 +34,7 @@ export const planningSteps = [
   {
     id: "ownership",
     title: "Describe the gap and who will address it",
-    area: "Responsibilities & deficiencies",
+    area: "Responsibilities & Deficiencies",
     href: "/capabilities/planning?view=issue",
     first:
       "Record each deficiency on the capability's detail panel, or here with its consequence, owner, and due date.",
@@ -118,7 +118,7 @@ export const planningSteps = [
   {
     id: "funding",
     title: "Choose what to fund and when",
-    area: "Five-year plan & scenarios",
+    area: "Planning & Funding",
     href: "/roadmap/plan",
     first:
       "Choose Create three-year plan for the guided workflow, or continue a saved scenario to review investments and funding.",

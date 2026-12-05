@@ -160,7 +160,16 @@ test("guided plan persists each step, retains failed inputs, isolates shared fac
       })
       .check();
     await page
-      .getByLabel("Consequence of exclusion or deferral", { exact: true })
+      .getByRole("button", {
+        name: `Details for ${initiative.title}`,
+        exact: true,
+      })
+      .click();
+    await page
+      .getByLabel(
+        `Consequence of exclusion or deferral for ${initiative.title}`,
+        { exact: true },
+      )
       .fill("The assessed capability gap remains unresolved");
     await page
       .getByRole("button", { name: "Save step and continue", exact: true })

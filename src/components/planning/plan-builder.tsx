@@ -20,10 +20,12 @@ import {
   type FinanceData,
   type FinanceRow,
   type FinanceKind,
+  type Scenario,
 } from "@/lib/domain/finance";
 import type { PlanningData } from "@/lib/domain/planning";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import type { CapabilityView } from "@/lib/domain/capabilities";
+import { InvestmentChooser } from "./investment-chooser";
 import { statusLabel } from "@/lib/domain/position-status";
 
 const steps = [
@@ -335,7 +337,10 @@ export function PlanBuilder({
     }
   }
   return (
-    <section aria-label="Guided three-year planning" className="space-y-5">
+    <section
+      aria-label="Guided three-year planning"
+      className="max-w-[1680px] space-y-5"
+    >
       <CompensationToggle
         visible={showCompensation}
         onChange={setShowCompensation}
@@ -373,7 +378,7 @@ export function PlanBuilder({
             </button>
           ))}
         </nav>
-        <div className="builder-body decision-panel">
+        <div className={`builder-body ${step === 2 ? "" : "decision-panel"}`}>
           <form onSubmit={saveStep}>
             <fieldset disabled={busy} className="min-w-0 space-y-5">
               {step === 1 && (
@@ -486,66 +491,16 @@ export function PlanBuilder({
               )}
               {step === 2 && (
                 <>
-                  <p>
-                    Select existing improvements and resources. Shared baseline
-                    costs remain visible; selecting linked improvements does not
-                    automatically fund their resource needs.
-                  </p>
-                  {!resources.length && (
-                    <ChartEmpty>
-                      No shared investments exist yet. Add an improvement,
-                      proposed position or technology, then return to this plan.
-                    </ChartEmpty>
-                  )}
-                  <div className="flex gap-4">
-                    <ScopedLink href="/roadmap" className="text-link underline">
-                      Manage improvements
-                    </ScopedLink>
-                    <ScopedLink
-                      href="/workforce"
-                      className="text-link underline"
-                    >
-                      Manage positions
-                    </ScopedLink>
-                    <ScopedLink
-                      href="/technology"
-                      className="text-link underline"
-                    >
-                      Manage technology
-                    </ScopedLink>
-                  </div>
-                  {resources.map((r) => (
-                    <div className="builder-resource" key={r.key}>
-                      <input
-                        type="checkbox"
-                        aria-label={`Include ${r.title}`}
-                        checked={members[r.key]?.included ?? false}
-                        onChange={(e) =>
-                          memberField(r.key, { included: e.target.checked })
-                        }
-                      />
-                      <div>
-                        <strong>{r.title}</strong>
-                        <small>
-                          {r.detail} ·{" "}
-                          {r.drivers ||
-                            "Review capability drivers in the source record"}
-                        </small>
-                        {members[r.key] && (
-                          <label className="mt-3 block text-sm">
-                            Consequence of exclusion or deferral
-                            <textarea
-                              className="form-input mt-1"
-                              value={members[r.key].deferral}
-                              onChange={(e) =>
-                                memberField(r.key, { deferral: e.target.value })
-                              }
-                            />
-                          </label>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                  <InvestmentChooser
+                    resources={resources}
+                    members={members}
+                    onChange={memberField}
+                    data={data}
+                    planning={planning}
+                    workforce={workforce}
+                    scenario={definition as Scenario}
+                    showCompensation={showCompensation}
+                  />
                 </>
               )}
               {step === 3 && (

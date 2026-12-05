@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-05 — Separate investment selection by resource
+
+Strategic objective: fund the capability improvements and position capacity needed to close security gaps. Planning decision: compare the cost, hours and resource dependencies of work before including it in a financial scenario. The owner requested a more compact, detailed Choose investments screen with separate Improvements, Technology and Staff tabs, and renamed Planning & Funding / Responsibilities & Deficiencies labels. Reuse existing financial lines and labor precedence; show baseline inclusion, searchable rows and expandable details instead of a long mixed checkbox list. Preserve explicit linked-resource selection, scenario saving and hidden-by-default compensation. No new cost allocation, funding approval, schema or authentication behavior.
+
 ## 2026-12-05 — Grade-based position compensation
 
 Strategic objective: fund the position capacity needed to improve cybersecurity capabilities. Planning decision: compare staffing affordability using one organizational salary schedule and fully burdened annual costs. Owner selected grade-fixed salaries, FTE scaling for salary and all benefits, preservation of existing ungraded costs until conversion, an editable Settings schedule with atomic updates to matching live positions, and page toggles that also govern ordinary CSV/print. Aggregate budgets remain visible; captures remain frozen. Initial schedule is the supplied FY2027 workbook; benefit standards are fixed at $9,800 per FTE, Retirement 13% and FICA 7.65% of salary. No employee planning, authentication changes or future-dated schedule engine is introduced.
