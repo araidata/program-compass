@@ -107,7 +107,7 @@ export function RoadmapSummary({
               : "costs not yet entered"}
           </Caption>
         </Tile>
-        <Tile label={`Maturity uplift by ${coverage.horizonYear}`}>
+        <Tile label={`Projected uplift by ${coverage.horizonYear}`}>
           <Value className={cn(uplift > 0 && "text-positive")}>
             +{uplift}
             <span className="ml-1 text-dense font-medium text-muted-foreground">

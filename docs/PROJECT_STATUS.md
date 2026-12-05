@@ -1,5 +1,9 @@
 # Project status
 
+## Phase 2 screenshot observations — 2026-12-05
+
+Clarified entered versus projected Roadmap uplift without changing calculations: entered +6 at actual 5/target 6 yields effective +1. Added visible explanation of the rolling current-FY capacity window versus the configured timeline. Verified existing 0–6 keyboard guidance and added browser coverage. Changes stay within Roadmap presentation and focused tests. Focused units (2), changed-file lint/format, typecheck, production build and isolated connected desktop test passed; 1280 px visual inspected. The initial new headline assertion failed on DOM whitespace and was corrected before the passing rerun. Synthetic fixture cleanup confirmed zero remaining records on disposable loopback PGlite; no live writes, unrelated tests, migrations, dependencies or deployment. Existing user edits/artifacts preserved. Evidence: ignored outputs/phase2-review.
+
 ## Phase 2 connected planning integrity — 2026-12-05
 
 Completed locally: Level 6 Pioneering across canonical maturity definitions/constants, assessment keyboard/selectors/distributions, chart extents, contribution editor/API, projection caps, scenario annual targets, reports and spreadsheet import/export. Exact prior definitions and all legitimate records are preserved. New additive 202612050004_pioneering_maturity widens capability/annual-target constraints and appends a method version using the current estimates; prior versions/captures and existing scenario method references stay frozen. A current default cap of 5 becomes 6 only in the new version; lower explicit caps remain. Old scenarios can explicitly select that new version. Workforce skills and priorities remain independent 1–5 scales. Existing version-1 workbook uplift headers remain readable.

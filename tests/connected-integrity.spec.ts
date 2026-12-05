@@ -6,6 +6,7 @@ import { defaultMethodValues } from "../src/lib/domain/methods";
 import { newFinanceDraft } from "../src/components/planning/finance-fields";
 import { scenarioReport } from "../src/lib/domain/finance";
 import { buildImprovementPlan } from "../src/lib/domain/improvement-plan";
+import { quarterOf } from "../src/lib/domain/improvements";
 import type { CapabilityView } from "../src/lib/domain/capabilities";
 import { authenticationDisabled } from "../src/lib/auth-mode";
 import { loginPage } from "./helpers";
@@ -28,6 +29,9 @@ test("Level 6 flows through assessment, shared improvements, scenario targets, p
   try {
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto("/capabilities?view=assessment");
+    await expect(
+      page.getByText(/Focus a rating and type 0–6 for current/),
+    ).toBeVisible();
     const rating = page.getByRole("radiogroup", {
       name: `Current maturity for ${cap.name}`,
       exact: true,
@@ -203,6 +207,35 @@ test("Level 6 flows through assessment, shared improvements, scenario targets, p
       page.getByRole("heading", { name: "Improvement roadmap", exact: true }),
     ).toBeVisible();
     await expect(page.locator(`[data-roadmap-id="${id}"]`)).toBeVisible();
+    await expect(
+      page.getByText("Entered uplift", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("+6 levels", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(/^Projected uplift by/).locator(".."),
+    ).toContainText(/\+1\s*of 1 levels/);
+    await expect(
+      page.getByText(/Entered uplift sums recorded improvement contributions/),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Capacity uses a rolling current-fiscal-year window:/),
+    ).toContainText(
+      `The timeline uses the configured planning horizon: ${methods.values.planStartYear}–${methods.values.planStartYear + 4}.`,
+    );
+    const firstFy = Math.floor(
+      quarterOf(
+        new Date().toISOString().slice(0, 10),
+        methods.values.fiscalStartMonth,
+      ) / 4,
+    );
+    for (let fy = firstFy; fy < firstFy + 5; fy++) {
+      await expect(
+        page.getByRole("columnheader", {
+          name: `FY${fy} Selected demand Total team shortfall`,
+          exact: true,
+        }),
+      ).toBeVisible();
+    }
     await expect(
       page.getByRole("columnheader", {
         name: "Base capacity / yr",

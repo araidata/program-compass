@@ -887,6 +887,7 @@ export function PlanningWorkspace({
       )}
       {kind === "initiative" && improvementPlan && (
         <ImprovementForecast
+          planningStartYear={methods.values.planStartYear}
           planning={data}
           plan={improvementPlan}
           selectedRows={rows}

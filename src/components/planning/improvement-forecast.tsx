@@ -29,10 +29,12 @@ export function ImprovementForecast({
   plan,
   planning,
   selectedRows,
+  planningStartYear,
 }: {
   plan: ImprovementPlan;
   planning: PlanningData;
   selectedRows: PlanningRow[];
+  planningStartYear: number;
 }) {
   const teamName = new Map(
     (planning.options.teams ?? []).map((t) => [
@@ -68,6 +70,13 @@ export function ImprovementForecast({
         title="Team demand and capacity"
         description={`Demand follows your filters. Capacity and total team shortfall include all roadmap work. Improvement hours follow the fiscal year of desired completion. Base capacity is filled positions × productive hours − BAU. Annual shortfall also accounts for recurring operational workload once. Additional FTE uses configured productive hours per additional filled position (${n(plan.defaultHoursPerFte)} h/year). Unknown assumptions remain unknown.`}
       >
+        {years.length > 0 && (
+          <p className="mb-3 text-meta text-muted-foreground">
+            Capacity uses a rolling current-fiscal-year window: FY{years[0]}–FY
+            {years[years.length - 1]}. The timeline uses the configured planning
+            horizon: {planningStartYear}–{planningStartYear + 4}.
+          </p>
+        )}
         {teams.length ? (
           <DataTable caption="Team demand and capacity by fiscal year">
             <thead>

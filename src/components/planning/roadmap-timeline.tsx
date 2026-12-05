@@ -570,6 +570,11 @@ export function RoadmapTimeline({
         </div>
       )}
 
+      <p className="text-meta text-muted-foreground">
+        Entered uplift sums recorded improvement contributions. Projected
+        maturity uplift uses the strongest eligible contribution per capability,
+        applies the saved maturity cap and counts only the remaining target gap.
+      </p>
       <div className="relative overflow-clip rounded-xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
         {/* Axis */}
         <div
@@ -720,7 +725,7 @@ export function RoadmapTimeline({
                     )}
                     {uplift > 0 && (
                       <>
-                        <dt>Uplift</dt>
+                        <dt>Entered uplift</dt>
                         <dd className="text-right font-medium text-positive tabular">
                           +{uplift} levels
                         </dd>

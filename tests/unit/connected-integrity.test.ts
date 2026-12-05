@@ -67,6 +67,8 @@ test("Pioneering is a scored level, while legacy methods retain their projection
     },
   ] as PlanningRow[];
   assert.equal(projectedLevel(0, rows, "c", "2027-12-31"), 6);
+  // Entered +6 at actual 5 is an effective +1, constrained by the maturity cap.
+  assert.equal(projectedLevel(5, rows, "c", "2027-12-31"), 6);
   assert.equal(projectedLevel(0, rows, "c", "2027-12-31", legacy), 5);
   assert.equal(projectedLevel(null, rows, "c", "2027-12-31"), null);
   const counts = distribution([
