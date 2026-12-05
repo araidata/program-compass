@@ -56,6 +56,15 @@ test("position leadership and initiative ownership persist without employee reco
       .selectOption(positions[1]);
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog).not.toBeVisible();
+    await expect(
+      page
+        .getByRole("row")
+        .filter({
+          has: page.getByText(`Ownership team ${run}`, { exact: true }),
+        })
+        .getByRole("cell")
+        .nth(1),
+    ).toHaveText(`Architect ${run}`);
     // An assigned lead widens the table. Offscreen accessible labels must stay
     // inside its scroll container instead of extending the document viewport.
     await expect(

@@ -1,5 +1,11 @@
 # Project status
 
+## Workforce lead title display — 2026-12-04
+
+Corrected the Workforce Teams Lead column to show only the assigned position title (for example, Security Compliance Manager). It previously reused the selector label, appending status and pillar as “Filled · Information Security.” The selector retains that context to distinguish positions. Files: src/components/workforce/teams-view.tsx and tests/team-lead-title.spec.ts. No data, schema, configuration or deployment changes.
+
+Validation: npm run verify passed all six checks (lint, typecheck, format, schema validation, 88 units and build). The focused 1280 px desktop position-leadership test passed against the isolated loopback database, including an exact title-only Lead cell assertion, lead selection/persistence, settings and improvement ownership. The test server needed explicit shutdown during runner cleanup; Playwright then exited 0 with one passed test. No active database fixtures were written. Next: release this local display correction through the normal deployment workflow.
+
 ## Stabilization released; both approved resets verified — 2026-12-04
 
 Branch: codex/stabilization-clean-reset. The attached comprehensive request and subsequent removal of unnecessary Data source prompts govern this work. Development, then Production is the selected order. The owner approved the reviewed Development operation in this chat. Development reset b00968bf910adaa4427d4b89eabe7587d365de000af5d62a1d5f4a17cc1d7c4c was applied and seeded successfully on December 4 (Central). The owner subsequently approved Production reset and matching deployment. Production review 83d7d72927a2c5640ffa18777aa86396700e9ef0ed523492915849f0df7ec99f committed after unchanged fingerprints were rechecked. Foundational seed passed; native main deployment 260c617 reached Ready, followed by the verified corrective release f608c20. Both databases now require matching stabilized code.

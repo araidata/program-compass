@@ -23,7 +23,7 @@ import type {
   WorkforceData,
 } from "@/lib/domain/workforce";
 import { positionStatusMeta, statusLabel } from "@/lib/domain/position-status";
-import { leadPositionLabel, TeamLeadSelect } from "./team-lead-select";
+import { TeamLeadSelect } from "./team-lead-select";
 
 type Draft =
   { kind: "team"; value: TeamView } | { kind: "bau"; value: BauView };
@@ -66,7 +66,7 @@ export function TeamsView({
   const defaultHours = data.defaultProductiveHours ?? null;
   function leadLabel(team: TeamView) {
     const position = data.positions.find((p) => p.id === team.leadPositionId);
-    if (position) return leadPositionLabel(position, data.pillars);
+    if (position) return position.title;
     return null;
   }
 
