@@ -244,7 +244,13 @@ export type PlanningData = {
   rows: PlanningRow[];
   options: {
     functions: { id: string; label: string }[];
-    teams?: { id: string; label: string; active: boolean }[];
+    teams?: {
+      id: string;
+      label: string;
+      active: boolean;
+      name?: string;
+      pillar?: string;
+    }[];
     positions: {
       id: string;
       label: string;

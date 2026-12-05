@@ -198,6 +198,8 @@ export async function loadPlanning(
           label:
             f.name === f.pillar.name ? f.name : `${f.pillar.name} · ${f.name}`,
           active: f.active,
+          name: f.name,
+          pillar: f.pillar.key,
         }))
         .sort((a, b) => a.label.localeCompare(b.label)),
       positions: positionOptions(

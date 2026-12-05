@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   compactNumber,
+  improvementPillar,
   packLanes,
   pillarOf,
   roadmapFill,
   shortTitle,
+  teamPillar,
 } from "../../src/lib/domain/roadmap-layout";
 
 test("short title keeps the leading clause", () => {
@@ -31,6 +33,45 @@ test("pillar is the majority of linked capabilities, ties to the first", () => {
   assert.equal(pillarOf(["b", "a"], caps), "sae");
   assert.equal(pillarOf(["d"], caps), null);
   assert.equal(pillarOf(["missing"], caps), null);
+});
+
+test("team pillar prefers a team named after a pillar, else its pillar key", () => {
+  assert.equal(teamPillar({ label: "x", pillar: "grc" }), "grc");
+  assert.equal(
+    teamPillar({
+      label: "Information Security · Security Operations",
+      name: "Security Operations",
+      pillar: "information-security",
+    }),
+    "secops",
+  );
+  assert.equal(
+    teamPillar({ label: "Governance Risk & Compliance", pillar: "infosec" }),
+    "grc",
+  );
+  assert.equal(
+    teamPillar({ label: "IT Security Leadership", pillar: "infosec" }),
+    null,
+  );
+  assert.equal(
+    teamPillar({
+      label: "Security Architecture & Engineering",
+      pillar: "secops",
+    }),
+    "sae",
+  );
+});
+
+test("improvement lane follows the lead team before capabilities", () => {
+  const teams = [
+    { id: "t1", label: "IT Security Leadership", pillar: "infosec" },
+    { id: "t2", label: "Security Architecture & Engineering", pillar: "x" },
+  ];
+  const caps = [{ id: "email", pillars: ["secops", "sae"] }];
+  assert.equal(improvementPillar(["t2"], teams, ["email"], caps), "sae");
+  assert.equal(improvementPillar(["t1", "t2"], teams, ["email"], caps), "sae");
+  assert.equal(improvementPillar(["t1"], teams, ["email"], caps), "secops");
+  assert.equal(improvementPillar([], teams, ["email"], caps), "secops");
 });
 
 test("packing reuses tracks once an item has ended", () => {

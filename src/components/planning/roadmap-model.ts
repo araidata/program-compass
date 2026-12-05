@@ -10,7 +10,7 @@ import {
 } from "@/lib/domain/improvements";
 import type { PlanningData, PlanningRow } from "@/lib/domain/planning";
 import {
-  pillarOf,
+  improvementPillar,
   roadmapFill,
   shortTitle,
   type RoadmapFill,
@@ -78,7 +78,9 @@ export function buildRoadmapItems(
       const capabilityIds = (row.values.capabilityIds as string[]) ?? [];
       const flags = flagList(row);
       const teamIds = row.teamEfforts?.length
-        ? row.teamEfforts.map((e) => e.teamId)
+        ? [...row.teamEfforts]
+            .sort((a, b) => (b.hours ?? 0) - (a.hours ?? 0))
+            .map((e) => e.teamId)
         : row.values.teamId
           ? [String(row.values.teamId)]
           : [];
@@ -92,7 +94,12 @@ export function buildRoadmapItems(
         fill: roadmapFill(status, row.values.investmentState, basis),
         status,
         statusLabel: statusLabels[status] ?? status,
-        pillar: pillarOf(capabilityIds, data.options.capabilities),
+        pillar: improvementPillar(
+          teamIds,
+          data.options.teams ?? [],
+          capabilityIds,
+          data.options.capabilities,
+        ),
         priority:
           row.values.priority === null || row.values.priority === undefined
             ? null

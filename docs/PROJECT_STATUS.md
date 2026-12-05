@@ -1,5 +1,9 @@
 # Project status
 
+## Roadmap sections follow the delivery team — 2026-12-05
+
+Roadmap pillar sections were derived only from linked capabilities (majority, ties by capability pillar order), so e.g. email work landed in Security Operations regardless of the delivering team. improvementPillar (src/lib/domain/roadmap-layout.ts) now uses the lead team (most effort hours, else assigned team): a team named after a roadmap pillar maps to it, else its pillar key if that is a roadmap pillar; otherwise the capability majority applies. Planning team options now carry name and pillar key. Development moves from SecOps 79 · SA&E 14 to SecOps 29 · SA&E 46 · GRC 18. Typecheck, lint and 106 units passed. No data changed.
+
 ## Optional improvement priority — 2026-12-05
 
 Improvement priority was NOT NULL DEFAULT 3, so every improvement showed "P3" although none had been prioritized. Migration 202612050001_optional_improvement_priority drops the default and allows NULL (schema only; existing values preserved). Validation, defaults, the editor, Excel import (blank clears), capability Improvements tab ("Not set"), scheduler, forecast, reports and Roadmap treat null as not set: no badge, sorted after priority 1, and a "No priority set" group. Creating an improvement from a capability still inherits that capability's planning priority when one is set.
