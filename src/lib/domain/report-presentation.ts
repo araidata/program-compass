@@ -1,4 +1,5 @@
 import { planningAccountability } from "./planning";
+import { humanize } from "../presentation/labels";
 import { improvementTiming } from "./improvement-plan";
 import {
   closedStatuses,
@@ -123,7 +124,7 @@ export function buildPresentation(
         };
       })(),
       state: String(r.values.status),
-      approval: String(r.values.investmentState),
+      approval: humanize(r.values.investmentState),
       outcome: String(r.values.outcomes ?? ""),
       justification: String(r.values.justification ?? ""),
       deferral: String(r.values.deferral ?? ""),

@@ -169,8 +169,8 @@ export default function GuidePage() {
               "Current is the recorded assessment. Target is the intended level. Projected is the modelled effect of eligible approved work; it is not a new assessment.",
             ],
             [
-              "Deficiency / responsibility / initiative",
-              "A deficiency describes a specific gap in a capability and its consequence; objectives and initiatives address it. A responsibility identifies ongoing accountable work. An initiative is a dated effort to change something.",
+              "Deficiency / responsibility / improvement",
+              "A deficiency describes a specific gap in a capability and its consequence; objectives and improvements address it. A responsibility identifies ongoing accountable work. An improvement is a dated effort to change something.",
             ],
             [
               "Workload / capacity / FTE",

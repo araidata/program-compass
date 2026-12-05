@@ -337,7 +337,7 @@ export function ObjectivesTable({
                       onEdit={() => onEdit(row.o)}
                       url={`/api/context/${row.o.id}`}
                       body={{ kind: "objective", revision: row.o.revision }}
-                      warning="Linked capabilities, initiatives and deficiencies stay."
+                      warning="Linked capabilities, improvements and deficiencies stay."
                       onDeleted={onDeleted}
                     />
                   </Td>
@@ -372,7 +372,7 @@ export function ObjectivesTable({
         {!rows.length && (
           <EmptyRow
             colSpan={canEdit ? 8 : 7}
-            title="No matching objectives"
+            title="No objectives to show"
             description="Add a business objective and the capabilities it needs to set investment priorities."
           />
         )}

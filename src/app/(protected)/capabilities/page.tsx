@@ -71,11 +71,11 @@ export default async function CapabilitiesPage({
               cycle
                 ? (cycle.dataset?.workforce?.positions.map((p) => ({
                     id: p.id,
-                    name: `${p.title} · ${p.id.slice(-6)}`,
+                    name: p.title,
                   })) ?? [])
                 : (workforce?.positions.map((p) => ({
                     id: p.id,
-                    name: `${p.title} · ${p.id.slice(-6)}`,
+                    name: p.title,
                   })) ?? [])
             }
             canEdit={!cycleId && permits(user.role, "write")}

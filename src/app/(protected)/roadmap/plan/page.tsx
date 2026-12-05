@@ -13,7 +13,7 @@ import { MethodProvider } from "@/components/planning/method-provider";
 import { HistoricalProvider } from "@/components/planning/historical-provider";
 import { HistoricalUnavailable } from "@/components/planning/historical-notice";
 import { SchemaPending } from "@/components/schema-pending";
-export const metadata = { title: "Strategic plan and finances" };
+export const metadata = { title: "Five-year plan & funding" };
 export default async function Page({
   searchParams,
 }: {
@@ -30,8 +30,8 @@ export default async function Page({
   const content = (
     <div className="space-y-4">
       <PageHeader
-        title="Strategic plan and finances"
-        description="Compare shared initiatives and resource investments over three detailed years and a five-year outlook."
+        title="Five-year plan & funding"
+        description="Compare shared improvements and resource investments over three detailed years and a five-year outlook."
         actions={<SettingsLink tab="methods" label="Planning assumptions" />}
       />
       {data && planning && workforce && capabilities ? (

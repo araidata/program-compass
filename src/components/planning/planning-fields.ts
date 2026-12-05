@@ -1,12 +1,17 @@
 import type { FieldSpec } from "./record-editor";
 import type { PlanningData, PlanningKind } from "@/lib/domain/planning";
 import { improvementStatuses } from "@/lib/domain/improvements";
+/** "in-progress" → "In progress"; values already in title case stay. */
+const optionLabel = (id: string) => {
+  const words = id.replaceAll("-", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 const select = (key: string, label: string, values: string[]): FieldSpec => ({
   key,
   label,
   type: "select",
   required: true,
-  options: values.map((id) => ({ id, label: id.replaceAll("-", " ") })),
+  options: values.map((id) => ({ id, label: optionLabel(id) })),
 });
 export function planningFields(
   kind: PlanningKind,
@@ -64,11 +69,11 @@ export function planningFields(
     min: 0,
     max: 1e10,
     step: 0.01,
-    help: "Unknown remains blank. Enter a sourced amount; zero is an explicit estimate of no additional cost.",
+    help: "Leave blank if unknown. 0 means no additional cost.",
   });
   const base: FieldSpec[] = [
     { key: "title", label: "Title", required: true },
-    prose("description", "Description and planning scope"),
+    prose("description", "Description"),
     owner,
     caps,
   ];
@@ -186,7 +191,7 @@ export function planningFields(
     ];
   return [
     ...base,
-    prose("justification", "Business justification and estimate basis"),
+    prose("justification", "Business justification"),
     prose("outcomes", "Expected outcomes"),
     prose("deferral", "Consequences of deferral"),
     select("investmentState", "Investment decision", ["proposed", "approved"]),
@@ -199,12 +204,13 @@ export function planningFields(
     },
     {
       key: "targetPeriod",
-      label: "Desired completion period (e.g. Q4 2027 or FY2028)",
+      label: "Desired completion",
+      placeholder: "e.g. Q4 2027 or FY2028",
     },
     {
       key: "recurringHoursPerMonth",
-      label:
-        "Recurring operational hours per month once operational (negative = saved)",
+      label: "Recurring hours per month",
+      help: "Ongoing effort once delivered. Negative means hours saved.",
       type: "number",
       min: -100000,
       max: 100000,
@@ -212,7 +218,8 @@ export function planningFields(
     },
     {
       key: "priority",
-      label: "Priority (5 highest)",
+      label: "Priority",
+      help: "1 lowest, 5 highest.",
       type: "number",
       min: 1,
       max: 5,
@@ -221,14 +228,14 @@ export function planningFields(
     ...dates(["startDate", "endDate"]),
     {
       key: "effortHours",
-      label: "Implementation effort (hours)",
+      label: "Effort (hours)",
       type: "number",
       min: 0,
       max: 1e10,
       step: 0.01,
     },
-    money("oneTimeCost", "Additional one-time cost (services, contractors)"),
-    money("recurringCost", "Additional annual cost"),
+    money("oneTimeCost", "One-time cost"),
+    money("recurringCost", "Annual cost"),
     { key: "currency", label: "Currency", required: true },
     {
       key: "objectiveIds",
@@ -239,11 +246,11 @@ export function planningFields(
     multi("issueIds", "Deficiencies addressed", "issue"),
     {
       key: "positionIds",
-      label: "Workforce requirements",
+      label: "Positions needed",
       type: "multi",
       options: data.options.positions,
     },
-    multi("technologyIds", "Technology requirements", "technology"),
+    multi("technologyIds", "Technology needed", "technology"),
     multi("dependencyIds", "Prerequisite improvements", "initiative"),
   ];
 }

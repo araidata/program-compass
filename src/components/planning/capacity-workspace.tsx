@@ -20,7 +20,7 @@ import {
 import { positionStatusMeta, statusLabel } from "@/lib/domain/position-status";
 import { humanize } from "@/lib/presentation/labels";
 import { cn } from "@/lib/utils";
-import { RecordEditor, type RecordDraft } from "./record-editor";
+import { RecordEditor, editorTitle, type RecordDraft } from "./record-editor";
 import { RecordHistory } from "./record-history";
 import { capacityFields, newCapacityDraft } from "./capacity-fields";
 import { useHistorical } from "./historical-provider";
@@ -218,15 +218,14 @@ export function CapacityWorkspace({
   const nothingEntered =
     !report.activities.length &&
     !report.capacity.some((entry) => entry.fraction > 0);
-  const metric = (v: number | null) =>
-    nothingEntered ? "Not entered" : display(v);
+  const metric = (v: number | null) => (nothingEntered ? "—" : display(v));
   const viewLabels: Record<string, string> = {
     workload: "Workload",
     assignments: "Assignments",
     coverage: "Coverage",
     skills: "Skills",
     chart: "Chart",
-    nice: "Nice",
+    nice: "NICE framework",
     justifications: "Justifications",
   };
   const demandMax = Math.max(report.knownHours ?? 0, report.knownCapacity ?? 0);
@@ -289,25 +288,11 @@ export function CapacityWorkspace({
           subtotals above exclude these records.
         </InlineNotice>
       )}
-      <div className="space-y-1 text-meta text-muted-foreground">
-        <p>
-          {nothingEntered
-            ? "Enter sourced activities and assignments to establish demand, capacity and shortfall. "
-            : ""}
-          Run demand/capacity: {display(report.runDemand)} /{" "}
-          {display(report.runCapacity)} hours · Change demand/capacity:{" "}
-          {display(report.changeDemand)} / {display(report.changeCapacity)}{" "}
-          hours. Dated capacity uses actual calendar-day fractions, including
-          leap years.
-        </p>
-        <p>
-          Year {safeYear} · {scope?.id ?? "Enterprise"} · method {methods.id}.
-          Sourced estimates, no staffing benchmark. Workload counts unique
-          activities once; mapping counts never multiply demand. Unknown inputs
-          remain incomplete. Coverage constraints are separate, not added to
-          workload FTE.
-        </p>
-      </div>
+      <p className="text-meta text-muted-foreground">
+        {nothingEntered
+          ? "Add work activities and capacity assignments to calculate demand, capacity and any shortfall."
+          : `Run work ${display(report.runDemand)} h demand / ${display(report.runCapacity)} h capacity · Change work ${display(report.changeDemand)} h / ${display(report.changeCapacity)} h.`}
+      </p>
 
       <div className="space-y-3">
         <Toolbar
@@ -832,7 +817,7 @@ export function CapacityWorkspace({
         <RecordEditor
           key={draft.id ?? draft.kind}
           draft={draft}
-          title={`${draft.id ? "Edit" : "Add"} ${draft.kind}`}
+          title={editorTitle(draft.kind, !!draft.id)}
           fields={capacityFields(
             draft.kind as CapacityKind,
             data,

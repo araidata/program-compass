@@ -268,25 +268,25 @@ export function WorkforceWorkspace({
           <Metric
             label="Authorized FTE"
             value={counts.authorizedFte.toFixed(2)}
-            detail="Filled, vacant and approved positions in effect"
+            detail="Filled, vacant and approved positions"
           />
           <Metric
             label="Filled FTE"
             value={counts.filledFte.toFixed(2)}
-            detail="The only positions that supply resource hours"
+            detail="The only positions that supply hours"
           />
           <Metric
             label="Vacant FTE"
             value={counts.vacantFte.toFixed(2)}
-            detail="Authorized, no resource hours until filled"
+            detail="Supply no hours until filled"
           />
           <Metric
             label="Future and proposed FTE"
             value={(counts.futureFte + counts.proposedFte).toFixed(2)}
-            detail={`${counts.futureFte.toFixed(2)} approved · ${counts.proposedFte.toFixed(2)} proposed · ${counts.conditionalFte.toFixed(2)} conditional apart`}
+            detail={`${counts.futureFte.toFixed(2)} approved · ${counts.proposedFte.toFixed(2)} proposed`}
           />
         </MetricStrip>
-        <MetricStrip columns={3}>
+        <MetricStrip columns={4}>
           <Metric
             label="Authorized personnel budget"
             value={money(costs.authorized)}
@@ -294,7 +294,7 @@ export function WorkforceWorkspace({
             detail={`Includes ${money(costs.vacant)} for vacancies${unknownNote(costs.unknown.authorized)}`}
           />
           <Metric
-            label="Occupied-position cost"
+            label="Filled-position cost"
             value={money(costs.occupied)}
             unit="USD / yr"
             detail={`Filled positions only${unknownNote(costs.unknown.occupied)}`}
@@ -303,13 +303,17 @@ export function WorkforceWorkspace({
             label="Projected future personnel cost"
             value={money(costs.projected)}
             unit="USD / yr"
-            detail={`Approved – future and proposed · ${money(costs.conditional)} conditional excluded${unknownNote(costs.unknown.projected)}`}
+            detail={`Approved future and proposed${unknownNote(costs.unknown.projected)}`}
+          />
+          <Metric
+            label="Conditional positions"
+            value={money(costs.conditional)}
+            unit="USD / yr"
+            detail={`${counts.conditionalFte.toFixed(2)} FTE · not in projections`}
           />
         </MetricStrip>
         <p className="text-meta text-muted-foreground">
-          Position Status decides how each position counts: only Filled
-          positions supply resource hours; vacant, future, proposed and
-          conditional positions never add available hours.
+          Only filled positions supply working hours.
           {needsReview > 0 && (
             <>
               {" "}
@@ -394,7 +398,7 @@ export function WorkforceWorkspace({
                   <option value="">All positions and unassigned</option>
                   {data.positions.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {`${p.title} · ${p.id.slice(-6)}`}
+                      {p.title}
                     </option>
                   ))}
                 </FilterSelect>

@@ -245,7 +245,12 @@ export type PlanningData = {
   options: {
     functions: { id: string; label: string }[];
     teams?: { id: string; label: string; active: boolean }[];
-    positions: { id: string; label: string; teamId?: string | null }[];
+    positions: {
+      id: string;
+      label: string;
+      hint?: string;
+      teamId?: string | null;
+    }[];
     capabilities: {
       id: string;
       label: string;

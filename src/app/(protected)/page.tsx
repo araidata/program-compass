@@ -361,7 +361,7 @@ async function OverviewContent({
                 description={
                   model.threeYearGaps.length
                     ? `What the plan does about it · ${model.threeYearGaps.length} capabilit${model.threeYearGaps.length === 1 ? "y remains" : "ies remain"} below target after year three of the plan.`
-                    : "What the plan does about it · initiatives scheduled over the next three years."
+                    : "What the plan does about it · improvements scheduled over the next three years."
                 }
                 actions={
                   <Link

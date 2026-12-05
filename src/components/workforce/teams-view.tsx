@@ -208,7 +208,7 @@ export function TeamsView({
           detail={`${hours(totals.bau)} h of recurring work`}
         />
         <Metric
-          label="Committed to initiatives"
+          label="Committed to improvements"
           value={hours(totals.initiative)}
           unit="h"
           detail={`Scheduled in ${year}`}
@@ -247,7 +247,7 @@ export function TeamsView({
         <p className="text-meta text-muted-foreground">
           Capacity = filled positions × FTE × productive hours (default{" "}
           {hours(defaultHours)} h). Available = capacity − BAU. Remaining =
-          available − initiative hours scheduled this year.
+          available − improvement hours scheduled this year.
         </p>
       </Toolbar>
       <DataTable caption="Teams, BAU load and remaining capacity">

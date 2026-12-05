@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "organization": {
-    "name": "Acme County",
+    "name": "Acme",
     "status": "reported_unverified",
     "population": 2600000,
     "users_min": 7000,

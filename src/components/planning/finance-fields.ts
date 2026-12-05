@@ -39,7 +39,7 @@ export function financeFields(
   const resource: FieldSpec[] = [
     select(
       "initiativeId",
-      "Initiative (select exactly one resource)",
+      "Improvement (select exactly one resource)",
       planning.rows
         .filter((r) => r.kind === "initiative")
         .map((r) => ({ id: r.id, label: String(r.values.title) })),

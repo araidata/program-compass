@@ -151,7 +151,7 @@ const humanize = (value: string) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-/** First three years of included initiatives on a shared time axis. */
+/** First three years of included improvements on a shared time axis. */
 export function RoadmapStrip({
   model,
   href,
@@ -164,8 +164,8 @@ export function RoadmapStrip({
   if (!model.priorities.length)
     return (
       <EmptyState
-        title="No initiatives in the plan"
-        description="Add initiatives on the Roadmap or include them in the active funding scenario to show delivery commitments here."
+        title="No improvements in the plan"
+        description="Add improvements on the Roadmap or include them in the active funding scenario to show delivery commitments here."
       />
     );
   const start = Date.UTC(model.startYear, 0, 1);
@@ -178,8 +178,8 @@ export function RoadmapStrip({
   const rows = model.priorities.slice(0, limit);
   return (
     <div>
-      <div className="grid grid-cols-[minmax(12rem,18rem)_1fr] gap-x-4 border-b border-hairline pb-2 text-meta font-medium text-muted-foreground">
-        <span>Initiative</span>
+      <div className="grid grid-cols-[minmax(18rem,30rem)_1fr] gap-x-4 border-b border-hairline pb-2 text-meta font-medium text-muted-foreground">
+        <span>Improvement</span>
         <span className="grid grid-cols-3">
           {[0, 1, 2].map((i) => (
             <span key={i} className="border-l border-hairline pl-2 tabular">
@@ -192,7 +192,7 @@ export function RoadmapStrip({
         {rows.map((p) => (
           <li
             key={p.id}
-            className="grid grid-cols-[minmax(12rem,18rem)_1fr] items-center gap-x-4 py-2"
+            className="grid grid-cols-[minmax(18rem,30rem)_1fr] items-center gap-x-4 py-2"
           >
             <span className="min-w-0">
               <Link
@@ -236,8 +236,8 @@ export function RoadmapStrip({
       </ul>
       <p className="mt-2 text-meta text-muted-foreground">
         {rows.length < model.priorities.length
-          ? `Highest-priority ${rows.length} of ${model.priorities.length} initiatives in scope.`
-          : `${model.priorities.length} initiative${model.priorities.length === 1 ? "" : "s"} in scope.`}{" "}
+          ? `Highest-priority ${rows.length} of ${model.priorities.length} improvements in scope.`
+          : `${model.priorities.length} improvement${model.priorities.length === 1 ? "" : "s"} in scope.`}{" "}
         Status:{" "}
         {[...new Set(model.priorities.map((p) => p.state))].map((s, i) => (
           <span key={s}>
@@ -419,7 +419,7 @@ export function TrajectoryOutlook({ model }: { model: ReportPresentation }) {
     return (
       <EmptyState
         title="Projection not available"
-        description={`Observed average is ${current.toFixed(1)}. A funded scenario with initiative-to-capability mappings is needed to project year-end maturity.`}
+        description={`Observed average is ${current.toFixed(1)}. A funded scenario with improvement-to-capability mappings is needed to project year-end maturity.`}
       />
     );
   return (
@@ -456,7 +456,7 @@ export function MilestoneList({ items }: { items: Milestone[] }) {
     return (
       <EmptyState
         title="No milestones in the next 180 days"
-        description="Capability target dates and initiative end dates appear here as they approach."
+        description="Capability target dates and improvement end dates appear here as they approach."
       />
     );
   return (

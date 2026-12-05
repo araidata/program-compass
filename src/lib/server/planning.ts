@@ -13,6 +13,7 @@ import {
 } from "@/lib/domain/planning";
 import type { Prisma } from "@/generated/prisma/client";
 import type { FieldValue } from "@/lib/domain/planning";
+import { positionOptions } from "@/lib/domain/position-options";
 type Raw = Record<string, unknown> & { id: string; updatedAt: Date };
 type Store = {
   findUnique: (q: unknown) => Promise<Raw | null>;
@@ -168,7 +169,15 @@ export async function loadPlanning(
   }
   const [functions, positions, capabilities, objectives] = await Promise.all([
     tx.organizationalFunction.findMany({ include: { pillar: true } }),
-    tx.position.findMany({ select: { id: true, title: true, teamId: true } }),
+    tx.position.findMany({
+      select: {
+        id: true,
+        title: true,
+        teamId: true,
+        status: true,
+        team: { select: { name: true } },
+      },
+    }),
     tx.capability.findMany({
       include: { pillars: { include: { pillar: true } } },
       orderBy: { sortOrder: "asc" },
@@ -191,11 +200,9 @@ export async function loadPlanning(
           active: f.active,
         }))
         .sort((a, b) => a.label.localeCompare(b.label)),
-      positions: positions.map((p) => ({
-        id: p.id,
-        label: `${p.title} · ${p.id.slice(-6)}`,
-        teamId: p.teamId,
-      })),
+      positions: positionOptions(
+        positions.map((p) => ({ ...p, teamName: p.team?.name ?? null })),
+      ),
       capabilities: capabilities.map((c) => ({
         id: c.id,
         label: c.name,

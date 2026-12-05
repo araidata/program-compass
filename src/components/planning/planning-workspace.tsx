@@ -3,8 +3,6 @@ import { buildImprovementPlan } from "@/lib/domain/improvement-plan";
 import {
   improvementFromRow,
   improvementLabor,
-  forecastLabels,
-  quarterLabel,
 } from "@/lib/domain/improvements";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import { ImprovementForecast } from "./improvement-forecast";
@@ -62,18 +60,17 @@ import {
   type PlanningKind,
   type PlanningData,
   type PlanningRow,
-  type FieldValue,
 } from "@/lib/domain/planning";
 const labels: Record<PlanningKind, string> = {
   responsibility: "Responsibilities",
   issue: "Deficiencies",
-  initiative: "Initiatives",
+  initiative: "Improvements",
   technology: "Technology portfolio",
 };
 const singular: Record<PlanningKind, string> = {
   responsibility: "responsibility",
   issue: "deficiency",
-  initiative: "initiative",
+  initiative: "improvement",
   technology: "technology",
 };
 const rowState = (r: PlanningRow) =>
@@ -381,7 +378,7 @@ export function PlanningWorkspace({
   const kindMetric =
     kind === "initiative"
       ? {
-          label: "Undated initiatives",
+          label: "Undated improvements",
           value: rows.filter((r) => !r.values.startDate || !r.values.endDate)
             .length,
         }
@@ -414,7 +411,10 @@ export function PlanningWorkspace({
         />
       ) : (
         <MetricStrip columns={4} className="print-hidden">
-          <Metric label="Matching records" value={rows.length} />
+          <Metric
+            label={kind === "technology" ? "Technologies" : labels[kind]}
+            value={rows.length}
+          />
           <Metric
             label="Unassigned"
             value={
@@ -425,11 +425,19 @@ export function PlanningWorkspace({
             }
             detail="No accountable owner"
           />
-          <Metric
-            label="Overdue deficiencies"
-            value={scopedRows.filter(overdue).length}
-            detail="Open deficiencies past due date"
-          />
+          {kind === "technology" ? (
+            <Metric
+              label="Proposed tools"
+              value={rows.filter((r) => r.values.state === "proposed").length}
+              detail="Options not yet in the portfolio"
+            />
+          ) : (
+            <Metric
+              label="Overdue deficiencies"
+              value={scopedRows.filter(overdue).length}
+              detail="Open deficiencies past due date"
+            />
+          )}
           <Metric label={kindMetric.label} value={kindMetric.value} />
         </MetricStrip>
       )}
@@ -487,7 +495,7 @@ export function PlanningWorkspace({
         )}
         {kind === "initiative" && (
           <ViewTabs
-            label="Initiative view"
+            label="Improvement view"
             value={mode === "timeline" || mode === "gaps" ? mode : "list"}
             options={[
               { value: "list", label: "List" },
@@ -675,25 +683,6 @@ export function PlanningWorkspace({
                         {String(r.values.description)}
                       </p>
                     ) : null}
-                    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-meta">
-                      <RowDetails row={r} data={data} />
-                      {r.kind === "initiative" && improvementPlan && (
-                        <p className="mt-1 text-meta text-muted-foreground">
-                          Desired:{" "}
-                          {String(r.values.targetPeriod ?? "Not entered")} ·
-                          Forecast:{" "}
-                          {improvementPlan.forecasts[r.id]?.endQ != null
-                            ? quarterLabel(
-                                improvementPlan.forecasts[r.id].endQ!,
-                              )
-                            : improvementPlan.forecasts[r.id]
-                              ? forecastLabels[
-                                  improvementPlan.forecasts[r.id].state
-                                ]
-                              : "Unavailable"}
-                        </p>
-                      )}
-                    </div>
                   </Td>
                   <Td className="max-w-48 break-words whitespace-normal">
                     {planningAccountability(
@@ -970,7 +959,7 @@ export function PlanningWorkspace({
             ) : undefined
           }
           extraBody={draft.kind === "initiative" ? { teamEfforts } : undefined}
-          title={`${draft.id ? "Edit" : "Add"} ${draft.kind}`}
+          title={`${draft.id ? "Edit" : "Add"} ${singular[draft.kind as PlanningKind] ?? draft.kind}`}
           endpoint="/api/planning"
           readOnly={!canEdit}
           onDeleted={() => void refresh("Deleted")}
@@ -1071,83 +1060,5 @@ function CoverageMatrix({
         </tbody>
       </DataTable>
     </Section>
-  );
-}
-
-const detailLabels: Record<string, string> = {
-  capabilityIds: "Capabilities",
-  functionId: "Team",
-  ownerId: "Accountable position",
-  positionIds: "Positions",
-  issueIds: "Deficiencies addressed",
-  initiativeIds: "Initiatives",
-  objectiveIds: "Business objectives",
-  technologyIds: "Technology",
-  dependencyIds: "Depends on",
-  alternativeIds: "Alternatives compared",
-  responsibilityIds: "Responsibilities",
-};
-const detailLabel = (key: string) =>
-  detailLabels[key] ??
-  humanize(key)
-    .replace(/ ids?$/, "")
-    .trim();
-
-/** Every stored field in planner terms: linked records by name, never database keys. */
-function RowDetails({ row, data }: { row: PlanningRow; data: PlanningData }) {
-  const names = new Map(
-    [
-      ...data.options.capabilities,
-      ...data.options.positions,
-      ...data.options.positions,
-      ...data.options.objectives,
-      ...data.options.functions,
-      ...data.rows.map((x) => ({ id: x.id, label: String(x.values.title) })),
-    ].map((o) => [o.id, o.label]),
-  );
-  const name = (id: string) => names.get(id) ?? "Unknown record";
-  const isLink = (key: string) => /Ids?$/.test(key);
-  function show(key: string, value: FieldValue) {
-    if (Array.isArray(value))
-      return value.length ? (
-        <ul className="space-y-0.5">
-          {value.map((entry) =>
-            typeof entry === "string" ? (
-              <li key={entry}>{name(entry)}</li>
-            ) : (
-              <li key={entry.name}>{entry.name}</li>
-            ),
-          )}
-        </ul>
-      ) : (
-        "None linked"
-      );
-    if (value === null || value === "")
-      return key === "ownerId" ? "Unassigned" : "Not recorded";
-    if (typeof value === "boolean") return value ? "Yes" : "No";
-    if (isLink(key)) return name(String(value));
-    if (typeof value === "number") return String(value);
-    if (/Date$/.test(key) || /\s/.test(value)) return value;
-    return /^[a-z]+(-[a-z]+)*$/.test(value) ? humanize(value) : value;
-  }
-  return (
-    <details className="group">
-      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-        Details and relationships
-      </summary>
-      <dl className="mt-2 grid grid-cols-[minmax(120px,auto)_1fr] gap-x-4 gap-y-1 rounded-md border border-hairline bg-muted/30 p-3">
-        {Object.entries(row.values)
-          .filter(([key]) => key !== "source")
-          .filter(([k]) => !["title", "description"].includes(k))
-          .map(([key, value]) => (
-            <div key={key} className="contents">
-              <dt className="text-muted-foreground">{detailLabel(key)}</dt>
-              <dd className="min-w-0 break-words whitespace-pre-wrap">
-                {show(key, value)}
-              </dd>
-            </div>
-          ))}
-      </dl>
-    </details>
   );
 }

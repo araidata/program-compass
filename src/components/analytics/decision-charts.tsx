@@ -494,7 +494,7 @@ export function InitiativeTimeline({ model }: { model: ReportPresentation }) {
   return (
     <div className="initiative-timeline">
       <div className="timeline-years">
-        <span>Initiative / owner</span>
+        <span>Improvement / owner</span>
         <div>
           {[0, 1, 2].map((i) => (
             <span key={i}>{model.startYear + i}</span>

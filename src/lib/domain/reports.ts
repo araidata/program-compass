@@ -1,3 +1,4 @@
+import { humanize } from "../presentation/labels";
 import { buildImprovementPlan } from "./improvement-plan";
 import { planningAccountability } from "./planning";
 import {
@@ -602,9 +603,9 @@ export function buildReport(
               String(selected.values.title)
             : "No funding scenario selected") +
             "; " +
-            imp.status +
+            humanize(imp.status) +
             "; " +
-            String(r.values.investmentState),
+            humanize(r.values.investmentState),
           "Desired: " +
             (imp.targetPeriod ?? "Not entered") +
             "\nForecast: " +

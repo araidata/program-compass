@@ -1,7 +1,9 @@
 "use client";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DeleteRecordButton } from "./delete-record-button";
+import { MultiSelect } from "@/components/ui/multi-select";
+import { cn } from "@/lib/utils";
 import {
   Sheet,
   SheetContent,
@@ -19,7 +21,7 @@ export type FieldSpec = {
   min?: number;
   max?: number;
   step?: number;
-  options?: { id: string; label: string }[];
+  options?: { id: string; label: string; hint?: string }[];
   help?: string;
   numeric?: boolean;
   placeholder?: string;
@@ -48,8 +50,8 @@ const editorHelp: Record<string, string> = {
   skill:
     "Record a position's assessed knowledge or skill. NICE mappings describe work and expertise; they do not prescribe a headcount.",
   scenario:
-    "Create one funding alternative. After saving, use Include / defer resource to choose shared initiatives, positions, and technology with scenario-specific timing.",
-  item: "Choose a shared initiative or resource for this scenario and set its inclusion and timing. This changes this scenario's plan, not the shared baseline record.",
+    "Create one funding alternative. After saving, use Include / defer resource to choose shared improvements, positions, and technology with scenario-specific timing.",
+  item: "Choose a shared improvement or resource for this scenario and set its inclusion and timing. This changes this scenario's plan, not the shared baseline record.",
   target:
     "Set the intended capability maturity for one year in this scenario. A planning target does not change the current assessment.",
   budget:
@@ -60,15 +62,23 @@ const deleteWarning: Record<string, string> = {
   initiative: "Its scenario inclusions and cost lines are deleted too.",
   technology: "Its scenario inclusions and cost lines are deleted too.",
   scenario: "Its inclusions, yearly targets and budgets are deleted too.",
-  objective: "Linked capabilities, initiatives and deficiencies stay.",
+  objective: "Linked capabilities, improvements and deficiencies stay.",
 };
 const editorNoun: Record<string, string> = {
   issue: "deficiency",
+  initiative: "improvement",
   activity: "work activity",
   assignment: "capacity assignment",
   constraint: "workforce constraint",
   skill: "skill observation",
+  item: "scenario item",
+  target: "planning target",
+  cost: "cost line",
+  threat: "business threat",
 };
+/** "Edit improvement", "Add cost line": planner words, not record kinds. */
+export const editorTitle = (kind: string, editing: boolean) =>
+  `${editing ? "Edit" : "Add"} ${editorNoun[kind] ?? kind}`;
 export function RecordEditor({
   draft,
   fields,
@@ -140,6 +150,18 @@ export function RecordEditor({
       setSaving(false);
     }
   }
+  const sections: Record<string, string> = {
+    ownerId: "Accountability",
+    startDate: "Schedule",
+    capabilityIds: "Relationships",
+    scenarioId: "Plan relationship",
+    methodVersionId: "Planning assumptions",
+    identity: "Cost identity and classification",
+  };
+  const wide = (f: FieldSpec) =>
+    f.type === "textarea" || f.type === "multi" || f.key === "title";
+  const helpId = (f: FieldSpec) =>
+    f.help ? `${fieldPrefix}-${f.key}-help` : undefined;
   return (
     <Sheet
       open
@@ -147,107 +169,75 @@ export function RecordEditor({
         if (!open && !busy) onClose();
       }}
     >
-      <SheetContent className="overflow-y-auto p-5 data-[side=right]:w-[580px] data-[side=right]:sm:max-w-[580px]">
-        <SheetTitle>{title}</SheetTitle>
-        <SheetDescription>
-          {editorHelp[draft.kind] ??
-            "Maintain planning facts and relationships. Save changes to the shared workspace."}
-        </SheetDescription>
-        {children}
+      <SheetContent className="gap-0 p-0 data-[side=right]:w-[760px] data-[side=right]:sm:max-w-[760px]">
+        <header className="border-b px-7 pt-6 pb-5 pr-14">
+          <SheetTitle className="text-section font-semibold">
+            {title}
+          </SheetTitle>
+          <SheetDescription className="mt-1.5 max-w-[60ch] text-dense text-muted-foreground">
+            {editorHelp[draft.kind] ??
+              "Maintain planning facts and relationships. Save changes to the shared workspace."}
+          </SheetDescription>
+        </header>
         <form
-          className="space-y-4"
+          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
             void save();
           }}
         >
-          <fieldset disabled={readOnly || busy} className="min-w-0 space-y-4">
-            {fields.map((f) => (
-              <div key={f.key}>
-                {(
-                  {
-                    ownerId: "Accountability",
-                    startDate: "Schedule",
-                    capabilityIds: "Strategic relationships",
-                    scenarioId: "Plan relationship",
-                    methodVersionId: "Planning assumptions",
-                    identity: "Cost identity and classification",
-                  } as Record<string, string>
-                )[f.key] && (
-                  <h3 className="mb-3 border-t pt-5 text-base font-semibold">
-                    {
-                      (
-                        {
-                          ownerId: "Accountability",
-                          startDate: "Schedule",
-                          capabilityIds: "Strategic relationships",
-                          scenarioId: "Plan relationship",
-                          methodVersionId: "Planning assumptions",
-                          identity: "Cost identity and classification",
-                        } as Record<string, string>
-                      )[f.key]
-                    }
-                  </h3>
-                )}
-                {f.type === "multi" ? (
-                  <fieldset key={f.key}>
-                    <legend>{f.label}</legend>
-                    <div className="mt-1 max-h-52 space-y-1 overflow-y-auto rounded-md border p-2">
-                      {f.options?.map((o) => (
-                        <label
-                          className="flex items-start gap-2 text-sm"
-                          key={o.id}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={(
-                              (values[f.key] as string[]) ?? []
-                            ).includes(o.id)}
-                            onChange={(e) => {
-                              const before = (values[f.key] as string[]) ?? [];
-                              set(
-                                f.key,
-                                e.target.checked
-                                  ? [...before, o.id]
-                                  : before.filter((id) => id !== o.id),
-                              );
-                            }}
-                          />
-                          {o.label}
-                        </label>
-                      ))}
-                    </div>
-                    {f.help && (
-                      <p className="text-xs text-muted-foreground">{f.help}</p>
-                    )}
-                  </fieldset>
-                ) : (
-                  <label className="block" key={f.key}>
-                    {f.type === "checkbox" ? (
-                      <span className="flex gap-2">
+          <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
+            {children}
+            <fieldset
+              disabled={readOnly || busy}
+              className="grid min-w-0 grid-cols-2 gap-x-5 gap-y-5"
+            >
+              {fields.map((f) => (
+                <Fragment key={f.key}>
+                  {sections[f.key] && (
+                    <h3 className="col-span-2 mt-2 border-t pt-6 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                      {sections[f.key]}
+                    </h3>
+                  )}
+                  <div className={cn("min-w-0", wide(f) && "col-span-2")}>
+                    {f.type === "multi" ? (
+                      <div>
+                        <FieldLabel>{f.label}</FieldLabel>
+                        <MultiSelect
+                          label={f.label}
+                          options={f.options ?? []}
+                          value={(values[f.key] as string[]) ?? []}
+                          onChange={(next) => set(f.key, next)}
+                          disabled={readOnly || busy}
+                          describedBy={helpId(f)}
+                        />
+                      </div>
+                    ) : f.type === "checkbox" ? (
+                      <label className="flex h-full items-center gap-2.5 pt-6 text-body text-foreground">
                         <input
                           type="checkbox"
-                          aria-label={f.label}
-                          aria-describedby={
-                            f.help ? `${fieldPrefix}-${f.key}-help` : undefined
-                          }
+                          className="size-4 accent-primary"
+                          aria-describedby={helpId(f)}
                           checked={!!values[f.key]}
                           onChange={(e) => set(f.key, e.target.checked)}
                         />
                         {f.label}
-                      </span>
+                      </label>
                     ) : (
-                      <>
-                        {f.label}
+                      <label className="block">
+                        <FieldLabel>
+                          {f.label}
+                          {f.required && (
+                            <span aria-hidden="true" className="text-critical">
+                              {" "}
+                              *
+                            </span>
+                          )}
+                        </FieldLabel>
                         {f.type === "textarea" ? (
                           <textarea
-                            className="form-input mt-1"
-                            aria-label={f.label}
-                            aria-describedby={
-                              f.help
-                                ? `${fieldPrefix}-${f.key}-help`
-                                : undefined
-                            }
+                            className="form-input min-h-20 resize-y leading-relaxed [field-sizing:content]"
+                            aria-describedby={helpId(f)}
                             required={f.required}
                             maxLength={
                               draft.kind === "responsibility" &&
@@ -255,19 +245,15 @@ export function RecordEditor({
                                 ? 16000
                                 : 4000
                             }
-                            rows={4}
+                            rows={3}
+                            placeholder={f.placeholder}
                             value={String(values[f.key] ?? "")}
                             onChange={(e) => set(f.key, e.target.value || null)}
                           />
                         ) : f.type === "select" ? (
                           <select
-                            className="form-input mt-1"
-                            aria-label={f.label}
-                            aria-describedby={
-                              f.help
-                                ? `${fieldPrefix}-${f.key}-help`
-                                : undefined
-                            }
+                            className="form-input h-9"
+                            aria-describedby={helpId(f)}
                             required={f.required}
                             value={String(values[f.key] ?? "")}
                             onChange={(e) =>
@@ -282,23 +268,18 @@ export function RecordEditor({
                             }
                           >
                             <option value="">
-                              {f.placeholder ?? "Unspecified"}
+                              {f.placeholder ?? "Not set"}
                             </option>
                             {f.options?.map((o) => (
                               <option key={o.id} value={o.id}>
-                                {o.label}
+                                {o.hint ? `${o.label} — ${o.hint}` : o.label}
                               </option>
                             ))}
                           </select>
                         ) : (
                           <input
-                            className="form-input mt-1"
-                            aria-label={f.label}
-                            aria-describedby={
-                              f.help
-                                ? `${fieldPrefix}-${f.key}-help`
-                                : undefined
-                            }
+                            className="form-input h-9"
+                            aria-describedby={helpId(f)}
                             type={
                               f.type === "number"
                                 ? "number"
@@ -311,6 +292,7 @@ export function RecordEditor({
                             max={f.max}
                             step={f.step ?? 1}
                             maxLength={f.type === "number" ? undefined : 150}
+                            placeholder={f.placeholder}
                             value={String(values[f.key] ?? "")}
                             onChange={(e) =>
                               set(
@@ -326,40 +308,23 @@ export function RecordEditor({
                             }
                           />
                         )}
-                      </>
+                      </label>
                     )}
                     {f.help && (
-                      <span
-                        id={`${fieldPrefix}-${f.key}-help`}
-                        className="mt-1 block text-xs text-muted-foreground"
+                      <p
+                        id={helpId(f)}
+                        className="mt-1.5 text-meta text-muted-foreground"
                       >
                         {f.help}
-                      </span>
+                      </p>
                     )}
-                  </label>
-                )}
-              </div>
-            ))}
-            {extra}
-          </fieldset>
-          {error && <p role="alert">{error}</p>}
-          {saveDisabledReason && (
-            <p className="text-dense text-caution">{saveDisabledReason}</p>
-          )}
-          <div className="editor-actions">
-            {!readOnly && (
-              <Button type="submit" disabled={busy || !!saveDisabledReason}>
-                {saving ? "Saving…" : "Save"}
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
+                  </div>
+                </Fragment>
+              ))}
+              {extra && <div className="col-span-2">{extra}</div>}
+            </fieldset>
+          </div>
+          <footer className="flex items-center gap-2 border-t bg-popover px-7 py-4">
             {deletable && !readOnly && draft.id && (
               <DeleteRecordButton
                 url={`${endpoint}/${draft.id}`}
@@ -372,9 +337,41 @@ export function RecordEditor({
                 onDeleted={onDeleted ?? onSaved}
               />
             )}
-          </div>
+            <div className="ml-auto flex items-center gap-3">
+              {error ? (
+                <p role="alert" className="max-w-80 text-dense text-critical">
+                  {error}
+                </p>
+              ) : saveDisabledReason ? (
+                <p className="max-w-80 text-dense text-caution">
+                  {saveDisabledReason}
+                </p>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={onClose}
+              >
+                {readOnly ? "Close" : "Cancel"}
+              </Button>
+              {!readOnly && (
+                <Button type="submit" disabled={busy || !!saveDisabledReason}>
+                  {saving ? "Saving…" : draft.id ? "Save changes" : "Create"}
+                </Button>
+              )}
+            </div>
+          </footer>
         </form>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function FieldLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="mb-1.5 block text-meta font-medium text-foreground">
+      {children}
+    </span>
   );
 }

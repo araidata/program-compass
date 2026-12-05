@@ -12,7 +12,7 @@ import { MethodProvider } from "@/components/planning/method-provider";
 import { HistoricalProvider } from "@/components/planning/historical-provider";
 import { HistoricalUnavailable } from "@/components/planning/historical-notice";
 import { SchemaPending } from "@/components/schema-pending";
-export const metadata = { title: "Workforce planning" };
+export const metadata = { title: "Workload & capacity" };
 export default async function Page({
   searchParams,
 }: {
@@ -28,8 +28,8 @@ export default async function Page({
   const content = (
     <div className="space-y-4">
       <PageHeader
-        title="Workforce planning"
-        description="Justify workforce investments from unique workload, dated productive capacity and separate coverage constraints."
+        title="Workload & capacity"
+        description="Compare the work your teams must do with the hours they have, and justify staffing changes."
         actions={<SettingsLink tab="workforce" label="Workforce assumptions" />}
       />
       {data && workforce && planning ? (

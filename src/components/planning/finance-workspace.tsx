@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/toolbar";
 import { humanize } from "@/lib/presentation/labels";
 import { cn } from "@/lib/utils";
-import { RecordEditor, type RecordDraft } from "./record-editor";
+import { RecordEditor, editorTitle, type RecordDraft } from "./record-editor";
 import { RecordHistory } from "./record-history";
 import { PlanBuilder } from "./plan-builder";
 import { InvestmentChart } from "@/components/analytics/decision-charts";
@@ -329,7 +329,7 @@ export function FinanceWorkspace({
       {!report ? (
         <EmptyState
           title="No funding scenario yet"
-          description="Create an editable scenario for existing funding, minimum requirements, risk-prioritized investment, target maturity or alternative funding. Enter sourced budgets and shared resource inclusion; no funding is invented."
+          description="Create a scenario to compare funding options, such as current budget, minimum requirements or target maturity. Add budgets and choose which improvements, positions and technology it includes."
         />
       ) : (
         <>
@@ -549,7 +549,7 @@ export function FinanceWorkspace({
           {view === "costs" ? (
             <Section
               title="Unique cost identities"
-              description="Primary lines derive from shared positions, technology and initiatives. Financial overrides replace that identity once; they do not duplicate the underlying amount. Additional lines require a distinct sourced identity. Unselected proposals are shown for review and excluded from totals."
+              description="Primary lines derive from shared positions, technology and improvements. Financial overrides replace that identity once; they do not duplicate the underlying amount. Additional lines require a distinct sourced identity. Unselected proposals are shown for review and excluded from totals."
             >
               <DataTable caption="Unique cost identities">
                 <thead>
@@ -729,7 +729,7 @@ export function FinanceWorkspace({
                     ))}
                 </ul>
               </Section>
-              <Section title="Shared initiative schedule">
+              <Section title="Shared improvement schedule">
                 <ul className="divide-y divide-hairline rounded-lg border bg-card">
                   {report.planningRows
                     .filter((r) => r.kind === "initiative")
@@ -889,7 +889,7 @@ export function FinanceWorkspace({
             planning,
             workforce,
           )}
-          title={`${draft.id ? "Edit" : "Add"} ${draft.kind}`}
+          title={editorTitle(draft.kind, !!draft.id)}
           endpoint="/api/finance"
           readOnly={!canEdit}
           onDeleted={deleted}

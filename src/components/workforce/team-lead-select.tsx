@@ -38,11 +38,6 @@ export function TeamLeadSelect({
         .map((p) => (
           <option key={p.id} value={p.id}>
             {leadPositionLabel(p, pillars)}
-            {positions.some(
-              (other) => other.id !== p.id && other.title === p.title,
-            )
-              ? ` · ${p.id.slice(-8)}`
-              : ""}
           </option>
         ))}
     </select>

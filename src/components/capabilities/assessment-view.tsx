@@ -141,39 +141,39 @@ export function AssessmentView({
             <th scope="col" className={cn(head, "rounded-tl-lg pl-4")}>
               Capability
             </th>
-            <th scope="col" className={head} style={{ width: 146 }}>
+            <th scope="col" className={head} style={{ width: 156 }}>
               Current
             </th>
-            <th scope="col" className={head} style={{ width: 92 }}>
+            <th scope="col" className={head} style={{ width: "10%" }}>
               Target
             </th>
             <th
               scope="col"
               className={cn(head, "hidden min-[1440px]:table-cell")}
-              style={{ width: 120 }}
+              style={{ width: "13%" }}
             >
               Profile
             </th>
             <th
               scope="col"
               className={cn(head, "text-right")}
-              style={{ width: 40 }}
+              style={{ width: 52 }}
             >
               Gap
             </th>
-            <th scope="col" className={head} style={{ width: 92 }}>
+            <th scope="col" className={head} style={{ width: "10%" }}>
               Coverage
             </th>
-            <th scope="col" className={head} style={{ width: 80 }}>
+            <th scope="col" className={head} style={{ width: "8%" }}>
               Risk
             </th>
-            <th scope="col" className={head} style={{ width: 80 }}>
+            <th scope="col" className={head} style={{ width: "8%" }}>
               Priority
             </th>
             <th
               scope="col"
               className={cn(head, "rounded-tr-lg pr-4")}
-              style={{ width: 128 }}
+              style={{ width: "15%" }}
             >
               Accountable · review
             </th>

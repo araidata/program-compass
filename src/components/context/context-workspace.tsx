@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { useUrlFilters, useHydrated } from "@/components/use-url-filters";
 import {
   RecordEditor,
+  editorTitle,
   type RecordDraft,
   type FieldSpec,
 } from "@/components/planning/record-editor";
@@ -382,7 +383,7 @@ export function ContextWorkspace({
           "Weakest",
           "Mean",
           "Missing",
-          "Closing initiatives",
+          "Closing improvements",
           "Effort hours",
           "Teams",
         ],
@@ -731,18 +732,16 @@ export function ContextWorkspace({
       )}
       {view !== "profile" && (
         <p className="max-w-[110ch] text-meta text-muted-foreground">
-          Provisional readiness method {methods.id}: unique applicable mapped
-          capabilities, weakest score {methods.values.readinessDefended}+
-          indicates defended, {methods.values.readinessPartial} partly defended,
-          lower exposed. Any missing assessment is incomplete. This is planning
-          context, not measured threat probability or verified compliance.
-          Inactive threats do not contribute to objective readiness.
+          Readiness uses each objective&apos;s weakest linked capability: level{" "}
+          {methods.values.readinessDefended}+ is defended,{" "}
+          {methods.values.readinessPartial} is partly defended, lower is
+          exposed. An unassessed capability marks it incomplete.
         </p>
       )}
       {draft && (
         <RecordEditor
           key={`${draft.kind}-${draft.id ?? "new"}`}
-          title={`${draft.id ? "Edit" : "Add"} ${draft.kind}`}
+          title={editorTitle(draft.kind, !!draft.id)}
           draft={draft}
           fields={fields}
           endpoint="/api/context"
