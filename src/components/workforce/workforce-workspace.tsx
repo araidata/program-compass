@@ -1,4 +1,6 @@
 "use client";
+import { CompensationToggle } from "@/components/compensation-visibility";
+import { PositionCompensation } from "./position-compensation";
 import { TeamsView } from "./teams-view";
 import {
   PositionsView,
@@ -32,7 +34,6 @@ import {
 import { useScope } from "@/components/use-scope";
 import {
   descendants,
-  positionAnnualCost,
   type WorkforceData,
   type PositionView,
 } from "@/lib/domain/workforce";
@@ -54,6 +55,7 @@ export function WorkforceWorkspace({
   initial: WorkforceData;
   canEdit: boolean;
 }) {
+  const [showCompensation, setShowCompensation] = useState(false);
   const [data, setData] = useState(initial);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -247,8 +249,14 @@ export function WorkforceWorkspace({
           "Target implementation year",
           "Triggering condition",
           "FTE",
-          "Annual cost",
-          "Currency",
+          ...(showCompensation
+            ? [
+                "Job grade",
+                "Annual salary (1.0 FTE)",
+                "Annual cost",
+                "Currency",
+              ]
+            : []),
           "Justification",
         ],
         ...visiblePositions.map((p) => [
@@ -263,8 +271,9 @@ export function WorkforceWorkspace({
           p.startYear,
           p.triggerCondition,
           p.fte,
-          p.annualCost,
-          p.currency,
+          ...(showCompensation
+            ? [p.jobGradeCode, p.annualSalary, p.annualCost, p.currency]
+            : []),
           p.justification,
         ]),
       ]);
@@ -355,6 +364,10 @@ export function WorkforceWorkspace({
         </p>
       </div>
       <div className="space-y-3">
+        <CompensationToggle
+          visible={showCompensation}
+          onChange={setShowCompensation}
+        />
         <Toolbar
           actions={
             isTeams ? null : (
@@ -561,6 +574,7 @@ export function WorkforceWorkspace({
         </>
       ) : view === "positions" ? (
         <PositionsView
+          showCompensation={showCompensation}
           data={data}
           positions={visiblePositions}
           groupBy={positionGroup}
@@ -818,99 +832,17 @@ export function WorkforceWorkspace({
                     }
                   />
                 </label>
-                <label className="block">
-                  Fully burdened annual cost
-                  <input
-                    type="number"
-                    min="0"
-                    max="10000000000"
-                    step="0.01"
-                    className="form-input mt-1"
-                    value={positionAnnualCost(draft.value) ?? ""}
-                    readOnly={
-                      draft.value.annualSalary != null ||
-                      draft.value.benefitsRate != null
-                    }
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        value: {
-                          ...draft.value,
-                          annualCost:
-                            e.target.value === ""
-                              ? null
-                              : Number(e.target.value),
-                        },
-                      })
-                    }
+                <CompensationToggle
+                  visible={showCompensation}
+                  onChange={setShowCompensation}
+                />
+                {showCompensation && (
+                  <PositionCompensation
+                    position={draft.value}
+                    grades={data.jobGrades ?? []}
+                    onChange={(value) => setDraft({ ...draft, value })}
                   />
-                </label>
-                {(
-                  [
-                    {
-                      key: "annualSalary",
-                      label: "Annual salary per full-time position",
-                      step: "0.01",
-                      max: 10000000000,
-                    },
-                    {
-                      key: "benefitsRate",
-                      label:
-                        "Incremental benefits / overhead rate (0.30 means 30%)",
-                      step: "0.0001",
-                      max: 3,
-                    },
-                  ] as const
-                ).map((field) => (
-                  <label className="block" key={field.key}>
-                    {field.label}
-                    <input
-                      className="form-input mt-1"
-                      type="number"
-                      min="0"
-                      max={field.max}
-                      step={field.step}
-                      value={draft.value[field.key] ?? ""}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          value: {
-                            ...draft.value,
-                            [field.key]:
-                              e.target.value === ""
-                                ? null
-                                : Number(e.target.value),
-                          },
-                        })
-                      }
-                    />
-                  </label>
-                ))}
-                <p className="text-meta text-muted-foreground">
-                  When salary and benefits are entered, loaded annual cost is
-                  salary × position FTE × (1 + benefits). Both are editable
-                  planning assumptions; unknown inputs stay incomplete. Clear
-                  both to use a separately sourced fully burdened amount.
-                </p>
-                <label className="block">
-                  Currency
-                  <input
-                    required
-                    pattern="[A-Z]{3}"
-                    maxLength={3}
-                    className="form-input mt-1"
-                    value={draft.value.currency}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        value: {
-                          ...draft.value,
-                          currency: e.target.value.toUpperCase(),
-                        },
-                      })
-                    }
-                  />
-                </label>
+                )}
               </>
               {error && (
                 <p role="alert" className="text-critical">

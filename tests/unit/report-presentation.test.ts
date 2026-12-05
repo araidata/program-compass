@@ -152,6 +152,46 @@ const options = {
   year: 2027,
   scenarioId: "s1",
 };
+test("individual compensation is hidden by default without changing financial totals or captures", () => {
+  const data = fixture();
+  data.capacity = { rows: [], nice: [], niceRelations: [] };
+  data.workforce!.positions = ["filled", "proposed"].map((status, index) => ({
+    id: `private-${index}`,
+    revision: "r1",
+    title: `Private position ${index}`,
+    pillarId: null,
+    status: status as "filled" | "proposed",
+    fte: 1,
+    annualCost: 98765.43,
+    annualSalary: 70000,
+    jobGradeCode: "IT1",
+    currency: "USD",
+    startYear: 2027,
+    justification: "Staffing case",
+  }));
+  const before = JSON.stringify(data);
+  const hidden = buildReport(data, options);
+  const shown = buildReport(data, { ...options, showCompensation: true });
+  const costs = (report: ReturnType<typeof buildReport>) =>
+    report.sections
+      .find((s) => s.id === "cost-lines")!
+      .rows.filter((r) => JSON.stringify(r).includes("position:private-0"));
+  assert.ok(costs(hidden).length > 0);
+  assert.ok(costs(hidden).every((r) => r.includes("Hidden")));
+  assert.ok(costs(shown).every((r) => !r.includes("Hidden")));
+  assert.ok(
+    JSON.stringify(
+      hidden.sections.find((s) => s.title === "Proposed positions"),
+    ).includes("Compensation hidden"),
+  );
+  assert.ok(
+    !JSON.stringify(
+      shown.sections.find((s) => s.title === "Proposed positions"),
+    ).includes("Compensation hidden"),
+  );
+  assert.deepEqual(hidden.financial!.annual, shown.financial!.annual);
+  assert.equal(JSON.stringify(data), before);
+});
 test("presentation reconciles exact amounts with authoritative report and leaves source data unchanged", () => {
   const data = fixture();
   const before = JSON.stringify(data);

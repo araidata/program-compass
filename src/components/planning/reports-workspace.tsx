@@ -1,4 +1,6 @@
 "use client";
+import { useState } from "react";
+import { CompensationToggle } from "@/components/compensation-visibility";
 import { useScope } from "@/components/use-scope";
 import { useUrlFilters, useHydrated } from "@/components/use-url-filters";
 import { Download, Printer } from "lucide-react";
@@ -73,6 +75,7 @@ function ReportTable({ section }: { section: ReportSection }) {
   );
 }
 export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
+  const [showCompensation, setShowCompensation] = useState(false);
   const scope = useScope();
   const hydrated = useHydrated();
   const { params, setFilters } = useUrlFilters();
@@ -92,12 +95,14 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
         scenarios.find((r) => r.values.active)?.id ??
         null);
   const report = buildReport(data, {
+    showCompensation,
     scope: scope?.id ?? null,
     pack,
     year: safeYear,
     scenarioId,
   });
   const model = buildPresentation(data, {
+    showCompensation,
     scope: scope?.id ?? null,
     pack: "management",
     year: safeYear,
@@ -109,6 +114,7 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
     comparisonId !== scenarioId &&
     scenarios.some((s) => s.id === comparisonId)
       ? buildPresentation(data, {
+          showCompensation,
           scope: scope?.id ?? null,
           pack: "management",
           year: safeYear,
@@ -157,6 +163,10 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
         disabled={!hydrated}
         className="report-toolbar print-hidden min-w-0 space-y-3"
       >
+        <CompensationToggle
+          visible={showCompensation}
+          onChange={setShowCompensation}
+        />
         <Toolbar
           actions={
             <>

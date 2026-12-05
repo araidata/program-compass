@@ -31,7 +31,9 @@ test("sourced workload, dated capacity, skills and position justification persis
     return id;
   }
   try {
-    const pillar = await client.pillar.findFirstOrThrow();
+    const pillar = await client.pillar.findFirstOrThrow({
+      where: { functions: { some: {} } },
+    });
     const fn = await client.organizationalFunction.findFirstOrThrow({
       where: { pillarId: pillar.id },
     });
@@ -180,7 +182,9 @@ test("sourced workload, dated capacity, skills and position justification persis
       .getByRole("button", { name: `Synthetic work ${run}`, exact: true })
       .click();
     await page.getByLabel("Units per occurrence", { exact: true }).fill("110");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.reload();
     await expect(

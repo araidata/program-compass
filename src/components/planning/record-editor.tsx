@@ -93,6 +93,7 @@ export function RecordEditor({
   extra,
   extraBody,
   saveDisabledReason,
+  hideCompensation = false,
 }: {
   draft: RecordDraft;
   fields: FieldSpec[];
@@ -109,6 +110,7 @@ export function RecordEditor({
   extra?: React.ReactNode;
   /** Additional top-level properties sent with the save request. */
   saveDisabledReason?: string;
+  hideCompensation?: boolean;
   extraBody?: Record<string, unknown>;
 }) {
   const fieldPrefix = useId();
@@ -162,6 +164,17 @@ export function RecordEditor({
     f.type === "textarea" || f.type === "multi" || f.key === "title";
   const helpId = (f: FieldSpec) =>
     f.help ? `${fieldPrefix}-${f.key}-help` : undefined;
+  const visibleFields = fields.filter(
+    (f) =>
+      !(
+        hideCompensation &&
+        draft.kind === "cost" &&
+        (values.positionId ||
+          draft.values.positionId ||
+          String(values.identity ?? "").startsWith("position:")) &&
+        ["amount", "escalationPercent"].includes(f.key)
+      ),
+  );
   return (
     <Sheet
       open
@@ -192,7 +205,7 @@ export function RecordEditor({
               disabled={readOnly || busy}
               className="grid min-w-0 grid-cols-2 gap-x-5 gap-y-5"
             >
-              {fields.map((f) => (
+              {visibleFields.map((f) => (
                 <Fragment key={f.key}>
                   {sections[f.key] && (
                     <h3 className="col-span-2 mt-2 border-t pt-6 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">

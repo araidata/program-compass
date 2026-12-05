@@ -45,6 +45,7 @@ export function buildReport(
     pack: "executive" | "management";
     scenarioId: string | null;
     year: number;
+    showCompensation?: boolean;
   },
 ) {
   const caps = data.capabilities.filter(
@@ -428,7 +429,7 @@ export function buildReport(
             link(p.title, "/workforce/planning?view=justifications"),
             p.justification,
             `${n(result.knownHours)} hours / ${n(result.shortfall) ?? "incomplete"} shortfall; workload FTE ${n(result.requiredFte) ?? "unknown"}`,
-            `${p.annualCost === null ? "unknown" : p.annualCost} ${p.currency} / ${p.startYear ?? "unscheduled"}`,
+            `${options.showCompensation ? `${p.annualCost === null ? "unknown" : p.annualCost} ${p.currency}` : "Compensation hidden"} / ${p.startYear ?? "unscheduled"}`,
             constraints
               .map((c) => `${c.values.alternatives}; ${c.values.consequence}`)
               .join(" | ") || "Not supplied",
@@ -519,7 +520,13 @@ export function buildReport(
               `/roadmap/plan?scenario=${selected.id}&view=costs`,
             ),
             d.baseline,
-            d.total,
+            !options.showCompensation &&
+            (d.identity.startsWith("position:") ||
+              financial?.lines.some(
+                (l) => l.identity === d.identity && l.positionId,
+              ))
+              ? "Hidden"
+              : d.total,
             d.currency,
           ]),
         ),

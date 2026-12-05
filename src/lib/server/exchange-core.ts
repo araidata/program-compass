@@ -15,6 +15,7 @@ export const businessTables = [
   "Pillar",
   "OrganizationalFunction",
   "PlanningMethodVersion",
+  "JobGrade",
   "Position",
   "Capability",
   "CapabilityPillar",
@@ -346,7 +347,11 @@ export function parseBundle(
   if (count > 500_000)
     throw new ExchangeError(413, "Relational row limit exceeded");
   const identifiers = new Map(
-    meta.map((m) => [m.name, new Set(b.tables[m.name].map((r) => r.id))]),
+    // References target the table's primary identity, including JobGrade.code.
+    meta.map((m) => [
+      m.name,
+      new Set(b.tables[m.name].map((r) => r[m.keys[0]])),
+    ]),
   );
   for (const m of meta)
     for (const ref of m.references)

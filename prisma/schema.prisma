@@ -274,7 +274,18 @@ enum PositionStatus {
   eliminated
 }
 
+model JobGrade {
+  code         String     @id
+  annualSalary Decimal    @db.Decimal(16, 2)
+  sortOrder    Int
+  updatedAt    DateTime   @updatedAt
+  positions    Position[]
+}
+
 model Position {
+  jobGradeCode String?
+  jobGrade     JobGrade? @relation(fields: [jobGradeCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
+
   initiativeEfforts     InitiativeTeamEffort[]
   ownedCapabilities     Capability[]             @relation("CapabilityOwner")
   ownedObjectives       BusinessObjective[]      @relation("ObjectiveOwner")

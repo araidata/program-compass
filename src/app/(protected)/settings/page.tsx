@@ -1,3 +1,4 @@
+import { JobGradeSettings } from "@/components/settings/job-grade-settings";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { MethodSettings } from "@/components/planning/method-settings";
@@ -102,14 +103,17 @@ async function Workforce({ tab }: { tab: "teams" | "workforce" }) {
   if (!data) return <SchemaPending />;
   if (tab === "workforce")
     return (
-      <WorkforceAssumptionSettings
-        initial={data.configuration}
-        revision={(
-          await db().applicationSettings.findUniqueOrThrow({
-            where: { id: "application" },
-          })
-        ).updatedAt.toISOString()}
-      />
+      <>
+        <JobGradeSettings initial={data.jobGrades ?? []} />
+        <WorkforceAssumptionSettings
+          initial={data.configuration}
+          revision={(
+            await db().applicationSettings.findUniqueOrThrow({
+              where: { id: "application" },
+            })
+          ).updatedAt.toISOString()}
+        />
+      </>
     );
   const positions = new Map<string, number>();
   for (const p of data.positions)

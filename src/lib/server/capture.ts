@@ -77,6 +77,7 @@ export async function captureDataset(
         in: [
           "Capability",
           "Position",
+          "JobGrade",
           "BusinessObjective",
           "BusinessThreat",
           "PlanningMethodVersion",

@@ -64,6 +64,40 @@ test("relational parsing rejects duplicate identities, dangling references, auth
   assert.throws(() => quoted('Person"; DROP TABLE User'), ExchangeError);
 });
 
+test("relational references resolve job-grade codes rather than assuming an id column", () => {
+  const gradeMeta: TableMeta[] = [
+    {
+      name: "JobGrade",
+      columns: [column("code")],
+      keys: ["code"],
+      references: [],
+    },
+    {
+      name: "Position",
+      columns: [column("id"), column("jobGradeCode", "text", true)],
+      keys: ["id"],
+      references: [{ field: "jobGradeCode", target: "JobGrade" }],
+    },
+  ];
+  const b: RelationalBundle = {
+    ...bundle(),
+    schemaHash: sha256(canonical(gradeMeta)),
+    tables: {
+      JobGrade: [{ code: "IT1" }],
+      Position: [
+        { id: "p1", jobGradeCode: "IT1" },
+        { id: "p2", jobGradeCode: null },
+      ],
+    },
+  };
+  assert.equal(parseBundle(b, gradeMeta).tables.Position.length, 2);
+  b.tables.Position[0].jobGradeCode = "missing";
+  assert.throws(
+    () => parseBundle(b, gradeMeta),
+    /Dangling reference: Position.jobGradeCode/,
+  );
+});
+
 test("relational text arrays preserve text metadata and reject nested or non-string values", () => {
   const arrayMeta: TableMeta[] = [
     {

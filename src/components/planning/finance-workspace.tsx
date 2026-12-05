@@ -1,4 +1,5 @@
 "use client";
+import { CompensationToggle } from "@/components/compensation-visibility";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -58,6 +59,7 @@ export function FinanceWorkspace({
   capabilities: CapabilityView[];
   canEdit: boolean;
 }) {
+  const [showCompensation, setShowCompensation] = useState(false);
   const [data, setData] = useState(initial);
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const [status, setStatus] = useState("");
@@ -188,7 +190,7 @@ export function FinanceWorkspace({
         l.identity,
         l.title,
         l.category,
-        l.amount,
+        !showCompensation && l.positionId ? "Hidden" : l.amount,
         l.frequency,
         l.currency,
         l.startDate,
@@ -231,6 +233,10 @@ export function FinanceWorkspace({
   };
   return (
     <fieldset disabled={!hydrated} className="min-w-0 space-y-6">
+      <CompensationToggle
+        visible={showCompensation}
+        onChange={setShowCompensation}
+      />
       <Toolbar
         actions={
           <>
@@ -614,7 +620,9 @@ export function FinanceWorkspace({
                           </p>
                         </Td>
                         <Td className="min-w-24">
-                          {l.amount ?? "Unknown"} {l.currency} / {l.frequency}
+                          {!showCompensation && l.positionId
+                            ? "Hidden"
+                            : `${l.amount ?? "Unknown"} ${l.currency} / ${l.frequency}`}
                           {l.saving ? " savings" : ""}
                         </Td>
                         <Td className="text-meta">
@@ -632,7 +640,11 @@ export function FinanceWorkspace({
                               align="right"
                               className={cn(!d && "text-subtle-foreground")}
                             >
-                              {d ? (d.total ?? "Incomplete") : "Not included"}
+                              {!showCompensation && l.positionId
+                                ? "Hidden"
+                                : d
+                                  ? (d.total ?? "Incomplete")
+                                  : "Not included"}
                             </Td>
                           );
                         })}
@@ -891,13 +903,19 @@ export function FinanceWorkspace({
           )}
           title={editorTitle(draft.kind, !!draft.id)}
           endpoint="/api/finance"
+          hideCompensation={!showCompensation}
           readOnly={!canEdit}
           onDeleted={deleted}
           onClose={() => setDraft(null)}
           onSaved={() => void saved()}
         >
+          <CompensationToggle
+            visible={showCompensation}
+            onChange={setShowCompensation}
+          />
           {draft.id && (
             <RecordHistory
+              hideDetails={!showCompensation && draft.kind === "cost"}
               entityType={models[draft.kind as FinanceKind]}
               id={draft.id}
               endpoint={`/api/finance/${draft.id}/history`}

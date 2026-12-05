@@ -2,10 +2,13 @@ import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
 import { positionStatuses } from "./position-status";
 
+import type { JobGradeView } from "./compensation";
+import { positionCompensation } from "./compensation";
 const id = z.string().min(1).max(100);
 export const positionInput = z
   .object({
     title: z.string().trim().min(1).max(150),
+    jobGradeCode: z.string().min(1).max(20).nullable().optional(),
     pillarId: id.nullable(),
     status: z.enum(positionStatuses),
     // Status planning fields; none is required to save a position.
@@ -13,7 +16,7 @@ export const positionInput = z
     anticipatedFillDate: z.iso.date().nullable().optional(),
     triggerCondition: z.string().trim().max(4000).nullable().optional(),
     managerPositionId: id.nullable().optional(),
-    fte: z.number().finite().min(0.01).max(1),
+    fte: z.number().finite().min(0.01).max(1).multipleOf(0.0001),
     annualCost: z.number().finite().min(0).max(1e10).nullable(),
     annualSalary: z.number().finite().min(0).max(1e10).nullable().optional(),
     benefitsRate: z.number().finite().min(0).max(3).nullable().optional(),
@@ -103,6 +106,10 @@ export type TeamEffortView = {
   notes: string;
 };
 export function positionAnnualCost(v: z.infer<typeof positionInput>) {
+  if (v.jobGradeCode)
+    return v.annualSalary == null
+      ? null
+      : positionCompensation(v.annualSalary, v.fte).annualCost;
   if (v.annualSalary == null && v.benefitsRate == null) return v.annualCost;
   if (v.annualSalary == null || v.benefitsRate == null) return null;
   return new Prisma.Decimal(v.annualSalary)
@@ -112,6 +119,7 @@ export function positionAnnualCost(v: z.infer<typeof positionInput>) {
     .toNumber();
 }
 export type WorkforceData = {
+  jobGrades?: JobGradeView[];
   positions: PositionView[];
   teams?: TeamView[];
   bauWork?: BauView[];

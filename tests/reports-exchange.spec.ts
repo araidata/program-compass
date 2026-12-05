@@ -17,6 +17,7 @@ test("relational browser preview applies atomically, rejects stale workspace and
   const uploads: string[] = [];
   const previews: string[] = [];
   let personId = "";
+  let gradedPositionId = "";
   const run = randomUUID();
   page.on("response", async (r) => {
     if (
@@ -28,6 +29,19 @@ test("relational browser preview applies atomically, rejects stale workspace and
     }
   });
   try {
+    const gradedPosition = await client.position.create({
+      data: {
+        title: `Synthetic exported graded position ${run}`,
+        fte: 1,
+        status: "filled",
+        jobGradeCode: "IT1",
+        annualSalary: 73966.68,
+        annualCost: 99040.8,
+        benefitsRate: null,
+        currency: "USD",
+      },
+    });
+    gradedPositionId = gradedPosition.id;
     const accounts = await client.account.count();
     const caps = await client.capability.findMany({
       select: { id: true, currentLevel: true, targetLevel: true },
@@ -40,6 +54,16 @@ test("relational browser preview applies atomically, rejects stale workspace and
     expect(bundle.tables.Account).toBeUndefined();
     expect(bundle.tables.User).toBeUndefined();
     expect(bundle.tables.Session).toBeUndefined();
+    expect(bundle.tables.JobGrade).toHaveLength(37);
+    expect(
+      bundle.tables.Position.find(
+        (p: { id: string }) => p.id === gradedPositionId,
+      ).jobGradeCode,
+    ).toBe("IT1");
+    expect(
+      bundle.tables.JobGrade.find((g: { code: string }) => g.code === "IT1")
+        .annualSalary,
+    ).toBe("73966.68");
     expect(
       bundle.tables.Capability.every(
         (r: { assessedById: string | null }) => r.assessedById === null,
@@ -104,7 +128,40 @@ test("relational browser preview applies atomically, rejects stale workspace and
         select: { id: true, currentLevel: true, targetLevel: true },
       }),
     ).toEqual(caps);
+    const tampered = structuredClone(bundle);
+    tampered.tables.Position.find(
+      (p: { id: string }) => p.id === gradedPositionId,
+    ).annualCost = "1.00";
+    await page.getByLabel("Relational JSON file").setInputFiles({
+      name: "synthetic-tampered-compensation.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(tampered)),
+    });
+    const rejected = page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" &&
+        /\/api\/data-exchange\/[^/]+\/preview$/.test(new URL(r.url()).pathname),
+    );
+    await page
+      .getByRole("button", { name: "Upload and preview changes" })
+      .click();
+    const invalid = await rejected;
+    expect(invalid.status(), await invalid.text()).toBe(400);
+    expect((await invalid.json()).error.message).toContain(
+      "does not reconcile",
+    );
+    expect(
+      Number(
+        (
+          await client.position.findUniqueOrThrow({
+            where: { id: gradedPositionId },
+          })
+        ).annualCost,
+      ),
+    ).toBe(99040.8);
   } finally {
+    if (gradedPositionId)
+      await client.position.delete({ where: { id: gradedPositionId } });
     if (personId) await client.position.delete({ where: { id: personId } });
     await client.changeEvent.deleteMany({
       where: { entityType: "DataExchange", entityId: { in: previews } },

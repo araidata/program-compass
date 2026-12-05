@@ -37,7 +37,9 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
     const cap = await client.capability.findUniqueOrThrow({
       where: { code: "GV.01" },
     });
-    const pillar = await client.pillar.findFirstOrThrow();
+    const pillar = await client.pillar.findFirstOrThrow({
+      where: { functions: { some: {} } },
+    });
     const position = await client.position.create({
       data: {
         title: `Synthetic financial position ${run}`,
@@ -298,7 +300,9 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
     await page
       .getByLabel("Amount (exact decimal; blank = unknown)", { exact: true })
       .fill("0.20");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.reload();
     await expect(
@@ -407,7 +411,11 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       (await client.capability.findUniqueOrThrow({ where: { id: cap.id } }))
         .currentLevel,
     ).toBe(cap.currentLevel);
-    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("contentinfo")
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
     await page.screenshot({
       path: testInfo.outputPath("scenario-1280.png"),
       fullPage: true,

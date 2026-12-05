@@ -1,4 +1,5 @@
 import "server-only";
+import { positionCompensation } from "@/lib/domain/compensation";
 import {
   productiveHours,
   workforceConfigurationSchema,
@@ -25,6 +26,7 @@ export async function loadWorkforce(
   try {
     const [
       positions,
+      jobGrades,
       pillars,
       capabilities,
       settings,
@@ -34,6 +36,10 @@ export async function loadWorkforce(
     ] = await Promise.all([
       client.position.findMany({
         orderBy: [{ title: "asc" }, { id: "asc" }],
+      }),
+      client.jobGrade.findMany({
+        orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+        include: { _count: { select: { positions: true } } },
       }),
       client.pillar.findMany({ orderBy: { sortOrder: "asc" } }),
       client.capability.findMany({
@@ -70,6 +76,13 @@ export async function loadWorkforce(
       : null;
     const assessed = config ? productiveHours(config.capacity) : null;
     return {
+      jobGrades: jobGrades.map((g) => ({
+        code: g.code,
+        annualSalary: Number(g.annualSalary),
+        sortOrder: g.sortOrder,
+        revision: g.updatedAt.toISOString(),
+        positionCount: g._count.positions,
+      })),
       configuration: config ?? undefined,
       defaultProductiveHours: assessed,
       teams: teams.map((t) => ({
@@ -145,6 +158,7 @@ export async function loadWorkforce(
         managerPositionId: p.managerPositionId,
         fte: Number(p.fte),
         annualCost: p.annualCost === null ? null : Number(p.annualCost),
+        jobGradeCode: p.jobGradeCode,
         annualSalary: p.annualSalary === null ? null : Number(p.annualSalary),
         benefitsRate: p.benefitsRate === null ? null : Number(p.benefitsRate),
         currency: p.currency,
@@ -239,7 +253,53 @@ export async function saveWorkforce(
         : await tx.bauWork.create({ data: values });
     } else {
       const values = input.values;
-      values.annualCost = positionAnnualCost(values);
+      const oldPosition = id
+        ? await tx.position.findUniqueOrThrow({ where: { id } })
+        : null;
+      const gradeCode =
+        values.jobGradeCode === undefined
+          ? oldPosition?.jobGradeCode
+          : values.jobGradeCode;
+      values.jobGradeCode = gradeCode ?? null;
+      if (gradeCode) {
+        const grade = await tx.jobGrade.findUnique({
+          where: { code: gradeCode },
+        });
+        if (!grade) throw new HttpError(400, "Job grade not found");
+        values.annualSalary = Number(grade.annualSalary);
+        values.benefitsRate = null;
+        values.currency = "USD";
+        values.annualCost = positionCompensation(
+          grade.annualSalary.toString(),
+          values.fte,
+        ).annualCost;
+      } else if (oldPosition?.jobGradeCode) {
+        values.annualSalary = null;
+        values.benefitsRate = null;
+        values.annualCost = null;
+      } else if (oldPosition) {
+        // Ungraded records retain their current compensation; new entry uses grades.
+        values.annualSalary =
+          oldPosition.annualSalary === null
+            ? null
+            : Number(oldPosition.annualSalary);
+        values.benefitsRate =
+          oldPosition.benefitsRate === null
+            ? null
+            : Number(oldPosition.benefitsRate);
+        values.annualCost = positionAnnualCost({
+          ...values,
+          annualCost:
+            oldPosition.annualCost === null
+              ? null
+              : Number(oldPosition.annualCost),
+        });
+        values.currency = oldPosition.currency;
+      } else {
+        values.annualSalary = null;
+        values.benefitsRate = null;
+        values.annualCost = null;
+      }
       const positions = await tx.position.findMany({
         select: { id: true, managerPositionId: true },
       });

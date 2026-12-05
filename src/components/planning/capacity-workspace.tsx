@@ -1,4 +1,5 @@
 "use client";
+import { CompensationToggle } from "@/components/compensation-visibility";
 import { useState } from "react";
 import { SkillsMatrix } from "./skills-matrix";
 import Link from "next/link";
@@ -61,6 +62,7 @@ export function CapacityWorkspace({
   planning: PlanningData;
   canEdit: boolean;
 }) {
+  const [showCompensation, setShowCompensation] = useState(false);
   const [data, setData] = useState(initial);
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const [status, setStatus] = useState("");
@@ -295,6 +297,10 @@ export function CapacityWorkspace({
       </p>
 
       <div className="space-y-3">
+        <CompensationToggle
+          visible={showCompensation}
+          onChange={setShowCompensation}
+        />
         <Toolbar
           actions={
             <>
@@ -530,9 +536,11 @@ export function CapacityWorkspace({
                         ["Proposed FTE", p.fte],
                         [
                           "Annual cost",
-                          p.annualCost === null
-                            ? "Missing financial input"
-                            : `${p.currency} ${display(p.annualCost)}`,
+                          !showCompensation
+                            ? "Hidden"
+                            : p.annualCost === null
+                              ? "Missing financial input"
+                              : `${p.currency} ${display(p.annualCost)}`,
                         ],
                         ["Unique workload", `${display(result.knownHours)} h`],
                         [

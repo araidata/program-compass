@@ -12,10 +12,12 @@ export function RecordHistory({
   entityType,
   id,
   endpoint,
+  hideDetails = false,
 }: {
   entityType: string;
   id: string;
   endpoint: string;
+  hideDetails?: boolean;
 }) {
   const historical = useHistorical();
   const [live, setLive] = useState<Event[] | null>(null);
@@ -66,7 +68,17 @@ export function RecordHistory({
               · {e.action}
             </p>
             <pre className="mt-1 whitespace-pre-wrap break-words font-sans">
-              {JSON.stringify(e.details, null, 2)}
+              {hideDetails &&
+              [e.details.before, e.details.after].some(
+                (value) =>
+                  value &&
+                  typeof value === "object" &&
+                  (("positionId" in value && value.positionId) ||
+                    ("identity" in value &&
+                      String(value.identity).startsWith("position:"))),
+              )
+                ? "Compensation history hidden. Use Show compensation details to reveal."
+                : JSON.stringify(e.details, null, 2)}
             </pre>
           </div>
         ))

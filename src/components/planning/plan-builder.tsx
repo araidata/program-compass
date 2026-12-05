@@ -1,5 +1,6 @@
 "use client";
 
+import { CompensationToggle } from "@/components/compensation-visibility";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ScopedLink } from "@/components/scoped-link";
@@ -55,6 +56,7 @@ export function PlanBuilder({
   selected,
   onChange,
 }: Props) {
+  const [showCompensation, setShowCompensation] = useState(false);
   const methods = useMethods();
   const { params, setFilters } = useUrlFilters();
   const rawStep = Number(params.get("step") ?? 1);
@@ -131,7 +133,7 @@ export function PlanBuilder({
       key: `position:${p.id}`,
       kind: "positionId",
       title: p.title,
-      detail: `${statusLabel(p.status)} · ${p.annualCost ?? "Cost unknown"} ${p.currency}`,
+      detail: `${statusLabel(p.status)}${showCompensation ? ` · ${p.annualCost ?? "Cost unknown"} ${p.currency}` : ""}`,
       drivers: p.justification,
     })),
   ];
@@ -334,6 +336,10 @@ export function PlanBuilder({
   }
   return (
     <section aria-label="Guided three-year planning" className="space-y-5">
+      <CompensationToggle
+        visible={showCompensation}
+        onChange={setShowCompensation}
+      />
       <div className="flex items-start justify-between gap-5">
         <div>
           <p className="executive-kicker">Guided planning / Step {step} of 6</p>

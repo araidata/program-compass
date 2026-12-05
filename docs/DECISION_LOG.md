@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-05 — Grade-based position compensation
+
+Strategic objective: fund the position capacity needed to improve cybersecurity capabilities. Planning decision: compare staffing affordability using one organizational salary schedule and fully burdened annual costs. Owner selected grade-fixed salaries, FTE scaling for salary and all benefits, preservation of existing ungraded costs until conversion, an editable Settings schedule with atomic updates to matching live positions, and page toggles that also govern ordinary CSV/print. Aggregate budgets remain visible; captures remain frozen. Initial schedule is the supplied FY2027 workbook; benefit standards are fixed at $9,800 per FTE, Retirement 13% and FICA 7.65% of salary. No employee planning, authentication changes or future-dated schedule engine is introduced.
+
 ## 2026-12-05 — Organize position management by pillar and team
 
 Strategic objective: maintain position-based staffing plans. Planning decision: inspect and add the right roles within each organizational pillar/team. The owner requested easier filtering/separation/expansion on Workforce Positions. Add pillar/team filters and collapsible groups (team by default, optionally pillar or no grouping); inherit the selected/group context when adding. Use existing position/team IDs, editor and persistence. Preserve duplicate titles, unassigned positions, inactive-team visibility, global scope and status/capacity rules. Position metrics narrow by pillar/team/search while status remains a table filter. No schema, infrastructure, live-data or authentication changes.

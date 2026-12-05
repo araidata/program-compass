@@ -43,6 +43,7 @@ function statusDetail(p: PositionView): string | null {
 
 export function PositionsView({
   data,
+  showCompensation,
   positions,
   groupBy,
   canEdit,
@@ -51,6 +52,7 @@ export function PositionsView({
   onDeleted,
 }: {
   data: WorkforceData;
+  showCompensation: boolean;
   positions: PositionView[];
   groupBy: PositionGrouping;
   canEdit: boolean;
@@ -102,7 +104,7 @@ export function PositionsView({
   const ordered = [...groups.values()].sort((a, b) =>
     a.label.localeCompare(b.label),
   );
-  const columns = canEdit ? 8 : 7;
+  const columns = (canEdit ? 7 : 6) + (showCompensation ? 2 : 0);
   return (
     <div className="space-y-3">
       {groupBy !== "none" && ordered.length > 0 && (
@@ -132,7 +134,12 @@ export function PositionsView({
             <Th>Status</Th>
             <Th>Planning detail</Th>
             <Th align="right">FTE</Th>
-            <Th align="right">Annual cost</Th>
+            {showCompensation && (
+              <>
+                <Th>Job grade</Th>
+                <Th align="right">Annual cost</Th>
+              </>
+            )}
             {canEdit && (
               <Th className="w-16" align="right">
                 <span className="sr-only">Actions</span>
@@ -277,13 +284,20 @@ export function PositionsView({
                     )}
                   </Td>
                   <Td align="right">{p.fte.toFixed(2)}</Td>
-                  <Td align="right" className="whitespace-nowrap">
-                    {p.annualCost == null ? (
-                      <span className="text-subtle-foreground">Unknown</span>
-                    ) : (
-                      `${p.annualCost.toLocaleString("en-US")} ${p.currency}`
-                    )}
-                  </Td>
+                  {showCompensation && (
+                    <>
+                      <Td>{p.jobGradeCode ?? "Ungraded"}</Td>
+                      <Td align="right" className="whitespace-nowrap">
+                        {p.annualCost == null ? (
+                          <span className="text-subtle-foreground">
+                            Unknown
+                          </span>
+                        ) : (
+                          `${p.annualCost.toLocaleString("en-US")} ${p.currency}`
+                        )}
+                      </Td>
+                    </>
+                  )}
                   {canEdit && (
                     <Td align="right">
                       <RowActions

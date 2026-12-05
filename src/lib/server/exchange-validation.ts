@@ -1,3 +1,4 @@
+import { jobGradeInput } from "@/lib/domain/compensation";
 import type { Prisma } from "@/generated/prisma/client";
 import { capabilityUpdateSchema } from "@/lib/validation";
 import { loadWorkforce } from "./workforce";
@@ -38,7 +39,22 @@ export async function validateRestoredData(
 ) {
   const workforce = await loadWorkforce(tx);
   if (!workforce) throw new ExchangeError(409, "Workforce schema unavailable");
+  for (const grade of workforce.jobGrades ?? [])
+    jobGradeInput.parse(strip(grade, ["revision", "positionCount"]));
   for (const p of workforce.positions) {
+    if (p.jobGradeCode) {
+      const grade = workforce.jobGrades?.find((g) => g.code === p.jobGradeCode);
+      if (
+        !grade ||
+        grade.annualSalary !== p.annualSalary ||
+        p.currency !== "USD" ||
+        p.benefitsRate !== null
+      )
+        throw new ExchangeError(
+          400,
+          "Position compensation does not match its job grade",
+        );
+    }
     positionInput.parse(strip(p, ["id", "revision", "statusReview"]));
     if (p.annualCost !== positionAnnualCost(p))
       throw new ExchangeError(
