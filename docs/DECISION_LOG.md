@@ -70,6 +70,12 @@ Reset review accepts historical migration checksum variants only for LF/CRLF and
 
 Historical decisions remain under history/pre-stabilization-20261204/DECISION_LOG.md. Authentication/role/Origin enforcement remains suspended under the standing owner instruction; restoration is not part of stabilization.
 
+## 2026-12-05 — One financial domain; preserve implemented FinSec Ops interfaces
+
+Phase 3 prepares operating, personnel and strategic investment funding decisions through the existing financial identities, Decimal path, source records and captures. Keep financial perspectives separate and reconcile by expenditure/component/period before summing; defer new persistence to its owning interface phase. No unused ledger, workflow infrastructure or speculative schema is justified now. Preserve legacy scenario period keys and explicitly map to Roadmap ending-year FY labels instead of reinterpreting historical plans.
+
+After source inspection, the owner explicitly designated FinSec Ops 969497d as authority: preserve exactly Summary, Software, Training, Hardware, Conferences, Travel, Organizational Dues and Professional Services in that order. The four unimplemented worksheet types do not require future tabs. The Export button is unwired; define export only during Budget migration. Contract/transfer machinery remains excluded. Full decisions, component mapping, limitations and future model boundaries live only in [FINANCIAL_INTEGRATION](FINANCIAL_INTEGRATION.md). Phase 3 adds regression tests and documentation, with no application behavior, schema, live data or deployment change.
+
 ## 2026-12-04 — Approved Production reset and final release corrections
 
 The owner explicitly approved Production reset and matching deployment after Development acceptance. The exact reviewed transaction committed, foundational/NICE seed passed and native database checks confirmed 26 positions, 13 teams, three BAU rows, responsibility/configuration/login values and clean assessment states. Native main deployment began from 260c617.

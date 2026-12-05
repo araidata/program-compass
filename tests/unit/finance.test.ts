@@ -531,3 +531,184 @@ test("rescheduling preserves distinct cost offsets and baseline horizon assumpti
   assert.equal(baseline.startDate, "2028-01-01");
   assert.equal(baseline.endDate, "2028-06-30");
 });
+
+test("shared investments count once per year across improvements; internal effort adds no payroll", () => {
+  const s = row("shared", "scenario", scenario);
+  const improvements: PlanningRow[] = ["a", "b"].map((id) => ({
+    id,
+    kind: "initiative",
+    revision: "fixture",
+    values: {
+      title: id,
+      status: "planned",
+      startDate: "2027-01-01",
+      endDate: "2027-12-31",
+      oneTimeCost: 0,
+      recurringCost: 0,
+      currency: "USD",
+      dependencyIds: [],
+      technologyIds: ["shared-tool"],
+      positionIds: ["staff"],
+    },
+    teamEfforts: [
+      {
+        teamId: "team",
+        positionId: "staff",
+        role: "",
+        hours: 500,
+        startDate: null,
+        endDate: null,
+        notes: "",
+      },
+    ],
+  }));
+  const p: PlanningData = {
+    ...planning,
+    rows: [
+      ...improvements,
+      {
+        id: "shared-tool",
+        kind: "technology",
+        revision: "fixture",
+        values: {
+          title: "Shared tool",
+          state: "proposed",
+          startDate: "2027-01-01",
+          implementationCost: 999999,
+          annualLicenseCost: 999999,
+          annualOperatingCost: 999999,
+          currency: "USD",
+          selectedOption: "Chosen",
+          productOptions: [
+            { name: "Chosen", oneTimeCost: 100, annualCost: 250000, notes: "" },
+            {
+              name: "Alternative",
+              oneTimeCost: 900000,
+              annualCost: 900000,
+              notes: "",
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const w: WorkforceData = {
+    ...workforce,
+    positions: [
+      {
+        id: "staff",
+        revision: "fixture",
+        title: "Staff",
+        pillarId: null,
+        status: "filled",
+        fte: 1,
+        annualCost: 100000,
+        currency: "USD",
+        startYear: 2027,
+        justification: null,
+      },
+    ],
+  };
+  const data: FinanceData = {
+    methods: [
+      {
+        ...defaultMethods,
+        values: {
+          ...defaultMethods.values,
+          salaryEscalation: 0,
+          licensingEscalation: 0,
+        },
+      },
+    ],
+    rows: [
+      s,
+      ...["a", "b", "shared-tool"].map((id) =>
+        row(id, "item", {
+          title: id,
+          scenarioId: s.id,
+          initiativeId: id === "shared-tool" ? null : id,
+          technologyId: id === "shared-tool" ? id : null,
+          positionId: null,
+          included: true,
+          startDate: null,
+          endDate: null,
+          source: "",
+          deferral: "",
+        }),
+      ),
+    ],
+  };
+  const before = JSON.stringify({ data, p, w });
+  const report = scenarioReport(data, p, w, [], s);
+  assert.deepEqual(
+    report.annual.map((a) => a.total),
+    ["350100.00", "350000.00", "350000.00", "350000.00", "350000.00"],
+  );
+  assert.equal(report.cumulative, "1750100.00");
+  assert.equal(
+    report.lines.filter((l) => l.technologyId === "shared-tool").length,
+    2,
+  );
+  assert.equal(report.lines.filter((l) => l.positionId === "staff").length, 1);
+  assert.equal(JSON.stringify({ data, p, w }), before);
+});
+
+test("financial year keys retain start-year semantics at fiscal boundaries and captures retain their inputs", () => {
+  const fiscal = { ...scenario, fiscalStartMonth: 7 };
+  const s = row("fiscal", "scenario", fiscal);
+  const sourceCost = row("obligation", "cost", {
+    ...line,
+    initiativeId: null,
+    technologyId: "t",
+    identity: "",
+    component: "resource-license",
+    category: "licensing",
+    baseline: true,
+    amount: "250000",
+    startDate: "2027-07-01",
+    escalationPercent: 0,
+  });
+  const data: FinanceData = {
+    methods: [defaultMethods],
+    rows: [s, sourceCost],
+  };
+  const frozen = structuredClone(data);
+  const captured = scenarioReport(
+    frozen,
+    planning,
+    workforce,
+    [],
+    frozen.rows[0],
+  );
+  assert.equal(captured.annual[0].year, 2027);
+  assert.equal(captured.annual[0].end, "2028-06-30");
+  assert.deepEqual(
+    captured.annual.map((a) => a.total),
+    Array(5).fill("250000.00"),
+  );
+  assert.equal(captured.cumulative, "1250000.00");
+  for (const [date, first, second] of [
+    ["2027-06-30", "0.00", "0.00"],
+    ["2027-07-01", "275000.00", "0.00"],
+    ["2028-06-30", "275000.00", "0.00"],
+    ["2028-07-01", "0.00", "275000.00"],
+  ]) {
+    const once = {
+      ...line,
+      frequency: "once" as const,
+      amount: "275000",
+      startDate: date,
+    };
+    assert.equal(annualCost(once, fiscal, 2027, defaultMethods).amount, first);
+    assert.equal(annualCost(once, fiscal, 2028, defaultMethods).amount, second);
+  }
+  sourceCost.values.amount = "240000";
+  assert.equal(
+    scenarioReport(data, planning, workforce, [], s).annual[0].total,
+    "240000.00",
+  );
+  assert.deepEqual(
+    scenarioReport(frozen, planning, workforce, [], frozen.rows[0]),
+    captured,
+  );
+});
