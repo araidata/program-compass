@@ -79,6 +79,67 @@ export function pillarOf(
   return first ?? null;
 }
 
+const dayOf = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+const lastDay = (y: number, m: number) =>
+  new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+/** Shift a date by whole months; month-end dates stay month-end. */
+function addMonths(iso: string, months: number) {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const total = y * 12 + (m - 1) + months;
+  const ny = Math.floor(total / 12);
+  const nm = total % 12;
+  const day =
+    d === lastDay(y, m - 1) ? lastDay(ny, nm) : Math.min(d, lastDay(ny, nm));
+  return `${ny}-${String(nm + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export type DependencyConflict = {
+  id: string;
+  prerequisiteId: string;
+  /** Proposed dates: shifted by whole months to start after the prerequisite. */
+  start: string;
+  end: string;
+};
+
+/**
+ * Improvements whose committed start falls on or before a prerequisite's end.
+ * Only committed dates conflict; forecast timing already waits for
+ * prerequisites. The latest-ending prerequisite drives the proposed move.
+ */
+export function dependencyConflicts(
+  items: {
+    id: string;
+    start: string | null;
+    end: string | null;
+    committed: boolean;
+    dependencyIds: string[];
+  }[],
+): DependencyConflict[] {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const found: DependencyConflict[] = [];
+  for (const item of items) {
+    if (!item.committed || !item.start || !item.end) continue;
+    const blocking = item.dependencyIds
+      .map((id) => byId.get(id))
+      .filter(
+        (p): p is NonNullable<typeof p> =>
+          !!p?.end && dayOf(p.end) >= dayOf(item.start!),
+      )
+      .sort((a, b) => dayOf(b.end!) - dayOf(a.end!))[0];
+    if (!blocking) continue;
+    let months = 1;
+    while (dayOf(addMonths(item.start, months)) <= dayOf(blocking.end!))
+      months += 1;
+    found.push({
+      id: item.id,
+      prerequisiteId: blocking.id,
+      start: addMonths(item.start, months),
+      end: addMonths(item.end, months),
+    });
+  }
+  return found;
+}
+
 /**
  * Greedy interval packing: each item goes on the first track whose last item
  * ends (plus `gap`) at or before it starts. Order is by start, then longer

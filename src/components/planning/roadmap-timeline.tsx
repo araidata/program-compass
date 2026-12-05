@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ChevronRight } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Segmented } from "@/components/ui/segmented";
 import {
   compactNumber,
+  dependencyConflicts,
   fillLabels,
   packLanes,
   type RoadmapFill,
@@ -42,7 +43,17 @@ type Lane = {
 };
 
 /** Detail shown on hover or focus; the canvas itself carries names only. */
-export function RoadmapHoverCard({ item }: { item: RoadmapItem }) {
+export function RoadmapHoverCard({
+  item,
+  prerequisites = [],
+  dependents = [],
+  conflict,
+}: {
+  item: RoadmapItem;
+  prerequisites?: RoadmapItem[];
+  dependents?: RoadmapItem[];
+  conflict?: string;
+}) {
   const pillar = pillars.find((p) => p.id === item.pillar);
   const cost = [
     item.oneTimeCost
@@ -119,6 +130,43 @@ export function RoadmapHoverCard({ item }: { item: RoadmapItem }) {
           ))}
         </ul>
       ) : null}
+      {prerequisites.length || dependents.length ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-hairline pt-2 text-meta">
+          {prerequisites.length ? (
+            <>
+              <dt className="text-muted-foreground">Depends on</dt>
+              <dd>
+                {prerequisites.map((p) => (
+                  <span key={p.row.id} className="block">
+                    {p.short}
+                    {p.end ? (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · ends {monthYear(p.end)}
+                      </span>
+                    ) : null}
+                  </span>
+                ))}
+              </dd>
+            </>
+          ) : null}
+          {dependents.length ? (
+            <>
+              <dt className="text-muted-foreground">Needed by</dt>
+              <dd>
+                {dependents.map((d) => (
+                  <span key={d.row.id} className="block">
+                    {d.short}
+                  </span>
+                ))}
+              </dd>
+            </>
+          ) : null}
+        </dl>
+      ) : null}
+      {conflict ? (
+        <p className="text-meta font-medium text-critical">{conflict}</p>
+      ) : null}
       {item.late ? (
         <p className="text-meta font-medium text-critical">
           Past planned finish or forecast misses the desired period
@@ -144,6 +192,7 @@ export function RoadmapTimeline({
   scope,
   scopedCapIds,
   onOpen,
+  onShift,
 }: {
   items: RoadmapItem[];
   startYear: number;
@@ -151,6 +200,8 @@ export function RoadmapTimeline({
   scope: Pillar | null;
   scopedCapIds: Set<string>;
   onOpen: (row: PlanningRow) => void;
+  /** Saves new committed dates; omitted for read-only users. */
+  onShift?: (row: PlanningRow, start: string, end: string) => Promise<void>;
 }) {
   const [span, setSpan] = useState<"5" | "3" | "1">("5");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -252,6 +303,108 @@ export function RoadmapTimeline({
       pxToPct(6),
     );
 
+  const itemById = new Map(items.map((i) => [i.row.id, i]));
+  const conflicts = dependencyConflicts(
+    items.map((i) => ({
+      id: i.row.id,
+      start: i.start,
+      end: i.end,
+      committed: i.basis === "Committed",
+      dependencyIds: i.dependencyIds,
+    })),
+  );
+  const conflictById = new Map(conflicts.map((c) => [c.id, c]));
+  const placedIds = new Set(placed.map((i) => i.row.id));
+  const links = placed.flatMap((item) =>
+    item.dependencyIds
+      .filter((id) => placedIds.has(id))
+      .map((from) => ({
+        from,
+        to: item.row.id,
+        conflict: (() => {
+          const p = itemById.get(from);
+          return !!(p?.end && item.start && p.end >= item.start);
+        })(),
+      })),
+  );
+  const prerequisitesOf = (item: RoadmapItem) =>
+    item.dependencyIds
+      .map((id) => itemById.get(id))
+      .filter((i): i is RoadmapItem => !!i);
+  const dependentsOf = (item: RoadmapItem) =>
+    items.filter((i) => i.dependencyIds.includes(item.row.id));
+  const conflictText = (item: RoadmapItem) => {
+    const c = conflictById.get(item.row.id);
+    const p = c && itemById.get(c.prerequisiteId);
+    return c && p?.end
+      ? `Starts before its prerequisite finishes (${monthYear(p.end)})`
+      : undefined;
+  };
+
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [paths, setPaths] = useState<
+    { key: string; d: string; from: string; to: string; conflict: boolean }[]
+  >([]);
+  const [shifting, setShifting] = useState<string | null>(null);
+  const linkKey = links.map((l) => `${l.from}>${l.to}:${l.conflict}`).join("|");
+  const layoutKey = `${linkKey}#${width}#${span}#${[...collapsed].join(",")}#${placed
+    .map((i) => `${i.row.id}${i.start}${i.end}${i.pillar}`)
+    .join(",")}`;
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const root = canvasRef.current;
+      if (!root) return;
+      const origin = root.getBoundingClientRect();
+      const box = (id: string) => {
+        const el = root.querySelector<HTMLElement>(
+          `[data-roadmap-id="${CSS.escape(id)}"]`,
+        );
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return {
+          left: r.left - origin.left,
+          right: r.right - origin.left,
+          top: r.top - origin.top,
+          bottom: r.bottom - origin.top,
+          mid: r.top - origin.top + r.height / 2,
+        };
+      };
+      setPaths(
+        links.flatMap((l) => {
+          const a = box(l.from);
+          const b = box(l.to);
+          if (!a || !b) return [];
+          const x1 = a.right;
+          const x2 = b.left;
+          let d: string;
+          if (x2 - x1 >= 16) {
+            const mid = x1 + Math.min(14, (x2 - x1) / 2);
+            d = `M${x1} ${a.mid} H${mid} V${b.mid} H${x2 - 2}`;
+          } else {
+            const gutter = b.mid > a.mid ? b.top - 5 : b.bottom + 5;
+            d = `M${x1} ${a.mid} h8 V${gutter} H${x2 - 10} V${b.mid} H${x2 - 2}`;
+          }
+          return [{ key: `${l.from}>${l.to}`, d, ...l }];
+        }),
+      );
+    });
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutKey]);
+
+  async function shift(id: string) {
+    const c = conflictById.get(id);
+    const item = itemById.get(id);
+    if (!c || !item || !onShift) return;
+    setShifting(id);
+    try {
+      await onShift(item.row, c.start, c.end);
+    } finally {
+      setShifting(null);
+    }
+  }
+
   const toggle = (key: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -322,6 +475,22 @@ export function RoadmapTimeline({
               </span>
               Past finish
             </li>
+            {links.length > 0 && (
+              <li className="flex items-center gap-1.5">
+                <svg aria-hidden="true" width="24" height="10">
+                  <path
+                    d="M1 5 H19"
+                    stroke="var(--muted-foreground)"
+                    strokeWidth="1.5"
+                  />
+                  <path
+                    d="M17 1 L23 5 L17 9 z"
+                    fill="var(--muted-foreground)"
+                  />
+                </svg>
+                Depends on
+              </li>
+            )}
           </ul>
           <Segmented
             size="sm"
@@ -337,6 +506,65 @@ export function RoadmapTimeline({
           />
         </div>
       </div>
+
+      {conflicts.length > 0 && (
+        <div className="mb-3 rounded-lg border border-critical/25 bg-critical-subtle/60 px-4 py-3">
+          <p className="text-dense font-semibold text-critical">
+            {conflicts.length} improvement
+            {conflicts.length === 1 ? " starts" : "s start"} before a
+            prerequisite finishes
+          </p>
+          <ul className="mt-2 space-y-2">
+            {conflicts.map((c) => {
+              const item = itemById.get(c.id)!;
+              const prereq = itemById.get(c.prerequisiteId)!;
+              return (
+                <li
+                  key={c.id}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-dense"
+                >
+                  <span className="min-w-0 text-foreground">
+                    <button
+                      type="button"
+                      onClick={() => onOpen(item.row)}
+                      className="font-medium hover:underline"
+                    >
+                      {item.short}
+                    </button>{" "}
+                    <span className="text-muted-foreground">
+                      is committed to {dateRange(item)} but depends on
+                    </span>{" "}
+                    <button
+                      type="button"
+                      onClick={() => onOpen(prereq.row)}
+                      className="font-medium hover:underline"
+                    >
+                      {prereq.short}
+                    </button>
+                    <span className="text-muted-foreground">
+                      , which ends {monthYear(prereq.end!)}.
+                    </span>
+                  </span>
+                  {onShift && (
+                    <button
+                      type="button"
+                      disabled={shifting !== null}
+                      onClick={() => void shift(c.id)}
+                      className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 text-meta font-medium text-foreground shadow-xs hover:bg-hover disabled:opacity-60"
+                    >
+                      {shifting === c.id ? "Moving…" : "Move to"}{" "}
+                      <span className="tabular">
+                        {monthYear(c.start)} – {monthYear(c.end)}
+                      </span>
+                      <ArrowRight aria-hidden="true" className="size-3.5" />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       <div className="relative overflow-clip rounded-xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
         {/* Axis */}
@@ -376,8 +604,58 @@ export function RoadmapTimeline({
         </div>
 
         {/* Lanes */}
-        <div className="relative">
+        <div className="relative" ref={canvasRef}>
           {gridOverlay}
+          {paths.length > 0 && (
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[6] size-full overflow-visible"
+            >
+              <defs>
+                {(["link", "conflict"] as const).map((k) => (
+                  <marker
+                    key={k}
+                    id={`roadmap-arrow-${k}`}
+                    viewBox="0 0 8 8"
+                    refX="6"
+                    refY="4"
+                    markerWidth="7"
+                    markerHeight="7"
+                    orient="auto"
+                  >
+                    <path
+                      d="M0 0 L8 4 L0 8 z"
+                      fill={
+                        k === "conflict"
+                          ? "var(--critical)"
+                          : "var(--muted-foreground)"
+                      }
+                    />
+                  </marker>
+                ))}
+              </defs>
+              {paths.map((p) => {
+                const active =
+                  !hovered || hovered === p.from || hovered === p.to;
+                return (
+                  <path
+                    key={p.key}
+                    d={p.d}
+                    fill="none"
+                    stroke={
+                      p.conflict ? "var(--critical)" : "var(--muted-foreground)"
+                    }
+                    strokeWidth={active && hovered ? 2 : 1.5}
+                    strokeDasharray={p.conflict ? "4 3" : undefined}
+                    strokeLinejoin="round"
+                    markerEnd={`url(#roadmap-arrow-${p.conflict ? "conflict" : "link"})`}
+                    opacity={active ? 0.9 : 0.15}
+                    className="transition-opacity duration-150"
+                  />
+                );
+              })}
+            </svg>
+          )}
           {showToday && (
             <div
               aria-hidden="true"
@@ -472,17 +750,31 @@ export function RoadmapTimeline({
                         return (
                           <div key={item.row.id}>
                             <Tooltip
-                              content={<RoadmapHoverCard item={item} />}
+                              content={
+                                <RoadmapHoverCard
+                                  item={item}
+                                  prerequisites={prerequisitesOf(item)}
+                                  dependents={dependentsOf(item)}
+                                  conflict={conflictText(item)}
+                                />
+                              }
                               className={hoverCardClass}
                               side="top"
                             >
                               <button
                                 type="button"
+                                data-roadmap-id={item.row.id}
                                 onClick={() => onOpen(item.row)}
-                                aria-label={`${item.title}. ${dateRange(item)}, ${item.basis.toLowerCase()} timing. ${fillLabels[item.fill]}.`}
+                                onMouseEnter={() => setHovered(item.row.id)}
+                                onMouseLeave={() => setHovered(null)}
+                                onFocus={() => setHovered(item.row.id)}
+                                onBlur={() => setHovered(null)}
+                                aria-label={`${item.title}. ${dateRange(item)}, ${item.basis.toLowerCase()} timing. ${fillLabels[item.fill]}.${conflictText(item) ? ` ${conflictText(item)}.` : ""}`}
                                 className={cn(
                                   "group absolute z-[5] flex items-center gap-1.5 overflow-hidden rounded-[7px] px-2.5 text-left text-[12.5px] leading-none font-medium whitespace-nowrap transition-[transform,box-shadow,filter] duration-150 hover:z-[15] hover:-translate-y-px hover:shadow-md hover:brightness-[1.03] focus-visible:z-[15] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                                   fillClass[item.fill],
+                                  conflictById.has(item.row.id) &&
+                                    "ring-2 ring-critical ring-offset-1 ring-offset-card",
                                 )}
                                 style={{
                                   top,

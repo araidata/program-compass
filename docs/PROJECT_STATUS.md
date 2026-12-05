@@ -1,5 +1,9 @@
 # Project status
 
+## Roadmap timeline shows prerequisites — 2026-12-05
+
+Committed dates always override the forecast, so an improvement entered to start before its prerequisite finished (e.g. AI SIEM evaluation before the SIEM/SOC strategy) showed first. The timeline now draws an arrow from each prerequisite to its dependent (red dashed when the dependent starts before the prerequisite ends; hover a bar to highlight its links), rings conflicting bars in red, lists "Depends on / Needed by" in the hover card, and shows a panel of conflicts with a one-click "Move to …" that shifts the committed dates by whole months to start after the latest prerequisite (same length; month-end preserved). dependencyConflicts in src/lib/domain/roadmap-layout.ts is unit-tested. Checked with a temporary local-only link (removed) and an intercepted save; no data changed. Team effort line dates are not shifted.
+
 ## Roadmap sections follow the delivery team — 2026-12-05
 
 Roadmap pillar sections were derived only from linked capabilities (majority, ties by capability pillar order), so e.g. email work landed in Security Operations regardless of the delivering team. improvementPillar (src/lib/domain/roadmap-layout.ts) now uses the lead team (most effort hours, else assigned team): a team named after a roadmap pillar maps to it, else its pillar key if that is a roadmap pillar; otherwise the capability majority applies. Planning team options now carry name and pillar key. Development moves from SecOps 79 · SA&E 14 to SecOps 29 · SA&E 46 · GRC 18. Typecheck, lint and 106 units passed. No data changed.

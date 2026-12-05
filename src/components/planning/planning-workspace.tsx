@@ -186,6 +186,26 @@ export function PlanningWorkspace({
       setStatus(`${message}. Reload to refresh the workspace.`);
     }
   }
+  async function shiftDates(row: PlanningRow, start: string, end: string) {
+    setStatus("");
+    const response = await fetch(`/api/planning/${row.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: row.kind,
+        revision: row.revision,
+        values: { ...row.values, startDate: start, endDate: end },
+      }),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      setStatus(
+        body?.error ?? "Unable to move the improvement. Reload and retry.",
+      );
+      return;
+    }
+    await refresh("Moved after its prerequisite");
+  }
   function edit(row?: PlanningRow) {
     setStatus("");
     setTeamEfforts(row?.teamEfforts ?? []);
@@ -600,6 +620,7 @@ export function PlanningWorkspace({
           scope={scope}
           scopedCapIds={scopedCapIds}
           onOpen={edit}
+          onShift={canEdit ? shiftDates : undefined}
         />
       ) : isTechCoverage ? (
         <TechnologyCoverage

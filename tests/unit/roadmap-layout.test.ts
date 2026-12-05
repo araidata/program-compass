@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   compactNumber,
+  dependencyConflicts,
   improvementPillar,
   packLanes,
   pillarOf,
@@ -113,4 +114,60 @@ test("compact numbers for headline tiles", () => {
   assert.equal(compactNumber(5400), "5.4k");
   assert.equal(compactNumber(58200), "58k");
   assert.equal(compactNumber(2_000_000), "2M");
+});
+
+test("dependency conflicts propose dates after the latest prerequisite", () => {
+  const items = [
+    {
+      id: "strategy",
+      start: "2027-07-01",
+      end: "2027-12-31",
+      committed: true,
+      dependencyIds: [],
+    },
+    {
+      id: "pilot",
+      start: "2027-01-01",
+      end: "2028-03-31",
+      committed: false,
+      dependencyIds: [],
+    },
+    {
+      id: "evaluate",
+      start: "2027-01-01",
+      end: "2027-06-30",
+      committed: true,
+      dependencyIds: ["strategy", "pilot"],
+    },
+    {
+      id: "ok",
+      start: "2029-01-01",
+      end: "2029-03-31",
+      committed: true,
+      dependencyIds: ["strategy"],
+    },
+    {
+      id: "forecast",
+      start: "2027-01-01",
+      end: "2027-03-31",
+      committed: false,
+      dependencyIds: ["strategy"],
+    },
+  ];
+  assert.deepEqual(dependencyConflicts(items), [
+    {
+      id: "evaluate",
+      prerequisiteId: "pilot",
+      start: "2028-04-01",
+      end: "2028-09-30",
+    },
+  ]);
+  assert.deepEqual(dependencyConflicts(items.filter((i) => i.id !== "pilot")), [
+    {
+      id: "evaluate",
+      prerequisiteId: "strategy",
+      start: "2028-01-01",
+      end: "2028-06-30",
+    },
+  ]);
 });

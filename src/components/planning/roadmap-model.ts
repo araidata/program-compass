@@ -29,6 +29,7 @@ export type RoadmapItem = {
   status: string;
   statusLabel: string;
   pillar: PillarId | null;
+  dependencyIds: string[];
   priority: number | null;
   hours: number | null;
   teams: string[];
@@ -76,6 +77,7 @@ export function buildRoadmapItems(
       );
       const status = String(row.values.status ?? "proposed");
       const capabilityIds = (row.values.capabilityIds as string[]) ?? [];
+      const dependencyIds = (row.values.dependencyIds as string[]) ?? [];
       const flags = flagList(row);
       const teamIds = row.teamEfforts?.length
         ? [...row.teamEfforts]
@@ -94,6 +96,7 @@ export function buildRoadmapItems(
         fill: roadmapFill(status, row.values.investmentState, basis),
         status,
         statusLabel: statusLabels[status] ?? status,
+        dependencyIds,
         pillar: improvementPillar(
           teamIds,
           data.options.teams ?? [],
