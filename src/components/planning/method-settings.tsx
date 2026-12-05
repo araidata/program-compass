@@ -1,4 +1,5 @@
 "use client";
+import { MAX_LEVEL } from "@/lib/domain/maturity";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ const numericFields: {
     label: "Maximum projected maturity",
     unit: "maturity level; actual observations never decrease",
     min: 1,
-    max: 5,
+    max: MAX_LEVEL,
   },
   {
     key: "reviewDueMonths",
@@ -280,7 +281,7 @@ export function MethodSettings({ initial }: { initial: Methods }) {
             </p>
           </fieldset>
           <fieldset className="space-y-2">
-            <legend>Maturity scale definitions (approved levels 0–5)</legend>
+            <legend>Maturity scale definitions (approved levels 0–6)</legend>
             {values.levels.map((l, i) => (
               <div
                 className="grid grid-cols-[40px_180px_1fr] gap-3"

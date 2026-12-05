@@ -1,4 +1,5 @@
 "use client";
+import { MAX_LEVEL } from "@/lib/domain/maturity";
 import { CompensationToggle } from "@/components/compensation-visibility";
 import { useState } from "react";
 import Link from "next/link";
@@ -769,7 +770,7 @@ export function FinanceWorkspace({
           ) : (
             <Section
               title="Annual capability targets and projected deficiencies"
-              description={`Actual observations never change from improvement completion. Projection uses the strongest uplift eligible under the scenario method version, capped at ${report.methods.values.projectionCap ?? 5}; unknown actual maturity remains unknown.`}
+              description={`Actual observations never change from improvement completion. Projection uses the strongest uplift eligible under the scenario method version, capped at ${report.methods.values.projectionCap ?? MAX_LEVEL}; unknown actual maturity remains unknown.`}
             >
               <DataTable caption="Annual capability targets">
                 <thead>

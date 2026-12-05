@@ -154,7 +154,7 @@ export const detailColumns = {
     recordRef,
     revision,
     c("capability", "Capability code *"),
-    c("uplift", "Maturity uplift (0-4)", { type: "number" }),
+    c("uplift", "Maturity uplift (0-6)", { type: "number" }),
     text("rationale", "Uplift rationale"),
     c("requiredForTarget", "Required for target", { type: "boolean" }),
   ],

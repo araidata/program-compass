@@ -26,6 +26,37 @@ import { defaultMethodValues } from "../../src/lib/domain/methods";
 import type { PlanningRow } from "../../src/lib/domain/planning";
 const revision = "2026-12-04T12:00:00.000Z";
 const namespace = "12345678-1234-4234-a234-123456789abc";
+test("Pioneering uplift accepts six and keeps existing version-1 workbook headers readable", async () => {
+  const bytes = await editTemplate("planning", (w) => {
+    const sheet = w.getWorksheet("Capability Links")!;
+    sheet.eachRow((r) =>
+      r.eachCell((c) => {
+        if (c.value === "Maturity uplift (0-6)")
+          c.value = "Maturity uplift (0-4)";
+      }),
+    );
+  });
+  await readSpreadsheet(bytes);
+  const plan = compileSpreadsheet(
+    input([
+      row("Improvements", { key: "pioneering", title: "Pioneering work" }),
+      row("Capability Links", {
+        action: "Add/Update",
+        kind: "Improvement",
+        record: "pioneering",
+        capability: "GV.01",
+        uplift: 6,
+        rationale: "Validated advance",
+      }),
+    ]),
+    snapshot(),
+  );
+  assert.equal(
+    plan.changes.find((c) => c.kind === "initiative")?.after.uplifts?.[0]
+      .uplift,
+    6,
+  );
+});
 const snapshot = (): SpreadsheetSnapshot => ({
   rows: [],
   capabilities: [

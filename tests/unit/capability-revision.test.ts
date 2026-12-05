@@ -68,7 +68,7 @@ test("zero contributes to means, distributions and all gap directions while null
   assert.equal(result.belowTarget, 1);
   assert.equal(result.meetsTarget, 1);
   assert.equal(result.exceedsTarget, 1);
-  assert.deepEqual(distribution(items).current, [1, 0, 0, 0, 1, 1]);
+  assert.deepEqual(distribution(items).current, [1, 0, 0, 0, 1, 1, 0]);
   assert.deepEqual(items.map(gap), [3, null, 0, -3]);
   assert.ok(isLevel(0));
   assert.equal(isLevel(null), false);
@@ -97,7 +97,7 @@ test("assessment dimensions are independent and component detail cannot smuggle 
 });
 test("maturity definitions retain the exact approved wording", () => {
   assert.deepEqual(
-    maturityLevels.map((l) => l.definition),
+    maturityLevels.slice(0, 6).map((l) => l.definition),
     [
       "The capability has not been established or implemented.",
       "The capability is informal, reactive, and dependent on individual effort. Outcomes are unpredictable.",

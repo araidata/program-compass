@@ -1,3 +1,4 @@
+import { MAX_LEVEL } from "@/lib/domain/maturity";
 import { z } from "zod";
 import { api, input, json } from "@/lib/server/api";
 import { db } from "@/lib/server/db";
@@ -5,7 +6,7 @@ import { HttpError } from "@/lib/server/access";
 const schema = z
   .object({
     capabilityId: z.string().min(1).max(100),
-    uplift: z.number().int().min(0).max(4),
+    uplift: z.number().int().min(0).max(MAX_LEVEL),
     rationale: z.string().trim().max(4000),
     revision: z.string().max(100),
   })

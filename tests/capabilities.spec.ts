@@ -161,7 +161,7 @@ test("assessment API enforces roles, validation and KPI rules", async ({
     await signIn(request, "editor");
   }
   for (const data of [
-    { currentLevel: 6 },
+    { currentLevel: 7 },
     { currentLevel: -1 },
     {},
     { assessedById: "x" },
@@ -179,7 +179,7 @@ test("assessment API enforces roles, validation and KPI rules", async ({
   expect(
     (
       await request.patch(`/api/capabilities/${target.id}`, {
-        data: { currentLevel: authenticationDisabled ? 6 : 3 },
+        data: { currentLevel: authenticationDisabled ? 7 : 3 },
       })
     ).status(),
   ).toBe(authenticationDisabled ? 400 : 403);

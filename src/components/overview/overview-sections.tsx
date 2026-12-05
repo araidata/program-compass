@@ -1,3 +1,4 @@
+import { maturityTicks } from "@/lib/domain/maturity";
 import Link from "next/link";
 import type { GroupSummary, CapabilityView } from "@/lib/domain/capabilities";
 import type { ReportPresentation } from "@/lib/domain/report-presentation";
@@ -34,7 +35,7 @@ export function GroupMaturity({
       <div className="grid grid-cols-[minmax(8rem,12rem)_1fr_6.5rem_5.5rem] items-center gap-x-4 border-b border-hairline pb-2 text-meta font-medium text-muted-foreground">
         <span>{pillarLabels ? "Pillar" : "Function"}</span>
         <span className="flex justify-between tabular" aria-hidden="true">
-          {[0, 1, 2, 3, 4, 5].map((n) => (
+          {maturityTicks.map((n) => (
             <span key={n}>{n}</span>
           ))}
         </span>

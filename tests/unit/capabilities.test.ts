@@ -163,7 +163,7 @@ test("summary excludes unknowns from means and reconciles counts", () => {
   });
 
   const counts = distribution(items);
-  assert.deepEqual(counts.current, [0, 1, 1, 0, 1, 0]);
+  assert.deepEqual(counts.current, [0, 1, 1, 0, 1, 0, 0]);
   assert.equal(counts.unassessed, 1);
   assert.equal(counts.noTarget, 1);
   assert.equal(
@@ -241,7 +241,7 @@ test("assessment and KPI inputs are strictly validated", () => {
     true,
   );
   assert.equal(
-    capabilityUpdateSchema.safeParse({ currentLevel: 6 }).success,
+    capabilityUpdateSchema.safeParse({ currentLevel: 7 }).success,
     false,
   );
   assert.equal(

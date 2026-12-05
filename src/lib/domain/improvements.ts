@@ -726,8 +726,10 @@ function operationalQuarter(
   forecast: Forecast | undefined,
   fsm: number,
 ) {
-  if (forecast?.endQ != null) return forecast.endQ + 1;
   if (imp.status === "completed") return -Infinity;
+  // Operational work follows the same committed-date precedence as the Roadmap.
+  if (imp.endDate) return quarterOf(imp.endDate, fsm) + 1;
+  if (forecast?.endQ != null) return forecast.endQ + 1;
   const p = parsePeriod(imp.targetPeriod ?? imp.endDate, fsm);
   return p ? p.endQ + 1 : null;
 }

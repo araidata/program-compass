@@ -1,4 +1,5 @@
 "use client";
+import { MAX_LEVEL, maturityTicks } from "@/lib/domain/maturity";
 import { useState } from "react";
 import Link from "next/link";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -54,7 +55,7 @@ const remainingOf = (r: CoverageRow) =>
     ? null
     : Math.max(0, r.capability.target - (r.projected ?? r.capability.current));
 
-const pos = (level: number) => `${(level / 5) * 100}%`;
+const pos = (level: number) => `${(level / MAX_LEVEL) * 100}%`;
 
 /** Capability maturity gaps and how much of each the roadmap closes. */
 export function GapCoverage({
@@ -180,7 +181,7 @@ export function GapCoverage({
             Capability
           </span>
           <div className="relative h-8">
-            {[0, 1, 2, 3, 4, 5].map((l) => (
+            {maturityTicks.map((l) => (
               <span
                 key={l}
                 title={levelNames[l]}
@@ -286,7 +287,7 @@ export function GapCoverage({
                         className="relative h-6"
                       >
                         <span className="absolute inset-x-0 top-1/2 h-px bg-border" />
-                        {[0, 1, 2, 3, 4, 5].map((l) => (
+                        {maturityTicks.map((l) => (
                           <span
                             key={l}
                             aria-hidden="true"
@@ -303,7 +304,7 @@ export function GapCoverage({
                                 className="gap-band absolute top-1/2 h-2 -translate-y-1/2 rounded-sm"
                                 style={{
                                   left: pos(projected!),
-                                  width: `${((target! - projected!) / 5) * 100}%`,
+                                  width: `${((target! - projected!) / MAX_LEVEL) * 100}%`,
                                 }}
                               />
                             )}
@@ -312,7 +313,7 @@ export function GapCoverage({
                                 className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-primary"
                                 style={{
                                   left: pos(current!),
-                                  width: `${((projected! - current!) / 5) * 100}%`,
+                                  width: `${((projected! - current!) / MAX_LEVEL) * 100}%`,
                                 }}
                               />
                             )}
@@ -321,7 +322,7 @@ export function GapCoverage({
                                 className="absolute top-1/2 h-0 -translate-y-1/2 border-t-2 border-dashed border-primary"
                                 style={{
                                   left: pos(projected!),
-                                  width: `${((potential! - projected!) / 5) * 100}%`,
+                                  width: `${((potential! - projected!) / MAX_LEVEL) * 100}%`,
                                 }}
                               />
                             )}

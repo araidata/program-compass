@@ -1,3 +1,4 @@
+import { MAX_LEVEL } from "./maturity";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
@@ -512,11 +513,11 @@ export function compileSpreadsheet(
               { key: "rationale", label: "Uplift rationale", clear: "empty" },
               old?.rationale ?? String(record.values.justification),
             ) as string;
-            if (!Number.isInteger(uplift) || uplift < 0 || uplift > 4)
+            if (!Number.isInteger(uplift) || uplift < 0 || uplift > MAX_LEVEL)
               fail(
                 row,
-                "Maturity uplift (0-4)",
-                "Enter an integer from 0 to 4.",
+                "Maturity uplift (0-6)",
+                "Enter an integer from 0 to 6.",
               );
             if (rationale.length > 4000)
               fail(row, "Uplift rationale", "Use at most 4,000 characters.");
@@ -686,14 +687,14 @@ export function compileSpreadsheet(
           if (
             !Number.isInteger(u.uplift) ||
             u.uplift < 0 ||
-            u.uplift > 4 ||
+            u.uplift > MAX_LEVEL ||
             typeof u.rationale !== "string" ||
             u.rationale.length > 4000
           )
             fail(
               row,
               "Capability Links / Maturity uplift",
-              "Use an integer 0–4 and a rationale of at most 4,000 characters.",
+              "Use an integer 0–6 and a rationale of at most 4,000 characters.",
             );
         }
       }

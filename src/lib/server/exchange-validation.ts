@@ -1,3 +1,4 @@
+import { MAX_LEVEL } from "@/lib/domain/maturity";
 import { jobGradeInput } from "@/lib/domain/compensation";
 import type { Prisma } from "@/generated/prisma/client";
 import { capabilityUpdateSchema } from "@/lib/validation";
@@ -159,7 +160,7 @@ export async function validateRestoredData(
     if (
       c.pillars.length === 0 ||
       [c.currentLevel, c.targetLevel].some(
-        (v) => v !== null && (v < 0 || v > 5),
+        (v) => v !== null && (v < 0 || v > MAX_LEVEL),
       )
     )
       throw new ExchangeError(400, "Capability maturity/scope is invalid");

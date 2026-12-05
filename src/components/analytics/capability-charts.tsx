@@ -1,3 +1,4 @@
+import { maturityTicks } from "@/lib/domain/maturity";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import {
@@ -59,7 +60,7 @@ function TopicName({
 
 /**
  * Maturity profile: one row per group with average current and target on the
- * shared 0–5 track, plus the weakest topic. Equivalent figures are in text.
+ * shared 0–6 track, plus the weakest topic. Equivalent figures are in text.
  */
 export function GroupProfile({
   groups,
@@ -83,7 +84,7 @@ export function GroupProfile({
               aria-hidden="true"
               className="flex justify-between px-1.5 text-[10px] tabular"
             >
-              {[0, 1, 2, 3, 4, 5].map((tick) => (
+              {maturityTicks.map((tick) => (
                 <span key={tick}>{tick}</span>
               ))}
             </span>
@@ -182,7 +183,7 @@ export function DistributionChart({
             <th scope="col" className="w-14 py-1 text-left font-medium">
               Level
             </th>
-            {[0, 1, 2, 3, 4, 5].map((level) => (
+            {maturityTicks.map((level) => (
               <th
                 key={level}
                 scope="col"

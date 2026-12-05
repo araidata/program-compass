@@ -656,7 +656,11 @@ export async function readSpreadsheet(
         `Unexpected worksheet ${sheet.name}. Keep notes on Instructions or Examples.`,
       );
     columns.forEach((column, index) => {
-      if (sheet.getCell(headerRow, firstColumn + index).value !== column.label)
+      const header = sheet.getCell(headerRow, firstColumn + index).value;
+      // Existing version-1 editing workbooks remain valid after widening the scale.
+      const priorUpliftHeader =
+        column.key === "uplift" && header === "Maturity uplift (0-4)";
+      if (header !== column.label && !priorUpliftHeader)
         issues.push({
           sheet: sheet.name,
           row: headerRow,

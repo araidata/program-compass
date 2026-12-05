@@ -66,14 +66,14 @@ export function ImprovementForecast({
     <div className="mt-8 space-y-8">
       <Section
         title="Team demand and capacity"
-        description={`Demand follows your filters. Capacity and total team shortfall include all roadmap work. Improvement hours follow the fiscal year of desired completion. Capacity is filled positions × productive hours − BAU − recurring workload of completed improvements. Additional FTE uses configured productive hours per additional filled position (${n(plan.defaultHoursPerFte)} h/year). Unknown assumptions remain unknown.`}
+        description={`Demand follows your filters. Capacity and total team shortfall include all roadmap work. Improvement hours follow the fiscal year of desired completion. Base capacity is filled positions × productive hours − BAU. Annual shortfall also accounts for recurring operational workload once. Additional FTE uses configured productive hours per additional filled position (${n(plan.defaultHoursPerFte)} h/year). Unknown assumptions remain unknown.`}
       >
         {teams.length ? (
           <DataTable caption="Team demand and capacity by fiscal year">
             <thead>
               <tr>
                 <Th className="min-w-44">Team</Th>
-                <Th align="right">Capacity / yr</Th>
+                <Th align="right">Base capacity / yr</Th>
                 {years.map((fy) => (
                   <Th key={fy} align="right">
                     <span className="block">FY{fy}</span>

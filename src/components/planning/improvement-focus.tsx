@@ -7,6 +7,7 @@ import {
   levelInk,
   levelName,
   MAX_LEVEL,
+  maturityTicks,
 } from "@/lib/domain/maturity";
 import type { PlanningData, PlanningRow } from "@/lib/domain/planning";
 import { cn } from "@/lib/utils";
@@ -15,8 +16,8 @@ type Uplift = NonNullable<PlanningRow["uplifts"]>[number];
 type Capability = PlanningData["options"]["capabilities"][number];
 type SaveState = "idle" | "saving" | "saved" | "error";
 
-const UPLIFT_CHOICES = [0, 1, 2, 3, 4] as const;
-const LEVELS = [1, 2, 3, 4, 5] as const;
+const UPLIFT_CHOICES = maturityTicks;
+const LEVELS = maturityTicks.filter((l) => l > 0);
 
 /**
  * Expanded improvement: what it delivers, why, and how far it moves each
@@ -340,7 +341,7 @@ function levelsFor(capability: Capability | undefined, uplift: number) {
   return { current, target, projected };
 }
 
-/** Levels 1–5 as segments: achieved, added by this work, and the target. */
+/** Levels 1–6 as segments: achieved, added by this work, and the target. */
 function MaturityTrack({
   current,
   target,
@@ -363,7 +364,7 @@ function MaturityTrack({
       .join(" · ");
   return (
     <div aria-label={trackLabel(current, target, projected)} role="img">
-      <div className="grid grid-cols-5 gap-1.5 pb-1.5 text-[10px] font-semibold tracking-wide uppercase">
+      <div className="grid grid-cols-6 gap-1.5 pb-1.5 text-[10px] font-semibold tracking-wide uppercase">
         {LEVELS.map((level) => (
           <span
             key={level}
@@ -376,7 +377,7 @@ function MaturityTrack({
           </span>
         ))}
       </div>
-      <div className="grid grid-cols-5 gap-1.5">
+      <div className="grid grid-cols-6 gap-1.5">
         {LEVELS.map((level) => {
           const achieved = current != null && level <= current;
           const added =
@@ -409,7 +410,7 @@ function MaturityTrack({
           );
         })}
       </div>
-      <div className="grid grid-cols-5 gap-1.5 pt-1.5">
+      <div className="grid grid-cols-6 gap-1.5 pt-1.5">
         {LEVELS.map((level) => (
           <span
             key={level}

@@ -1,3 +1,4 @@
+import { MAX_LEVEL } from "./maturity";
 import { parsePeriod, technologyCost } from "./improvements";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
@@ -82,7 +83,7 @@ export const targetInput = z
     scenarioId: id,
     capabilityId: id,
     year: z.number().int(),
-    level: z.number().int().min(0).max(5),
+    level: z.number().int().min(0).max(MAX_LEVEL),
     source,
   })
   .strict();
@@ -387,6 +388,14 @@ export function costLines(
     const v = r.values as Cost;
     const identity = costIdentity(v);
     if (v.active) lines.set(identity, { ...v, identity, derived: false });
+  }
+  // A whole-technology recurring override replaces its split licensing/operating estimate,
+  // regardless of explicit line ordering. Component overrides remain separate otherwise.
+  for (const line of lines.values()) {
+    if (line.technologyId && line.component === "resource-recurring") {
+      lines.delete(`technology:${line.technologyId}:resource-license`);
+      lines.delete(`technology:${line.technologyId}:resource-operating`);
+    }
   }
   if (scenario.baselineAnnualCost != null) {
     // The reported figure covers spending from the horizon start; approved
@@ -702,7 +711,16 @@ export function scenarioReport(
       ["positionIds", "positionId"],
       ["technologyIds", "technologyId"],
     ] as const)
-      for (const resource of v[field] as string[]) {
+      for (const resource of [
+        ...new Set([
+          ...(v[field] as string[]),
+          ...(key === "positionId"
+            ? (r.teamEfforts ?? []).flatMap((e) =>
+                e.positionId ? [e.positionId] : [],
+              )
+            : []),
+        ]),
+      ]) {
         const existing =
           key === "positionId"
             ? workforce.positions.some(

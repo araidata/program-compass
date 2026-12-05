@@ -6,8 +6,8 @@ import { useMethods } from "@/components/planning/method-provider";
 import { levelFill, levelInk } from "@/lib/domain/maturity";
 
 /**
- * Keyboard-driven 0–5 maturity scale. Left/Right or 0–5 set the level,
- * Shift+0–5 sets the target (when `onTarget` is supplied), Backspace/Delete
+ * Keyboard-driven 0–6 maturity scale. Left/Right or 0–6 set the level,
+ * Shift+0–6 sets the target (when `onTarget` is supplied), Backspace/Delete
  * or the "—" cell clear it, Up/Down move to the same column in the adjacent
  * row and Enter opens the detail panel. Clicking the selected level keeps it
  * (clearing is always explicit).
@@ -50,6 +50,7 @@ export function RatingInput({
     next?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus();
   }
 
+  const maximum = maturityLevels.at(-1)!.level;
   const shiftDigits: Record<string, number> = {
     ")": 0,
     "!": 1,
@@ -57,18 +58,24 @@ export function RatingInput({
     "#": 3,
     $: 4,
     "%": 5,
+    "^": 6,
   };
 
   function onKeyDown(event: React.KeyboardEvent) {
     if (disabled) return;
     const key = event.key;
-    const digit = /^Digit[0-5]$/.test(event.code)
+    const digit = /^Digit[0-6]$/.test(event.code)
       ? Number(event.code.slice(5))
       : null;
-    if (event.shiftKey && onTarget && (digit != null || key in shiftDigits)) {
+    if (
+      event.shiftKey &&
+      onTarget &&
+      (digit != null || key in shiftDigits) &&
+      (digit ?? shiftDigits[key]) <= maximum
+    ) {
       event.preventDefault();
       onTarget(digit ?? shiftDigits[key]);
-    } else if (/^[0-5]$/.test(key)) {
+    } else if (/^[0-6]$/.test(key) && Number(key) <= maximum) {
       event.preventDefault();
       onChange(Number(key));
       focusLevel(Number(key));
@@ -77,9 +84,9 @@ export function RatingInput({
       onChange(null);
     } else if (key === "ArrowRight" || key === "ArrowLeft") {
       event.preventDefault();
-      const base = value ?? (key === "ArrowRight" ? -1 : 6);
+      const base = value ?? (key === "ArrowRight" ? -1 : maximum + 1);
       const next = Math.min(
-        5,
+        maximum,
         Math.max(0, base + (key === "ArrowRight" ? 1 : -1)),
       );
       onChange(next);

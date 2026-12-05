@@ -37,6 +37,33 @@ const imp = (p: Partial<ImprovementInput>): ImprovementInput => ({
   issueIds: [],
   ...p,
 });
+test("recurring effort starts after committed completion even when the forecast is earlier", () => {
+  const work = imp({
+    teamId: "t",
+    status: "planned",
+    endDate: "2027-06-30",
+    recurringHoursPerMonth: 10,
+  });
+  const result = teamPlans({
+    improvements: [work],
+    teams: [{ id: "t", name: "Team", availableHours: 1000 }],
+    forecasts: {
+      i: {
+        state: "scheduled",
+        startQ: 2026 * 4 + 3,
+        endQ: 2026 * 4 + 3,
+        desiredEndQ: 2027 * 4 + 1,
+        varianceQuarters: -2,
+        reasons: [],
+      },
+    },
+    firstFy: 2027,
+    defaultHoursPerFte: 1000,
+  });
+  assert.equal(result[0].years[0].recurring, 60);
+  assert.equal(result[0].years[0].available, 940);
+  assert.equal(result[0].years[1].recurring, 120);
+});
 
 test("periods follow the configured fiscal year", () => {
   assert.equal(parsePeriod("Q1 2027")?.start, "2027-01-01");

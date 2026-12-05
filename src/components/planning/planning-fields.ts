@@ -291,7 +291,8 @@ export function planningFields(
     multi("issueIds", "Deficiencies addressed", "issue"),
     {
       key: "positionIds",
-      label: "Positions needed",
+      label: "Additional positions needed",
+      help: "Positions assigned in the labor breakdown are already required; select only additional positions here.",
       type: "multi",
       options: data.options.positions,
     },

@@ -700,7 +700,6 @@ function ImprovementDetail({
   const { data, plan } = planning;
   const imp = improvementFromRow(row);
   const v = row.values;
-  const labor = improvementLabor(imp);
   const efforts: TeamEffort[] =
     row.teamEfforts?.map((e) => ({ ...e, role: e.role ?? "" })) ?? [];
   const set = (patch: Record<string, string | number | null | string[]>) =>
@@ -1028,12 +1027,37 @@ function ImprovementDetail({
           }
         >
           {showRecurring ? (
-            <RecurringField
-              value={imp.recurringHoursPerMonth}
-              team={teamLabel(imp.teamId ?? labor.lines[0]?.teamId ?? null)}
-              disabled={!editable}
-              onCommit={(n) => set({ recurringHoursPerMonth: n })}
-            />
+            <div className="space-y-2">
+              <label className="block text-meta text-muted-foreground">
+                Operational team
+                <select
+                  aria-label="Operational team"
+                  className="form-input mt-1 h-8 py-0 text-dense"
+                  value={imp.teamId ?? ""}
+                  disabled={!editable}
+                  onChange={(e) => set({ teamId: e.target.value || null })}
+                >
+                  <option value="">Unassigned</option>
+                  {teams.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <RecurringField
+                value={imp.recurringHoursPerMonth}
+                team={teamLabel(imp.teamId)}
+                disabled={!editable}
+                onCommit={(n) => set({ recurringHoursPerMonth: n })}
+              />
+              {!imp.teamId && (
+                <p className="text-meta text-caution">
+                  Assign an operational team to include recurring hours in
+                  capacity.
+                </p>
+              )}
+            </div>
           ) : (
             <p className="text-meta text-muted-foreground">
               No change to operational workload.

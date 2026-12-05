@@ -1,7 +1,7 @@
-/** Owner-approved 0–5 maturity scale; null is independently unassessed. */
-export const SCALE_VERSION = "strategic-maturity-2";
+/** Owner-approved 0–6 maturity scale; null is independently unassessed. */
+export const SCALE_VERSION = "strategic-maturity-3";
 export const MIN_LEVEL = 0;
-export const MAX_LEVEL = 5;
+export const MAX_LEVEL = 6;
 
 export const maturityLevels = [
   {
@@ -39,9 +39,15 @@ export const maturityLevels = [
     definition:
       "The capability is proactively improved, adapted to changing risks, and optimized for effectiveness, efficiency, and sustainability.",
   },
+  {
+    level: 6,
+    name: "Pioneering",
+    definition:
+      "The capability pioneers and validates innovative practices, demonstrates sustained leading outcomes, and shares proven advances beyond the organization.",
+  },
 ] as const;
 
-export type Level = 0 | 1 | 2 | 3 | 4 | 5;
+export type Level = (typeof maturityLevels)[number]["level"];
 
 export function levelName(level: number | null | undefined): string {
   if (level == null) return "Not assessed";
@@ -71,6 +77,7 @@ export const levelFill: Record<number, string> = {
   3: "bg-level-3",
   4: "bg-level-4",
   5: "bg-level-5",
+  6: "bg-level-6",
 };
 
 /** Ink that keeps AA contrast on each level fill. */
@@ -81,4 +88,7 @@ export const levelInk: Record<number, string> = {
   3: "text-level-ink-3",
   4: "text-level-ink-4",
   5: "text-level-ink-5",
+  6: "text-level-ink-6",
 };
+
+export const maturityTicks = maturityLevels.map((l) => l.level);

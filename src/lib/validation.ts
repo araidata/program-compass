@@ -1,3 +1,4 @@
+import { MAX_LEVEL } from "./domain/maturity";
 import {
   coverageOptions,
   riskOptions,
@@ -46,7 +47,7 @@ export const listSchema = z.object({
   direction: z.enum(["asc", "desc"]).default("asc"),
 });
 
-const level = z.number().int().min(0).max(5).nullable();
+const level = z.number().int().min(0).max(MAX_LEVEL).nullable();
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)

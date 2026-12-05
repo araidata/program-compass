@@ -71,15 +71,10 @@ export function buildImprovementPlan(
       },
       firstFy,
     );
-    const operational = improvements
-      .filter((i) => i.status === "completed" && i.teamId === team.id)
-      .reduce((s, i) => s + (i.recurringHoursPerMonth ?? 0) * 12, 0);
     return {
       id: team.id,
       name: team.name,
-      availableHours: cap.missingCapacity
-        ? null
-        : cap.availableHours - operational,
+      availableHours: cap.missingCapacity ? null : cap.availableHours,
       filledFte: cap.filledFte,
     };
   });
@@ -88,7 +83,18 @@ export function buildImprovementPlan(
     startQ: currentQ,
     fiscalStartMonth: fsm,
     teamCapacity: Object.fromEntries(
-      teams.map((t) => [t.id, t.availableHours]),
+      teams.map((t) => [
+        t.id,
+        t.availableHours == null
+          ? null
+          : t.availableHours -
+            improvements
+              .filter((i) => i.status === "completed" && i.teamId === t.id)
+              .reduce(
+                (sum, i) => sum + (i.recurringHoursPerMonth ?? 0) * 12,
+                0,
+              ),
+      ]),
     ),
     teamNames: Object.fromEntries(teams.map((t) => [t.id, t.name])),
   });

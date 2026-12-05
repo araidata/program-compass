@@ -1,4 +1,5 @@
 "use client";
+import { maturityTicks } from "@/lib/domain/maturity";
 
 import { CompensationToggle } from "@/components/compensation-visibility";
 import { useState } from "react";
@@ -660,7 +661,7 @@ export function PlanBuilder({
                                       <option value="">
                                         Inherit {c.targetLevel ?? "unknown"}
                                       </option>
-                                      {[0, 1, 2, 3, 4, 5].map((n) => (
+                                      {maturityTicks.map((n) => (
                                         <option key={n} value={n}>
                                           {n}
                                         </option>

@@ -99,7 +99,7 @@ function CellSelect({
 
 /**
  * Assessment grid: capabilities grouped by function. Current maturity is a
- * keyboard radio scale (0–5 types the level, Shift+0–5 sets target, ↑/↓ move
+ * keyboard radio scale (0–6 types the level, Shift+0–6 sets target, ↑/↓ move
  * rows, Enter opens detail); planning dimensions are quiet inline selects.
  * Every change autosaves through the workspace queue.
  */
@@ -144,7 +144,7 @@ export function AssessmentView({
             <th scope="col" className={head} style={{ width: 156 }}>
               Current
             </th>
-            <th scope="col" className={head} style={{ width: "10%" }}>
+            <th scope="col" className={head} style={{ width: 120 }}>
               Target
             </th>
             <th
@@ -410,7 +410,7 @@ export function AssessmentView({
       <p className="px-4 py-2.5 text-meta text-muted-foreground">
         {canEdit ? (
           <>
-            Focus a rating and type <Key>0</Key>–<Key>5</Key> for current,{" "}
+            Focus a rating and type <Key>0</Key>–<Key>6</Key> for current,{" "}
             <Key>Shift</Key>+digit for target. <Key>↑</Key> <Key>↓</Key> move
             rows, <Key>Backspace</Key> clears, <Key>Enter</Key> opens detail.
             Changes save automatically. — means not recorded.

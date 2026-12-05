@@ -1,8 +1,9 @@
+import { MAX_LEVEL, maturityTicks } from "@/lib/domain/maturity";
 import { cn } from "@/lib/utils";
 import { levelName } from "@/lib/domain/maturity";
 
 const pct = (level: number) =>
-  `${(Math.max(0, Math.min(5, level)) / 5) * 100}%`;
+  `${(Math.max(0, Math.min(MAX_LEVEL, level)) / MAX_LEVEL) * 100}%`;
 const fmt = (value: number) =>
   Number.isInteger(value) ? String(value) : value.toFixed(1);
 
@@ -17,7 +18,7 @@ export function maturityLabel(current: number | null, target: number | null) {
 }
 
 /**
- * Current-versus-target dot plot on the 0–5 scale. Filled dot = current,
+ * Current-versus-target dot plot on the 0–6 scale. Filled dot = current,
  * vertical tick = target, hatched band = gap still to close. Unassessed is a
  * dashed track. Meaning never relies on colour alone (shape + text label).
  */
@@ -56,7 +57,7 @@ export function MaturityBar({
               : "bg-border",
           )}
         />
-        {[0, 1, 2, 3, 4, 5].map((tick) => (
+        {maturityTicks.map((tick) => (
           <span
             key={tick}
             aria-hidden="true"
@@ -101,7 +102,7 @@ export function MaturityBar({
           aria-hidden="true"
           className="relative mt-1 h-3 text-[10px] text-subtle-foreground tabular"
         >
-          {[0, 1, 2, 3, 4, 5].map((tick) => (
+          {maturityTicks.map((tick) => (
             <span
               key={tick}
               className="absolute -translate-x-1/2"
@@ -328,7 +329,7 @@ export function TrendLine({
   points,
   title,
   min = 0,
-  max = 5,
+  max = MAX_LEVEL,
   height = 180,
   format = fmt,
 }: {
@@ -370,7 +371,7 @@ export function TrendLine({
       aria-label={title}
       className="h-auto w-full overflow-visible"
     >
-      {[0, 1, 2, 3, 4, 5].map((t) => (
+      {maturityTicks.map((t) => (
         <g key={t}>
           <line
             x1={pad.left}

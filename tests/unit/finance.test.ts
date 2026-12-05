@@ -50,6 +50,125 @@ const workforce: WorkforceData = {
   ownership: [],
   pillars: [],
 };
+test("whole-technology recurring overrides replace the split estimate regardless of line order", () => {
+  const tech: PlanningRow = {
+    id: "t",
+    kind: "technology",
+    revision: "r",
+    values: {
+      title: "Tool",
+      state: "existing",
+      annualLicenseCost: 1200,
+      annualOperatingCost: 200,
+      currency: "USD",
+    },
+  };
+  const whole = row("whole", "cost", {
+    ...line,
+    identity: "",
+    initiativeId: null,
+    technologyId: "t",
+    component: "resource-recurring",
+    amount: "900",
+    baseline: true,
+  });
+  const license = row("license", "cost", {
+    ...line,
+    identity: "",
+    initiativeId: null,
+    technologyId: "t",
+    component: "resource-license",
+    amount: "800",
+    baseline: true,
+  });
+  for (const rows of [
+    [whole, license],
+    [license, whole],
+  ]) {
+    const lines = costLines(
+      { methods: [defaultMethods], rows },
+      { ...planning, rows: [tech] },
+      workforce,
+      scenario,
+    );
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0].amount, "900");
+    assert.equal(lines[0].component, "resource-recurring");
+  }
+});
+test("labor-assigned positions require scenario inclusion without duplicate required-position entry", () => {
+  const s = row("s", "scenario", scenario);
+  const i: PlanningRow = {
+    id: "i",
+    kind: "initiative",
+    revision: "r",
+    values: {
+      title: "Work",
+      status: "planned",
+      investmentState: "approved",
+      startDate: "2027-01-01",
+      endDate: "2027-06-30",
+      oneTimeCost: 0,
+      recurringCost: 0,
+      currency: "USD",
+      capabilityIds: [],
+      positionIds: [],
+      technologyIds: [],
+      dependencyIds: [],
+    },
+    teamEfforts: [
+      {
+        positionId: "role",
+        teamId: "t",
+        role: "",
+        hours: 100,
+        startDate: null,
+        endDate: null,
+        notes: "",
+      },
+    ],
+  };
+  const member = row("member", "item", {
+    title: "Work",
+    scenarioId: "s",
+    initiativeId: "i",
+    positionId: null,
+    technologyId: null,
+    included: true,
+    startDate: null,
+    endDate: null,
+    deferral: null,
+  });
+  const data: FinanceData = { methods: [defaultMethods], rows: [s, member] };
+  assert.ok(
+    scenarioReport(
+      data,
+      { ...planning, rows: [i] },
+      workforce,
+      [],
+      s,
+    ).constraints.some(
+      (c) => c.type === "Unfunded resource" && c.message.includes("role"),
+    ),
+  );
+  data.rows.push(
+    row("role-member", "item", {
+      ...member.values,
+      initiativeId: null,
+      positionId: "role",
+    }),
+  );
+  assert.equal(
+    scenarioReport(
+      data,
+      { ...planning, rows: [i] },
+      workforce,
+      [],
+      s,
+    ).constraints.filter((c) => c.type === "Unfunded resource").length,
+    0,
+  );
+});
 test("reported baseline replaces itemized baseline only in its own scenario", () => {
   const w: WorkforceData = {
     ...workforce,

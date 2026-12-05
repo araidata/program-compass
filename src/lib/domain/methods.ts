@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { maturityLevels } from "./maturity";
+import { maturityLevels, MAX_LEVEL } from "./maturity";
 const ordinal = z.number().int().min(1).max(5);
 export const methodValuesSchema = z
   .object({
@@ -7,13 +7,14 @@ export const methodValuesSchema = z
       .array(
         z
           .object({
-            level: z.number().int().min(0).max(5),
+            level: z.number().int().min(0).max(MAX_LEVEL),
             name: z.string().trim().min(1).max(60),
             definition: z.string().trim().min(1).max(1000),
           })
           .strict(),
       )
-      .length(6)
+      .min(6)
+      .max(maturityLevels.length)
       .refine(
         (v) =>
           v.every(
@@ -22,13 +23,15 @@ export const methodValuesSchema = z
               l.name === maturityLevels[i].name &&
               l.definition === maturityLevels[i].definition,
           ),
-        "Use the approved 0–5 maturity definitions",
+        "Use the approved maturity definitions",
       ),
     reviewDueMonths: z.number().int().min(1).max(120),
     reviewOverdueMonths: z.number().int().min(1).max(240),
     readinessDefended: ordinal,
     readinessPartial: ordinal,
-    projectionCap: ordinal.default(5),
+    // Older saved versions omitted this field and implicitly capped projection at 5.
+    // New current methods explicitly supply MAX_LEVEL below.
+    projectionCap: z.number().int().min(1).max(MAX_LEVEL).default(5),
     projectionRequiresApproval: z.boolean().default(true),
     projectionStatuses: z
       .array(z.enum(["planned", "in-progress", "blocked"]))
@@ -45,9 +48,10 @@ export const methodValuesSchema = z
   .strict()
   .refine(
     (v) =>
+      v.projectionCap < v.levels.length &&
       v.reviewDueMonths < v.reviewOverdueMonths &&
       v.readinessPartial < v.readinessDefended,
-    "Overdue must follow due; defended must exceed partial",
+    "Overdue must follow due; defended must exceed partial; projection cap must fit the versioned scale",
   );
 export type MethodValues = z.infer<typeof methodValuesSchema>;
 export type Methods = {
@@ -64,7 +68,7 @@ export const defaultMethodValues: MethodValues = {
   reviewOverdueMonths: 12,
   readinessDefended: 3,
   readinessPartial: 2,
-  projectionCap: 5,
+  projectionCap: MAX_LEVEL,
   projectionRequiresApproval: true,
   projectionStatuses: ["planned", "in-progress"],
   planStartYear: 2027,
@@ -74,13 +78,13 @@ export const defaultMethodValues: MethodValues = {
   licensingEscalation: 0,
 };
 export const defaultMethods: Methods = {
-  id: "strategic-planning-2026-12-04",
+  id: "strategic-planning-2026-12-05-pioneering",
   values: defaultMethodValues,
   basis:
-    "Owner-approved 0–5 capability maturity scale; editable organizational planning estimates. Zero escalation means no assumed change, not a market forecast.",
-  effectiveDate: "2026-12-03",
+    "Owner-approved 0–6 capability maturity scale; editable organizational planning estimates. Zero escalation means no assumed change, not a market forecast.",
+  effectiveDate: "2026-12-05",
   provisional: true,
-  createdAt: "2026-12-03T00:00:00.000Z",
+  createdAt: "2026-12-05T00:00:00.000Z",
 };
 export const methodInput = z
   .object({

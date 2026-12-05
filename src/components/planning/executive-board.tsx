@@ -209,7 +209,7 @@ export function ExecutiveBoard({
           <DecisionMetric
             label="Target maturity"
             value={model.summary.averageTarget?.toFixed(1) ?? "Unknown"}
-            detail="Mean of recorded capability targets · scale 0–5"
+            detail="Mean of recorded capability targets · scale 0–6"
           />
           <DecisionMetric
             label="Three-year investment"

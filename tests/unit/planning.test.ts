@@ -52,7 +52,7 @@ test("forecasts use strongest eligible uplift, preserve unknowns and exclude com
   ];
   assert.equal(projectedLevel(2, rows, "c", "2027-12-31"), 4);
   assert.equal(projectedLevel(0, rows, "c", "2027-12-31"), 2);
-  assert.equal(projectedLevel(4, rows, "c", "2027-12-31"), 5);
+  assert.equal(projectedLevel(4, rows, "c", "2027-12-31"), 6);
   assert.equal(projectedLevel(null, rows, "c", "2027-12-31"), null);
   assert.equal(projectedLevel(2, rows, "c", "2027-01-01"), 2);
 });

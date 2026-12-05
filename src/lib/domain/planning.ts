@@ -1,3 +1,4 @@
+import { MAX_LEVEL } from "./maturity";
 import { defaultMethodValues, type MethodValues } from "./methods";
 import {
   productOptionsInput,
@@ -334,6 +335,6 @@ export function projectedLevel(
   );
   return Math.max(
     current,
-    Math.min(methods.projectionCap ?? 5, 5, current + uplift),
+    Math.min(methods.projectionCap ?? MAX_LEVEL, MAX_LEVEL, current + uplift),
   );
 }

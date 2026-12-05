@@ -1,3 +1,4 @@
+import { MAX_LEVEL } from "@/lib/domain/maturity";
 import type { FieldSpec, RecordDraft } from "./record-editor";
 import {
   scenarioKinds,
@@ -152,7 +153,7 @@ export function financeFields(
       scenario,
       select("capabilityId", "Capability", planning.options.capabilities, true),
       num("year", "Target year", 2000, 2200),
-      num("level", "Annual target level", 1, 5),
+      num("level", "Annual target level", 0, MAX_LEVEL),
     ];
   if (kind === "budget")
     return [...base, scenario, num("year", "Budget year", 2000, 2200), money];

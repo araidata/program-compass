@@ -8,7 +8,11 @@
  */
 import type { Methods } from "./methods";
 import { displayGroups } from "./catalogue";
-import { REVIEW_DUE_MONTHS, REVIEW_OVERDUE_MONTHS } from "./maturity";
+import {
+  REVIEW_DUE_MONTHS,
+  REVIEW_OVERDUE_MONTHS,
+  MAX_LEVEL,
+} from "./maturity";
 
 export type IndicatorView = {
   id: string;
@@ -221,12 +225,12 @@ export type Distribution = {
   noTarget: number;
 };
 
-/** Counts per level 0..5 (index equals level) for applicable capabilities. */
+/** Counts per supported maturity level (index equals level) for applicable capabilities. */
 export function distribution(
   capabilities: readonly CapabilityView[],
 ): Distribution {
-  const current = [0, 0, 0, 0, 0, 0];
-  const target = [0, 0, 0, 0, 0, 0];
+  const current = Array.from({ length: MAX_LEVEL + 1 }, () => 0);
+  const target = Array.from({ length: MAX_LEVEL + 1 }, () => 0);
   let unassessed = 0;
   let noTarget = 0;
   for (const item of capabilities) {
