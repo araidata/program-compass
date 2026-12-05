@@ -1,6 +1,6 @@
 # Stabilization review — 2026-12-04
 
-Local changes are prepared on codex/stabilization-clean-reset. Active Development and Production have not been reset, pushed or deployed. The owner selected Development, then Production; destructive execution still requires confirmation of the reviewed operation in RESET_REVIEW.
+Local changes are prepared on codex/stabilization-clean-reset. The owner approved Development, which has now been reset, seeded and verified against the backup with GET-only application acceptance. Production remains unchanged; no code has been pushed or deployed. Production execution still requires confirmation of its reviewed operation and matching release in RESET_REVIEW.
 
 ## Delivered behavior
 

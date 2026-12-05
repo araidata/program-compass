@@ -42,3 +42,9 @@ Production follows verified Development. Coordinate the schema transition with a
 ## Recovery
 
 Use the full backup and its original applied migration ledger to reconstruct the old schema in an isolated target first. Replay only those exact committed migration versions, restore raw rows, defer/revalidate all foreign keys and verify exact business/login values. Preserve the migration ledger. Verify the matching old application before changing the intended service. Restoring or replacing an active database is itself destructive and requires a separately reviewed target and owner confirmation; never automatically drop public or restore into an unrelated database.
+
+## Execution record — 2026-12-04 (Central)
+
+The owner approved Development in chat. Review b00968bf910adaa4427d4b89eabe7587d365de000af5d62a1d5f4a17cc1d7c4c passed target, backup, migration and live-fingerprint checks and committed atomically. Foundational/NICE seed and native-database preservation/clean-state checks passed. All 13 desktop pages and eight current GET APIs passed with matching local code and no fixture writes. The original backup and approved review remain private recovery evidence.
+
+Production has not been reset or deployed. Its read-only preflight still matches review 83d7d72927a2c5640ffa18777aa86396700e9ef0ed523492915849f0df7ec99f. The next destructive boundary is owner confirmation of that Production operation and its matching application release. Recheck fingerprints immediately before execution.

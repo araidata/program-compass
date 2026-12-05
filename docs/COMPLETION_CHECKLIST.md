@@ -2,7 +2,7 @@
 
 PROJECT_STATUS is the actual delivery ledger. The following must be evidenced before active rollout; an isolated rehearsal does not mean an active reset.
 
-Local technical acceptance is complete: required checks, 88 units, 26 desktop cases (six deliberate authentication skips), initialization, backup/reset/operator rehearsals, relationship integrity and screen/print review. Active Development/Production reset and matching rollout remain pending owner confirmation. Secret/staging review and local commits are recorded in the final delivery and Git history.
+Local technical acceptance is complete: required checks, 88 units, 26 desktop cases (six deliberate authentication skips), initialization, backup/reset/operator rehearsals, relationship integrity and screen/print review. The owner-approved Development reset and native read-only acceptance are complete. Production reset and matching rollout remain pending owner confirmation. Secret/staging review and local commits are recorded in the final delivery and Git history.
 
 - Required credential-free lint, typecheck, format, schema validation, unit suite and build.
 - Fresh migration/initialization with no synthetic observations or transactions.
