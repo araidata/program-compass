@@ -29,6 +29,7 @@ import {
   renewalAmount,
   renewalAmountChange,
   renewalTotals,
+  renewalRegisterMetrics,
   titleCaseEnum,
   renewalRegisterStatuses,
   type RenewalsData,
@@ -597,7 +598,7 @@ export function MaintenanceRenewalsWorkspace({
   return (
     <div>
       <div className="space-y-4 font-sans">
-        <SummaryMetrics renewals={registerData.renewals} />
+        <SummaryMetrics renewals={registerData.renewals} asOf={raw.asOf} />
 
         <section className="overflow-visible rounded-xl border border-border/80 bg-card/95 ">
           <div className="border-b border-border/70 px-4 py-3">
@@ -1008,6 +1009,17 @@ function RenewalRow({
     renewal.approvedAmount,
   );
   const latestComment = renewal.notes[0];
+  const textByColumn: Partial<Record<ColumnId, string>> = {
+    vendor: renewal.vendor,
+    product: productLabel(renewal),
+    owner: renewal.ownerTeamMember?.fullName ?? "Unassigned",
+    department: renewal.departmentRef?.name ?? "Unassigned",
+    reseller: renewal.sellerCompany?.name ?? "Direct",
+    coOpAgreement: coop.agreement || "None",
+    coOpContractNumber: coop.contractNumber || "—",
+    lastUpdated: dateTime(renewal.updatedAt),
+  };
+
   return (
     <tr
       ref={rowRef}
@@ -1032,16 +1044,25 @@ function RenewalRow({
             left: column.id === "product" ? widths.vendor : undefined,
           }}
         >
-          <Cell
-            column={column.id}
-            renewal={renewal}
-            coop={coop}
-            coopState={coopState}
-            days={days}
-            change={change}
-            latestComment={latestComment}
-            onComments={() => onSelect("comments")}
-          />
+          <div
+            className={
+              density === "dense" && textByColumn[column.id]
+                ? "line-clamp-2"
+                : undefined
+            }
+            title={density === "dense" ? textByColumn[column.id] : undefined}
+          >
+            <Cell
+              column={column.id}
+              renewal={renewal}
+              coop={coop}
+              coopState={coopState}
+              days={days}
+              change={change}
+              latestComment={latestComment}
+              onComments={() => onSelect("comments")}
+            />
+          </div>
         </td>
       ))}
     </tr>
@@ -1505,77 +1526,53 @@ function FormInput({
   );
 }
 
-function SummaryMetrics({ renewals }: { renewals: Renewal[] }) {
-  const latest = renewals.filter(
-    (c) =>
-      !renewals.some(
-        (n) =>
-          n.obligationId === c.obligationId && n.serviceStart > c.serviceStart,
-      ),
+function SummaryMetrics({
+  renewals,
+  asOf,
+}: {
+  renewals: Renewal[];
+  asOf: string;
+}) {
+  const { current, open, upcoming, coOpAttention } = renewalRegisterMetrics(
+    renewals,
+    asOf,
   );
-  const currencyTotals = Array.from(new Set(latest.map((c) => c.currency))).map(
-    (currency) => ({
-      currency,
-      ...renewalTotals(
-        latest
-          .filter((c) => c.currency === currency)
-          .map((c) => ({ ...c, notes: c.narrative })),
-        new Date().toISOString().slice(0, 10),
-      ).current,
-    }),
-  );
+  const currencyTotals = Array.from(
+    new Set(current.map((c) => c.currency)),
+  ).map((currency) => ({
+    currency,
+    ...renewalTotals(
+      current
+        .filter((c) => c.currency === currency)
+        .map((c) => ({ ...c, notes: c.narrative })),
+      asOf,
+    ).current,
+  }));
   const currentValue =
     currencyTotals.length === 1
-      ? currencyTotals[0].unknown === latest.length
+      ? currencyTotals[0].unknown === current.length
         ? "—"
         : money(currencyTotals[0].amount, currencyTotals[0].currency)
       : currencyTotals.length
         ? "Multiple currencies"
         : "—";
   const currentDetail = currencyTotals
-    .map((t) => `${t.currency} · ${t.unknown} unknown`)
+    .map((t) =>
+      t.unknown
+        ? `${t.unknown} unknown${currencyTotals.length > 1 ? ` (${t.currency})` : ""}`
+        : "",
+    )
+    .filter(Boolean)
     .join(" / ");
   const metrics = [
-    [
-      "Next 90 days",
-      String(
-        renewals.filter((c) => {
-          const d = daysRemaining(c.renewalDate, c.asOf);
-          return d !== null && d >= 0 && d <= 90;
-        }).length,
-      ),
-      "Renewals approaching",
-    ],
+    ["Next 90 days", String(upcoming), "Renewals approaching"],
     [
       "Current annual cost",
       currentValue,
-      `${currentDetail ? currentDetail + " · " : ""}Latest cycle per obligation`,
+      `${currentDetail ? currentDetail + " · " : ""}Current service terms`,
     ],
-    [
-      "Not yet complete",
-      String(
-        renewals.filter(
-          (c) => !["COMPLETE", "RENEWED", "RETIRED"].includes(c.renewalStatus),
-        ).length,
-      ),
-      "Open renewal records",
-    ],
-    [
-      "Co-op attention",
-      String(
-        renewals.filter(
-          (c) =>
-            !["NONE", "CURRENT"].includes(
-              coOpExpirationState({
-                expirationDate: c.coOpAgreementExpirationDate,
-                renewalDate: c.renewalDate,
-                today: c.asOf,
-              }),
-            ),
-        ).length,
-      ),
-      "Expired or timing conflict",
-    ],
+    ["Not yet complete", String(open), "Open current cycles"],
+    ["Co-op attention", String(coOpAttention), "Expired or timing conflict"],
   ];
   return (
     <div className="grid grid-cols-4 gap-px overflow-hidden rounded-lg border bg-border">

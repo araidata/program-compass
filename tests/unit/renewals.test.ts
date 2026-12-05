@@ -4,6 +4,8 @@ import {
   cycleInput,
   renewalAmount,
   renewalTotals,
+  renewalRegisterMetrics,
+  formatRenewalQuantity,
   validateRenewalCoverage,
   coOpExpirationState,
   type RenewalsData,
@@ -333,4 +335,95 @@ test("co-op date-only warnings respect expiration and renewal boundaries", () =>
     coOpExpirationState({ expirationDate: "2027-05-31", today: "2027-06-01" }),
     "EXPIRED",
   );
+});
+
+test("register current cost and open workload use applicable service terms, not the latest future cycle", () => {
+  const current = { ...cycle, renewalDate: "2028-01-01" };
+  const historical = {
+    ...cycle,
+    id: "past",
+    serviceStart: "2026-07-01",
+    serviceEnd: "2027-06-30",
+    renewalDate: "2027-01-01",
+    currentAnnualCost: "9000.00",
+    coOpAgreementExpirationDate: "2026-01-01",
+  };
+  const future = {
+    ...cycle,
+    id: "future",
+    serviceStart: "2028-07-01",
+    serviceEnd: "2029-06-30",
+    renewalDate: "2028-07-01",
+    currentAnnualCost: "4800.00",
+    coOpAgreementExpirationDate: "2027-01-01",
+  };
+  const rows = [future, historical, current],
+    metrics = renewalRegisterMetrics(rows, "2027-12-05");
+  assert.deepEqual(
+    metrics.current.map((c) => c.id),
+    [cycle.id],
+  );
+  assert.equal(
+    renewalTotals(metrics.current, "2027-12-05").current.amount,
+    "1200.00",
+  );
+  assert.equal(metrics.open, 1);
+  assert.equal(metrics.upcoming, 1);
+  assert.equal(metrics.coOpAttention, 0);
+  assert.equal(
+    renewalRegisterMetrics(rows, "2028-07-01").current[0].id,
+    "future",
+  );
+  assert.equal(
+    renewalRegisterMetrics(rows, "2027-06-30").current[0].id,
+    "past",
+  );
+  assert.equal(
+    renewalRegisterMetrics([historical, future], "2027-12-05").current.length,
+    0,
+  );
+});
+test("completed current service still contributes current cost, retired service does not, upcoming obligations count once", () => {
+  const rows = [
+    { ...cycle, renewalDate: "2027-12-20", renewalStatus: "COMPLETE" as const },
+    {
+      ...cycle,
+      id: "next",
+      serviceStart: "2028-01-01",
+      serviceEnd: "2028-12-31",
+      renewalDate: "2028-01-01",
+    },
+  ];
+  const m = renewalRegisterMetrics(rows, "2027-12-05");
+  assert.equal(m.open, 0);
+  assert.equal(m.current.length, 1);
+  assert.equal(m.upcoming, 1);
+  assert.equal(
+    renewalRegisterMetrics(
+      [{ ...cycle, renewalStatus: "RETIRED" }],
+      "2027-12-05",
+    ).current.length,
+    0,
+  );
+  assert.equal(
+    renewalTotals(
+      renewalRegisterMetrics(
+        [{ ...cycle, currentAnnualCost: null }],
+        "2027-12-05",
+      ).current,
+      "2027-12-05",
+    ).current.unknown,
+    1,
+  );
+});
+test("Renewal Products quantities omit trailing zeros without rounding entered precision or changing unknown and zero", () => {
+  for (const [input, expected] of [
+    ["10.0000", "10"],
+    ["12.5000", "12.5"],
+    ["0.0000", "0"],
+    ["0.0001", "0.0001"],
+    ["999999999999.1234", "999999999999.1234"],
+    [null, "—"],
+  ] as const)
+    assert.equal(formatRenewalQuantity(input), expected);
 });

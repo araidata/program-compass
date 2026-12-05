@@ -3,7 +3,11 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { PlanningData } from "@/lib/domain/planning";
-import { titleCaseEnum, type RenewalProduct } from "@/lib/domain/renewals";
+import {
+  titleCaseEnum,
+  formatRenewalQuantity,
+  type RenewalProduct,
+} from "@/lib/domain/renewals";
 // Adapted source RenewalProductsSection: native Technology scope, no deployment/catalogue machinery.
 export function RenewalProductsSection({
   cycleId,
@@ -72,8 +76,9 @@ export function RenewalProductsSection({
             >
               {line.description}
               <span className="ml-2 text-xs text-muted-foreground">
-                {titleCaseEnum(line.action)} · {line.currentQuantity ?? "—"} →{" "}
-                {line.proposedQuantity ?? "—"}
+                {titleCaseEnum(line.action)} ·{" "}
+                {formatRenewalQuantity(line.currentQuantity)} →{" "}
+                {formatRenewalQuantity(line.proposedQuantity)}
               </span>
             </li>
           ))}
@@ -184,7 +189,9 @@ function ProductForm({
             name={name}
             min="0"
             step="0.0001"
-            defaultValue={line?.[name] ?? ""}
+            defaultValue={
+              line?.[name] == null ? "" : formatRenewalQuantity(line[name])
+            }
             className="h-9 w-full min-w-0 rounded-md border bg-background px-2"
           />
         </label>

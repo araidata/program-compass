@@ -1,5 +1,11 @@
 # Project status
 
+## Phase 4 narrowly scoped final review — 2026-12-05
+
+Fixed the register's future-cycle current-cost selection and historical/future workload inflation using exact as-of service dates. Current costs retain the existing entered-current perspective; completed current service still contributes cost, retired service does not. Upcoming obligations remain separate and unique. Removed redundant ISO currency/zero-unknown detail and unnecessary product quantity zeros. Realistic names exposed 97 px Dense rows; two-line long-text bounds with full tooltips/details reduced them to 57 px without changing columns, widths, source padding, tabs or editors.
+
+Validation: 14 focused renewal units and one isolated desktop review case passed, including date boundaries, null/zero/quantity precision, current versus historical/future values, unique upcoming counts, formatting and density. Affected-file lint and production build/TypeScript passed; 1280/1440 Dense and Comfortable screenshots inspected. No unrelated regression suite, architecture reopening, schema/dependency/migration change, active database writes or deployment. CONTINUATION and the existing specification's current-summary sentence are reconciled. Evidence: ignored outputs/phase4-final-review and focused desktop artifacts. Preexisting user edits/artifacts remain outside this delivery.
+
 ## Phase 4 — Maintenance & Renewals migration — 2026-12-05
 
 Implemented `/renewals` under Financial Management from FinSec Ops `969497d`: source register columns/pinning/presets/preferences/density/filtering, inline Save/Cancel detail workspace, five source sections, comments/history and product scope. Reused native Technology, Position, teams, User/ChangeEvent, API guards and finance infrastructure. No dependencies, duplicate catalogues, contract/transfer/procurement engine, Annual Budget or new Scenario Workspace.

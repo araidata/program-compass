@@ -285,3 +285,57 @@ export type RenewalProduct = z.infer<typeof renewalProductInput> & {
   id: string;
   revision: string;
 };
+
+/** Register metrics describe current service, independently of historical/future rows in the view. */
+export function renewalRegisterMetrics<
+  T extends Pick<
+    RenewalCycle,
+    | "obligationId"
+    | "serviceStart"
+    | "serviceEnd"
+    | "renewalDate"
+    | "renewalStatus"
+    | "coOpAgreementExpirationDate"
+  >,
+>(cycles: readonly T[], asOf: string) {
+  const current = cycles.filter(
+    (c) =>
+      c.serviceStart <= asOf &&
+      c.serviceEnd >= asOf &&
+      c.renewalStatus !== "RETIRED",
+  );
+  const upcomingEnd = new Date(Date.parse(asOf) + 90 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  return {
+    current,
+    open: current.filter(
+      (c) => !["COMPLETE", "RENEWED"].includes(c.renewalStatus),
+    ).length,
+    upcoming: new Set(
+      cycles
+        .filter(
+          (c) =>
+            c.renewalStatus !== "RETIRED" &&
+            c.serviceEnd >= asOf &&
+            c.renewalDate >= asOf &&
+            c.renewalDate <= upcomingEnd,
+        )
+        .map((c) => c.obligationId),
+    ).size,
+    coOpAttention: current.filter(
+      (c) =>
+        !["NONE", "CURRENT"].includes(
+          coOpExpirationState({
+            expirationDate: c.coOpAgreementExpirationDate,
+            renewalDate: c.renewalDate,
+            today: asOf,
+          }),
+        ),
+    ).length,
+  };
+}
+/** Decimal strings retain their entered precision; presentation omits insignificant zeros. */
+export function formatRenewalQuantity(value: string | null | undefined) {
+  return value == null ? "—" : new Prisma.Decimal(value).toFixed();
+}
