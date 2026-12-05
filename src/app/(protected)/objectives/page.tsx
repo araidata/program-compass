@@ -1,4 +1,3 @@
-import { SettingsLink } from "@/components/settings-link";
 import { readPageCycle } from "@/lib/server/snapshots";
 import { MethodProvider } from "@/components/planning/method-provider";
 import { HistoricalProvider } from "@/components/planning/historical-provider";
@@ -32,7 +31,6 @@ export default async function ObjectivesPage({
       <PageHeader
         title="Objectives"
         description="Strategic outcomes, accountable positions and the improvements committed to delivery."
-        actions={<SettingsLink tab="methods" />}
       />
       {cycle && !cycle.dataset ? (
         <HistoricalUnavailable />

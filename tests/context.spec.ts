@@ -84,21 +84,49 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
       await client.businessObjective.findFirstOrThrow({ where: { title } })
     ).id;
     await page.reload();
-    await page.getByRole("button", { name: title, exact: true }).click();
+    const row = page
+      .getByRole("table", { name: "Strategic objectives" })
+      .getByRole("row")
+      .filter({ hasText: title });
+    await expect(row.getByRole("cell").nth(5)).toHaveText("1");
+    await expect(row.getByRole("cell").nth(6)).toHaveText("1");
     await expect(
-      page.getByText("1 / 1 complete", { exact: true }),
-    ).toBeVisible();
+      row.getByRole("meter", { name: title + " delivery completion" }),
+    ).toHaveAttribute("aria-valuenow", "100");
+    await expect(
+      page.getByText("Needs attention", { exact: true }).locator(".."),
+    ).toContainText("1");
+    await expect(
+      page.locator("main").getByRole("link", { name: "Settings", exact: true }),
+    ).toHaveCount(0);
     await expect(
       page.getByText("Awaiting outcome confirmation", { exact: true }),
     ).toBeVisible();
+    await page.getByRole("button", { name: title, exact: true }).focus();
+    await page.keyboard.press("Enter");
+    const panel = page.getByRole("dialog", { name: title, exact: true });
+    await expect(panel).toBeVisible();
     await expect(
-      page.getByText("120 known hours · 1 approved direct improvements", {
+      panel.getByText("120 known hours · 1 approved direct improvements", {
         exact: true,
       }),
     ).toBeVisible();
+    const related = panel.locator("details");
+    await expect(related).not.toHaveAttribute("open", "");
     await expect(
-      page.getByText("Related delivery " + run, { exact: true }),
+      panel.getByText("Related delivery " + run, { exact: true }),
+    ).not.toBeVisible();
+    await related.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      panel.getByText("Related delivery " + run, { exact: true }),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).not.toBeVisible();
+    await expect(
+      page.getByRole("button", { name: title, exact: true }),
+    ).toBeFocused();
+    await page.getByRole("button", { name: title, exact: true }).click();
     const stored = await client.businessObjective.findFirstOrThrow({
       where: { title },
       include: { initiatives: true },
@@ -159,8 +187,10 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
       data: { kind: "objective", revision, values },
     });
     expect(stale.status()).toBe(409);
-    await page.getByRole("button", { name: title, exact: true }).click();
     const download = page.waitForEvent("download");
+    await expect(
+      page.getByText("Needs attention", { exact: true }).locator(".."),
+    ).toContainText("0");
     await page.getByRole("button", { name: "Export CSV", exact: true }).click();
     expect((await download).suggestedFilename()).toBe(
       "strategic-objectives.csv",
@@ -170,6 +200,12 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    await page.screenshot({
+      path: info.outputPath("objectives-table-1280.png"),
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: title, exact: true }).click();
+    await expect(panel).toHaveCSS("opacity", "1");
     await page.screenshot({
       path: info.outputPath("objectives-1280.png"),
       fullPage: true,
@@ -182,11 +218,17 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
       ]);
     await page.reload();
     await page.getByRole("button", { name: title, exact: true }).click();
+    await expect(panel).toHaveCSS("opacity", "1");
     await page.screenshot({
       path: info.outputPath("objectives-dark-1440.png"),
       fullPage: true,
     });
     await page.emulateMedia({ media: "print" });
+    await expect(page.locator("section.print-only")).toBeVisible();
+    await expect(page.locator('[data-slot="sheet-overlay"]')).not.toBeVisible();
+    await expect(page.locator("section.print-only")).toContainText(
+      "Related delivery " + run,
+    );
     await page.screenshot({
       path: info.outputPath("objectives-print.png"),
       fullPage: true,

@@ -213,7 +213,7 @@ export function ContextWorkspace({
   }
   return (
     <div className="space-y-4">
-      <MetricStrip columns={3}>
+      <MetricStrip columns={4}>
         <Metric label="Strategic objectives" value={objectives.length} />
         <Metric
           label="In progress"
@@ -226,6 +226,27 @@ export function ContextWorkspace({
           value={
             objectives.filter((o) => o.lifecycleStatus === "achieved").length
           }
+        />
+        <Metric
+          label="Needs attention"
+          value={
+            objectives.filter((o) =>
+              [
+                "Blocked",
+                "Overdue",
+                "Schedule conflict",
+                "Awaiting outcome confirmation",
+              ].includes(
+                objectiveDelivery(
+                  o,
+                  planning,
+                  asOf,
+                  methods.values.fiscalStartMonth,
+                ).health,
+              ),
+            ).length
+          }
+          detail="Blocked, overdue, conflicting or awaiting confirmation"
         />
       </MetricStrip>
       <Toolbar

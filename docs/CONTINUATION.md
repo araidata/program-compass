@@ -1,6 +1,6 @@
 # Current continuation
 
-Phase 1 strategic Objectives simplification is complete locally (2026-12-05); checkpoint a6ee9c6. No active database write, native migration or deployment. Later Annual Budget, Maintenance & Renewals and scenario/Roadmap phases are excluded. Next: normal release review with additive migration 202612050003_strategic_objectives, only when requested.
+Phase 1 strategic Objectives simplification is complete at 7865e69 (2026-12-05). The subsequent targeted presentation refinement uses a right-side Sheet, table counts/progress bars, collapsed indirect work, existing-health Needs attention and global Settings. Targeted checks and isolated Objectives visual/keyboard/print tests passed; evidence: outputs/objectives-ui. No domain/schema/server/shared UI changes or Phase 2 implementation. No active database write, native migration or deployment. Later Annual Budget, Maintenance & Renewals and scenario/Roadmap phases are excluded. Next: normal release review with additive migration 202612050003_strategic_objectives, only when requested.
 
 Completed: outcome/period/lifecycle/confirmation and optional priority; direct-only progress/approved effort; separate capability maturity and indirect work; corrected deficiency coverage; Organization Profile in Settings General; retired threat/matrix UI and mutation APIs with existing records/joins/history/captures retained. Roadmap and financial calculation paths are preserved. AGENTS is the shared agent authority; Claude points there.
 
