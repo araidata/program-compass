@@ -180,13 +180,11 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
     ).toBeVisible();
     await page.goto(`/roadmap?mode=timeline&search=${run}`);
     await expect(
-      page.getByRole("heading", { name: "Improvement timeline", exact: true }),
+      page.getByRole("heading", { name: "Improvement roadmap", exact: true }),
     ).toBeVisible();
     await page.reload();
     await expect(
-      page.getByRole("button", {
-        name: new RegExp(`Synthetic initiative ${run}`),
-      }),
+      page.locator(`[data-roadmap-id="${initiative}"]`),
     ).toBeVisible();
     await page.goto(`/technology?search=${run}`);
     await expect(
@@ -196,8 +194,14 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
       }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Existing coverage and overlap" }),
+      page.getByRole("tab", { name: "Capability coverage", exact: true }),
     ).toBeVisible();
+    await page
+      .getByRole("tab", { name: "Capability coverage", exact: true })
+      .click();
+    await expect(
+      page.getByRole("table", { name: "Technology coverage by capability" }),
+    ).toContainText(`Synthetic technology ${run}`);
     await page.screenshot({
       path: testInfo.outputPath("technology.png"),
       fullPage: true,

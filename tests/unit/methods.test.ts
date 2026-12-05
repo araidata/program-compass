@@ -5,7 +5,6 @@ import {
   methodValuesSchema,
   methodInput,
 } from "../../src/lib/domain/methods";
-import { readiness } from "../../src/lib/domain/context";
 import {
   reviewStatus,
   type CapabilityView,
@@ -37,7 +36,7 @@ test("versioned method defaults preserve baseline and reject inconsistent thresh
     false,
   );
 });
-test("readiness and review calculations consume supplied method values without changing unknown rules", () => {
+test("review calculations consume supplied method values", () => {
   const methods = {
     ...defaultMethods,
     values: {
@@ -55,16 +54,7 @@ test("readiness and review calculations consume supplied method values without c
     methods,
   } as CapabilityView;
   assert.equal(
-    readiness(["a"], [capability], methods.values).state,
-    "Partly defended",
-  );
-  assert.equal(
     reviewStatus(capability, new Date("2026-03-01T00:00:00Z")),
     "overdue",
-  );
-  assert.equal(
-    readiness(["a"], [{ ...capability, currentLevel: null }], methods.values)
-      .state,
-    "Incomplete",
   );
 });

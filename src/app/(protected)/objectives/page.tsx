@@ -31,7 +31,7 @@ export default async function ObjectivesPage({
     <div className="space-y-4">
       <PageHeader
         title="Objectives"
-        description="What the business needs, the capabilities each objective depends on, and the work, hours and teams planned to close the gap."
+        description="Strategic outcomes, accountable positions and the improvements committed to delivery."
         actions={<SettingsLink tab="methods" />}
       />
       {cycle && !cycle.dataset ? (
@@ -44,6 +44,9 @@ export default async function ObjectivesPage({
             capabilities={capabilities}
             planning={planning}
             canEdit={!cycle && permits(user.role, "write")}
+            asOf={(
+              cycle?.dataset?.capturedAt ?? new Date().toISOString()
+            ).slice(0, 10)}
           />
         </Suspense>
       ) : (

@@ -326,7 +326,7 @@ function PanelBody({
 
   const secondary = (
     <>
-      <Disclosure title="Business context" hint="Objectives and threats">
+      <Disclosure title="Business context" hint="Strategic objectives">
         <ContextLinks capabilityId={item.id} />
       </Disclosure>
       <Disclosure title="Responsibilities and technology">

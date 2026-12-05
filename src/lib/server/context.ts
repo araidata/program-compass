@@ -11,7 +11,11 @@ export async function loadContext(
     const [profile, objectives, threats, positions] = await Promise.all([
       client.organizationProfile.findUnique({ where: { id: "organization" } }),
       client.businessObjective.findMany({
-        include: { capabilities: true, deficiencies: { select: { id: true } } },
+        include: {
+          capabilities: true,
+          deficiencies: { select: { id: true } },
+          initiatives: { select: { id: true } },
+        },
         orderBy: [{ priority: "desc" }, { title: "asc" }, { id: "asc" }],
       }),
       client.businessThreat.findMany({
@@ -43,6 +47,12 @@ export async function loadContext(
         title: o.title,
         rationale: o.rationale,
         priority: o.priority,
+        desiredOutcome: o.desiredOutcome,
+        targetPeriod: o.targetPeriod,
+        lifecycleStatus:
+          o.lifecycleStatus as import("@/lib/domain/context").Objective["lifecycleStatus"],
+        outcomeConfirmation: o.outcomeConfirmation,
+        initiativeIds: o.initiatives.map((i) => i.id),
         ownerId: o.ownerId,
         active: o.active,
         capabilityIds: o.capabilities.map((c) => c.capabilityId),
@@ -75,6 +85,7 @@ export async function saveContext(
 ) {
   return db().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 2)`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
     const kind = input.kind;
     const before =
       kind === "profile"
@@ -82,9 +93,7 @@ export async function saveContext(
             where: { id: "organization" },
           })
         : id
-          ? kind === "objective"
-            ? await tx.businessObjective.findUnique({ where: { id } })
-            : await tx.businessThreat.findUnique({ where: { id } })
+          ? await tx.businessObjective.findUnique({ where: { id } })
           : null;
     if (id && !before && kind !== "profile")
       throw new HttpError(404, "Record not found");
@@ -105,8 +114,38 @@ export async function saveContext(
         })) !== capabilityIds.length
       )
         throw new HttpError(400, "Capability not found");
-      if (input.kind === "objective") {
-        const { capabilityIds: links, deficiencyIds, ...fields } = input.values;
+      {
+        const {
+          capabilityIds: links,
+          deficiencyIds,
+          initiativeIds,
+          ...fields
+        } = input.values;
+        if (
+          initiativeIds &&
+          (await tx.initiative.count({
+            where: { id: { in: initiativeIds } },
+          })) !== initiativeIds.length
+        )
+          throw new HttpError(400, "Improvement not found");
+        const initiatives = initiativeIds?.map((id) => ({ id }));
+        const prior = id
+          ? await tx.initiative.findMany({
+              where: { objectives: { some: { id } } },
+              select: { id: true },
+            })
+          : [];
+        const changedLinks = initiativeIds
+          ? [...new Set([...initiativeIds, ...prior.map((r) => r.id)])].filter(
+              (key) =>
+                initiativeIds.includes(key) !== prior.some((r) => r.id === key),
+            )
+          : [];
+        if (changedLinks.length)
+          await tx.initiative.updateMany({
+            where: { id: { in: changedLinks } },
+            data: { updatedAt: new Date() },
+          });
         if (
           (await tx.planningIssue.count({
             where: { id: { in: deficiencyIds } },
@@ -124,10 +163,20 @@ export async function saveContext(
         record = id
           ? await tx.businessObjective.update({
               where: { id },
-              data: { ...fields, deficiencies: { set: deficiencies } },
+              data: {
+                ...fields,
+                deficiencies: { set: deficiencies },
+                ...(initiatives ? { initiatives: { set: initiatives } } : {}),
+              },
             })
           : await tx.businessObjective.create({
-              data: { ...fields, deficiencies: { connect: deficiencies } },
+              data: {
+                ...fields,
+                deficiencies: { connect: deficiencies },
+                ...(initiatives
+                  ? { initiatives: { connect: initiatives } }
+                  : {}),
+              },
             });
         await tx.objectiveCapability.deleteMany({
           where: { objectiveId: record.id },
@@ -138,44 +187,13 @@ export async function saveContext(
             capabilityId,
           })),
         });
-      } else {
-        const { capabilityIds: links, objectiveIds, ...fields } = input.values;
-        if (
-          (await tx.businessObjective.count({
-            where: { id: { in: objectiveIds } },
-          })) !== objectiveIds.length
-        )
-          throw new HttpError(400, "Objective not found");
-        record = id
-          ? await tx.businessThreat.update({ where: { id }, data: fields })
-          : await tx.businessThreat.create({ data: fields });
-        await tx.threatObjective.deleteMany({ where: { threatId: record.id } });
-        await tx.threatCapability.deleteMany({
-          where: { threatId: record.id },
-        });
-        await tx.threatObjective.createMany({
-          data: objectiveIds.map((objectiveId) => ({
-            threatId: record.id,
-            objectiveId,
-          })),
-        });
-        await tx.threatCapability.createMany({
-          data: links.map((capabilityId) => ({
-            threatId: record.id,
-            capabilityId,
-          })),
-        });
       }
     }
     await tx.changeEvent.create({
       data: {
         actorId,
         entityType:
-          kind === "profile"
-            ? "OrganizationProfile"
-            : kind === "objective"
-              ? "BusinessObjective"
-              : "BusinessThreat",
+          kind === "profile" ? "OrganizationProfile" : "BusinessObjective",
         entityId: record.id,
         action: `context.${kind}.${before ? "updated" : "created"}`,
         details: { fields: Object.keys(input.values) },
@@ -185,35 +203,28 @@ export async function saveContext(
   });
 }
 /**
- * Delete an objective or threat. Links to capabilities, threats, initiatives
+ * Delete an objective. Links to capabilities, retained threats, initiatives
  * and deficiencies are removed with it; the linked records themselves stay.
  */
 export async function deleteContext(
   actorId: string | null,
-  kind: "objective" | "threat",
+  kind: "objective",
   id: string,
   revision?: string,
 ) {
   return db().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 2)`;
-    const before =
-      kind === "objective"
-        ? await tx.businessObjective.findUnique({ where: { id } })
-        : await tx.businessThreat.findUnique({ where: { id } });
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
+    const before = await tx.businessObjective.findUnique({ where: { id } });
     if (!before) throw new HttpError(404, "Record not found");
     if (revision && revision !== before.updatedAt.toISOString())
       throw new HttpError(409, "This record changed. Reload before deleting.");
-    if (kind === "objective") {
-      await tx.threatObjective.deleteMany({ where: { objectiveId: id } });
-      await tx.businessObjective.delete({ where: { id } });
-    } else {
-      await tx.businessThreat.delete({ where: { id } });
-    }
+    await tx.threatObjective.deleteMany({ where: { objectiveId: id } });
+    await tx.businessObjective.delete({ where: { id } });
     await tx.changeEvent.create({
       data: {
         actorId,
-        entityType:
-          kind === "objective" ? "BusinessObjective" : "BusinessThreat",
+        entityType: "BusinessObjective",
         entityId: id,
         action: `context.${kind}.deleted`,
         details: { title: before.title },

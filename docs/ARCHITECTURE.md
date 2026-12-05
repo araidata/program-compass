@@ -22,7 +22,13 @@ Program Compass is one desktop-only Next.js App Router application: Node 24, str
 | Navigation, guidance and presentation     | src/lib/navigation.ts; planning-guide.ts; src/components/shell; docs/DESIGN_SYSTEM.md                                                                                          |
 | Database and operator work                | prisma/schema.prisma; prisma/migrations; scripts/seed-foundation.ts; seed-references.ts; backup-database.mts; prepare-clean-reset.mts; apply-clean-reset.mts                   |
 
-For a routine edit, read this guide and the current status, then inspect only affected modules and their callers/tests. Read other authorities when scope or behavior changes. A full inventory is appropriate for stabilization or shared structural changes, not every small request. Avoid duplicate implementations, unnecessary abstractions and compatibility for explicitly retired functionality.
+AGENTS.md owns development conventions. Read this guide only when the affected source map, technical decisions, persistence or shared calculations are relevant; CONTINUATION is the current handoff. PROJECT_STATUS is a delivery record, not mandatory startup reading.
+
+## Strategic objectives
+
+BusinessObjective retains supporting ObjectiveCapability links and uses the existing Initiative/objective many-to-many for direct attribution; deficiency associations are retained for data preservation but no longer requested again in the objective editor. Context domain helpers derive delivery and deficiency coverage; shared improvementLabor retains breakdown precedence. Only direct improvements count toward objective progress/approved effort; no enterprise aggregation adds objective totals. Lifecycle is recorded separately from conservative delivery health. Achieved requires entered desired outcome and confirmation in both validation and the database. The additive 202612050003_strategic_objectives migration preserves prior records and makes priority optional. Existing captures default missing objective fields only at presentation; their stored JSON is unchanged and schedule health uses the capture date.
+
+Organization Profile lives in Settings General. Threat editors, matrix, readiness calculation and threat write/delete APIs are retired. Existing BusinessThreat/joins remain readable through complete context export/captures and restorable with the matching schema; no legitimate records are deleted. Legacy method threshold values remain in frozen/versioned method data, without active readiness controls. Context saves acquire locks 2 then 4; direct link changes invalidate affected improvement revisions. Planning saves invalidate objective revisions when direct attribution changes. Roadmap/financial calculations and native infrastructure are unchanged.
 
 ## Authoritative relationships
 
@@ -72,7 +78,7 @@ Ignore annotation relationships in an in-memory ZIP copy when reading a workbook
 
 Local/CI build generates Prisma and compiles Next.js without a database. Hosted preparation applies reviewed migrations and seeds foundational configuration plus NICE only. Acme, synthetic and source workforce imports are removed. Fresh observations/targets remain null. Repeated seeding preserves configuration and creates no assessments, initiatives or scenarios.
 
-Use npm ci; npm run dev; npm run verify (credential-free lint, typecheck, format:check, db:validate, units and build); npm test; and targeted desktop Playwright tests against an isolated local database. TESTING describes acceptance. Generated Prisma, .next, node_modules, outputs, backups, logs and test results are excluded from routine analysis; never commit secrets. Source, migrations and tests remain visible.
+AGENTS owns development/check conventions; TESTING describes isolated database setup and acceptance. Generated Prisma is derived from the schema, not edited directly.
 
 The guarded 202612040007_strategic_stabilization migration intentionally breaks retired models. Never rewrite earlier applied migrations. RESET_REVIEW requires a recoverable backup, exact target, reviewed plan hash and owner confirmation. Apply checks unchanged table fingerprints, locks application tables and commits migration plus ledger atomically. Mismatches/failures roll back. Normal builds cannot approve this reset. Development precedes Production; coordinate Production with the verified matching application and retain a full recovery backup.
 

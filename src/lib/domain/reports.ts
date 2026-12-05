@@ -14,7 +14,7 @@ import {
 } from "./improvements";
 import type { SnapshotDataset } from "../server/snapshots";
 import { summarize, indicatorStatus, gap } from "./capabilities";
-import { objectiveCapabilities, readiness } from "./context";
+import { objectiveDelivery, objectiveStatuses } from "./context";
 import {
   capacityReport,
   activityDemand,
@@ -124,7 +124,7 @@ export function buildReport(
       "context",
       "Business context and objectives",
       "Organization-entered facts and strategic planning consequences.",
-      ["Driver", "Planning decision / consequence", "Indicative readiness"],
+      ["Driver", "Planning decision / consequence", "Objective delivery"],
       [
         ["Mission", profile?.mission ?? null, null],
         ["Critical services", profile?.criticalServices ?? null, null],
@@ -141,10 +141,11 @@ export function buildReport(
               (!options.scope || o.capabilityIds.some((id) => capIds.has(id))),
           )
           .map((o) => {
-            const r = readiness(
-              objectiveCapabilities(o, data.context!.threats),
-              data.capabilities,
-              data.methods.values,
+            const r = objectiveDelivery(
+              o,
+              data.planning ?? null,
+              data.capturedAt.slice(0, 10),
+              data.methods.values.fiscalStartMonth,
             );
             return [
               link(
@@ -152,7 +153,7 @@ export function buildReport(
                 `/objectives?search=${encodeURIComponent(o.title)}`,
               ),
               o.rationale,
-              `${r.state}; minimum ${r.minimum ?? "unknown"}, mean ${n(r.mean) ?? "unknown"}`,
+              `${objectiveStatuses[o.lifecycleStatus ?? "not-started"]}; ${r.health}; ${r.total ? `${r.completed}/${r.total} direct improvements complete` : "no delivery basis"}`,
             ];
           }),
       ],

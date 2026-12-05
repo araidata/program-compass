@@ -414,7 +414,11 @@ model BusinessObjective {
   id           String                @id @default(uuid())
   title        String
   rationale    String
-  priority     Int
+  priority     Int?
+  desiredOutcome String @default("")
+  targetPeriod String?
+  lifecycleStatus String @default("not-started")
+  outcomeConfirmation String @default("")
   ownerId      String?
   owner        Position?             @relation("ObjectiveOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   active       Boolean               @default(true)

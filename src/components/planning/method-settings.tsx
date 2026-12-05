@@ -36,20 +36,6 @@ const numericFields: {
     max: 240,
   },
   {
-    key: "readinessDefended",
-    label: "Defended readiness threshold",
-    unit: "maturity level",
-    min: 1,
-    max: 5,
-  },
-  {
-    key: "readinessPartial",
-    label: "Partly defended threshold",
-    unit: "maturity level",
-    min: 1,
-    max: 5,
-  },
-  {
     key: "planStartYear",
     label: "First planning year",
     unit: "year",

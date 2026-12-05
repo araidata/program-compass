@@ -3,148 +3,236 @@ import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 import { authenticationDisabled } from "../src/lib/auth-mode";
 import { loginPage } from "./helpers";
-test("business objectives and threats persist, matrix and reciprocal capability links reconcile", async ({
+
+test("strategic objectives persist direct attribution, confirm outcomes and preserve retired threats", async ({
   page,
   request,
-}, testInfo) => {
-  test.setTimeout(90_000);
+}, info) => {
+  test.setTimeout(120000);
   if (!authenticationDisabled) await loginPage(page);
-  const run = randomUUID();
-  const objectiveName = `Synthetic service continuity ${run}`;
-  const threatName = `Synthetic disruption ${run}`;
-  const client = database();
-  const capability = await client.capability.findUniqueOrThrow({
+  const client = database(),
+    run = randomUUID();
+  const title = "Synthetic continuity " + run;
+  const priorProfile = await client.organizationProfile.findUnique({
+    where: { id: "organization" },
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const workIds: string[] = [];
+  let objectiveId = "",
+    threatId = "";
+  const cap = await client.capability.findUniqueOrThrow({
     where: { code: "GV.01" },
   });
   try {
-    await page.goto("/objectives");
+    for (const [name, status] of [
+      ["Direct delivery", "completed"],
+      ["Related delivery", "planned"],
+    ]) {
+      const row = await client.initiative.create({
+        data: {
+          title: name + " " + run,
+          description: "",
+          justification: "",
+          outcomes: "",
+          deferral: "",
+          status,
+          investmentState: "approved",
+          effortHours: 120,
+          capabilities: { create: { capabilityId: cap.id, rationale: "" } },
+        },
+      });
+      workIds.push(row.id);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/objectives?view=threats&search=${run}`);
+    await expect(
+      page.getByRole("button", { name: "Add threat", exact: true }),
+    ).toHaveCount(0);
     await page
       .getByRole("button", { name: "Add objective", exact: true })
       .click();
     await page
       .getByRole("textbox", { name: "Objective", exact: true })
-      .fill(objectiveName);
+      .fill(title);
     await page
-      .getByRole("textbox", {
-        name: "Business rationale and planning decision",
-        exact: true,
-      })
-      .fill("Prioritize continuity investment for critical services.");
+      .getByRole("textbox", { name: "Desired outcome", exact: true })
+      .fill("Restore critical services within agreed recovery targets.");
     await page
-      .getByRole("checkbox", { name: "Cybersecurity Governance", exact: true })
-      .check();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+      .getByRole("textbox", { name: "Business rationale", exact: true })
+      .fill("Prioritize resilience investment.");
+    await page
+      .getByRole("textbox", { name: "Target period", exact: true })
+      .fill("FY2028");
+    const caps = page.getByRole("combobox", {
+      name: "Supporting capabilities",
+      exact: true,
+    });
+    await caps.fill(cap.name);
+    await caps.press("Enter");
+    await caps.press("Escape");
+    const direct = page.getByRole("combobox", {
+      name: "Directly associated improvements",
+      exact: true,
+    });
+    await direct.fill("Direct delivery " + run);
+    await direct.press("Enter");
+    await direct.press("Escape");
+    await page.getByRole("button", { name: /^(Create|Save changes)$/ }).click();
     await expect(page.getByRole("dialog")).not.toBeVisible();
+    objectiveId = (
+      await client.businessObjective.findFirstOrThrow({ where: { title } })
+    ).id;
     await page.reload();
+    await page.getByRole("button", { name: title, exact: true }).click();
     await expect(
-      page.getByRole("button", { name: objectiveName, exact: true }),
+      page.getByText("1 / 1 complete", { exact: true }),
     ).toBeVisible();
-    await client.businessObjective.findFirstOrThrow({
-      where: { title: objectiveName },
-    });
-    await page.goto("/objectives?view=threats");
-    await page.getByRole("button", { name: "Add threat", exact: true }).click();
-    await page
-      .getByRole("textbox", { name: "Threat title", exact: true })
-      .fill(threatName);
-    await page
-      .getByRole("textbox", { name: "Business threat scenario", exact: true })
-      .fill("Critical service is unavailable, affecting operational delivery.");
-    await page
-      .getByRole("textbox", {
-        name: "Estimate basis, source and planning consequence",
+    await expect(
+      page.getByText("Awaiting outcome confirmation", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("120 known hours · 1 approved direct improvements", {
         exact: true,
-      })
-      .fill(
-        "Synthetic planning estimate: prioritize service resilience investment.",
-      );
-    await page
-      .getByRole("checkbox", { name: objectiveName, exact: true })
-      .check();
-    await page
-      .getByRole("checkbox", { name: "Cybersecurity Governance", exact: true })
-      .check();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByRole("dialog")).not.toBeVisible();
-    await client.businessThreat.findFirstOrThrow({
-      where: { title: threatName },
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Related delivery " + run, { exact: true }),
+    ).toBeVisible();
+    const stored = await client.businessObjective.findFirstOrThrow({
+      where: { title },
+      include: { initiatives: true },
     });
-    await page.goto(
-      `/objectives?view=matrix&search=${encodeURIComponent("Synthetic")}`,
-    );
-    await expect(
-      page.getByRole("cell", { name: "Linked", exact: true }).first(),
-    ).toBeVisible();
-    await page.goto(`/capabilities?topic=${capability.id}`);
-    await page
-      .locator("summary")
-      .filter({ hasText: "Business context" })
-      .click();
-    await expect(
-      page.getByRole("link", { name: objectiveName, exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: threatName, exact: true }),
-    ).toBeVisible();
-    await page.getByRole("link", { name: objectiveName, exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: objectiveName, exact: true }),
-    ).toBeVisible();
-    const invalid = await request.post("/api/context", {
+    objectiveId = stored.id;
+    expect(stored.priority).toBeNull();
+    expect(stored.lifecycleStatus).toBe("not-started");
+    expect(stored.initiatives.map((r) => r.id)).toEqual([workIds[0]]);
+    const threat = await client.businessThreat.create({
       data: {
-        kind: "threat",
-        values: {
-          title: "Invalid",
-          scenario: "Invalid",
-          basis: "Invalid",
-          likelihood: 7,
-          impact: 1,
-          active: true,
-          objectiveIds: [],
-          capabilityIds: [],
-        },
+        title: "Retained " + run,
+        scenario: "Historical scenario",
+        basis: "Original basis",
+        capabilities: { create: { capabilityId: cap.id } },
+        objectives: { create: { objectiveId } },
+      },
+    });
+    threatId = threat.id;
+    const response = await request.get("/api/context");
+    const obj = (await response.json()).data.objectives.find(
+      (o: { id: string }) => o.id === objectiveId,
+    );
+    const { id, revision, ...values } = obj;
+    const invalid = await request.patch("/api/context/" + id, {
+      data: {
+        kind: "objective",
+        revision,
+        values: { ...values, lifecycleStatus: "achieved" },
       },
     });
     expect(invalid.status()).toBe(400);
+    const retired = await request.post("/api/context", {
+      data: { kind: "threat", values: {} },
+    });
+    expect(retired.status()).toBe(400);
+    const deleted = await request.delete("/api/context/" + threatId, {
+      data: { kind: "threat", revision: threat.updatedAt.toISOString() },
+    });
+    expect(deleted.status()).toBe(400);
+    await page
+      .getByRole("button", { name: "Edit objective", exact: true })
+      .click();
+    await page
+      .getByRole("combobox", { name: "Lifecycle status", exact: true })
+      .selectOption("achieved");
+    await page
+      .getByRole("textbox", { name: "Outcome confirmation", exact: true })
+      .fill(
+        "Recovery exercise passed and accountable position confirmed the desired outcome.",
+      );
+    await page.getByRole("button", { name: /^(Create|Save changes)$/ }).click();
+    await expect(page.getByRole("dialog")).not.toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByText("Outcome confirmed", { exact: true }),
+    ).toBeVisible();
+    const stale = await request.patch("/api/context/" + id, {
+      data: { kind: "objective", revision, values },
+    });
+    expect(stale.status()).toBe(409);
+    await page.getByRole("button", { name: title, exact: true }).click();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export CSV", exact: true }).click();
     expect((await download).suggestedFilename()).toBe(
-      "business-objectives.csv",
+      "strategic-objectives.csv",
     );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
     await page.screenshot({
-      path: testInfo.outputPath("context.png"),
+      path: info.outputPath("objectives-1280.png"),
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page
+      .context()
+      .addCookies([
+        { name: "pc-theme", value: "dark", url: "http://127.0.0.1:3100" },
+      ]);
+    await page.reload();
+    await page.getByRole("button", { name: title, exact: true }).click();
+    await page.screenshot({
+      path: info.outputPath("objectives-dark-1440.png"),
       fullPage: true,
     });
     await page.emulateMedia({ media: "print" });
-    for (const aside of await page.locator("aside").all())
-      await expect(aside).not.toBeVisible();
-    await expect(
-      page.getByRole("button", { name: objectiveName, exact: true }),
-    ).toBeVisible();
     await page.screenshot({
-      path: testInfo.outputPath("context-print.png"),
+      path: info.outputPath("objectives-print.png"),
       fullPage: true,
     });
+    await page.emulateMedia({ media: "screen" });
+    await page.goto("/settings");
+    await expect(
+      page.getByRole("heading", { name: "Organization profile", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Edit profile", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Mission", exact: true })
+      .fill("Synthetic mission " + run);
+    await page.getByRole("button", { name: /^(Create|Save changes)$/ }).click();
+    await expect(page.getByRole("dialog")).not.toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByText("Synthetic mission " + run, { exact: true }),
+    ).toBeVisible();
+    expect(
+      (
+        await client.businessThreat.findUniqueOrThrow({
+          where: { id: threatId },
+        })
+      ).scenario,
+    ).toBe("Historical scenario");
+    expect(errors).toEqual([]);
   } finally {
-    const threats = await client.businessThreat.findMany({
-      where: { title: threatName },
-      select: { id: true },
-    });
-    const objectives = await client.businessObjective.findMany({
-      where: { title: objectiveName },
-      select: { id: true },
-    });
+    if (priorProfile)
+      await client.organizationProfile.update({
+        where: { id: "organization" },
+        data: priorProfile,
+      });
+    else
+      await client.organizationProfile.deleteMany({
+        where: { id: "organization" },
+      });
+    if (threatId)
+      await client.businessThreat.delete({ where: { id: threatId } });
+    await client.initiative.deleteMany({ where: { id: { in: workIds } } });
+    if (objectiveId)
+      await client.businessObjective.delete({ where: { id: objectiveId } });
     await client.changeEvent.deleteMany({
-      where: {
-        entityType: { in: ["BusinessObjective", "BusinessThreat"] },
-        entityId: { in: [...objectives, ...threats].map((r) => r.id) },
-      },
-    });
-    await client.businessThreat.deleteMany({
-      where: { id: { in: threats.map((t) => t.id) } },
-    });
-    await client.businessObjective.deleteMany({
-      where: { id: { in: objectives.map((o) => o.id) } },
+      where: { entityId: { in: [objectiveId, ...workIds] } },
     });
     await client.$disconnect();
   }

@@ -1,4 +1,5 @@
 "use client";
+import { deficiencyCoverage } from "@/lib/domain/context";
 import { Fragment, useState } from "react";
 import { ChevronRight, Link2, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -125,9 +126,7 @@ export function DeficienciesTab({
   const title = (id: string) =>
     String(improvements.find((r) => r.id === id)?.values.title ?? "Unknown");
   const unplanned = all.filter(
-    (r) =>
-      !closed.has(String(r.values.status)) &&
-      ids(r.values.initiativeIds).length === 0,
+    (r) => deficiencyCoverage(r, data?.rows ?? []) === "Unaddressed",
   );
   const rows = onlyUnplanned ? unplanned : all;
 
@@ -295,6 +294,9 @@ export function DeficienciesTab({
                   </td>
                   <td className="py-1">
                     <div className="flex min-h-7 flex-wrap items-center gap-1">
+                      <span className="text-meta text-muted-foreground">
+                        {deficiencyCoverage(row, data?.rows ?? [])}
+                      </span>
                       {linked.map((id) => (
                         <span
                           key={id}

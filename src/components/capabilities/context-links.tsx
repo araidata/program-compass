@@ -31,21 +31,14 @@ export function ContextLinks({ capabilityId }: { capabilityId: string }) {
   const effective = historical
     ? { data: historical.dataset?.context ?? null, error: false, loaded: true }
     : state;
-  const threats =
-    effective.data?.threats.filter(
-      (t) => t.active && t.capabilityIds.includes(capabilityId),
-    ) ?? [];
   const objectives =
     effective.data?.objectives.filter(
-      (o) =>
-        o.active &&
-        (o.capabilityIds.includes(capabilityId) ||
-          threats.some((t) => t.objectiveIds.includes(o.id))),
+      (o) => o.active && o.capabilityIds.includes(capabilityId),
     ) ?? [];
   return (
     <section className="space-y-2 border-t px-5 py-4">
       <h3 className="text-xs font-semibold text-muted-foreground">
-        Objectives and threats
+        Strategic objectives
       </h3>
       {!effective.loaded ? (
         <p className="text-xs">Loading relationships…</p>
@@ -55,9 +48,7 @@ export function ContextLinks({ capabilityId }: { capabilityId: string }) {
         </p>
       ) : (
         <>
-          <p className="text-xs">
-            {objectives.length} objectives · {threats.length} business threats
-          </p>
+          <p className="text-xs">{objectives.length} objectives</p>
           <ul className="space-y-1 text-sm">
             {objectives.map((o) => (
               <li key={o.id}>
@@ -75,22 +66,6 @@ export function ContextLinks({ capabilityId }: { capabilityId: string }) {
                 </Link>
               </li>
             ))}
-            {threats.map((t) => (
-              <li key={t.id}>
-                <Link
-                  className="text-link hover:underline"
-                  href={withCycle(
-                    withScope(
-                      `/objectives?view=threats&search=${encodeURIComponent(t.title)}`,
-                      scope,
-                    ),
-                    historical?.cycleId ?? null,
-                  )}
-                >
-                  {t.title}
-                </Link>
-              </li>
-            ))}
           </ul>
           <Link
             className="text-xs text-link hover:underline"
@@ -99,7 +74,7 @@ export function ContextLinks({ capabilityId }: { capabilityId: string }) {
               historical?.cycleId ?? null,
             )}
           >
-            Manage business context
+            Manage objectives
           </Link>
         </>
       )}

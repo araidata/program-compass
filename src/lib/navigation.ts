@@ -79,14 +79,9 @@ export const navigationGroups: readonly NavGroup[] = [
         href: "/objectives",
         icon: Target,
         description:
-          "Business objectives, the capabilities each depends on, and the work, hours and teams planned to close the gap.",
+          "Strategic outcomes, supporting capabilities and directly attributed delivery.",
         phase: 2,
-        views: [
-          "Objectives",
-          "Threats",
-          "Threat × objective matrix",
-          "Organization profile",
-        ],
+        views: ["Objectives"],
       },
       {
         title: "Roadmap",

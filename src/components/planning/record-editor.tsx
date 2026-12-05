@@ -82,7 +82,6 @@ const editorNoun: Record<string, string> = {
   item: "scenario item",
   target: "planning target",
   cost: "cost line",
-  threat: "business threat",
 };
 /** "Edit improvement", "Add cost line": planner words, not record kinds. */
 export const editorTitle = (kind: string, editing: boolean) =>

@@ -4,6 +4,14 @@
 
 Support decisions about necessary security capabilities, current/target maturity and coverage, deficiencies, improvements, technology investments, accountable teams/positions, required hours, available capacity, staffing/funding shortfalls and realistic delivery timing. One five-year plan provides detailed years 1–3 and directional years 4–5.
 
+## Strategic objectives
+
+Objectives describe desired strategic outcomes with business rationale, accountable position, target period and supporting capabilities. Priority is optional. Lifecycle: Not Started, Planning, In Progress, Achieved, Deferred. Achievement requires explicit desired-outcome confirmation, independent of completed improvements. Delivery health discloses known blocked/overdue/conflicting conditions; unknown planning conditions stay Not assessed. Show supporting capability maturity separately, with no weakest-capability readiness classification.
+
+Directly associated improvements alone contribute to objective delivery counts and approved effort. Progress is completed / noncancelled, nondeferred direct improvements, with no percentage without a denominator. Indirect capability/deficiency work appears separately as context. Shared improvements/resources count once in enterprise totals; do not sum per-objective totals. Existing joins support multiple objectives/capabilities/deficiencies without repeated deficiency association. Deficiency coverage is Unaddressed, Planned, In Progress, Resolved or Deferred; objective links and cancelled improvements provide no remediation. Completed improvements await explicit deficiency resolution.
+
+The compact objectives table expands outcome, rationale, confirmation, maturity, direct/indirect work and deficiency coverage. Organization Profile is in Settings General. Retire primary threat and matrix experiences and write/delete APIs while preserving existing threat records/joins, history, captures and complete exchange. No destructive migration or later modernization phase is included.
+
 ## 2. Capability assessment
 
 Use one authoritative catalogue and model. Remove Physical & Environmental Security; add Email Security; restore the original Security Operations Center (SOC) record as a normal capability, exactly once. Preserve other names, definitions and IDs unless a functional correction is required. The standard catalogue has 45 entries.

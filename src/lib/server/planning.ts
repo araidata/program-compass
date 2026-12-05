@@ -452,6 +452,20 @@ export async function savePlanningInTransaction(
         });
     }
   }
+  if (kind === "initiative") {
+    const prior = ((before?.objectives ?? []) as { id: string }[]).map(
+      (o) => o.id,
+    );
+    const next = values.objectiveIds as string[];
+    const changed = [...new Set([...prior, ...next])].filter(
+      (id) => prior.includes(id) !== next.includes(id),
+    );
+    if (changed.length)
+      await tx.businessObjective.updateMany({
+        where: { id: { in: changed } },
+        data: { updatedAt: new Date() },
+      });
+  }
   if (options.audit !== false)
     await tx.changeEvent.create({
       data: {

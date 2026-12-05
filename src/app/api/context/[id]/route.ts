@@ -17,7 +17,7 @@ export async function PATCH(
   );
 }
 const deleteEnvelope = z.object({
-  kind: z.enum(["objective", "threat"]),
+  kind: z.literal("objective"),
   revision: z.string().max(100).optional(),
 });
 export async function DELETE(

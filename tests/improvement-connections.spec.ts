@@ -259,7 +259,14 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
     });
     expect(saved.ok()).toBe(true);
     await page.goto(`/roadmap?search=${encodeURIComponent(title)}`);
-    await expect(page.getByText(/Desired: Q2 2027 · Forecast:/)).toBeVisible();
+    const forecastRow = page
+      .getByRole("table", { name: "Improvement forecast" })
+      .getByRole("row")
+      .filter({ hasText: title });
+    await expect(
+      forecastRow.getByRole("cell", { name: "Q2 2027", exact: true }).first(),
+    ).toBeVisible();
+    await expect(forecastRow.getByRole("cell").last()).not.toHaveText("—");
     await page
       .getByRole("button", { name: "Edit " + title, exact: true })
       .click();
@@ -269,7 +276,7 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
       .getByRole("button", { name: "Add team or role", exact: true })
       .click();
     await expect(
-      roadmapEditor.getByRole("button", { name: "Save", exact: true }),
+      roadmapEditor.getByRole("button", { name: "Save changes", exact: true }),
     ).toBeDisabled();
     await roadmapEditor
       .getByRole("spinbutton", { name: "Labor hours", exact: true })
@@ -279,14 +286,19 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
       .press("Escape");
     await expect(roadmapEditor).toBeVisible();
     await expect(
-      roadmapEditor.getByRole("button", { name: "Save", exact: true }),
+      roadmapEditor.getByRole("button", { name: "Save changes", exact: true }),
     ).toBeEnabled();
     await roadmapEditor
-      .getByRole("button", { name: "Save", exact: true })
+      .getByRole("button", { name: "Save changes", exact: true })
       .click();
     await expect(roadmapEditor).not.toBeVisible();
     await page.getByRole("tab", { name: "Timeline", exact: true }).click();
-    await expect(page.getByText(/Desired: Q2 2027/).first()).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Improvement roadmap", exact: true }),
+    ).toBeVisible();
+    await expect(
+      forecastRow.getByRole("cell", { name: "Q2 2027", exact: true }).first(),
+    ).toBeVisible();
     const workforce = (await (await request.get("/api/workforce")).json()).data;
     expect(
       workforce.teamEfforts

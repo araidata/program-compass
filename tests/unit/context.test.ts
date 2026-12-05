@@ -1,35 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  readiness,
   objectiveCapabilities,
   contextInput,
+  threatInput,
 } from "../../src/lib/domain/context";
-import type { CapabilityView } from "../../src/lib/domain/capabilities";
-const cap = (id: string, currentLevel: number | null, applicable = true) =>
-  ({ id, currentLevel, applicable }) as CapabilityView;
-test("readiness deduplicates mapped capabilities and discloses unknown/nonapplicable/unmapped", () => {
-  const capabilities = [
-    cap("a", 3),
-    cap("b", 2),
-    cap("c", null),
-    cap("d", 5, false),
-  ];
-  assert.equal(readiness(["a", "a"], capabilities).mean, 3);
-  assert.equal(readiness(["a", "b"], capabilities).state, "Partly defended");
-  assert.equal(readiness(["a", "c"], capabilities).state, "Incomplete");
-  assert.equal(readiness(["d"], capabilities).state, "Not applicable");
-  assert.equal(readiness([], capabilities).state, "Unmapped");
-});
-test("objective readiness uses a union of direct links and active threats", () => {
-  const o = { id: "o", capabilityIds: ["a"] } as Parameters<
+test("objective supporting capabilities use only explicit links", () => {
+  const o = { id: "o", capabilityIds: ["a", "a"] } as Parameters<
     typeof objectiveCapabilities
   >[0];
-  const threats = [
-    { active: true, objectiveIds: ["o"], capabilityIds: ["a", "b"] },
-    { active: false, objectiveIds: ["o"], capabilityIds: ["c"] },
-  ] as Parameters<typeof objectiveCapabilities>[1];
-  assert.deepEqual(objectiveCapabilities(o, threats), ["a", "b"]);
+  assert.deepEqual(objectiveCapabilities(o), ["a"]);
 });
 test("context rejects duplicate links, invented fields and out-of-range estimates", () => {
   const input = {
@@ -45,7 +25,7 @@ test("context rejects duplicate links, invented fields and out-of-range estimate
       capabilityIds: ["a"],
     },
   };
-  assert.equal(contextInput.safeParse(input).success, true);
+  assert.equal(threatInput.safeParse(input.values).success, true);
   for (const patch of [
     { capabilityIds: ["a", "a"] },
     { likelihood: 0 },
@@ -53,10 +33,14 @@ test("context rejects duplicate links, invented fields and out-of-range estimate
     { riskAcceptance: true },
   ])
     assert.equal(
-      contextInput.safeParse({
-        ...input,
-        values: { ...input.values, ...patch },
-      }).success,
+      threatInput.safeParse({ ...input.values, ...patch }).success,
       false,
     );
+});
+
+test("retired threat writes are rejected", () => {
+  assert.equal(
+    contextInput.safeParse({ kind: "threat", values: {} }).success,
+    false,
+  );
 });

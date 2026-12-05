@@ -1,3 +1,5 @@
+import { OrganizationProfile } from "@/components/settings/organization-profile";
+import { loadContext } from "@/lib/server/context";
 import { JobGradeSettings } from "@/components/settings/job-grade-settings";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
@@ -90,11 +92,14 @@ async function General() {
     db().applicationSettings.findUnique({ where: { id: "application" } }),
   ]);
   return (
-    <SettingsForms
-      name={organization?.name ?? ""}
-      dateFormat={settings?.dateFormat ?? "YYYY-MM-DD"}
-      assessmentName={settings?.currentAssessmentName ?? undefined}
-    />
+    <>
+      <SettingsForms
+        name={organization?.name ?? ""}
+        dateFormat={settings?.dateFormat ?? "YYYY-MM-DD"}
+        assessmentName={settings?.currentAssessmentName ?? undefined}
+      />
+      <OrganizationProfile profile={(await loadContext())?.profile ?? null} />
+    </>
   );
 }
 
