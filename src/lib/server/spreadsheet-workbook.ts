@@ -242,7 +242,7 @@ export async function writeSpreadsheet(
     ],
     [
       "Defaults",
-      `New deficiencies: open, Not Assessed, opened today. Improvements: proposed, priority 3. Technology: proposed, inventory, unknown deployment, technology deficiency. Currency: ${snapshot.currency}. Optional numbers/dates/owners stay unknown; optional narratives are empty.`,
+      `New deficiencies: open, Not Assessed, opened today. Improvements: proposed, no priority. Technology: proposed, inventory, unknown deployment, technology deficiency. Currency: ${snapshot.currency}. Optional numbers/dates/owners stay unknown; optional narratives are empty.`,
     ],
     [
       "Relationships",

@@ -528,7 +528,8 @@ model Initiative {
   targetPeriod           String?
   // Ongoing operational hours per month once operational; negative values are savings.
   recurringHoursPerMonth Decimal?                @db.Decimal(10, 2)
-  priority               Int                     @default(3)
+  // Optional; null means no priority has been set (sorts after 1).
+  priority               Int?
   startDate              DateTime?               @db.Date
   endDate                DateTime?               @db.Date
   effortHours            Decimal?                @db.Decimal(16, 4)

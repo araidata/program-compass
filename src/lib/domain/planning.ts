@@ -103,7 +103,7 @@ export const planningSchemas = {
       ownerId: id.nullable(),
       investmentState: z.enum(["proposed", "approved"]),
       status: z.enum(improvementStatuses),
-      priority: z.number().int().min(1).max(5),
+      priority: z.number().int().min(1).max(5).nullable().default(null),
       teamId: id.nullable().default(null),
       targetPeriod: period,
       recurringHoursPerMonth: z

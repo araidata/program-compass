@@ -29,7 +29,7 @@ export type RoadmapItem = {
   status: string;
   statusLabel: string;
   pillar: PillarId | null;
-  priority: number;
+  priority: number | null;
   hours: number | null;
   teams: string[];
   capabilities: { id: string; label: string; uplift: number }[];
@@ -93,7 +93,10 @@ export function buildRoadmapItems(
         status,
         statusLabel: statusLabels[status] ?? status,
         pillar: pillarOf(capabilityIds, data.options.capabilities),
-        priority: Number(row.values.priority ?? 3),
+        priority:
+          row.values.priority === null || row.values.priority === undefined
+            ? null
+            : Number(row.values.priority),
         hours: row.teamEfforts?.length
           ? improvementLabor(improvement).totalHours
           : num(row.values.effortHours),

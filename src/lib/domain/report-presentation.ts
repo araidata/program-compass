@@ -96,7 +96,7 @@ export function buildPresentation(
     )
     .sort(
       (a, b) =>
-        Number(b.values.priority) - Number(a.values.priority) ||
+        Number(b.values.priority ?? 0) - Number(a.values.priority ?? 0) ||
         String(a.values.startDate ?? "9999").localeCompare(
           String(b.values.startDate ?? "9999"),
         ) ||
@@ -105,7 +105,10 @@ export function buildPresentation(
     .map((r) => ({
       id: r.id,
       title: String(r.values.title),
-      priority: Number(r.values.priority),
+      priority:
+        r.values.priority === null || r.values.priority === undefined
+          ? null
+          : Number(r.values.priority),
       owner:
         planningAccountability(
           r.values,

@@ -60,7 +60,8 @@ export function RoadmapHoverCard({ item }: { item: RoadmapItem }) {
       <div>
         <p className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
           <span className="size-2 rounded-full bg-[var(--lane)]" />
-          {pillar?.short ?? "Cross-cutting"} · Priority {item.priority}
+          {pillar?.short ?? "Cross-cutting"}
+          {item.priority !== null ? ` · Priority ${item.priority}` : ""}
         </p>
         <p className="mt-1 text-dense font-semibold text-foreground">
           {item.title}

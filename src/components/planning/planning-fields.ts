@@ -219,11 +219,10 @@ export function planningFields(
     {
       key: "priority",
       label: "Priority",
-      help: "1 lowest, 5 highest.",
+      help: "1 lowest, 5 highest. Leave blank if not set.",
       type: "number",
       min: 1,
       max: 5,
-      required: true,
     },
     ...dates(["startDate", "endDate"]),
     {

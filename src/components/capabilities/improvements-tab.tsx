@@ -45,10 +45,13 @@ const statusOptions = improvementStatuses.map((s) => ({
   value: s,
   label: statusLabels[s],
 }));
-const priorityOptions = [5, 4, 3, 2, 1].map((p) => ({
-  value: String(p),
-  label: priorityLabels[p],
-}));
+const priorityOptions = [
+  ...[5, 4, 3, 2, 1].map((p) => ({
+    value: String(p),
+    label: priorityLabels[p],
+  })),
+  { value: "none", label: "Not set" },
+];
 const forecastTone: Record<string, string> = {
   scheduled: "text-positive",
   completed: "text-muted-foreground",
@@ -127,7 +130,7 @@ export function ImprovementsTab({
   );
   const rows = rowsOf(data, "initiative", item.id).sort(
     (a, b) =>
-      Number(b.values.priority) - Number(a.values.priority) ||
+      Number(b.values.priority ?? 0) - Number(a.values.priority ?? 0) ||
       String(a.values.title).localeCompare(String(b.values.title)),
   );
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -245,7 +248,7 @@ export function ImprovementsTab({
           <BulkSelect
             label="Priority"
             options={priorityOptions}
-            onPick={(v) => bulk({ priority: Number(v) })}
+            onPick={(v) => bulk({ priority: v === "none" ? null : Number(v) })}
           />
           <BulkSelect
             label="Status"
@@ -450,12 +453,14 @@ export function ImprovementsTab({
                   <td>
                     <CellSelect
                       label={`Priority for ${imp.title}`}
-                      value={String(imp.priority)}
+                      value={
+                        imp.priority === null ? "none" : String(imp.priority)
+                      }
                       options={priorityOptions}
                       disabled={!editable}
                       onChange={(p) =>
                         planning.update("initiative", row.id, {
-                          priority: Number(p),
+                          priority: p === "none" ? null : Number(p),
                         })
                       }
                     />

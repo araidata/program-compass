@@ -64,7 +64,7 @@ export function newPlanningValues(
     deferral: "",
     investmentState: "proposed",
     status: "proposed",
-    priority: 3,
+    priority: null,
     teamId: null,
     targetPeriod: null,
     recurringHoursPerMonth: null,

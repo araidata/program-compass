@@ -48,7 +48,7 @@ export function ImprovementForecast({
       (a, b) =>
         (plan.forecasts[a.row.id]?.endQ ?? Infinity) -
           (plan.forecasts[b.row.id]?.endQ ?? Infinity) ||
-        b.imp.priority - a.imp.priority,
+        (b.imp.priority ?? 0) - (a.imp.priority ?? 0),
     );
   const years = plan.teams[0]?.years.map((y) => y.fy) ?? [];
   const teams = plan.teams.filter((t) => t.totalDemand > 0);

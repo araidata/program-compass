@@ -44,11 +44,16 @@ export const priorityLabels: Record<number, string> = {
   1: "Very low",
 };
 /** Capability planning priority → improvement priority used when creating rows. */
-export function priorityFromCapability(value: string | null | undefined) {
+export function priorityFromCapability(
+  value: string | null | undefined,
+): number | null {
   return (
-    { Critical: 5, High: 4, Moderate: 3, Low: 2 }[String(value ?? "")] ?? 3
+    { Critical: 5, High: 4, Moderate: 3, Low: 2 }[String(value ?? "")] ?? null
   );
 }
+/** Sort key: unset priority ranks below 1. */
+export const priorityRank = (p: unknown) =>
+  p === null || p === undefined || p === "" ? 0 : Number(p);
 
 export const deficiencyStatuses = [
   "open",
@@ -346,7 +351,7 @@ export type ImprovementInput = {
   id: string;
   title: string;
   status: string;
-  priority: number;
+  priority: number | null;
   teamId: string | null;
   effortHours: number | null;
   teamEfforts?: { teamId: string; role?: string; hours: number }[];
@@ -520,7 +525,7 @@ export function forecastSchedule(input: ScheduleInput): Schedule {
   };
   const order = [...input.improvements].sort(
     (a, b) =>
-      b.priority - a.priority ||
+      priorityRank(b.priority) - priorityRank(a.priority) ||
       (desired(a) ?? Infinity) - (desired(b) ?? Infinity) ||
       a.title.localeCompare(b.title),
   );
@@ -959,7 +964,7 @@ export function improvementFromRow(row: RowLike): ImprovementInput {
     id: row.id,
     title: String(v.title ?? ""),
     status: String(v.status ?? "proposed"),
-    priority: Number(v.priority ?? 3),
+    priority: numOrNull(v.priority),
     teamId: strOrNull(v.teamId),
     effortHours: numOrNull(v.effortHours),
     teamEfforts: row.teamEfforts ?? [],

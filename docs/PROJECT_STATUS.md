@@ -1,5 +1,11 @@
 # Project status
 
+## Optional improvement priority — 2026-12-05
+
+Improvement priority was NOT NULL DEFAULT 3, so every improvement showed "P3" although none had been prioritized. Migration 202612050001_optional_improvement_priority drops the default and allows NULL (schema only; existing values preserved). Validation, defaults, the editor, Excel import (blank clears), capability Improvements tab ("Not set"), scheduler, forecast, reports and Roadmap treat null as not set: no badge, sorted after priority 1, and a "No priority set" group. Creating an improvement from a capability still inherits that capability's planning priority when one is set.
+
+Development (ep-broad-block): backup outputs/backups/pre-stabilization-development-2026-12-05T06-35-34-768Z.json (sha256 561f03ac…), migration applied, all 93 improvements' default 3 cleared to null in one transaction with a ChangeEvent (initiative.priority_cleared). Production: not yet changed; deploying applies only the schema migration, and clearing its 3s needs a backup and owner confirmation. Validation: typecheck, lint, format, prisma validate and 104 units passed; Roadmap checked locally.
+
 ## Technology portfolio and coverage redesign — 2026-12-05
 
 Technology is rebuilt in src/components/planning/technology-portfolio.tsx. Metrics: tools in the portfolio, applicable capabilities covered (with bar), coverage gaps (opens the gaps view) and annual run cost. Portfolio view groups tools by portfolio state with vendor · category, deployment badge, plain-word decision and linked capability chips; the planning-flags column (only ever "No owner" for technology) is removed. Capability coverage view lists each applicable capability with maturity, existing (solid) and proposed (dashed) tools and a verdict, filterable to gaps or overlap. The empty investment-alternative table and old coverage matrix are removed; those fields stay in the editor. Validation: typecheck, lint, format and 104 units passed; checked locally at 1920 px. No data changed.

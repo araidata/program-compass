@@ -70,12 +70,12 @@ export function RoadmapList({
     );
   const sorted = [...items].sort((a, b) =>
     sort === "priority"
-      ? b.priority - a.priority ||
+      ? (b.priority ?? 0) - (a.priority ?? 0) ||
         (a.start ?? "9").localeCompare(b.start ?? "9")
       : sort === "title"
         ? a.short.localeCompare(b.short)
         : (a.start ?? "9999").localeCompare(b.start ?? "9999") ||
-          b.priority - a.priority,
+          (b.priority ?? 0) - (a.priority ?? 0),
   );
   const groups: {
     key: string;
@@ -99,11 +99,18 @@ export function RoadmapList({
           },
         ]
       : group === "priority"
-        ? [5, 4, 3, 2, 1].map((p) => ({
-            key: String(p),
-            label: `Priority ${p}${p === 5 ? " · highest" : p === 1 ? " · lowest" : ""}`,
-            items: sorted.filter((i) => i.priority === p),
-          }))
+        ? [
+            ...[5, 4, 3, 2, 1].map((p) => ({
+              key: String(p),
+              label: `Priority ${p}${p === 5 ? " · highest" : p === 1 ? " · lowest" : ""}`,
+              items: sorted.filter((i) => i.priority === p),
+            })),
+            {
+              key: "none",
+              label: "No priority set",
+              items: sorted.filter((i) => i.priority === null),
+            },
+          ]
         : group === "team"
           ? Object.entries(
               sorted.reduce<Record<string, RoadmapItem[]>>((acc, i) => {
@@ -225,17 +232,19 @@ export function RoadmapList({
                             </button>
                             <div className="min-w-0">
                               <div className="flex min-w-0 items-center gap-2">
-                                <span
-                                  title={`Priority ${item.priority}`}
-                                  className={cn(
-                                    "shrink-0 rounded px-1 text-[10px] leading-4 font-semibold tabular",
-                                    item.priority >= 4
-                                      ? "bg-foreground text-background"
-                                      : "bg-muted text-muted-foreground",
-                                  )}
-                                >
-                                  P{item.priority}
-                                </span>
+                                {item.priority !== null && (
+                                  <span
+                                    title={`Priority ${item.priority}`}
+                                    className={cn(
+                                      "shrink-0 rounded px-1 text-[10px] leading-4 font-semibold tabular",
+                                      item.priority >= 4
+                                        ? "bg-foreground text-background"
+                                        : "bg-muted text-muted-foreground",
+                                    )}
+                                  >
+                                    P{item.priority}
+                                  </span>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => onOpen(item.row)}

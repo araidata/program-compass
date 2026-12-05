@@ -67,7 +67,7 @@ export const scalarColumns: Record<RecordKind, Column[]> = {
     optional("ownerId", "Accountable position ID"),
     select("investmentState", "Investment state", ["proposed", "approved"]),
     select("status", "Status", improvementStatuses),
-    c("priority", "Priority (1 lowest - 5 highest)", { type: "number" }),
+    number("priority", "Priority (1 lowest - 5 highest)"),
     optional("teamId", "Responsible team ID"),
     c("targetPeriod", "Desired period", {
       clear: "null",
