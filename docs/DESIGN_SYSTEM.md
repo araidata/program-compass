@@ -54,7 +54,7 @@ Inter Variable, bundled locally through `next/font/local`. Tabular numerals in t
 
 ## Shell and navigation
 
-- Sidebar groups (sentence case): Overview · Assessment · Strategy · Resources · Reporting, with How to use and Settings in the footer. All 14 routes and labels are unchanged.
+- Sidebar groups (sentence case): Overview · Assessment · Strategy · Resources · Reporting, with How to use and Settings in the footer. The 13 current routes use the shared shell; retired routes are listed in INFORMATION_ARCHITECTURE.
 - Top bar: breadcrumb (group / page), search trigger (Ctrl/⌘K), Scope segmented links, planning-cycle select with "Capture cycle" popover, theme menu.
 - Captured cycles show a slim read-only bar below the top bar with "Return to current assessment".
 - Command palette (`src/components/shell/command-palette.tsx`): navigation plus records from the read-only `GET /api/search` (capabilities, initiatives, technologies, people, positions, requirements; 8 per type). Selecting a record opens its existing deep link with pillar and cycle preserved.
@@ -66,7 +66,7 @@ Button (default, outline, secondary, ghost, destructive, link), Tooltip, Popover
 
 Workspace primitives:
 
-- `ui/table.tsx`: `DataTable` (bordered, horizontally scrollable wrapper with optional `caption`, `minWidth`, `tableClassName`), `Th`, `Td`, `Tr`, `RowHeader`, `EmptyRow`. Plain tables that cannot use the components (report tables, the workforce source model, the skills matrix) use the `.pc-table` class, which carries the same rules: hairline rows, 12 px sentence-case muted headers, row hover, tabular numerals.
+- `ui/table.tsx`: `DataTable` (bordered, horizontally scrollable wrapper with optional `caption`, `minWidth`, `tableClassName`), `Th`, `Td`, `Tr`, `RowHeader`, `EmptyRow`. Plain tables that cannot use the components (report tables, the skills matrix) use the `.pc-table` class, which carries the same rules: hairline rows, 12 px sentence-case muted headers, row hover, tabular numerals.
 - `ui/toolbar.tsx`: `Toolbar` (controls left, actions right), `ViewTabs`, `SearchField`, `FilterSelect`, `Count`. `ViewTabs` defaults to `mode="tabs"` (tablist, arrow keys). Use `mode="toggle"` (a group of `aria-pressed` buttons, every one tabbable) where a view switch must stay a set of buttons, for example where accessible names or tests depend on button roles.
 - `.pc-disclosure`: bordered `<details>` for secondary detail (sources, method notes, saved records).
 - `src/lib/presentation/labels.ts`: `humanize()` turns stored values into sentence-case labels ("in-progress" → "In progress", empty → "—"). `stateTone()` maps record states to Badge tones: positive (completed, active, approved, funded, filled…), accent (in progress), caution (open, pending, conditional, vacant, at risk, blocked, unfunded), muted (cancelled, retired, deferred…), neutral otherwise (planned and proposed are neutral, not warnings).
@@ -97,10 +97,8 @@ Native SVG with tokens and an accessible text label or values table:
 
 - Workspace pages open with the page header (title, scope, description, related links as header actions), a `MetricStrip` of the decision figures, then one `Toolbar` with the view switch, filters and actions, then the content.
 - Roadmap shows a true timeline (bars across five years, directional years shaded) alongside the list and gap-coverage views. Technology adds an alternatives comparison and an existing coverage/overlap matrix.
-- Framework Alignment keeps the `.framework-heading`, `.framework-requirements`, `.framework-section-row` and `.requirement-policy-text` hooks; full policy text is never clamped.
-- Workforce's source model and sensitivity analysis is a first-class view (`/workforce?view=source`), not a hidden disclosure.
 - Leadership reports restyle screen chrome only. The print layout (`.board-page`, executive board brief) is unchanged; report table cells break long tokens (source hashes) so no section scrolls horizontally at 1280 px.
 
 ## Phase status
 
-Phases 3 and 4 are complete: tokens, themes, shell, navigation, palette/search, and all 14 routes on the component system, with `.legacy-workspace` retired. Phase 5 (systematic QA at 1920/2560, axe scan, print/PDF re-inspection) remains.
+Phases 3 and 4 are complete: tokens, themes, shell, navigation, palette/search, and all current routes on the component system, with `.legacy-workspace` retired. Phase 5 (systematic QA at 1920/2560, axe scan, print/PDF re-inspection) remains.
