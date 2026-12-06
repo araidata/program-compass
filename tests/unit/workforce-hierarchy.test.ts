@@ -1,0 +1,200 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  positionInput,
+  workforceInput,
+  type WorkforceData,
+  type PositionView,
+} from "../../src/lib/domain/workforce";
+import {
+  organizationPositions,
+  placementError,
+  leaderEligible,
+  positionGroup,
+  organizationCosts,
+} from "../../src/lib/domain/workforce-hierarchy";
+
+const position = (
+  id: string,
+  patch: Partial<PositionView> = {},
+): PositionView => ({
+  id,
+  revision: "r",
+  title: id,
+  status: "filled",
+  pillarId: null,
+  teamId: null,
+  departmentId: null,
+  fte: 1,
+  annualCost: 100,
+  currency: "USD",
+  startYear: null,
+  justification: null,
+  ...patch,
+});
+const data: WorkforceData = {
+  departments: [
+    {
+      id: "it",
+      name: "Information Technology",
+      description: "",
+      leadPositionId: "cio",
+      revision: "r",
+    },
+  ],
+  pillars: [
+    { id: "security", key: "secops", name: "Security", departmentId: "it" },
+  ],
+  teams: [
+    {
+      id: "soc",
+      name: "SOC",
+      pillarId: "security",
+      description: "",
+      active: true,
+      responsibilityCount: 0,
+      revision: "r",
+    },
+  ],
+  positions: [
+    position("cio", { departmentId: "it" }),
+    position("head", { pillarId: "security" }),
+    position("analyst", { pillarId: "security", teamId: "soc" }),
+    position("external"),
+  ],
+  ownership: [],
+};
+test("department and pillar leadership are explicit workforce inputs", () => {
+  assert.equal(
+    positionInput.safeParse({
+      title: "CIO",
+      departmentId: "it",
+      pillarId: null,
+      status: "filled",
+      fte: 1,
+      annualCost: null,
+      currency: "USD",
+      startYear: null,
+      justification: null,
+    }).success,
+    true,
+  );
+  assert.equal(
+    workforceInput.safeParse({
+      kind: "department",
+      values: {
+        name: "Information Technology",
+        description: "",
+        leadPositionId: null,
+      },
+    }).success,
+    true,
+  );
+  assert.equal(
+    workforceInput.safeParse({
+      kind: "pillar",
+      values: { departmentId: "it", leadPositionId: "head" },
+      revision: "r",
+    }).success,
+    true,
+  );
+});
+
+test("department groups remain separate from each other and enterprise roles and preserve add context", () => {
+  const other = position("other-cio", { departmentId: "other" });
+  const workforce = {
+    ...data,
+    departments: [
+      ...data.departments!,
+      { id: "other", name: "Operations", description: "", revision: "r" },
+    ],
+  };
+  for (const by of ["pillar", "team"] as const) {
+    const it = positionGroup(workforce, data.positions[0], by);
+    const operations = positionGroup(workforce, other, by);
+    const enterprise = positionGroup(workforce, data.positions[3], by);
+    assert.notEqual(it.id, operations.id);
+    assert.notEqual(it.id, enterprise.id);
+    assert.equal(it.label, "Information Technology");
+    assert.deepEqual(it.context, {
+      departmentId: "it",
+      pillarId: null,
+      teamId: null,
+    });
+  }
+});
+
+test("organization costs never add unlike currencies together", () => {
+  const totals = organizationCosts(
+    [
+      position("usd", { annualCost: 100 }),
+      position("eur", { currency: "EUR", annualCost: 80 }),
+      position("unknown", { currency: "EUR", annualCost: null }),
+    ],
+    "2026-12-06",
+  );
+  assert.deepEqual(
+    totals.map((t) => ({
+      currency: t.currency,
+      authorized: t.costs.authorized,
+      unknown: t.costs.unknown.authorized,
+    })),
+    [
+      { currency: "EUR", authorized: 80, unknown: 1 },
+      { currency: "USD", authorized: 100, unknown: 0 },
+    ],
+  );
+});
+test("positions sit directly at one level and team ancestry stays consistent", () => {
+  for (const p of data.positions) assert.equal(placementError(data, p), null);
+  assert.match(
+    placementError(
+      data,
+      position("bad", { departmentId: "it", pillarId: "security" }),
+    )!,
+    /directly/,
+  );
+  assert.match(
+    placementError(data, position("bad", { pillarId: null, teamId: "soc" }))!,
+    /pillar/,
+  );
+  assert.match(
+    placementError(data, position("bad", { departmentId: "missing" }))!,
+    /Department/,
+  );
+});
+test("leaders must sit directly at their department or pillar and cannot be eliminated", () => {
+  assert.equal(leaderEligible(data.positions[0], "department", "it"), true);
+  assert.equal(leaderEligible(data.positions[1], "pillar", "security"), true);
+  assert.equal(leaderEligible(data.positions[2], "pillar", "security"), false);
+  assert.equal(leaderEligible(data.positions[1], "department", "it"), false);
+  assert.equal(
+    leaderEligible(
+      position("gone", { departmentId: "it", status: "eliminated" }),
+      "department",
+      "it",
+    ),
+    false,
+  );
+});
+test("department and pillar rollups count direct and descendant positions once", () => {
+  assert.deepEqual(
+    organizationPositions(data, "department", "it").map((p) => p.id),
+    ["cio", "head", "analyst"],
+  );
+  assert.deepEqual(
+    organizationPositions(data, "pillar", "security").map((p) => p.id),
+    ["head", "analyst"],
+  );
+  assert.deepEqual(
+    organizationPositions(data, "team", "soc").map((p) => p.id),
+    ["analyst"],
+  );
+  assert.equal(
+    organizationPositions(data, "department", "it").reduce(
+      (s, p) => s + p.annualCost!,
+      0,
+    ),
+    300,
+  );
+});

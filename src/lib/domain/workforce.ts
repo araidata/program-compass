@@ -9,6 +9,7 @@ export const positionInput = z
   .object({
     title: z.string().trim().min(1).max(150),
     jobGradeCode: z.string().min(1).max(20).nullable().optional(),
+    departmentId: id.nullable().optional(),
     pillarId: id.nullable(),
     status: z.enum(positionStatuses),
     // Status planning fields; none is required to save a position.
@@ -53,7 +54,31 @@ export const bauInput = z
     (v) => !v.startDate || !v.endDate || v.endDate >= v.startDate,
     "Operational period end precedes start",
   );
+export const departmentInput = z
+  .object({
+    name: z.string().trim().min(1).max(150),
+    description: z.string().trim().max(4000),
+    leadPositionId: id.nullable().optional(),
+  })
+  .strict();
+export const pillarOrganizationInput = z
+  .object({ departmentId: id.nullable(), leadPositionId: id.nullable() })
+  .strict();
 export const workforceInput = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("department"),
+      values: departmentInput,
+      revision: z.string().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("pillar"),
+      values: pillarOrganizationInput,
+      revision: z.string(),
+    })
+    .strict(),
   z
     .object({
       kind: z.literal("position"),
@@ -76,7 +101,13 @@ export const workforceInput = z.discriminatedUnion("kind", [
     })
     .strict(),
 ]);
-export const workforceKinds = ["position", "team", "bau"] as const;
+export const workforceKinds = [
+  "position",
+  "team",
+  "bau",
+  "department",
+  "pillar",
+] as const;
 export type WorkforceKind = (typeof workforceKinds)[number];
 export const cycleInput = z
   .object({
@@ -89,6 +120,10 @@ export type PositionView = z.infer<typeof positionInput> & {
   revision: string;
   /** Set when a migrated status still needs a planner's confirmation. */
   statusReview?: string | null;
+};
+export type DepartmentView = z.infer<typeof departmentInput> & {
+  id: string;
+  revision: string;
 };
 export type TeamView = z.infer<typeof teamInput> & {
   id: string;
@@ -132,7 +167,15 @@ export type WorkforceData = {
   teamEfforts?: TeamEffortView[];
   defaultProductiveHours?: number | null;
   configuration?: import("./workforce-configuration").WorkforceConfiguration;
-  pillars: { id: string; key: string; name: string }[];
+  departments?: DepartmentView[];
+  pillars: {
+    id: string;
+    key: string;
+    name: string;
+    departmentId?: string | null;
+    leadPositionId?: string | null;
+    revision?: string;
+  }[];
   ownership: {
     id: string;
     code: string;

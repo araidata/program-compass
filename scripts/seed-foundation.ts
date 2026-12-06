@@ -23,6 +23,10 @@ export async function seedFoundation(client: PrismaClient) {
         },
         update: {},
       });
+      const department = await tx.workforceDepartment.findUnique({
+        where: { id: "information-technology" },
+        select: { id: true },
+      });
       const definitions = [
         { key: "secops", name: "Security Operations", sortOrder: 0 },
         {
@@ -40,6 +44,7 @@ export async function seedFoundation(client: PrismaClient) {
         const pillar = await tx.pillar.create({
           data: {
             ...definition,
+            departmentId: department?.id ?? null,
             functions:
               definition.key === "sae"
                 ? {

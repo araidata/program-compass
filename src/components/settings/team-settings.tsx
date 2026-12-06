@@ -17,7 +17,10 @@ export type TeamRow = {
   positionCount: number;
 };
 type Pillar = { id: string; name: string };
-type Position = Pick<PositionView, "id" | "title" | "status" | "pillarId">;
+type Position = Pick<
+  PositionView,
+  "id" | "title" | "status" | "pillarId" | "teamId"
+>;
 type Values = Omit<TeamRow, "id" | "revision" | "positionCount">;
 
 async function send(url: string, method: string, body: unknown) {
@@ -302,6 +305,7 @@ function TeamEditRow({
       <Td>
         <TeamLeadSelect
           className="form-input w-full"
+          teamId={team?.id ?? "__new_team__"}
           value={values.leadPositionId}
           onChange={(leadPositionId) => set({ leadPositionId })}
           positions={positions}

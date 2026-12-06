@@ -413,6 +413,7 @@ export function TeamsView({
                     Team lead
                     <TeamLeadSelect
                       className="form-input mt-1"
+                      teamId={draft.value.id || "__new_team__"}
                       value={draft.value.leadPositionId}
                       positions={data.positions}
                       pillars={data.pillars}

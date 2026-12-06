@@ -12,6 +12,7 @@ export class ExchangeError extends Error {
 export const businessTables = [
   "Organization",
   "ApplicationSettings",
+  "WorkforceDepartment",
   "Pillar",
   "OrganizationalFunction",
   "PlanningMethodVersion",
@@ -546,7 +547,11 @@ export async function writeBundle(
         const row = { ...change.after };
         // Teams precede positions (which may belong to those same teams).
         // Defer lead references on both creates and updates until positions exist.
-        if (m.name === "OrganizationalFunction") {
+        if (
+          ["WorkforceDepartment", "Pillar", "OrganizationalFunction"].includes(
+            m.name,
+          )
+        ) {
           let hasDeferredLead = false;
           for (const field of ["leadPositionId"]) {
             if (row[field]) {

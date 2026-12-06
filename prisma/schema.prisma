@@ -94,7 +94,27 @@ model Organization {
   pillars   Pillar[]
 }
 
+// Workforce hierarchy, independent of financial department configuration.
+model WorkforceDepartment {
+  id             String     @id @default(uuid())
+  name           String     @unique
+  description    String     @default("")
+  leadPositionId String?
+  leadPosition   Position?  @relation("DepartmentLeadPosition", fields: [leadPositionId], references: [id], onDelete: SetNull)
+  positions      Position[] @relation("DepartmentPositions")
+  pillars        Pillar[]
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@index([leadPositionId])
+}
+
 model Pillar {
+  departmentId   String?
+  department     WorkforceDepartment? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  leadPositionId String?
+  leadPosition   Position?            @relation("PillarLeadPosition", fields: [leadPositionId], references: [id], onDelete: SetNull)
+
   id             String                   @id @default(uuid())
   key            String                   @unique
   name           String
@@ -290,6 +310,12 @@ model JobGrade {
 }
 
 model Position {
+  // Only direct department positions set departmentId; descendants inherit via pillar.
+  departmentId   String?
+  department     WorkforceDepartment?  @relation("DepartmentPositions", fields: [departmentId], references: [id], onDelete: Restrict)
+  ledDepartments WorkforceDepartment[] @relation("DepartmentLeadPosition")
+  ledPillars     Pillar[]              @relation("PillarLeadPosition")
+
   renewalCycles RenewalCycle[]
   jobGradeCode  String?
   jobGrade      JobGrade?      @relation(fields: [jobGradeCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
@@ -341,6 +367,7 @@ model Position {
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @updatedAt
 
+  @@index([departmentId])
   @@index([pillarId])
   @@index([teamId])
   @@index([status])
@@ -994,6 +1021,7 @@ model AnnualBudgetPlan {
   lines AnnualBudgetLine[]
   releases AnnualBudgetRelease[]
 }
+
 model AnnualBudgetAccount {
   id String @id
   code String @unique
@@ -1004,6 +1032,7 @@ model AnnualBudgetAccount {
   lines AnnualBudgetLine[] @relation("BudgetDefaultAccount")
   overrides AnnualBudgetLine[] @relation("BudgetOverrideAccount")
 }
+
 model AnnualBudgetLine {
   id String @id @default(uuid())
   planId String
@@ -1044,6 +1073,7 @@ model AnnualBudgetLine {
   updatedAt DateTime @updatedAt
   @@unique([planId, expenditureId, component])
 }
+
 model AnnualBudgetRelease {
   id String @id @default(uuid())
   planId String

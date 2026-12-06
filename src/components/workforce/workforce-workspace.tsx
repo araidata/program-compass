@@ -1,6 +1,8 @@
 "use client";
 import { CompensationToggle } from "@/components/compensation-visibility";
 import { PositionCompensation } from "./position-compensation";
+import { OrganizationView } from "./organization-view";
+import { positionDepartmentId } from "@/lib/domain/workforce-hierarchy";
 import { TeamsView } from "./teams-view";
 import {
   PositionsView,
@@ -68,11 +70,13 @@ export function WorkforceWorkspace({
   const router = useRouter();
   const scope = useScope();
   const view =
-    params.get("view") === "ownership"
-      ? "ownership"
-      : params.get("view") === "positions"
-        ? "positions"
-        : "teams";
+    params.get("view") === "organization"
+      ? "organization"
+      : params.get("view") === "ownership"
+        ? "ownership"
+        : params.get("view") === "positions"
+          ? "positions"
+          : "teams";
   const search = params.get("search") ?? "";
   const positionId = params.get("position") ?? "";
   const rollup = params.get("rollup") === "true";
@@ -167,7 +171,8 @@ export function WorkforceWorkspace({
         id: "",
         revision: "",
         title: "",
-        pillarId,
+        departmentId: context.departmentId ?? null,
+        pillarId: context.departmentId ? null : pillarId,
         status: "proposed",
         effectiveDate: null,
         anticipatedFillDate: null,
@@ -177,7 +182,7 @@ export function WorkforceWorkspace({
         currency: "USD",
         startYear: null,
         justification: null,
-        teamId,
+        teamId: context.departmentId ? null : teamId,
         productiveHours: null,
       },
     });
@@ -240,6 +245,7 @@ export function WorkforceWorkspace({
         [
           "ID",
           "Title",
+          "Department",
           "Pillar",
           "Team",
           "Position status",
@@ -262,6 +268,8 @@ export function WorkforceWorkspace({
         ...visiblePositions.map((p) => [
           p.id,
           p.title,
+          data.departments?.find((d) => d.id === positionDepartmentId(data, p))
+            ?.name,
           data.pillars.find((x) => x.id === p.pillarId)?.name,
           data.teams?.find((t) => t.id === p.teamId)?.name ?? "No team",
           statusLabel(p.status),
@@ -286,6 +294,7 @@ export function WorkforceWorkspace({
     n.toLocaleString("en-US", { maximumFractionDigits: 0 });
   const unknownNote = (n: number) => (n ? ` · ${n} without a cost` : "");
   const tab = view;
+  const isOrganization = view === "organization";
   const isTeams = view === "teams";
   const rowsShown = (view === "positions" ? visiblePositions : owned).length;
   return (
@@ -378,7 +387,7 @@ export function WorkforceWorkspace({
       <div className="space-y-3">
         <Toolbar
           actions={
-            isTeams ? null : (
+            isTeams || isOrganization ? null : (
               <>
                 <Button variant="outline" size="sm" onClick={exportView}>
                   <Download aria-hidden="true" />
@@ -412,6 +421,7 @@ export function WorkforceWorkspace({
             label="Workforce view"
             value={tab}
             options={[
+              { value: "organization", label: "Organization" },
               { value: "teams", label: "Teams and capacity" },
               { value: "positions", label: "Positions" },
               { value: "ownership", label: "Assigned capabilities" },
@@ -419,7 +429,7 @@ export function WorkforceWorkspace({
             onChange={(v) => filter("view", v)}
           />
         </Toolbar>
-        {!isTeams && (
+        {!isTeams && !isOrganization && (
           <Toolbar>
             <SearchField
               label="Search"
@@ -564,7 +574,20 @@ export function WorkforceWorkspace({
           ? ` · Position: ${data.positions.find((p) => p.id === positionId)?.title ?? "Unknown"} · ${rollup ? "Includes reports" : "Direct assignments"}`
           : ""}
       </p>
-      {isTeams ? (
+      {isOrganization ? (
+        <OrganizationView
+          data={data}
+          canEdit={canEdit}
+          scopeKey={scope?.id ?? null}
+          showCompensation={showCompensation}
+          onChanged={reload}
+          onAddPosition={(context) => add("position", context)}
+          onEditPosition={(p) => {
+            setError("");
+            setDraft({ kind: "position", value: { ...p } });
+          }}
+        />
+      ) : isTeams ? (
         <>
           <p role="status" className="text-dense text-positive">
             {saved}
@@ -702,6 +725,36 @@ export function WorkforceWorkspace({
                   onChange={(value) => setDraft({ ...draft, value })}
                 />
                 <label className="block">
+                  Department
+                  <select
+                    className="form-input mt-1"
+                    value={draft.value.departmentId ?? ""}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        value: {
+                          ...draft.value,
+                          departmentId: e.target.value || null,
+                          ...(e.target.value
+                            ? { pillarId: null, teamId: null }
+                            : {}),
+                        },
+                      })
+                    }
+                  >
+                    <option value="">Through pillar / unassigned</option>
+                    {(data.departments ?? []).map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="mt-1 block text-meta font-normal text-muted-foreground">
+                    Choose a department only for positions sitting directly at
+                    department level, such as the CIO.
+                  </span>
+                </label>
+                <label className="block">
                   Pillar
                   <select
                     className="form-input mt-1"
@@ -711,6 +764,7 @@ export function WorkforceWorkspace({
                         ...draft,
                         value: {
                           ...draft.value,
+                          departmentId: null,
                           pillarId: e.target.value || null,
                           teamId:
                             data.teams?.find((t) => t.id === draft.value.teamId)
@@ -722,7 +776,9 @@ export function WorkforceWorkspace({
                     }
                   >
                     <option value="">
-                      Enterprise leadership (cross-pillar)
+                      {draft.value.departmentId
+                        ? "Department level (no pillar)"
+                        : "Enterprise leadership (cross-pillar)"}
                     </option>
                     {data.pillars.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -744,6 +800,7 @@ export function WorkforceWorkspace({
                         value: {
                           ...draft.value,
                           teamId,
+                          departmentId: team ? null : draft.value.departmentId,
                           pillarId: team ? team.pillarId : draft.value.pillarId,
                         },
                       });

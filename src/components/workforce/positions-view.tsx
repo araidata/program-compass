@@ -6,10 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { RowActions } from "@/components/ui/row-actions";
 import { DataTable, EmptyRow, Td, Th, Tr } from "@/components/ui/table";
+import {
+  positionDepartmentId,
+  positionGroup,
+} from "@/lib/domain/workforce-hierarchy";
 import { positionStatusMeta, statusLabel } from "@/lib/domain/position-status";
 import type { WorkforceData, PositionView } from "@/lib/domain/workforce";
 
 export type PositionContext = {
+  departmentId?: string | null;
   pillarId?: string | null;
   teamId?: string | null;
 };
@@ -73,38 +78,15 @@ export function PositionsView({
     }
   >();
   for (const position of positions) {
-    const team = data.teams?.find((t) => t.id === position.teamId);
-    const pillar = data.pillars.find((p) => p.id === position.pillarId);
-    const id =
-      groupBy === "none"
-        ? "all"
-        : `${groupBy}:${(groupBy === "team" ? position.teamId : position.pillarId) ?? "unassigned"}`;
-    if (!groups.has(id))
-      groups.set(id, {
-        id,
-        label:
-          groupBy === "team"
-            ? (team?.name ?? "No team")
-            : (pillar?.name ?? "Enterprise leadership"),
-        pillar:
-          groupBy === "team" && team
-            ? (data.pillars.find((p) => p.id === team.pillarId)?.name ?? "")
-            : "",
-        context:
-          groupBy === "team"
-            ? {
-                teamId: team?.id ?? null,
-                ...(team ? { pillarId: team.pillarId } : {}),
-              }
-            : { pillarId: position.pillarId },
-        positions: [],
-      });
+    const group = positionGroup(data, position, groupBy);
+    const id = group.id;
+    if (!groups.has(id)) groups.set(id, { ...group, positions: [] });
     groups.get(id)!.positions.push(position);
   }
   const ordered = [...groups.values()].sort((a, b) =>
     a.label.localeCompare(b.label),
   );
-  const columns = (canEdit ? 7 : 6) + (showCompensation ? 2 : 0);
+  const columns = (canEdit ? 8 : 7) + (showCompensation ? 2 : 0);
   return (
     <div className="space-y-3">
       {groupBy !== "none" && ordered.length > 0 && (
@@ -129,6 +111,7 @@ export function PositionsView({
         <thead>
           <tr>
             <Th className="w-[34%]">Position</Th>
+            <Th>Department</Th>
             <Th>Pillar</Th>
             <Th>Team</Th>
             <Th>Status</Th>
@@ -253,8 +236,15 @@ export function PositionsView({
                     </ScopedLink>
                   </Td>
                   <Td className="text-muted-foreground">
+                    {data.departments?.find(
+                      (d) => d.id === positionDepartmentId(data, p),
+                    )?.name ?? "—"}
+                  </Td>
+                  <Td className="text-muted-foreground">
                     {data.pillars.find((x) => x.id === p.pillarId)?.name ??
-                      "Enterprise leadership"}
+                      (p.departmentId
+                        ? "Department level"
+                        : "Enterprise leadership")}
                   </Td>
                   <Td className="text-muted-foreground">
                     {data.teams?.find((t) => t.id === p.teamId)?.name ?? (

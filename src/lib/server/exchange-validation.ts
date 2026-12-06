@@ -16,6 +16,8 @@ import {
   positionInput,
   positionAnnualCost,
   reportingCycle,
+  departmentInput,
+  pillarOrganizationInput,
   bauInput,
 } from "@/lib/domain/workforce";
 import {
@@ -36,6 +38,10 @@ import {
 } from "@/lib/domain/context";
 import { methodValuesSchema } from "@/lib/domain/methods";
 import { ExchangeError, type RelationalBundle } from "./exchange-core";
+import {
+  placementError,
+  leaderEligible,
+} from "@/lib/domain/workforce-hierarchy";
 const strip = (row: Record<string, unknown>, keys: string[]) =>
   Object.fromEntries(Object.entries(row).filter(([k]) => !keys.includes(k)));
 /** Called inside the rollback preview and again inside the final atomic apply. */
@@ -47,7 +53,32 @@ export async function validateRestoredData(
   if (!workforce) throw new ExchangeError(409, "Workforce schema unavailable");
   for (const grade of workforce.jobGrades ?? [])
     jobGradeInput.parse(strip(grade, ["revision", "positionCount"]));
+  for (const department of workforce.departments ?? []) {
+    departmentInput.parse(strip(department, ["id", "revision"]));
+  }
+  for (const pillar of workforce.pillars) {
+    pillarOrganizationInput.parse({
+      departmentId: pillar.departmentId ?? null,
+      leadPositionId: pillar.leadPositionId ?? null,
+    });
+  }
+  for (const [level, nodes] of [
+    ["department", workforce.departments ?? []],
+    ["pillar", workforce.pillars],
+  ] as const) {
+    for (const node of nodes)
+      if (node.leadPositionId) {
+        const p = workforce.positions.find((p) => p.id === node.leadPositionId);
+        if (!p || !leaderEligible(p, level, node.id))
+          throw new ExchangeError(
+            400,
+            "Leader must be assigned directly at its organizational level",
+          );
+      }
+  }
   for (const p of workforce.positions) {
+    const invalidPlacement = placementError(workforce, p);
+    if (invalidPlacement) throw new ExchangeError(400, invalidPlacement);
     if (p.jobGradeCode) {
       const grade = workforce.jobGrades?.find((g) => g.code === p.jobGradeCode);
       if (

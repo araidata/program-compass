@@ -1,4 +1,8 @@
 import "server-only";
+import {
+  leaderEligible,
+  placementError,
+} from "@/lib/domain/workforce-hierarchy";
 import { positionCompensation } from "@/lib/domain/compensation";
 import {
   productiveHours,
@@ -26,6 +30,7 @@ export async function loadWorkforce(
   try {
     const [
       positions,
+      departments,
       jobGrades,
       pillars,
       capabilities,
@@ -37,6 +42,7 @@ export async function loadWorkforce(
       client.position.findMany({
         orderBy: [{ title: "asc" }, { id: "asc" }],
       }),
+      client.workforceDepartment.findMany({ orderBy: { name: "asc" } }),
       client.jobGrade.findMany({
         orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
         include: { _count: { select: { positions: true } } },
@@ -76,6 +82,13 @@ export async function loadWorkforce(
       : null;
     const assessed = config ? productiveHours(config.capacity) : null;
     return {
+      departments: departments.map((d) => ({
+        id: d.id,
+        name: d.name,
+        description: d.description,
+        leadPositionId: d.leadPositionId,
+        revision: d.updatedAt.toISOString(),
+      })),
       jobGrades: jobGrades.map((g) => ({
         code: g.code,
         annualSalary: Number(g.annualSalary),
@@ -150,6 +163,7 @@ export async function loadWorkforce(
       positions: positions.map((p) => ({
         id: p.id,
         title: p.title,
+        departmentId: p.departmentId,
         pillarId: p.pillarId,
         status: p.status,
         statusReview: p.statusReview,
@@ -171,7 +185,16 @@ export async function loadWorkforce(
           p.productiveHours === null ? null : Number(p.productiveHours),
         revision: p.updatedAt.toISOString(),
       })),
-      pillars: pillars.map(({ id, key, name }) => ({ id, key, name })),
+      pillars: pillars.map(
+        ({ id, key, name, departmentId, leadPositionId, updatedAt }) => ({
+          id,
+          key,
+          name,
+          departmentId,
+          leadPositionId,
+          revision: updatedAt.toISOString(),
+        }),
+      ),
       ownership: capabilities.map((c) => ({
         id: c.id,
         code: c.code,
@@ -201,7 +224,54 @@ export async function saveWorkforce(
     if (before && input.revision !== before.updatedAt.toISOString())
       throw new HttpError(409, "This record changed. Reload before saving.");
     let record: { id: string };
-    if (input.kind === "team") {
+    if (input.kind === "department" || input.kind === "pillar") {
+      const level = input.kind;
+      if (level === "pillar" && !id)
+        throw new HttpError(400, "Edit an existing pillar");
+      const values = input.values;
+      if (
+        input.kind === "pillar" &&
+        input.values.departmentId &&
+        !(await tx.workforceDepartment.findUnique({
+          where: { id: input.values.departmentId },
+        }))
+      )
+        throw new HttpError(400, "Department not found");
+      if (values.leadPositionId) {
+        const lead = await tx.position.findUnique({
+          where: { id: values.leadPositionId },
+        });
+        if (!id || !lead || !leaderEligible(lead, level, id))
+          throw new HttpError(
+            400,
+            "The leader must be a non-eliminated position assigned directly at this level",
+          );
+      }
+      if (input.kind === "department") {
+        const clash = await tx.workforceDepartment.findFirst({
+          where: {
+            name: input.values.name,
+            ...(id ? { id: { not: id } } : {}),
+          },
+        });
+        if (clash)
+          throw new HttpError(
+            400,
+            "A department with this name already exists",
+          );
+        record = id
+          ? await tx.workforceDepartment.update({
+              where: { id },
+              data: input.values,
+            })
+          : await tx.workforceDepartment.create({ data: input.values });
+      } else {
+        record = await tx.pillar.update({
+          where: { id: id! },
+          data: input.values,
+        });
+      }
+    } else if (input.kind === "team") {
       const values = input.values;
       if (!(await tx.pillar.findUnique({ where: { id: values.pillarId } })))
         throw new HttpError(400, "Pillar not found");
@@ -212,6 +282,23 @@ export async function saveWorkforce(
         }))
       )
         throw new HttpError(400, "Team lead position not found");
+      if (values.leadPositionId) {
+        const existing = id
+          ? await tx.organizationalFunction.findUnique({ where: { id } })
+          : null;
+        const lead = await tx.position.findUniqueOrThrow({
+          where: { id: values.leadPositionId },
+        });
+        // Preserve preexisting cross-team leader links; new selections sit in their team.
+        if (
+          existing?.leadPositionId !== values.leadPositionId &&
+          (!id || !leaderEligible(lead, "team", id))
+        )
+          throw new HttpError(
+            400,
+            "Assign the leader position to this team first",
+          );
+      }
       const clash = await tx.organizationalFunction.findFirst({
         where: {
           pillarId: values.pillarId,
@@ -349,7 +436,46 @@ export async function saveWorkforce(
           );
         values.pillarId ??= team.pillarId;
       }
+      // Department membership is direct; teams retain their pillar ancestry.
+      if (values.departmentId === undefined)
+        values.departmentId = oldPosition?.departmentId ?? null;
+      const [departments, pillars, teams] = await Promise.all([
+        tx.workforceDepartment.findMany(),
+        tx.pillar.findMany(),
+        tx.organizationalFunction.findMany(),
+      ]);
+      const hierarchy = { departments, pillars, teams };
+      const invalidPlacement = placementError(hierarchy, values);
+      if (invalidPlacement) throw new HttpError(400, invalidPlacement);
       if (id) {
+        for (const [level, nodes] of [
+          ["department", hierarchy.departments],
+          ["pillar", hierarchy.pillars],
+        ] as const) {
+          if (
+            nodes.some(
+              (n) =>
+                n.leadPositionId === id && !leaderEligible(values, level, n.id),
+            )
+          )
+            throw new HttpError(
+              409,
+              "Reassign or clear this position's leadership before moving or eliminating it",
+            );
+        }
+        if (
+          oldPosition &&
+          hierarchy.teams.some(
+            (t) =>
+              t.leadPositionId === id &&
+              leaderEligible(oldPosition, "team", t.id) &&
+              !leaderEligible(values, "team", t.id),
+          )
+        )
+          throw new HttpError(
+            409,
+            "Reassign or clear this position's team leadership before moving or eliminating it",
+          );
         const assignments = await tx.capacityAssignment.findMany({
           where: { positionId: id },
         });
@@ -395,6 +521,8 @@ export async function saveWorkforce(
   });
 }
 const entityType: Record<WorkforceKind, string> = {
+  department: "WorkforceDepartment",
+  pillar: "Pillar",
   position: "Position",
   team: "OrganizationalFunction",
   bau: "BauWork",
@@ -404,6 +532,9 @@ async function findRecord(
   kind: WorkforceKind,
   id: string,
 ): Promise<{ updatedAt: Date; name?: string; title?: string } | null> {
+  if (kind === "department")
+    return tx.workforceDepartment.findUnique({ where: { id } });
+  if (kind === "pillar") return tx.pillar.findUnique({ where: { id } });
   if (kind === "position") return tx.position.findUnique({ where: { id } });
   if (kind === "team")
     return tx.organizationalFunction.findUnique({ where: { id } });
@@ -425,7 +556,23 @@ export async function deleteWorkforce(
     if (revision && revision !== before.updatedAt.toISOString())
       throw new HttpError(409, "This record changed. Reload before deleting.");
     const blockers: string[] = [];
-    if (kind === "bau") {
+    if (kind === "pillar")
+      throw new HttpError(
+        400,
+        "Pillars are reference data and cannot be deleted here",
+      );
+    if (kind === "department") {
+      const pillars = await tx.pillar.count({ where: { departmentId: id } });
+      const positions = await tx.position.count({
+        where: { departmentId: id },
+      });
+      if (pillars || positions)
+        throw new HttpError(
+          409,
+          "Move this department's pillars and positions before deleting it",
+        );
+      await tx.workforceDepartment.delete({ where: { id } });
+    } else if (kind === "bau") {
       await tx.bauWork.delete({ where: { id } });
     } else if (kind === "team") {
       const [positions, responsibilities, capabilities, efforts] =
@@ -453,6 +600,16 @@ export async function deleteWorkforce(
         );
       await tx.organizationalFunction.delete({ where: { id } });
     } else {
+      const departmentLeads = await tx.workforceDepartment.count({
+        where: { leadPositionId: id },
+      });
+      const pillarLeads = await tx.pillar.count({
+        where: { leadPositionId: id },
+      });
+      if (departmentLeads || pillarLeads)
+        blockers.push(
+          "organizational leadership; clear or reassign the leader first",
+        );
       const renewalOwners = await tx.renewalCycle.count({
         where: { ownerId: id },
       });

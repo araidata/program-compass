@@ -2,7 +2,10 @@
 import type { PositionView } from "@/lib/domain/workforce";
 import { statusLabel } from "@/lib/domain/position-status";
 
-type LeadPosition = Pick<PositionView, "id" | "title" | "status" | "pillarId">;
+type LeadPosition = Pick<
+  PositionView,
+  "id" | "title" | "status" | "pillarId" | "teamId"
+>;
 
 export function leadPositionLabel(
   position: LeadPosition,
@@ -17,10 +20,12 @@ export function TeamLeadSelect({
   onChange,
   positions,
   pillars,
+  teamId,
   ...props
 }: {
   value: string | null | undefined;
   onChange: (id: string | null) => void;
+  teamId?: string;
   positions: LeadPosition[];
   pillars: { id: string; name: string }[];
   className?: string;
@@ -34,7 +39,11 @@ export function TeamLeadSelect({
     >
       <option value="">No lead</option>
       {positions
-        .filter((p) => p.status !== "eliminated" || p.id === value)
+        .filter(
+          (p) =>
+            p.id === value ||
+            (p.status !== "eliminated" && (!teamId || p.teamId === teamId)),
+        )
         .map((p) => (
           <option key={p.id} value={p.id}>
             {leadPositionLabel(p, pillars)}
