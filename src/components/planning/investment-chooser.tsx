@@ -12,12 +12,7 @@ import {
   Th,
   Tr,
 } from "@/components/ui/table";
-import {
-  FilterSelect,
-  SearchField,
-  Toolbar,
-  ViewTabs,
-} from "@/components/ui/toolbar";
+import { FilterSelect, SearchField, Toolbar } from "@/components/ui/toolbar";
 import { ScopedLink } from "@/components/scoped-link";
 import {
   costLines,
@@ -26,6 +21,7 @@ import {
   type Scenario,
 } from "@/lib/domain/finance";
 import { improvementLabor } from "@/lib/domain/improvements";
+import type { PlanRequirement } from "@/lib/domain/plan-requirements";
 import type { PlanningData } from "@/lib/domain/planning";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import { formatMoney } from "@/lib/domain/report-presentation";
@@ -34,7 +30,6 @@ import { humanize } from "@/lib/presentation/labels";
 export type InvestmentResource = {
   id: string;
   key: string;
-  kind: string;
   title: string;
   detail: string;
   drivers: string | null;
@@ -46,139 +41,161 @@ export type InvestmentMember = {
   deferral: string;
 };
 
-const categories = [
-  { value: "initiativeId", label: "Improvements", href: "/roadmap" },
-  { value: "technologyId", label: "Technology", href: "/technology" },
-  { value: "positionId", label: "Staff", href: "/workforce" },
-] as const;
-
+/**
+ * Improvements are the only decision. Each improvement brings the technology, new
+ * positions and prerequisite work it records; commitments are counted automatically.
+ */
 export function InvestmentChooser({
   resources,
   members,
+  requirements,
   onChange,
   onMany,
   data,
   planning,
   workforce,
   scenario,
-  showCompensation,
   readOnly = false,
 }: {
   resources: InvestmentResource[];
   members: Record<string, InvestmentMember>;
+  requirements: PlanRequirement[];
   onChange: (key: string, patch: Partial<InvestmentMember>) => void;
   onMany?: (keys: string[], patch: Partial<InvestmentMember>) => void;
   data: FinanceData;
   planning: PlanningData;
   workforce: WorkforceData;
   scenario: Scenario;
-  showCompensation: boolean;
   readOnly?: boolean;
 }) {
-  const [category, setCategory] = useState<string>("initiativeId");
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState("");
   const [status, setStatus] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
-  // Keep source estimates visible when the plan uses a single reported baseline.
   const lines = costLines(data, planning, workforce, {
     ...scenario,
     baselineAnnualCost: null,
   });
-  const baseline = (key: string) =>
-    lines.some((l) => resourceIdentity(l) === key && l.baseline);
-  const included = (key: string) => members[key]?.included ?? baseline(key);
-  const active = categories.find((c) => c.value === category)!;
+  const prerequisite = (id: string) =>
+    requirements.find((r) => r.kind === "improvement" && r.id === id);
+  const chosen = (key: string) => members[key]?.included ?? false;
+  const included = (r: InvestmentResource) =>
+    chosen(r.key) || !!prerequisite(r.id);
   const matches = resources.filter(
     (r) =>
-      r.kind === category &&
       (!status || r.detail === status) &&
       `${r.title} ${r.detail} ${r.drivers ?? ""}`
         .toLowerCase()
         .includes(query.toLowerCase()) &&
-      (!selection || included(r.key) === (selection === "included")),
+      (!selection || included(r) === (selection === "included")),
   );
-  const selectedCount = resources.filter((r) => included(r.key)).length;
+  const counted = requirements.filter((r) => r.kind !== "improvement");
+  const rowFor = (id: string) => planning.rows.find((p) => p.id === id);
+  const positionFor = (id: string) =>
+    workforce.positions.find((p) => p.id === id);
+  const counts = (id: string) => counted.some((r) => r.id === id);
+
+  /** What an improvement brings with it, in plain words. */
+  function needs(id: string) {
+    const v = rowFor(id)?.values ?? {};
+    const list = (key: string) =>
+      Array.isArray(v[key]) ? (v[key] as string[]) : [];
+    const labor = (rowFor(id)?.teamEfforts ?? []).flatMap((e) =>
+      e.positionId ? [e.positionId] : [],
+    );
+    const items: string[] = [];
+    for (const tid of list("technologyIds")) {
+      const t = rowFor(tid);
+      if (!t) continue;
+      const name = String(t.values.title);
+      items.push(
+        t.values.state === "existing"
+          ? `Uses ${name}`
+          : t.values.state === "retired"
+            ? `${name} is retired`
+            : counts(tid)
+              ? `Adds ${name}`
+              : `Adds ${name} or an alternative`,
+      );
+    }
+    for (const pid of new Set([...list("positionIds"), ...labor])) {
+      const p = positionFor(pid);
+      if (!p) continue;
+      items.push(
+        p.status === "filled"
+          ? `${p.title} (current staff)`
+          : p.status === "vacant" || p.status === "approved_future"
+            ? `${p.title} (${p.anticipatedFillDate ? `fill ${p.anticipatedFillDate}` : "vacant, no fill date"})`
+            : `New position: ${p.title}`,
+      );
+    }
+    for (const did of list("dependencyIds")) {
+      const d = rowFor(did);
+      if (d && d.values.status !== "completed")
+        items.push(`After ${String(d.values.title)}`);
+    }
+    return items;
+  }
+
+  const selectedCount = resources.filter(included).length;
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-6 border-b border-hairline pb-4">
         <div className="max-w-3xl space-y-1">
-          <h3 className="text-section font-semibold">
-            Build your investment mix
-          </h3>
+          <h3 className="text-section font-semibold">Choose improvements</h3>
           <p className="text-dense text-muted-foreground">
-            Choose work, technology and positions separately. Linked resources
-            are shown in Details; selecting an improvement does not include them
-            automatically.
-          </p>
-          <p className="text-meta text-muted-foreground">
-            Hours inform capacity, not salary costs. Keep separately budgeted
-            technology and staff out of improvement cost estimates.
+            Current staff, existing technology and renewals are counted
+            automatically. Each improvement brings the technology, new positions
+            and prerequisite work recorded on it.
           </p>
         </div>
         <div className="shrink-0 text-right">
           <strong className="text-metric tabular">{selectedCount}</strong>
           <p className="text-meta text-muted-foreground">
-            included across all tabs
+            of {resources.length} in this plan
           </p>
         </div>
       </div>
-      <ViewTabs
-        label="Investment categories"
-        value={category}
-        onChange={(value) => {
-          setCategory(value);
-          setStatus("");
-        }}
-        options={categories.map((c) => ({
-          value: c.value,
-          label: `${c.label} (${resources.filter((r) => r.kind === c.value && included(r.key)).length}/${resources.filter((r) => r.kind === c.value).length})`,
-        }))}
-      />
       <Toolbar
         actions={
           <ScopedLink
-            href={active.href}
+            href="/roadmap"
             className="text-dense text-link underline"
           >
-            Manage {active.label.toLowerCase()}
+            Manage improvements
           </ScopedLink>
         }
       >
         <SearchField
-          label="Search investments"
+          label="Search improvements"
           value={query}
           onChange={setQuery}
           className="w-52"
         />
         <FilterSelect
-          label="Investment selection"
+          label="Improvement selection"
           value={selection}
           onChange={setSelection}
         >
-          <option value="">All items</option>
-          <option value="included">Included</option>
-          <option value="excluded">Excluded</option>
+          <option value="">All improvements</option>
+          <option value="included">In this plan</option>
+          <option value="excluded">Not in this plan</option>
         </FilterSelect>
-        <span className="text-meta text-muted-foreground">
-          {matches.length} items
-        </span>
         <FilterSelect
-          label="Investment status"
+          label="Improvement status"
           value={status}
           onChange={setStatus}
         >
           <option value="">All statuses</option>
-          {[
-            ...new Set(
-              resources.filter((r) => r.kind === category).map((r) => r.detail),
-            ),
-          ].map((s) => (
+          {[...new Set(resources.map((r) => r.detail))].map((s) => (
             <option key={s} value={s}>
               {humanize(s)}
             </option>
           ))}
         </FilterSelect>
+        <span className="text-meta text-muted-foreground">
+          {matches.length} items
+        </span>
         {onMany && (
           <>
             <Button
@@ -191,7 +208,7 @@ export function InvestmentChooser({
                 )
               }
             >
-              Include all matching
+              Add all matching
             </Button>
             <Button
               variant="outline"
@@ -203,419 +220,313 @@ export function InvestmentChooser({
                 )
               }
             >
-              Exclude all matching
+              Remove all matching
             </Button>
           </>
         )}
       </Toolbar>
-      <div role="tabpanel" aria-label={active.label}>
-        <DataTable
-          caption={`${active.label} investments`}
-          minWidth={640}
-          tableClassName="table-fixed"
-          className="max-h-[56vh] overflow-auto overscroll-contain [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10"
-        >
-          <thead>
-            <tr>
-              <Th className="w-12">
-                <span className="sr-only">Include</span>
-              </Th>
-              <Th className="w-[32%]">
-                {active.label === "Staff" ? "Position" : "Investment"}
-              </Th>
-              <Th className="w-[25%]">Cost inputs</Th>
-              <Th>
-                {" "}
-                {category === "positionId"
-                  ? "Position capacity"
-                  : "Delivery effort"}
-              </Th>
-              <Th className="w-24">
-                <span className="sr-only">Details</span>
-              </Th>
-            </tr>
-          </thead>
-          <tbody>
-            {!matches.length && (
-              <EmptyRow
-                colSpan={5}
-                title="No matching investments"
-                description="Change the search or selection filter, or add an item using the Manage link."
-              />
-            )}
-            {matches.map((r) => {
-              const row = planning.rows.find((p) => p.id === r.id);
-              const position = workforce.positions.find((p) => p.id === r.id);
-              const costs = lines.filter((l) => resourceIdentity(l) === r.key);
-              const isBaseline = baseline(r.key);
-              const labor =
-                row?.kind === "initiative"
-                  ? improvementLabor({
-                      teamId:
-                        typeof row.values.teamId === "string"
-                          ? row.values.teamId
-                          : null,
-                      effortHours:
-                        typeof row.values.effortHours === "number"
-                          ? row.values.effortHours
-                          : null,
-                      teamEfforts: row.teamEfforts,
-                    })
-                  : null;
-              const isOpen = expanded === r.key;
-              const productiveHours =
-                position?.productiveHours ?? workforce.defaultProductiveHours;
-              const team = workforce.teams?.find(
-                (t) => t.id === (position?.teamId ?? row?.values.teamId),
-              );
-              const linkedIds =
-                row?.kind === "initiative"
-                  ? [
-                      ...(Array.isArray(row.values.technologyIds)
-                        ? (row.values.technologyIds as string[])
-                        : []),
-                      ...(Array.isArray(row.values.positionIds)
-                        ? (row.values.positionIds as string[])
-                        : []),
-                      ...(Array.isArray(row.values.dependencyIds)
-                        ? (row.values.dependencyIds as string[])
-                        : []),
-                      ...(row.teamEfforts ?? []).flatMap((e) =>
-                        e.positionId ? [e.positionId] : [],
-                      ),
-                    ]
-                  : [];
-              const linked = resources.filter((resource) =>
-                linkedIds.includes(resource.id),
-              );
-              return (
-                <Fragment key={r.key}>
-                  <Tr selected={included(r.key)}>
-                    <Td className="align-middle">
-                      <input
-                        type="checkbox"
-                        disabled={readOnly}
-                        className="size-4 accent-primary"
-                        aria-label={`Include ${r.title}`}
-                        checked={included(r.key)}
-                        onChange={(e) =>
-                          onChange(r.key, { included: e.target.checked })
-                        }
-                      />
-                    </Td>
-                    <RowHeader>
-                      <p className="font-medium break-words">{r.title}</p>
+      <DataTable
+        caption="Improvements"
+        minWidth={640}
+        tableClassName="table-fixed"
+        className="max-h-[56vh] overflow-auto overscroll-contain [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10"
+      >
+        <thead>
+          <tr>
+            <Th className="w-12">
+              <span className="sr-only">In this plan</span>
+            </Th>
+            <Th className="w-[40%]">Improvement and what it needs</Th>
+            <Th className="w-[22%]">Own costs</Th>
+            <Th>Delivery effort</Th>
+            <Th className="w-24">
+              <span className="sr-only">Details</span>
+            </Th>
+          </tr>
+        </thead>
+        <tbody>
+          {!matches.length && (
+            <EmptyRow
+              colSpan={5}
+              title="No matching improvements"
+              description="Change the search or filters, or add an improvement on the Roadmap."
+            />
+          )}
+          {matches.map((r) => {
+            const row = rowFor(r.id);
+            const costs = lines.filter((l) => resourceIdentity(l) === r.key);
+            const labor = row
+              ? improvementLabor({
+                  teamId:
+                    typeof row.values.teamId === "string"
+                      ? row.values.teamId
+                      : null,
+                  effortHours:
+                    typeof row.values.effortHours === "number"
+                      ? row.values.effortHours
+                      : null,
+                  teamEfforts: row.teamEfforts,
+                })
+              : null;
+            const team = workforce.teams?.find(
+              (t) => t.id === row?.values.teamId,
+            );
+            const prereq = prerequisite(r.id);
+            const isOpen = expanded === r.key;
+            const brings = needs(r.id);
+            return (
+              <Fragment key={r.key}>
+                <Tr selected={included(r)}>
+                  <Td className="align-middle">
+                    <input
+                      type="checkbox"
+                      disabled={readOnly || !!prereq}
+                      className="size-4 accent-primary"
+                      aria-label={`Include ${r.title}`}
+                      checked={included(r)}
+                      onChange={(e) =>
+                        onChange(r.key, { included: e.target.checked })
+                      }
+                    />
+                  </Td>
+                  <RowHeader>
+                    <p className="font-medium break-words">{r.title}</p>
+                    <p className="mt-1 text-meta text-muted-foreground">
+                      {humanize(r.detail.split(" · ")[0])}
+                      {r.detail.includes(" · ")
+                        ? ` · ${humanize(r.detail.split(" · ")[1])}`
+                        : ""}
+                      {r.drivers ? ` · ${r.drivers}` : ""}
+                    </p>
+                    {prereq && (
                       <p className="mt-1 text-meta text-muted-foreground">
-                        {humanize(r.detail.split(" · ")[0])}
-                        {!position && r.detail.includes(" · ")
-                          ? ` · ${humanize(r.detail.split(" · ")[1])}`
-                          : ""}
+                        Included as a prerequisite of{" "}
+                        {prereq.requiredBy.join(", ")}
                       </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-2">
-                        {isBaseline && <Badge tone="muted">Baseline</Badge>}
-                        {r.drivers && !position && (
-                          <span className="text-meta text-muted-foreground">
-                            {r.drivers}
-                          </span>
-                        )}
+                    )}
+                    {brings.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {brings.map((b) => (
+                          <Badge key={b} tone="muted">
+                            {b}
+                          </Badge>
+                        ))}
                       </div>
-                    </RowHeader>
-                    <Td>
-                      {position && !showCompensation ? (
-                        <span className="text-meta text-muted-foreground">
-                          Compensation hidden
-                        </span>
-                      ) : costs.length ? (
-                        <ul className="space-y-1 text-meta">
-                          {costs.map((c) => (
-                            <li key={c.identity}>
-                              <strong className="font-medium">
-                                {c.amount == null
-                                  ? "Unknown"
-                                  : formatMoney(c.amount, c.currency)}
-                              </strong>{" "}
-                              <span className="text-muted-foreground">
-                                {c.saving ? "saving · " : ""}
-                                {c.category === "salary"
-                                  ? "Fully burdened"
-                                  : humanize(c.category)}{" "}
-                                ·{" "}
-                                {c.frequency === "once" ? "one-time" : "annual"}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
+                    )}
+                  </RowHeader>
+                  <Td>
+                    {costs.length ? (
+                      <ul className="space-y-1 text-meta">
+                        {costs.map((c) => (
+                          <li key={c.identity}>
+                            <strong className="font-medium">
+                              {c.amount == null
+                                ? "Unknown"
+                                : formatMoney(c.amount, c.currency)}
+                            </strong>{" "}
+                            <span className="text-muted-foreground">
+                              {humanize(c.category)} ·{" "}
+                              {c.frequency === "once" ? "one-time" : "annual"}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <span className="text-meta text-muted-foreground">
+                        No own costs
+                      </span>
+                    )}
+                  </Td>
+                  <Td className="text-meta">
+                    {labor && (
+                      <>
+                        <strong className="font-medium">
+                          {labor.totalHours == null
+                            ? "Hours unknown"
+                            : `${labor.totalHours.toLocaleString()} h`}
+                        </strong>
+                        <p className="mt-1 text-muted-foreground">
+                          {labor.basis === "breakdown"
+                            ? `${labor.lines.length} labor ${labor.lines.length === 1 ? "line" : "lines"}`
+                            : (team?.name ?? "Team not assigned")}
+                        </p>
+                        <p className="text-muted-foreground">
+                          {row?.values.targetPeriod
+                            ? `Target ${row.values.targetPeriod}`
+                            : "Target period not set"}
+                        </p>
+                      </>
+                    )}
+                  </Td>
+                  <Td>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-expanded={isOpen}
+                      aria-controls={isOpen ? `investment-${r.id}` : undefined}
+                      aria-label={`Details for ${r.title}`}
+                      onClick={() => setExpanded(isOpen ? null : r.key)}
+                    >
+                      {isOpen ? (
+                        <ChevronDown className="size-3.5" />
                       ) : (
-                        <span className="text-meta text-muted-foreground">
-                          No active cost lines
-                        </span>
+                        <ChevronRight className="size-3.5" />
                       )}
-                    </Td>
-                    <Td className="text-meta">
-                      {position ? (
-                        <>
-                          <strong className="font-medium">
-                            {position.fte} FTE
-                          </strong>
-                          <p className="mt-1 text-muted-foreground">
-                            {productiveHours == null
-                              ? "Productive hours unknown"
-                              : `${(productiveHours * position.fte).toLocaleString()} productive h/year`}
+                      Details
+                    </Button>
+                  </Td>
+                </Tr>
+                {isOpen && (
+                  <tr id={`investment-${r.id}`}>
+                    <td
+                      colSpan={5}
+                      className="border-b border-hairline bg-muted/40 px-5 py-4"
+                    >
+                      <div className="grid grid-cols-2 gap-6 text-dense">
+                        <div className="space-y-3">
+                          <h4 className="font-medium">Scope and timing</h4>
+                          <p className="whitespace-pre-wrap text-muted-foreground">
+                            {String(
+                              row?.values.description ||
+                                "No description entered.",
+                            )}
                           </p>
-                          <p className="text-muted-foreground">
-                            {team?.name ?? "No team"}
-                          </p>
-                          {position.status !== "filled" && (
-                            <p className="mt-1 text-muted-foreground">
-                              No staffed capacity
-                            </p>
-                          )}
-                        </>
-                      ) : labor ? (
-                        <>
-                          <strong className="font-medium">
-                            {labor.totalHours == null
-                              ? "Hours unknown"
-                              : `${labor.totalHours.toLocaleString()} h`}
-                          </strong>
-                          <p className="mt-1 text-muted-foreground">
-                            {labor.basis === "breakdown"
-                              ? `${labor.lines.length} labor ${labor.lines.length === 1 ? "line" : "lines"}`
-                              : (team?.name ?? "Team not assigned")}
-                          </p>
-                          <p className="text-muted-foreground">
-                            {row?.values.targetPeriod
-                              ? `Desired ${row.values.targetPeriod}`
-                              : "Desired period not set"}
-                          </p>
-                        </>
-                      ) : (
-                        <span className="text-muted-foreground">
-                          Effort recorded on linked improvements
-                        </span>
-                      )}
-                    </Td>
-                    <Td>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-expanded={isOpen}
-                        aria-controls={
-                          isOpen ? `investment-${r.id}` : undefined
-                        }
-                        aria-label={`Details for ${r.title}`}
-                        onClick={() => setExpanded(isOpen ? null : r.key)}
-                      >
-                        {isOpen ? (
-                          <ChevronDown className="size-3.5" />
-                        ) : (
-                          <ChevronRight className="size-3.5" />
-                        )}
-                        Details
-                      </Button>
-                    </Td>
-                  </Tr>
-                  {isOpen && (
-                    <tr id={`investment-${r.id}`}>
-                      <td
-                        colSpan={5}
-                        className="border-b border-hairline bg-muted/40 px-5 py-4"
-                      >
-                        <div className="grid grid-cols-2 gap-6 text-dense">
-                          <div className="space-y-3">
-                            <div>
-                              <h4 className="font-medium">Scope & timing</h4>
-                              <p className="mt-1 whitespace-pre-wrap text-muted-foreground">
-                                {String(
-                                  row?.values.description ||
-                                    position?.justification ||
-                                    "No description entered.",
-                                )}
-                              </p>
-                              <div className="mt-3 grid grid-cols-2 gap-3">
-                                <label>
-                                  Scenario start
-                                  <input
-                                    type="date"
-                                    disabled={readOnly}
-                                    className="form-input mt-1 w-full"
-                                    aria-label={`Scenario start for ${r.title}`}
-                                    value={members[r.key]?.startDate ?? ""}
-                                    onChange={(e) =>
-                                      onChange(r.key, {
-                                        included: included(r.key),
-                                        startDate: e.target.value,
-                                      })
-                                    }
-                                  />
-                                </label>
-                                <label>
-                                  Scenario end / retirement
-                                  <input
-                                    type="date"
-                                    disabled={readOnly}
-                                    className="form-input mt-1 w-full"
-                                    aria-label={`Scenario end for ${r.title}`}
-                                    value={members[r.key]?.endDate ?? ""}
-                                    onChange={(e) =>
-                                      onChange(r.key, {
-                                        included: included(r.key),
-                                        endDate: e.target.value,
-                                      })
-                                    }
-                                  />
-                                </label>
-                              </div>
-                              <p className="mt-1 text-meta text-muted-foreground">
-                                {members[r.key]?.startDate ||
-                                members[r.key]?.endDate
-                                  ? "Scenario timing override"
-                                  : "Inherited timing"}{" "}
-                                · Financial assumption; delivery feasibility has
-                                not been calculated.
-                              </p>
-                              <Button
-                                variant="ghost"
+                          <div className="grid grid-cols-2 gap-3">
+                            <label>
+                              Scenario start
+                              <input
+                                type="date"
                                 disabled={readOnly}
-                                size="sm"
-                                onClick={() =>
-                                  onChange(r.key, {
-                                    included: included(r.key),
-                                    startDate: "",
-                                    endDate: "",
-                                  })
-                                }
-                              >
-                                Restore inherited timing
-                              </Button>
-                              <p className="mt-2 text-meta text-muted-foreground">
-                                Cost activation:{" "}
-                                {members[r.key]?.startDate ||
-                                  costs[0]?.startDate ||
-                                  "Unknown"}{" "}
-                                · Ends:{" "}
-                                {members[r.key]?.endDate ||
-                                  costs[0]?.endDate ||
-                                  "Not specified"}
-                              </p>
-                              {isBaseline && (
-                                <p className="mt-1 text-meta text-muted-foreground">
-                                  Included by default in the baseline.
-                                  {scenario.baselineAnnualCost != null
-                                    ? " Source costs are covered by the reported baseline, except approved future positions starting later."
-                                    : ""}
-                                </p>
-                              )}
-                            </div>
-                            {row?.kind === "technology" && (
-                              <p className="text-meta text-muted-foreground">
-                                {row.values.selectedOption &&
-                                row.values.state !== "existing"
-                                  ? `Selected product: ${row.values.selectedOption}. Replaces technology estimates.`
-                                  : "Using technology cost estimates."}{" "}
-                                Unselected product alternatives are excluded.
-                              </p>
-                            )}
-                            {labor && (
-                              <div>
-                                <h4 className="font-medium">Labor breakdown</h4>
-                                {labor.lines.length ? (
-                                  <ul className="mt-1 space-y-1 text-meta text-muted-foreground">
-                                    {labor.lines.map((l, i) => (
-                                      <li key={i}>
-                                        {workforce.teams?.find(
-                                          (t) => t.id === l.teamId,
-                                        )?.name ?? "Unassigned team"}
-                                        {l.role ? ` · ${l.role}` : ""} ·{" "}
-                                        {l.hours.toLocaleString()} h
-                                      </li>
-                                    ))}
-                                  </ul>
-                                ) : (
-                                  <p className="text-meta text-muted-foreground">
-                                    No labor estimate entered.
-                                  </p>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                          <div className="space-y-3">
-                            {row?.kind === "initiative" && (
-                              <div>
-                                <h4 className="font-medium">
-                                  Required investments
-                                </h4>
-                                {linked.length ? (
-                                  <ul className="mt-1 space-y-1 text-meta text-muted-foreground">
-                                    {linked.map((l) => (
-                                      <li key={l.key}>
-                                        {l.title} ·{" "}
-                                        {included(l.key)
-                                          ? "Included"
-                                          : "Excluded"}
-                                        {baseline(l.key) ? " (baseline)" : ""}
-                                      </li>
-                                    ))}
-                                  </ul>
-                                ) : (
-                                  <p className="text-meta text-muted-foreground">
-                                    No technology or positions linked.
-                                  </p>
-                                )}
-                                {linked.length > 0 && onMany && (
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="mt-2"
-                                    onClick={() =>
-                                      onMany(
-                                        linked.map((l) => l.key),
-                                        { included: true },
-                                      )
-                                    }
-                                  >
-                                    Include required investments
-                                  </Button>
-                                )}
-                                <p className="mt-2 text-meta text-muted-foreground">
-                                  Each shared resource is budgeted once. Review
-                                  improvement estimates for expenses already
-                                  entered under Technology or Staff.
-                                </p>
-                              </div>
-                            )}
-                            <label className="block text-meta font-medium">
-                              Consequence of exclusion or deferral
-                              <textarea
-                                disabled={readOnly}
-                                className="form-input mt-2 min-h-20 w-full"
-                                aria-label={`Consequence of exclusion or deferral for ${r.title}`}
-                                value={members[r.key]?.deferral ?? ""}
+                                className="form-input mt-1 w-full"
+                                aria-label={`Scenario start for ${r.title}`}
+                                value={members[r.key]?.startDate ?? ""}
                                 onChange={(e) =>
                                   onChange(r.key, {
-                                    included: included(r.key),
-                                    deferral: e.target.value,
+                                    included: chosen(r.key),
+                                    startDate: e.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Scenario finish
+                              <input
+                                type="date"
+                                disabled={readOnly}
+                                className="form-input mt-1 w-full"
+                                aria-label={`Scenario end for ${r.title}`}
+                                value={members[r.key]?.endDate ?? ""}
+                                onChange={(e) =>
+                                  onChange(r.key, {
+                                    included: chosen(r.key),
+                                    endDate: e.target.value,
                                   })
                                 }
                               />
                             </label>
                           </div>
+                          <p className="text-meta text-muted-foreground">
+                            {members[r.key]?.startDate ||
+                            members[r.key]?.endDate
+                              ? "Scenario timing override. Required technology and new positions move with it."
+                              : "Uses the improvement's own dates or target period."}
+                          </p>
+                          <Button
+                            variant="ghost"
+                            disabled={readOnly}
+                            size="sm"
+                            onClick={() =>
+                              onChange(r.key, {
+                                included: chosen(r.key),
+                                startDate: "",
+                                endDate: "",
+                              })
+                            }
+                          >
+                            Use the improvement&apos;s own dates
+                          </Button>
+                          {labor && labor.lines.length > 0 && (
+                            <div>
+                              <h4 className="font-medium">Labor breakdown</h4>
+                              <ul className="mt-1 space-y-1 text-meta text-muted-foreground">
+                                {labor.lines.map((l, i) => (
+                                  <li key={i}>
+                                    {workforce.teams?.find(
+                                      (t) => t.id === l.teamId,
+                                    )?.name ?? "Unassigned team"}
+                                    {l.role ? ` · ${l.role}` : ""} ·{" "}
+                                    {l.hours.toLocaleString()} h
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
                         </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </DataTable>
-      </div>
-      <p className="text-meta text-muted-foreground">
-        Source cost inputs are shown before timing and escalation. Unknown
-        amounts remain incomplete; scenario totals update above as selections
-        change.
-      </p>
+                        <label className="block text-meta font-medium">
+                          Impact if not in this plan
+                          <textarea
+                            disabled={readOnly}
+                            className="form-input mt-2 min-h-20 w-full"
+                            aria-label={`Impact if ${r.title} is not in this plan`}
+                            value={members[r.key]?.deferral ?? ""}
+                            onChange={(e) =>
+                              onChange(r.key, {
+                                included: chosen(r.key),
+                                deferral: e.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </DataTable>
+      <section aria-labelledby="plan-requirements" className="space-y-2">
+        <div className="flex items-baseline justify-between gap-4">
+          <h3 id="plan-requirements" className="text-section font-semibold">
+            Added for this plan
+          </h3>
+          <span className="text-meta text-muted-foreground">
+            Technology and positions the selected improvements need
+          </span>
+        </div>
+        {counted.length ? (
+          <ul className="divide-y divide-hairline rounded-md border border-hairline">
+            {counted.map((q) => (
+              <li
+                key={q.key}
+                className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-2.5 text-dense"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    {q.kind === "position" ? "New position: " : ""}
+                    {q.title}
+                  </p>
+                  <p className="text-meta text-muted-foreground">
+                    {q.requiredBy.length
+                      ? `Needed by ${q.requiredBy.join(", ")}`
+                      : "Added directly"}
+                    {q.note ? ` · ${q.note}` : ""}
+                  </p>
+                </div>
+                <span className="text-meta text-muted-foreground tabular">
+                  {q.startDate ? `From ${q.startDate}` : "Start date unknown"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-dense text-muted-foreground">
+            The selected improvements use existing technology and current staff.
+          </p>
+        )}
+      </section>
     </div>
   );
 }

@@ -362,23 +362,14 @@ test("starting points preserve approved versus funded distinctions and exclude r
     rows: [],
     annualBudgets: budgets({ approved: "0.00" }),
   };
+  const current = startingSelections("Current Staffing and Funding", data, p);
   assert.equal(
-    startingSelections(
-      "Current Staffing and Funding",
-      data,
-      p,
-      workforce,
-      scenario,
-    ).items.find((i) => i.initiativeId === "i")?.included,
+    current.items.find((i) => i.initiativeId === "i")?.included,
     false,
   );
-  const approved = startingSelections(
-    "Approved Investments",
-    data,
-    p,
-    workforce,
-    scenario,
-  );
+  // Only improvements are decisions; commitments are never written as items.
+  assert.ok(current.items.every((i) => i.initiativeId));
+  const approved = startingSelections("Approved Investments", data, p);
   assert.equal(
     approved.items.find((i) => i.initiativeId === "i")?.included,
     true,

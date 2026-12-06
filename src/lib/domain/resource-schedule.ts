@@ -174,16 +174,30 @@ export function resourceSchedule(input: {
     .map((p) => {
       const member = input.members.find((m) => m.positionId === p.id);
       const resourceGate = input.resourceFunding?.[p.id];
+      // Authorized vacancies are always in the plan but supply hours only from their
+      // anticipated hiring date; other hires need an included scenario start.
+      const authorizedFill =
+        p.status === "vacant"
+          ? (p.anticipatedFillDate ?? null)
+          : p.status === "approved_future"
+            ? (p.effectiveDate ?? p.anticipatedFillDate ?? null)
+            : null;
+      const hire =
+        member?.included && member.startDate
+          ? member.startDate
+          : p.status === "vacant" || p.status === "approved_future"
+            ? member?.included === false
+              ? null
+              : authorizedFill
+            : null;
       const available =
         p.status === "filled"
           ? member?.included !== false
-          : member?.included === true &&
-            !!member.startDate &&
-            resourceGate?.from !== null;
+          : !!hire && resourceGate?.from !== null;
       const from =
         p.status === "filled"
           ? (member?.startDate ?? months[0])
-          : (member?.startDate ?? horizonEnd);
+          : (hire ?? horizonEnd);
       const hours =
         assumptions.positionHours[p.id] ??
         assumptions.productiveHours ??
@@ -202,9 +216,11 @@ export function resourceSchedule(input: {
           resourceGate?.from === null
             ? (resourceGate.message ??
               "Scenario staffing funding is unverified")
-            : p.status !== "filled" && member?.included && !member.startDate
-              ? "A selected vacancy/proposed position requires an explicit scenario hiring date."
-              : null,
+            : (p.status === "vacant" || p.status === "approved_future") && !hire
+              ? "No anticipated fill date in Workforce; this vacancy supplies no hours."
+              : p.status !== "filled" && member?.included && !member.startDate
+                ? "A selected proposed position requires a scenario hiring date."
+                : null,
         months: months.map((_, m) => {
           const lo = Math.max(starts[m], Date.parse(from)),
             hi = Math.min(
@@ -357,13 +373,13 @@ export function resourceSchedule(input: {
     if (gate) {
       if (!gate.from) {
         add(
-          "funding",
-          gate.message ?? "Required investment funding is unverified.",
+          "dependency",
+          gate.message ?? "Required investment is unavailable.",
         );
         blocked = true;
       } else {
         earliest = maxDate(earliest, gate.from);
-        if (gate.message) add("funding", gate.message);
+        if (gate.message) add("dependency", gate.message);
       }
     }
     r.earliestStart = earliest;
@@ -404,7 +420,12 @@ export function resourceSchedule(input: {
         }
         for (const p of pool)
           if (p.uncertainty && line.positionId) {
-            add("funding", `${p.title}: ${p.uncertainty}`);
+            add(
+              input.resourceFunding?.[p.id]?.from === null
+                ? "funding"
+                : "capacity",
+              `${p.title}: ${p.uncertainty}`,
+            );
             blocked = true;
           }
         return {

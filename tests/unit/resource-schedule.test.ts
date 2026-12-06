@@ -296,7 +296,7 @@ test("priority, in-progress reservations, defaults, dated BAU and scenario workl
   assert.equal(r.improvements.find((i) => i.id === "b")!.start, "2027-01-01");
   assert.equal(r.improvements.find((i) => i.id === "a")!.end, "2027-02-28");
 });
-test("scenario adapter keeps reconciled funding unknowns and hypothetical selections separate; snapshots are independent values", () => {
+test("scenario adapter never gates work on funding; required technology timing and snapshots are independent values", () => {
   const input = setup();
   const planning: PlanningData = {
     rows: [
@@ -362,9 +362,11 @@ test("scenario adapter keeps reconciled funding unknowns and hypothetical select
       })),
     ],
   };
+  // No funding limit at all: requirements and delivery are still calculated.
   let r = scenarioSchedule(finance, planning, input.workforce, [], row);
-  assert.equal(r.improvements[0].feasible, false);
-  assert.ok(r.improvements[0].constraints.some((c) => c.type === "funding"));
+  assert.equal(r.improvements[0].feasible, true);
+  assert.equal(r.improvements[0].start, "2028-01-01");
+  assert.ok(!r.improvements[0].constraints.some((c) => c.type === "funding"));
   for (let year = 2027; year < 2032; year++)
     finance.rows.push({
       id: `budget:${year}`,
@@ -397,9 +399,35 @@ test("scenario adapter keeps reconciled funding unknowns and hypothetical select
   input.workforce.positions[0].fte = 0.5;
   scenarioSchedule(finance, planning, input.workforce, [], row);
   assert.deepEqual(r, frozen);
+  // An unknown cost leaves the ledger incomplete but never hides the delivery.
   planning.rows[1].values.implementationCost = null;
+  input.workforce.positions[0].fte = 1; // undo the 0.5 FTE used only for the frozen-result check (it leaves no hours beside BAU)
   r = scenarioSchedule(finance, planning, input.workforce, [], row);
-  assert.equal(r.improvements[0].feasible, false);
+  assert.equal(
+    r.improvements[0].feasible,
+    true,
+    JSON.stringify(r.improvements[0]),
+  );
+});
+test("authorized vacancies supply hours from their anticipated fill date without a scenario selection", () => {
+  const input = setup();
+  input.workforce.bauWork = [];
+  input.workforce.positions = [
+    position("p", { status: "vacant", anticipatedFillDate: "2027-07-01" }),
+  ];
+  const r = resourceSchedule(input),
+    months = r.resources[0].months;
+  assert.equal(
+    months.slice(0, 6).reduce((s, m) => s + m.productive, 0),
+    0,
+  );
+  assert.equal(months[6].productive, 100);
+  assert.ok(r.improvements[0].start! >= "2027-07-01");
+  input.workforce.positions = [position("p", { status: "vacant" })];
+  assert.match(
+    resourceSchedule(input).resources[0].uncertainty!,
+    /No anticipated fill date/,
+  );
 });
 
 test("dated operational annualization reconciles the team view with monthly schedules including leap February", () => {

@@ -13,11 +13,9 @@ import type { WorkforceData } from "./workforce";
 import type { CapabilityView } from "./capabilities";
 import { isAuthorized } from "./position-status";
 
-/** Consume the Phase 6 resolved annual ledger; never sum raw prices or infer approval.
- * Conservative gate: an acquisition is eligible only when the selected portfolio's
- * acquisition-period costs and subsequent service periods have known funding.
- * Requested investment timing is preserved; an underfunded acquisition is blocked,
- * and the user can move its timing to evaluate another funded window.
+/** Schedule what the plan takes. Funding is a comparison, never a gate: approved,
+ * requested or unknown funding never hides the hires, acquisitions and delivery
+ * timing the selected improvements require. Hours (capacity) still set timing.
  */
 export function scenarioSchedule(
   data: FinanceData,
@@ -29,32 +27,11 @@ export function scenarioSchedule(
 ) {
   const input = scenarioInputs(data, row),
     scenario = row.values as Scenario;
-  const members = input.items as ScenarioItem[];
+  // Effective members: chosen improvements, their prerequisites and requirements.
+  const members: ScenarioItem[] = financial.members;
   const start = `${scenario.startYear}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`;
-  const funding: Record<string, FundingGate> = {};
-  const resourceFunding: Record<string, FundingGate> = {};
-  for (const p of workforce.positions.filter(
-    (p) => p.status !== "filled" && p.status !== "eliminated",
-  )) {
-    const member = members.find(
-      (m) => m.positionId === p.id && m.included && m.startDate,
-    );
-    if (!member) continue;
-    const invalid = financial.annual.find(
-      (a) =>
-        a.end >= member.startDate! &&
-        (!member.endDate ||
-          `${a.year}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01` <=
-            member.endDate) &&
-        (a.budget === null || a.overBudget || a.missing.length),
-    );
-    resourceFunding[p.id] = invalid
-      ? {
-          from: null,
-          message: `${invalid.year}: scenario hiring funding/costs are unknown or the selected portfolio exceeds its annual limit. Known salary costs remain separate in the financial ledger.`,
-        }
-      : { from: member.startDate! };
-  }
+  // Availability of required technology; funding never gates the schedule.
+  const availability: Record<string, FundingGate> = {};
   const selectedIds = members
     .filter((m) => m.initiativeId && m.included)
     .map((m) => m.initiativeId!);
@@ -67,98 +44,43 @@ export function scenarioSchedule(
       const technology = planning.rows.find(
         (r) => r.kind === "technology" && r.id === technologyId,
       );
-      const member = members.find((m) => m.technologyId === technologyId);
-      if (
-        !technology ||
-        member?.included === false ||
-        (technology.values.state !== "existing" && member?.included !== true)
-      ) {
+      if (!technology || technology.values.state === "retired") {
         gates.push({
           from: null,
-          message: `Required technology ${technology?.values.title ?? technologyId} is missing or excluded.`,
+          message: `Required technology ${technology?.values.title ?? technologyId} is ${technology ? "retired" : "missing"}.`,
         });
         continue;
       }
-      if (technology.values.state === "retired") {
-        gates.push({
-          from: null,
-          message: `Required technology ${technology.values.title} is retired.`,
-        });
-        continue;
-      }
-      const available =
-        member?.startDate ??
-        (technology.values.startDate as string | null) ??
-        (technology.values.state === "existing" ? start : null);
-      const until =
-        member?.endDate ?? (technology.values.retirementDate as string | null);
-      if (!available) {
-        gates.push({
-          from: null,
-          message: `${technology.values.title}: acquisition availability date is unknown.`,
-        });
-        continue;
-      }
-      const relevant = financial.annual.filter(
-        (a) =>
-          a.end >= available &&
-          (!until ||
-            `${a.year}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01` <=
-              until),
-      );
-      // Already deployed services have no new acquisition gate, but unverified future
-      // operations still disclose an assumption without inventing actual approval.
-      if (technology.values.state === "existing" && !member?.startDate) {
-        gates.push({
-          from: available,
-          until,
-          message: relevant.some(
-            (a) => a.budget === null || a.missing.length || a.overBudget,
+      // The counted alternative stands in for an option that is not counted.
+      const alternatives = new Set([
+        technologyId,
+        ...((technology.values.alternativeIds as string[]) ?? []),
+        ...planning.rows
+          .filter((r) =>
+            ((r.values.alternativeIds as string[]) ?? []).includes(
+              technologyId,
+            ),
           )
-            ? `${technology.values.title}: deployed service assumed available; future operating funding is unverified.`
-            : undefined,
-        });
-      } else {
-        const invalid = relevant.find(
-          (a) => a.budget === null || a.missing.length || a.overBudget,
-        );
-        gates.push(
-          invalid
-            ? {
-                from: null,
-                message: `${technology.values.title}: ${invalid.year} selected portfolio ${invalid.budget === null ? "funding limit is unknown" : invalid.missing.length ? "costs are incomplete" : `known costs ${invalid.total} exceed funding ${invalid.budget} ${scenario.currency}`}; adjust investment timing or funding. Scenario funding is hypothetical.`,
-              }
-            : {
-                from: available,
-                until,
-                message: `${technology.values.title}: scenario-assumed acquisition from ${available}; no organizational approval is inferred.`,
-              },
-        );
-      }
-    }
-    // Improvement-specific services/costs also need funding when a nonzero or
-    // unknown expense is actually recorded. Labor-only improvements remain eligible.
-    const ownLines = financial.lines.filter(
-      (l) => l.initiativeId === improvement.id,
-    );
-    const hasPurchase =
-      Number(improvement.values.oneTimeCost) > 0 ||
-      Number(improvement.values.recurringCost) > 0 ||
-      ownLines.some(
-        (l) => !l.derived && (l.amount === null || Number(l.amount) > 0),
+          .map((r) => r.id),
+      ]);
+      const member = members.find(
+        (m) =>
+          m.included && !!m.technologyId && alternatives.has(m.technologyId),
       );
-    if (hasPurchase) {
-      const invalid = financial.annual.find(
-        (a) => a.budget === null || a.overBudget || a.missing.length,
-      );
-      if (invalid)
-        gates.push({
-          from: null,
-          message: `Implementation expense requires verified scenario funding; ${invalid.year} portfolio funding or costs are incomplete/exceeded.`,
-        });
+      // Existing technology is in service; required technology is available from
+      // its recorded or derived start.
+      gates.push({
+        from:
+          member?.startDate ??
+          (typeof technology.values.startDate === "string" &&
+          technology.values.state !== "existing"
+            ? technology.values.startDate
+            : start),
+        until: technology.values.retirementDate as string | null,
+      });
     }
     if (gates.length)
-      funding[improvement.id] = gates.some((g) => !g.from)
+      availability[improvement.id] = gates.some((g) => !g.from)
         ? {
             from: null,
             message: gates
@@ -189,8 +111,7 @@ export function scenarioSchedule(
     selectedIds,
     members,
     assumptions: input.assumptions.scheduling,
-    funding,
-    resourceFunding,
+    funding: availability,
   });
   const maturity = maturityProjection(
     capabilities,

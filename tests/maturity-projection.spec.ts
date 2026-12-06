@@ -335,16 +335,10 @@ test("absolute maturity saves, waits for outcome prerequisites, compares funding
         exact: true,
       }),
     ).toContainText("2028-01-31");
+    // Funding never delays delivery: a zero funding limit is a comparison only, so the
+    // unfunded scenario reaches the same maturity as the funded one.
     await page.goto(`/roadmap/plan?scenario=${scenarioIds[1]}&view=outcomes`);
-    await expect(row().getByRole("cell").nth(2)).toHaveText("2");
-    await page
-      .getByText(`${cap.code}: maturity advancement evidence and constraints`, {
-        exact: true,
-      })
-      .click();
-    await expect(
-      page.getByText(/portfolio.*funding|funding.*exceed/).first(),
-    ).toBeVisible();
+    await expect(row().getByRole("cell").nth(2)).toContainText("5");
     await page.goto(`/capabilities?topic=${cap.id}`);
     await page
       .getByRole("dialog")

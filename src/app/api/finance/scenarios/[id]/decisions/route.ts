@@ -20,7 +20,8 @@ export async function PATCH(
       await saveScenarioDecisions(
         user.id,
         (await context.params).id,
-        await input(request, schema),
+        // One item per improvement: a real programme exceeds the default 16 KB body.
+        await input(request, schema, 2_000_000),
       ),
     ),
   );

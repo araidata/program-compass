@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 import { navigation } from "../src/lib/navigation";
 
-test("investment tabs disclose costs and effort, retain choices and notes, and reconcile funding", async ({
+test("improvements list shows what each needs, derives technology and positions, and keeps notes", async ({
   page,
   request,
 }, testInfo) => {
@@ -120,7 +120,7 @@ test("investment tabs disclose costs and effort, retain choices and notes, and r
     await expect(
       page.getByRole("heading", { name: "Planning & Funding", exact: true }),
     ).toBeVisible();
-    const search = page.getByRole("searchbox", { name: "Search investments" });
+    const search = page.getByRole("searchbox", { name: "Search improvements" });
     await search.fill(run);
     const improvementRow = page.getByRole("row").filter({
       has: page.getByRole("checkbox", {
@@ -131,121 +131,59 @@ test("investment tabs disclose costs and effort, retain choices and notes, and r
     await expect(improvementRow).toContainText("120 h");
     await expect(improvementRow).not.toContainText("999 h");
     await expect(improvementRow).toContainText("USD 1,000.00");
+    // What it needs is shown on the row; staff and technology are never choices.
+    await expect(improvementRow).toContainText(`Adds ${technology.title}`);
+    await expect(improvementRow).toContainText(
+      `New position: ${position.title}`,
+    );
+    await expect(page.getByRole("tab", { name: /^Staff/ })).toHaveCount(0);
+    await expect(
+      page.getByRole("checkbox", {
+        name: `Include ${filled.title}`,
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("checkbox", {
+        name: `Include ${technology.title}`,
+        exact: true,
+      }),
+    ).toHaveCount(0);
     await page
       .getByRole("checkbox", {
         name: `Include ${initiative.title}`,
         exact: true,
       })
       .check();
+    const added = page.getByRole("region", { name: "Added for this plan" });
+    await expect(added).toContainText(technology.title);
+    await expect(added).toContainText(`New position: ${position.title}`);
+    await expect(added).toContainText(`Needed by ${initiative.title}`);
     await page
       .getByRole("button", {
         name: `Details for ${initiative.title}`,
         exact: true,
       })
       .click();
-    await expect(
-      page.getByText(`${technology.title} · Excluded`, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(`${position.title} · Excluded`, { exact: true }),
-    ).toBeVisible();
     await page
-      .getByLabel(
-        `Consequence of exclusion or deferral for ${initiative.title}`,
-        { exact: true },
-      )
+      .getByLabel(`Impact if ${initiative.title} is not in this plan`, {
+        exact: true,
+      })
       .fill("Coverage gap remains open");
-    await expect(improvementRow).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath("improvements-1440.png"),
       fullPage: true,
     });
-    // Tabs support arrow-key navigation without submitting the parent form.
-    await page.getByRole("tab", { name: /^Improvements/ }).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByRole("tab", { name: /^Technology/ })).toBeFocused();
-    const techRow = page.getByRole("row").filter({
-      has: page.getByRole("checkbox", {
-        name: `Include ${technology.title}`,
-        exact: true,
-      }),
-    });
-    await expect(techRow).toContainText("USD 3,000.00");
-    await expect(techRow).toContainText("USD 600.00");
-    await expect(techRow).not.toContainText("99,999");
-    await page
-      .getByRole("checkbox", {
-        name: `Include ${technology.title}`,
-        exact: true,
-      })
-      .check();
-    await page
-      .getByRole("button", {
-        name: `Details for ${technology.title}`,
-        exact: true,
-      })
-      .click();
-    await expect(
-      page.getByText(/Selected product: Chosen product/),
-    ).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 960 });
-    await page.screenshot({
-      path: testInfo.outputPath("technology-1280.png"),
-      fullPage: true,
-    });
-    await page.getByRole("tab", { name: /^Staff/ }).click();
-    const staffRow = page.getByRole("row").filter({
-      has: page.getByRole("checkbox", {
-        name: `Include ${position.title}`,
-        exact: true,
-      }),
-    });
-    await expect(staffRow).toContainText("0.5 FTE");
-    await expect(staffRow).toContainText("800 productive h/year");
-    await expect(staffRow).toContainText("Compensation hidden");
-    await expect(
-      page.getByRole("checkbox", {
-        name: `Include ${filled.title}`,
-        exact: true,
-      }),
-    ).toBeChecked();
-    await expect(staffRow).not.toContainText("12,000");
     await page
-      .getByRole("checkbox", { name: `Include ${position.title}`, exact: true })
-      .check();
-    await page
-      .getByRole("checkbox", { name: "Show compensation details", exact: true })
-      .click();
-    await expect(staffRow).toContainText("USD 12,000.00");
-    await page.screenshot({
-      path: testInfo.outputPath("staff-1280.png"),
-      fullPage: true,
-    });
-    await page
-      .getByRole("combobox", { name: "Investment selection" })
+      .getByRole("combobox", { name: "Improvement selection" })
       .selectOption("excluded");
     await expect(
-      page.getByText("No matching investments", { exact: true }),
+      page.getByText("No matching improvements", { exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("combobox", { name: "Investment selection" })
+      .getByRole("combobox", { name: "Improvement selection" })
       .selectOption("");
-    await page.getByRole("tab", { name: /^Improvements/ }).click();
-    await page
-      .getByRole("button", {
-        name: `Details for ${initiative.title}`,
-        exact: true,
-      })
-      .click();
-    await expect(
-      page.getByLabel(
-        `Consequence of exclusion or deferral for ${initiative.title}`,
-        { exact: true },
-      ),
-    ).toHaveValue("Coverage gap remains open");
-    await expect(
-      page.getByText(`${technology.title} · Included`, { exact: true }),
-    ).toBeVisible();
     await page.evaluate(() => {
       document.documentElement.dataset.theme = "dark";
     });
@@ -264,35 +202,30 @@ test("investment tabs disclose costs and effort, retain choices and notes, and r
         },
       ),
     ).toBeVisible();
+    // Only the chosen improvement is saved; its technology and position are derived.
     const items = await db.scenarioItem.findMany({ where: { scenarioId } });
-    expect(items).toHaveLength(3);
-    expect(items.every((i) => i.included)).toBe(true);
-    expect(items.find((i) => i.initiativeId === initiativeId)?.deferral).toBe(
-      "Coverage gap remains open",
-    );
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      initiativeId,
+      included: true,
+      deferral: "Coverage gap remains open",
+    });
     await page.goto(`/roadmap/plan?view=investments&scenario=${scenarioId}`);
-    await page.getByRole("searchbox", { name: "Search investments" }).fill(run);
+    await page
+      .getByRole("searchbox", { name: "Search improvements" })
+      .fill(run);
     await expect(
       page.getByRole("checkbox", {
         name: `Include ${initiative.title}`,
         exact: true,
       }),
     ).toBeChecked();
-    await page.getByRole("tab", { name: /^Staff/ }).click();
-    await expect(
-      page.getByRole("row").filter({
-        has: page.getByRole("checkbox", {
-          name: `Include ${position.title}`,
-          exact: true,
-        }),
-      }),
-    ).toContainText("Compensation hidden");
     const report = (
       await (
         await request.get(`/api/reports?pack=executive&scenario=${scenarioId}`)
       ).json()
     ).data;
-    // The test database has only these position/cost fixtures; resource links add no extra cost.
+    // Improvement 1,000 + selected product 3,000 + 600 + new position 12,000 + current staff 2,000.
     expect(report.financial.annual[0].total).toBe("18600.00");
     expect(
       await db.initiative.findUniqueOrThrow({ where: { id: initiativeId } }),

@@ -17,6 +17,7 @@ import { projectedLevel } from "./planning";
 import type { WorkforceData } from "./workforce";
 import { costStart } from "./position-status";
 import type { CapabilityView } from "./capabilities";
+import { displaceLine, planRequirements } from "./plan-requirements";
 const id = z.string().min(1).max(150);
 /** Narrative fields are optional: blank or null is stored as an empty string. */
 const source = z
@@ -589,14 +590,11 @@ export function annualCost(
   if (line.saving) total = total.negated();
   return { amount: moneyString(total), missing };
 }
+/** Planning rows as this scenario sees them: selected improvements with scenario dates. */
 export function scenarioPlanning(
-  data: FinanceData,
   planning: PlanningData,
-  scenarioId: string,
+  members: ScenarioItem[],
 ) {
-  const members = data.rows
-    .filter((r) => r.kind === "item" && r.values.scenarioId === scenarioId)
-    .map((r) => r.values as ScenarioItem);
   return planning.rows
     .filter(
       (r) =>
@@ -627,9 +625,18 @@ export function scenarioReport(
   const assumptions = readScenarioAssumptions(scenario.assumptions);
   const methods = data.methods.find((m) => m.id === scenario.methodVersionId);
   if (!methods) throw new Error("Scenario method version unavailable");
-  const members = data.rows
-    .filter((r) => r.kind === "item" && r.values.scenarioId === scenarioRow.id)
-    .map((r) => r.values as ScenarioItem);
+  // Commitments are always counted; selected improvements bring their requirements.
+  const plan = planRequirements(
+    data.rows
+      .filter(
+        (r) => r.kind === "item" && r.values.scenarioId === scenarioRow.id,
+      )
+      .map((r) => r.values as ScenarioItem),
+    planning,
+    workforce,
+    scenario,
+  );
+  const members = plan.members;
   const lines = costLines(data, planning, workforce, scenario);
   // Standalone/additional obligations have no Technology fallback after their
   // recorded terms. Preserve an unknown future requirement rather than implying
@@ -698,7 +705,7 @@ export function scenarioReport(
       });
     }
   }
-  const projectedRows = scenarioPlanning(data, planning, scenarioRow.id);
+  const projectedRows = scenarioPlanning(planning, members);
   const selected = (line: CostLine) => {
     const renewal = (line as ResolvedCostLine).renewalBasis;
     if (
@@ -726,9 +733,15 @@ export function scenarioReport(
         const member = members.find(
           (m) => resourceIdentity(m) === resourceIdentity(line),
         );
+        const replacement = plan.displaced.find(
+          (d) => d.technologyId === line.technologyId,
+        );
         const adjusted = selected(line)
           ? annualCost(
-              scheduledCost(line, member, planning, workforce, scenario),
+              displaceLine(
+                scheduledCost(line, member, planning, workforce, scenario),
+                plan.displaced,
+              ),
               scenario,
               year,
               methods,
@@ -748,7 +761,9 @@ export function scenarioReport(
           baseline: original.amount,
           total: adjusted.amount,
           currency: line.currency,
-          source: line.source,
+          source: replacement
+            ? `${line.source} Replaced by ${replacement.replacedBy} from ${replacement.goLive} in this scenario; contracted service already under way runs to its end.`
+            : line.source,
           renewalBasis: line.renewalBasis ?? null,
           category: line.category,
           personnel: Boolean(line.positionId),
@@ -974,62 +989,26 @@ export function scenarioReport(
         message: `${v.title}: implementation dates missing`,
       });
     for (const dependency of v.dependencyIds as string[]) {
-      const d =
-        selectedInitiatives.find((i) => i.id === dependency) ||
-        planning.rows.find(
-          (i) => i.id === dependency && i.values.status === "completed",
-        );
-      if (!d)
-        constraints.push({
-          type: "Dependency omitted",
-          recordId: r.id,
-          message: `${v.title}: dependency ${dependency} is not included/completed`,
-        });
-      else if (!d.values.endDate || !start || String(d.values.endDate) > start)
+      const d = selectedInitiatives.find((i) => i.id === dependency);
+      if (
+        d &&
+        (!d.values.endDate || !start || String(d.values.endDate) > start)
+      )
         constraints.push({
           type: "Dependency timing",
           recordId: r.id,
           message: `${v.title}: dependency ${d.values.title} is undated or finishes after planned start`,
         });
     }
-    for (const [field, key] of [
-      ["positionIds", "positionId"],
-      ["technologyIds", "technologyId"],
-    ] as const)
-      for (const resource of [
-        ...new Set([
-          ...(v[field] as string[]),
-          ...(key === "positionId"
-            ? (r.teamEfforts ?? []).flatMap((e) =>
-                e.positionId ? [e.positionId] : [],
-              )
-            : []),
-        ]),
-      ]) {
-        const existing =
-          key === "positionId"
-            ? workforce.positions.some(
-                (p) =>
-                  p.id === resource &&
-                  (p.status === "filled" ||
-                    p.status === "vacant" ||
-                    p.status === "approved_future"),
-              )
-            : planning.rows.some(
-                (p) => p.id === resource && p.values.state === "existing",
-              );
-        if (
-          (!existing ||
-            members.some((m) => m[key] === resource && !m.included)) &&
-          !members.some((m) => m[key] === resource && m.included)
-        )
-          constraints.push({
-            type: "Unfunded resource",
-            recordId: r.id,
-            message: `${v.title}: required ${key === "positionId" ? (workforce.positions.find((p) => p.id === resource)?.title ?? resource) : (planning.rows.find((p) => p.id === resource)?.values.title ?? resource)} is not included`,
-          });
-      }
   }
+  // Prerequisites, technology and positions are added automatically; only what the
+  // plan cannot supply (missing, retired, eliminated or conditional) remains.
+  for (const u of plan.unmet)
+    constraints.push({
+      type: "Requirement unavailable",
+      recordId: u.improvementId,
+      message: u.message,
+    });
   for (const a of annual) {
     if (a.overBudget)
       constraints.push({
@@ -1050,6 +1029,8 @@ export function scenarioReport(
     annual,
     lines,
     members,
+    requirements: plan.requirements,
+    displaced: plan.displaced,
     planningRows: projectedRows,
     constraints,
     cumulative: moneyString(

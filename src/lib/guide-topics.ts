@@ -46,11 +46,11 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Summary",
-            "Headline figures: three-year and five-year program cost, incremental investment compared with the baseline, and additional proposed positions. Below them: Scenario Maturity, the staffing and scheduling assumptions, the calculated schedule, the annual financial outlook and Annual Budget requests.",
+            "Headline figures: three-year and five-year program cost, incremental investment compared with current commitments, and the new positions the plan needs. Below them: Scenario Maturity, the staffing and scheduling assumptions, the calculated schedule and the annual financial outlook.",
           ],
           [
             "Investments",
-            "Choose Improvements, Technology or Staff, then tick Include for each item to fund. Open an item's details to set its scenario start and end dates, check its cost inputs and labor, and record the consequence of leaving it out or deferring it. Use Manage to edit the shared record itself.",
+            "Choose the improvements in this plan. Current staff, existing technology and renewals are counted automatically. Each improvement brings the technology, new positions and prerequisite improvements recorded on it; they are listed under Added for this plan. Competing technology alternatives are counted once, and a replacement ends the old technology's costs in this scenario after its contracted service. Open an improvement's details to override its scenario dates; its requirements move with it. Annual Budget requests are listed below.",
           ],
           [
             "Outcomes",
@@ -75,7 +75,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Authorized and proposed personnel",
-            "Fully burdened cost of authorized positions, and of proposed or vacant positions the scenario includes with a hiring date. Compensation stays hidden until you reveal it.",
+            "Fully burdened cost of authorized positions (filled, vacant and approved), which every scenario counts, and of new positions the selected improvements need. Compensation stays hidden until you reveal it.",
           ],
           [
             "Unallocated reported baseline",
@@ -111,14 +111,14 @@ export const guideTopics: GuideTopic[] = [
     area: "Planning & Funding",
     href: "/roadmap/plan",
     intro:
-      "Each scenario schedules its selected improvements month by month against the time its positions actually have free. Dates move when capacity, funding or a prerequisite is not ready. The schedule is a planning calculation; it never changes the improvement's own dates or anyone's assessment.",
+      "Each scenario schedules its selected improvements month by month against the time its positions actually have free. Dates move when capacity or a prerequisite is not ready; funding never delays work, so the schedule shows what the plan requires. The schedule is a planning calculation; it never changes the improvement's own dates or anyone's assessment.",
     groups: [
       {
         heading: "Where capacity comes from",
         items: [
           [
             "Positions",
-            "Filled positions supply time from the start of the scenario unless you exclude them. A vacant or proposed position supplies time only when it is included in Investments with a start date; selecting it without a date supplies nothing.",
+            "Filled positions supply time from the start of the scenario. Vacant and approved positions supply time from their anticipated fill date in Workforce; without one they supply none. A new position needed by a selected improvement supplies time from when that improvement is requested to start, unless the position records its own start.",
           ],
           [
             "Productive hours",
@@ -147,7 +147,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Earliest eligible start",
-            "The latest of the scenario start, the requested start, any earliest-start override, the month after every prerequisite finishes, the date funding is confirmed, and the date a required position becomes available.",
+            "The latest of the scenario start, the requested start, any earliest-start override, the month after every prerequisite finishes, the date required technology becomes available, and the date a required position becomes available.",
           ],
           [
             "Allocation",
@@ -158,8 +158,8 @@ export const guideTopics: GuideTopic[] = [
             "Fixed work is spread across its committed window even if that exceeds capacity. The overrun is shown as a commitment constraint and the item is never called feasible.",
           ],
           [
-            "Funding gate",
-            "An improvement that needs new technology or has its own purchase cost can start only when the years it affects have a funding limit, complete costs and spending within the limit. Technology already in use needs no purchase gate, and labor-only improvements are not gated. Approval is never assumed.",
+            "Funding",
+            "Funding never delays the schedule. Required technology and new positions are assumed available when the selected improvements need them, so the plan shows the full funding and staffing it takes. Compare the annual totals with your funding figures in the financial outlook.",
           ],
         ],
       },

@@ -492,28 +492,18 @@ function ScenarioEditor({
       ]),
   );
   const merged = { ...currentMembers, ...members };
-  const resources = [
-    ...planning.rows
-      .filter((r) => r.kind === "initiative" || r.kind === "technology")
-      .map((r) => ({
-        id: r.id,
-        key: `${r.kind}:${r.id}`,
-        kind: r.kind === "initiative" ? "initiativeId" : "technologyId",
-        title: String(r.values.title),
-        detail: `${r.values.investmentState ?? r.values.state} · ${r.values.status ?? r.values.decision}`,
-        drivers: (r.values.capabilityIds as string[])
-          .map((id) => capabilities.find((c) => c.id === id)?.code ?? id)
-          .join(", "),
-      })),
-    ...workforce.positions.map((p) => ({
-      id: p.id,
-      key: `position:${p.id}`,
-      kind: "positionId",
-      title: p.title,
-      detail: humanize(p.status),
-      drivers: p.justification,
-    })),
-  ];
+  // Improvements are the only decisions; requirements and commitments follow.
+  const resources = planning.rows
+    .filter((r) => r.kind === "initiative")
+    .map((r) => ({
+      id: r.id,
+      key: `initiative:${r.id}`,
+      title: String(r.values.title),
+      detail: `${r.values.investmentState} · ${r.values.status}`,
+      drivers: (r.values.capabilityIds as string[])
+        .map((id) => capabilities.find((c) => c.id === id)?.code ?? id)
+        .join(", "),
+    }));
   const rows = data.rows.filter(
     (r) =>
       !(
@@ -536,9 +526,9 @@ function ScenarioEditor({
       values: {
         title: resource.title,
         scenarioId: selected.id,
-        initiativeId: resource.kind === "initiativeId" ? resource.id : null,
-        technologyId: resource.kind === "technologyId" ? resource.id : null,
-        positionId: resource.kind === "positionId" ? resource.id : null,
+        initiativeId: resource.id,
+        technologyId: null,
+        positionId: null,
         included: m.included,
         startDate: m.startDate || null,
         endDate: m.endDate || null,
@@ -639,10 +629,7 @@ function ScenarioEditor({
         next[key] = {
           ...(next[key] ??
             currentMembers[key] ?? {
-              included:
-                report?.lines.some(
-                  (l) => resourceIdentity(l) === key && l.baseline,
-                ) ?? false,
+              included: false,
               startDate: "",
               endDate: "",
               deferral: "",
@@ -659,8 +646,9 @@ function ScenarioEditor({
       .filter((r) => r.kind === "initiative")
       .map((r) => r.id),
   );
-  const positions = workforce.positions.filter(
-    (p) => p.status === "proposed" && merged[`position:${p.id}`]?.included,
+  // New positions the plan adds: required by improvements or added directly.
+  const positions = workforce.positions.filter((p) =>
+    report?.requirements.some((q) => q.kind === "position" && q.id === p.id),
   );
   return (
     <div className="space-y-5">
@@ -797,9 +785,9 @@ function ScenarioEditor({
             detail="Change from baseline"
           />
           <Metric
-            label="Additional proposed positions"
+            label="New positions"
             value={positions.length}
-            detail={`${positions.reduce((s, p) => s + p.fte, 0)} FTE · capacity requires a dated scenario hire`}
+            detail={`${positions.reduce((s, p) => s + p.fte, 0)} FTE needed by selected improvements`}
           />
         </MetricStrip>
       )}
@@ -970,6 +958,7 @@ function ScenarioEditor({
           <InvestmentChooser
             resources={resources}
             members={merged}
+            requirements={report?.requirements ?? []}
             onChange={(key, patch) => changeMany([key], patch)}
             onMany={editable ? changeMany : undefined}
             readOnly={!editable}
@@ -977,7 +966,6 @@ function ScenarioEditor({
             planning={planning}
             workforce={workforce}
             scenario={scenario}
-            showCompensation={showCompensation}
           />
           <Section
             title="Annual Budget requests"
@@ -1467,12 +1455,10 @@ function ScenarioEditor({
                       <br />
                       {
                         r.constraints.filter(
-                          (c) =>
-                            c.type === "Unfunded resource" ||
-                            c.type === "Dependency omitted",
+                          (c) => c.type === "Requirement unavailable",
                         ).length
                       }{" "}
-                      missing requirements
+                      unavailable requirements
                       {comparedSchedule && (
                         <p className="mt-2 text-meta">
                           Year 1: {comparedSchedule.annual[0].fte.toFixed(2)}{" "}

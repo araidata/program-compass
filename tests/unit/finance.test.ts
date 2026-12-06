@@ -96,7 +96,7 @@ test("whole-technology recurring overrides replace the split estimate regardless
     assert.equal(lines[0].component, "resource-recurring");
   }
 });
-test("labor-assigned positions require scenario inclusion without duplicate required-position entry", () => {
+test("labor-assigned positions are derived requirements reported once when unavailable", () => {
   const s = row("s", "scenario", scenario);
   const i: PlanningRow = {
     id: "i",
@@ -140,16 +140,24 @@ test("labor-assigned positions require scenario inclusion without duplicate requ
     deferral: null,
   });
   const data: FinanceData = { methods: [defaultMethods], rows: [s, member] };
-  assert.ok(
+  // "role" is not in Workforce, so the plan cannot supply it: one notice, no selection needed.
+  const unavailable = (d: FinanceData) =>
     scenarioReport(
+      d,
+      { ...planning, rows: [i] },
+      workforce,
+      [],
+      s,
+    ).constraints.filter((c) => c.type === "Requirement unavailable");
+  assert.equal(unavailable(data).length, 1);
+  assert.ok(
+    !scenarioReport(
       data,
       { ...planning, rows: [i] },
       workforce,
       [],
       s,
-    ).constraints.some(
-      (c) => c.type === "Unfunded resource" && c.message.includes("role"),
-    ),
+    ).constraints.some((c) => c.type === "Unfunded resource"),
   );
   data.rows.push(
     row("role-member", "item", {
@@ -158,16 +166,8 @@ test("labor-assigned positions require scenario inclusion without duplicate requ
       positionId: "role",
     }),
   );
-  assert.equal(
-    scenarioReport(
-      data,
-      { ...planning, rows: [i] },
-      workforce,
-      [],
-      s,
-    ).constraints.filter((c) => c.type === "Unfunded resource").length,
-    0,
-  );
+  // A direct scenario item for the missing position never duplicates the notice.
+  assert.equal(unavailable(data).length, 1);
 });
 test("reported baseline replaces itemized baseline only in its own scenario", () => {
   const w: WorkforceData = {
@@ -469,7 +469,7 @@ test("scenario timing and budgets are isolated; initiative completion dates do n
   assert.equal(a.annual[0].gaps[0].projected, 3);
   assert.equal(b.annual[0].gaps[0].projected, 2);
   assert.equal(a.annual[0].overBudget, true);
-  assert.ok(a.constraints.some((c) => c.type === "Dependency omitted"));
+  assert.ok(a.constraints.some((c) => c.type === "Requirement unavailable"));
   assert.equal(JSON.stringify({ d, p, cap }), saved);
 });
 

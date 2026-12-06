@@ -116,9 +116,9 @@ export function ScheduleResults({
         administration are already excluded. Team effort uses residual position
         capacity; resource streams may run independently. Dependencies finish in
         a preceding month. Scenario results do not change source dates or
-        assessments. Funding gates conservatively require the selected portfolio
-        to fit known annual limits; change investment timing to test a later
-        acquisition.
+        assessments. Funding never delays work: the schedule shows the hires,
+        technology and timing the selected improvements require. Vacancies
+        supply hours from their anticipated fill date.
       </InlineNotice>
       <MetricStrip columns={4}>
         <Metric

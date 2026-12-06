@@ -368,13 +368,7 @@ export async function createScenario(
         throw new HttpError(409, "Workforce records unavailable");
       const seeded = source
         ? null
-        : startingSelections(
-            input.startingPoint,
-            data,
-            planning!,
-            workforce!,
-            values,
-          );
+        : startingSelections(input.startingPoint, data, planning!);
       const id = randomUUID();
       await tx.planningScenario.create({
         data: {

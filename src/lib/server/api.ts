@@ -44,9 +44,10 @@ export function sameOrigin(request: Request) {
 export async function input<T>(
   request: Request,
   schema: z.ZodType<T>,
+  maxLength = 16_384,
 ): Promise<T> {
   const body = await request.text();
-  if (body.length > 16_384) throw new HttpError(413, "Request too large");
+  if (body.length > maxLength) throw new HttpError(413, "Request too large");
   return schema.parse(JSON.parse(body));
 }
 
