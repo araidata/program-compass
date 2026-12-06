@@ -1,8 +1,50 @@
 import { z } from "zod";
 
+export const schedulingAssumptions = z
+  .object({
+    productiveHours: z
+      .number()
+      .finite()
+      .positive()
+      .max(8784)
+      .nullable()
+      .default(null),
+    operationalMultiplier: z.number().finite().min(0).max(10).default(1),
+    positionHours: z
+      .record(
+        z.string().min(1).max(150),
+        z.number().finite().positive().max(8784),
+      )
+      .default({}),
+    teamKinds: z
+      .record(
+        z.string().min(1).max(150),
+        z.enum(["managed", "external", "vendor"]),
+      )
+      .default({}),
+    improvements: z
+      .record(
+        z.string().min(1).max(150),
+        z
+          .object({
+            earliestStart: z.iso.date().nullable().default(null),
+            priority: z.number().int().min(1).max(5).nullable().default(null),
+            fixed: z.boolean().default(false),
+            deferred: z.boolean().default(false),
+            effortMultiplier: z.number().finite().positive().max(10).default(1),
+          })
+          .strict(),
+      )
+      .default({}),
+  })
+  .strict();
+
 /** Serialized in the existing flat finance exchange envelope; no copied source records. */
 export const scenarioAssumptions = z
   .object({
+    scheduling: schedulingAssumptions.default(() =>
+      schedulingAssumptions.parse({}),
+    ),
     budgetYears: z
       .record(z.string().min(1).max(150), z.number().int().min(2000).max(2200))
       .default({}),

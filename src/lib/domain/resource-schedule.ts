@@ -1,0 +1,664 @@
+import type { WorkforceData } from "./workforce";
+import type { PlanningRow } from "./planning";
+import {
+  improvementFromRow,
+  improvementLabor,
+  parsePeriod,
+  priorityRank,
+} from "./improvements";
+import { schedulingAssumptions } from "./scenario-assumptions";
+import type { z } from "zod";
+import { operationalHoursInMonth } from "./team-capacity";
+
+export type ScheduleConstraint = {
+  type:
+    | "capacity"
+    | "funding"
+    | "dependency"
+    | "estimate"
+    | "external"
+    | "commitment"
+    | "target"
+    | "invalid"
+    | "horizon";
+  message: string;
+  hours?: number;
+};
+export type ScheduledImprovement = {
+  id: string;
+  title: string;
+  state: "scheduled" | "unscheduled" | "deferred" | "completed";
+  requestedStart: string | null;
+  targetEnd: string | null;
+  earliestStart: string | null;
+  start: string | null;
+  end: string | null;
+  durationMonths: number | null;
+  fixed: boolean;
+  constraints: ScheduleConstraint[];
+  allocations: { positionId: string; month: number; hours: number }[];
+  unmetHours: number;
+  late: boolean;
+  feasible: boolean;
+};
+export type ResourceMonth = {
+  productive: number;
+  operational: number;
+  allocated: number;
+  remaining: number;
+  fte: number;
+};
+export type ScheduleResource = {
+  id: string;
+  title: string;
+  teamId: string | null;
+  status: string;
+  productiveHours: number;
+  availableFrom: string | null;
+  availableThrough: string | null;
+  uncertainty: string | null;
+  months: ResourceMonth[];
+};
+export type ResourceSchedule = {
+  version: 1;
+  start: string;
+  end: string;
+  months: string[];
+  defaultProductiveHours: number;
+  resources: ScheduleResource[];
+  improvements: ScheduledImprovement[];
+};
+export type FundingGate = {
+  from: string | null;
+  until?: string | null;
+  message?: string;
+};
+const day = 86400000;
+const iso = (n: number) => new Date(n).toISOString().slice(0, 10);
+const nextDay = (date: string) => iso(Date.parse(date) + day);
+const maxDate = (...dates: (string | null | undefined)[]) =>
+  dates
+    .filter((d): d is string => !!d)
+    .sort()
+    .at(-1)!;
+
+/** Operational savings reduce recorded work, never manufacture productive hours. */
+function applyOperations(
+  pool: ScheduleResource[],
+  month: number,
+  hours: number,
+) {
+  if (hours < 0) {
+    let savings = -hours;
+    for (const p of pool) {
+      const bucket = p.months[month],
+        take = Math.min(savings, Math.max(0, bucket.operational));
+      bucket.operational -= take;
+      bucket.remaining += take;
+      savings -= take;
+    }
+    return;
+  }
+  let left = hours;
+  for (const p of pool) {
+    const bucket = p.months[month],
+      take = Math.min(left, Math.max(0, bucket.remaining));
+    bucket.operational += take;
+    bucket.remaining -= take;
+    left -= take;
+  }
+  if (left > 0 && pool[0]) {
+    pool[0].months[month].operational += left;
+    pool[0].months[month].remaining -= left;
+  }
+}
+
+/** Monthly strategic allocation, independent resource streams, stable priority and IDs.
+ * Pooled team demand consumes the same residual position buckets as named demand.
+ * Dependencies finish before the next monthly period. No task sequencing is inferred.
+ */
+export function resourceSchedule(input: {
+  startYear: number;
+  fiscalStartMonth: number;
+  workforce: WorkforceData;
+  rows: PlanningRow[];
+  selectedIds: string[];
+  members: {
+    initiativeId?: string | null;
+    positionId?: string | null;
+    included: boolean;
+    startDate?: string | null;
+    endDate?: string | null;
+  }[];
+  assumptions: z.infer<typeof schedulingAssumptions>;
+  funding: Record<string, FundingGate>;
+  resourceFunding?: Record<string, FundingGate>;
+}): ResourceSchedule {
+  const { workforce, assumptions } = input;
+  const starts = Array.from({ length: 61 }, (_, m) =>
+    Date.UTC(input.startYear, input.fiscalStartMonth - 1 + m, 1),
+  );
+  const months = starts.slice(0, 60).map(iso),
+    horizonEnd = iso(starts[60] - day);
+  const defaultProductiveHours =
+    assumptions.productiveHours ?? workforce.defaultProductiveHours ?? 1500;
+  const resources: ScheduleResource[] = workforce.positions
+    .filter((p) => p.status !== "eliminated")
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((p) => {
+      const member = input.members.find((m) => m.positionId === p.id);
+      const resourceGate = input.resourceFunding?.[p.id];
+      const available =
+        p.status === "filled"
+          ? member?.included !== false
+          : member?.included === true &&
+            !!member.startDate &&
+            resourceGate?.from !== null;
+      const from =
+        p.status === "filled"
+          ? (member?.startDate ?? months[0])
+          : (member?.startDate ?? horizonEnd);
+      const hours =
+        assumptions.positionHours[p.id] ??
+        assumptions.productiveHours ??
+        p.productiveHours ??
+        workforce.defaultProductiveHours ??
+        1500;
+      return {
+        id: p.id,
+        title: p.title,
+        teamId: p.teamId ?? null,
+        status: p.status,
+        productiveHours: hours,
+        availableFrom: available ? from : null,
+        availableThrough: member?.endDate ?? null,
+        uncertainty:
+          resourceGate?.from === null
+            ? (resourceGate.message ??
+              "Scenario staffing funding is unverified")
+            : p.status !== "filled" && member?.included && !member.startDate
+              ? "A selected vacancy/proposed position requires an explicit scenario hiring date."
+              : null,
+        months: months.map((_, m) => {
+          const lo = Math.max(starts[m], Date.parse(from)),
+            hi = Math.min(
+              starts[m + 1],
+              member?.endDate
+                ? Date.parse(nextDay(member.endDate))
+                : starts[60],
+            );
+          const fraction = available
+            ? Math.max(0, hi - lo) / (starts[m + 1] - starts[m])
+            : 0;
+          const productive = ((p.fte * hours) / 12) * fraction;
+          // BAU belongs to the role, including vacant roles: unmet operational demand is visible.
+          const operational =
+            (workforce.bauWork ?? [])
+              .filter((b) => b.active && b.positionId === p.id)
+              .reduce(
+                (sum, b) => sum + operationalHoursInMonth(b, starts[m]),
+                0,
+              ) * assumptions.operationalMultiplier;
+          return {
+            productive,
+            operational,
+            allocated: 0,
+            remaining: productive - operational,
+            fte: p.fte * fraction,
+          };
+        }),
+      };
+    });
+  const byId = new Map(
+    input.rows.filter((r) => r.kind === "initiative").map((r) => [r.id, r]),
+  );
+  const results = new Map<string, ScheduledImprovement>(),
+    visiting = new Set<string>();
+  const selected = new Set(input.selectedIds);
+  const overrides = assumptions.improvements;
+  const ordered = [...byId.values()]
+    .filter((r) => selected.has(r.id))
+    .sort((a, b) => {
+      const committed = (r: PlanningRow) =>
+        r.values.status === "in-progress" ||
+        (!!r.values.startDate && !!r.values.endDate) ||
+        overrides[r.id]?.fixed === true;
+      return (
+        Number(committed(b)) - Number(committed(a)) ||
+        priorityRank(overrides[b.id]?.priority ?? b.values.priority) -
+          priorityRank(overrides[a.id]?.priority ?? a.values.priority) ||
+        a.id.localeCompare(b.id)
+      );
+    });
+  function schedule(id: string): ScheduledImprovement {
+    const existing = results.get(id);
+    if (existing) return existing;
+    const row = byId.get(id)!;
+    const imp = improvementFromRow(row),
+      override = overrides[id];
+    const member = input.members.find((m) => m.initiativeId === id);
+    const fixed =
+      override?.fixed === true || (!!imp.startDate && !!imp.endDate);
+    const r: ScheduledImprovement = {
+      id,
+      title: imp.title,
+      state: "unscheduled",
+      requestedStart: member?.startDate ?? imp.startDate,
+      targetEnd:
+        member?.endDate ??
+        imp.endDate ??
+        parsePeriod(imp.targetPeriod, input.fiscalStartMonth)?.end ??
+        null,
+      earliestStart: null,
+      start: null,
+      end: null,
+      durationMonths: null,
+      fixed,
+      constraints: [],
+      allocations: [],
+      unmetHours: 0,
+      late: false,
+      feasible: false,
+    };
+    const add = (
+      type: ScheduleConstraint["type"],
+      message: string,
+      hours?: number,
+    ) =>
+      r.constraints.push({
+        type,
+        message,
+        ...(hours == null ? {} : { hours }),
+      });
+    if (visiting.has(id)) {
+      add(
+        "invalid",
+        "Circular improvement dependency; no feasible schedule calculated.",
+      );
+      return r;
+    }
+    if (imp.status === "completed") {
+      r.state = "completed";
+      r.start = imp.startDate;
+      r.end = imp.endDate;
+      r.feasible = true;
+      results.set(id, r);
+      return r;
+    }
+    if (override?.deferred || ["deferred", "cancelled"].includes(imp.status)) {
+      r.state = "deferred";
+      results.set(id, r);
+      return r;
+    }
+    visiting.add(id);
+    let earliest = maxDate(
+      months[0],
+      r.requestedStart,
+      override?.earliestStart,
+    );
+    let blocked = false;
+    for (const depId of [...imp.dependencyIds].sort()) {
+      const dep = byId.get(depId);
+      if (!dep || (!selected.has(depId) && dep.values.status !== "completed")) {
+        add(
+          "dependency",
+          `Required improvement ${dep?.values.title ?? depId} is omitted or missing.`,
+        );
+        blocked = true;
+        continue;
+      }
+      const d = schedule(depId);
+      if (!d.end || !d.feasible) {
+        add(
+          d.constraints.some((c) => c.type === "invalid")
+            ? "invalid"
+            : "dependency",
+          `Dependency ${d.title} has no verified completion (possibly circular).`,
+        );
+        blocked = true;
+      } else {
+        const endMonth = months.findIndex(
+          (date, m) => date <= d.end! && iso(starts[m + 1] - day) >= d.end!,
+        );
+        earliest = maxDate(
+          earliest,
+          endMonth >= 0 ? iso(starts[endMonth + 1]) : nextDay(d.end),
+        );
+      }
+    }
+    visiting.delete(id);
+    const gate = input.funding[id];
+    if (gate) {
+      if (!gate.from) {
+        add(
+          "funding",
+          gate.message ?? "Required investment funding is unverified.",
+        );
+        blocked = true;
+      } else {
+        earliest = maxDate(earliest, gate.from);
+        if (gate.message) add("funding", gate.message);
+      }
+    }
+    r.earliestStart = earliest;
+    const labor = improvementLabor(imp);
+    const lines = row.teamEfforts?.length
+      ? row.teamEfforts.map((e) => ({
+          teamId: e.teamId,
+          positionId: e.positionId ?? null,
+          hours: e.hours,
+          startDate: e.startDate,
+        }))
+      : labor.lines.map((e) => ({ ...e, positionId: null, startDate: null }));
+    if (labor.totalHours == null) {
+      add("estimate", "Implementation effort has not been estimated.");
+      blocked = true;
+    }
+    if (imp.status === "blocked") {
+      add(
+        "dependency",
+        "Source improvement is blocked; resolve its recorded blockers before scheduling.",
+      );
+      blocked = true;
+    }
+    const requirements = lines
+      .map((line) => {
+        const pool = resources.filter((p) =>
+          line.positionId
+            ? p.id === line.positionId && p.teamId === line.teamId
+            : !!line.teamId && p.teamId === line.teamId,
+        );
+        const kind = line.teamId ? assumptions.teamKinds[line.teamId] : null;
+        if (!pool.length || kind === "external" || kind === "vendor") {
+          add(
+            "external",
+            `${kind === "vendor" ? "Vendor services" : "External or unassigned resource"}: capacity has not been validated for ${line.teamId ?? "unassigned effort"}.`,
+          );
+          blocked = true;
+        }
+        for (const p of pool)
+          if (p.uncertainty && line.positionId) {
+            add("funding", `${p.title}: ${p.uncertainty}`);
+            blocked = true;
+          }
+        return {
+          pool,
+          from: line.startDate,
+          hours: line.hours * (override?.effortMultiplier ?? 1),
+        };
+      })
+      .sort((a, b) => a.pool.length - b.pool.length);
+    r.unmetHours = requirements.reduce((sum, l) => sum + l.hours, 0);
+    const explicitPositions = (
+      (row.values.positionIds as string[]) ?? []
+    ).filter((pid) => !row.teamEfforts?.some((e) => e.positionId === pid));
+    for (const pid of explicitPositions)
+      if (
+        !resources.some(
+          (p) => p.id === pid && p.months.some((m) => m.productive > 0),
+        )
+      ) {
+        add(
+          "capacity",
+          `Required position ${workforce.positions.find((p) => p.id === pid)?.title ?? pid} has no available staffing assumption.`,
+        );
+        blocked = true;
+      } else {
+        earliest = maxDate(
+          earliest,
+          resources.find((p) => p.id === pid)?.availableFrom,
+        );
+      }
+    r.earliestStart = earliest;
+    if (r.targetEnd && r.requestedStart && r.targetEnd < r.requestedStart) {
+      add("invalid", "Requested completion precedes requested start.");
+      blocked = true;
+    }
+    if (fixed && (!r.requestedStart || !r.targetEnd)) {
+      add(
+        "invalid",
+        "A fixed commitment requires both start and completion dates.",
+      );
+      blocked = true;
+    }
+    if (blocked) {
+      if (fixed)
+        add(
+          "commitment",
+          "Fixed commitment cannot be validated against its dependencies, funding or estimates.",
+        );
+      results.set(id, r);
+      return r;
+    }
+    if (
+      fixed &&
+      (maxDate(r.requestedStart, months[0]) < earliest ||
+        (gate?.until && r.targetEnd! > gate.until))
+    ) {
+      add(
+        "commitment",
+        `Fixed window conflicts with earliest eligible start ${earliest} or verified funding coverage.`,
+      );
+      results.set(id, r);
+      return r;
+    }
+    const eligible = months
+      .map((_, m) => m)
+      .filter(
+        (m) =>
+          iso(starts[m + 1] - day) >= earliest &&
+          (!gate?.until || months[m] <= gate.until) &&
+          (!fixed || months[m] <= r.targetEnd!),
+      );
+    for (const requirement of requirements) {
+      let left = requirement.hours;
+      const totalWeight = eligible.reduce(
+        (sum, m) =>
+          sum +
+          Math.max(
+            0,
+            Math.min(
+              starts[m + 1],
+              fixed ? Date.parse(nextDay(r.targetEnd!)) : starts[m + 1],
+            ) - Math.max(starts[m], Date.parse(earliest)),
+          ) /
+            (starts[m + 1] - starts[m]),
+        0,
+      );
+      for (const m of eligible) {
+        if (left <= 1e-7) break;
+        const fraction =
+          Math.max(
+            0,
+            Math.min(
+              starts[m + 1],
+              fixed ? Date.parse(nextDay(r.targetEnd!)) : starts[m + 1],
+            ) - Math.max(starts[m], Date.parse(earliest)),
+          ) /
+          (starts[m + 1] - starts[m]);
+        let wanted =
+          fixed && totalWeight > 0
+            ? (requirement.hours * fraction) / totalWeight
+            : left;
+        for (const p of requirement.pool) {
+          const bucket = p.months[m];
+          const availableLo = Math.max(
+            starts[m],
+            p.availableFrom ? Date.parse(p.availableFrom) : starts[m + 1],
+          );
+          const availableHi = Math.min(
+            starts[m + 1],
+            p.availableThrough
+              ? Date.parse(nextDay(p.availableThrough))
+              : starts[m + 1],
+          );
+          const allowedLo = Math.max(
+            availableLo,
+            Date.parse(earliest),
+            requirement.from ? Date.parse(requirement.from) : starts[m],
+          );
+          const allowedHi = Math.min(
+            availableHi,
+            fixed ? Date.parse(nextDay(r.targetEnd!)) : availableHi,
+            gate?.until ? Date.parse(nextDay(gate.until)) : availableHi,
+          );
+          const share =
+            availableHi > availableLo
+              ? Math.max(0, allowedHi - allowedLo) / (availableHi - availableLo)
+              : 0;
+          const take = Math.min(wanted, Math.max(0, bucket.remaining) * share);
+          if (take > 1e-7) {
+            r.allocations.push({ positionId: p.id, month: m, hours: take });
+            bucket.allocated += take;
+            bucket.remaining -= take;
+            wanted -= take;
+            left -= take;
+          }
+        }
+        // Fixed demand is recorded even when it exceeds staffed capacity; it is never called feasible.
+        if (fixed && wanted > 1e-7 && requirement.pool[0]) {
+          const p = requirement.pool[0],
+            bucket = p.months[m];
+          r.allocations.push({ positionId: p.id, month: m, hours: wanted });
+          bucket.allocated += wanted;
+          bucket.remaining -= wanted;
+          left -= wanted;
+          add(
+            "commitment",
+            `${p.title}: fixed commitment exceeds monthly capacity.`,
+            wanted,
+          );
+        }
+      }
+      if (left > 1e-6)
+        add(
+          "capacity",
+          `Insufficient ${requirement.pool.map((p) => p.title).join(" / ")} capacity within the planning horizon.`,
+          left,
+        );
+    }
+    const allocated = r.allocations.reduce((sum, a) => sum + a.hours, 0);
+    r.unmetHours = Math.max(0, r.unmetHours - allocated);
+    const allocationMonths = r.allocations.map((a) => a.month);
+    const first = allocationMonths.length
+        ? Math.min(...allocationMonths)
+        : null,
+      last = allocationMonths.length ? Math.max(...allocationMonths) : null;
+    const firstResourceDate =
+      first == null
+        ? null
+        : r.allocations
+            .filter((a) => a.month === first)
+            .map(
+              (a) =>
+                resources.find((p) => p.id === a.positionId)?.availableFrom,
+            )
+            .filter((d): d is string => !!d)
+            .sort()[0];
+    r.start =
+      first == null
+        ? labor.totalHours === 0
+          ? earliest
+          : null
+        : maxDate(months[first], earliest, firstResourceDate);
+    r.end =
+      r.unmetHours > 1e-6
+        ? null
+        : fixed
+          ? r.targetEnd
+          : last == null
+            ? r.start
+            : iso(starts[last + 1] - day);
+    if (!r.end)
+      add(
+        "horizon",
+        "Improvement cannot be completed within the five-year horizon or verified funding coverage.",
+      );
+    r.state = r.end ? "scheduled" : "unscheduled";
+    r.feasible =
+      !!r.end &&
+      !r.constraints.some((c) =>
+        ["commitment", "invalid", "external"].includes(c.type),
+      );
+    r.durationMonths =
+      r.end && first != null && last != null ? last - first + 1 : null;
+    r.late = !!r.targetEnd && (!r.end || r.end > r.targetEnd);
+    if (r.late)
+      add(
+        "target",
+        `Requested completion ${r.targetEnd} is not achievable${r.end ? `; projected ${r.end}` : " within the horizon"}.`,
+      );
+    // Existing recurring improvement operation begins after completion, once per team.
+    if (r.end && r.end > horizonEnd) {
+      r.end = null;
+      r.feasible = false;
+      r.state = "unscheduled";
+      add(
+        "horizon",
+        "Earliest eligible start is outside the five-year horizon.",
+      );
+    }
+    if (r.end && imp.teamId && imp.recurringHoursPerMonth) {
+      const pool = resources.filter((p) => p.teamId === imp.teamId);
+      const needed =
+        imp.recurringHoursPerMonth * assumptions.operationalMultiplier;
+      const shortfall = Math.max(
+        0,
+        ...months.map((date, m) =>
+          date > r.end!
+            ? needed -
+              pool.reduce(
+                (sum, p) => sum + Math.max(0, p.months[m].remaining),
+                0,
+              )
+            : 0,
+        ),
+      );
+      if (shortfall > 1e-6) {
+        add(
+          "capacity",
+          "Post-implementation recurring operations cannot fit residual monthly capacity; completion is unverified.",
+          shortfall,
+        );
+        r.end = null;
+        r.feasible = false;
+        r.state = "unscheduled";
+        results.set(id, r);
+        return r;
+      }
+      for (let m = 0; m < 60; m++)
+        if (months[m] > r.end) {
+          applyOperations(pool, m, needed);
+        }
+    }
+    results.set(id, r);
+    return r;
+  }
+  // Completed work's ongoing operations are deducted before discretionary work.
+  for (const row of byId.values())
+    if (
+      row.values.status === "completed" &&
+      row.values.teamId &&
+      Number(row.values.recurringHoursPerMonth) !== 0
+    ) {
+      const pool = resources.filter((p) => p.teamId === row.values.teamId);
+      for (let m = 0; m < 60; m++) {
+        const hours =
+          Number(row.values.recurringHoursPerMonth) *
+          assumptions.operationalMultiplier;
+        if (Number.isFinite(hours)) applyOperations(pool, m, hours);
+      }
+    }
+  for (const row of ordered) schedule(row.id);
+  return {
+    version: 1,
+    start: months[0],
+    end: horizonEnd,
+    months,
+    defaultProductiveHours,
+    resources,
+    improvements: [...results.values()]
+      .filter((i) => selected.has(i.id))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+  };
+}

@@ -188,6 +188,7 @@ const hoverCardClass =
 export function RoadmapTimeline({
   items,
   startYear,
+  fiscalStartMonth = 1,
   today,
   scope,
   scopedCapIds,
@@ -196,6 +197,7 @@ export function RoadmapTimeline({
 }: {
   items: RoadmapItem[];
   startYear: number;
+  fiscalStartMonth?: number;
   today: string;
   scope: Pillar | null;
   scopedCapIds: Set<string>;
@@ -218,8 +220,8 @@ export function RoadmapTimeline({
   }, []);
 
   const years = Number(span);
-  const from = Date.UTC(startYear, 0, 1);
-  const to = Date.UTC(startYear + years, 0, 1);
+  const from = Date.UTC(startYear, fiscalStartMonth - 1, 1);
+  const to = Date.UTC(startYear + years, fiscalStartMonth - 1, 1);
   const time = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
   const pct = (iso: string) =>
     Math.min(100, Math.max(0, ((time(iso) - from) / (to - from)) * 100));
@@ -228,12 +230,12 @@ export function RoadmapTimeline({
       ? [1, 2, 3, 4].map((q) => ({
           key: `q${q}`,
           label: `Q${q}`,
-          sub: String(startYear),
+          sub: String(startYear + (fiscalStartMonth === 1 ? 0 : 1)),
           directional: false,
         }))
       : Array.from({ length: years }, (_, i) => ({
           key: String(startYear + i),
-          label: String(startYear + i),
+          label: String(startYear + i + (fiscalStartMonth === 1 ? 0 : 1)),
           sub: i === DIRECTIONAL_FROM ? "Directional" : "",
           directional: i >= DIRECTIONAL_FROM,
         }));
@@ -504,7 +506,10 @@ export function RoadmapTimeline({
             options={[
               { value: "5", label: "5 years" },
               { value: "3", label: "3 years" },
-              { value: "1", label: String(startYear) },
+              {
+                value: "1",
+                label: String(startYear + (fiscalStartMonth === 1 ? 0 : 1)),
+              },
             ]}
             className="print-hidden"
           />

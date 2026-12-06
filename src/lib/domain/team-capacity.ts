@@ -97,7 +97,7 @@ export function teamCapacity(
       const capacityHours = p.fte * (productiveHours ?? 0);
       const bauHours = input.bauWork
         .filter((b) => b.active && b.positionId === p.id)
-        .reduce((s, b) => s + b.hoursPerYear, 0);
+        .reduce((s, b) => s + operationalHoursInYear(b, year), 0);
       return {
         positionId: p.id,
         title: p.title,
@@ -153,6 +153,38 @@ export function teamCapacity(
 }
 function sum(values: number[]) {
   return values.reduce((s, v) => s + v, 0);
+}
+
+export function operationalHoursInYear(
+  b: {
+    hoursPerYear: number;
+    startDate?: string | null;
+    endDate?: string | null;
+  },
+  year: number,
+) {
+  return Array.from({ length: 12 }, (_, month) =>
+    operationalHoursInMonth(b, Date.UTC(year, month, 1)),
+  ).reduce((sum, hours) => sum + hours, 0);
+}
+
+/** Uniform monthly annualization; partial applicability uses inclusive calendar days within that month. */
+export function operationalHoursInMonth(
+  b: {
+    hoursPerYear: number;
+    startDate?: string | null;
+    endDate?: string | null;
+  },
+  start: number,
+) {
+  const date = new Date(start);
+  const end = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
+  const overlap = Math.max(
+    0,
+    Math.min(end, b.endDate ? Date.parse(b.endDate) + day : end) -
+      Math.max(start, b.startDate ? Date.parse(b.startDate) : start),
+  );
+  return ((b.hoursPerYear / 12) * overlap) / (end - start);
 }
 
 /** BAU is already deducted from the shortage; do not deduct it again from new staffing capacity. */

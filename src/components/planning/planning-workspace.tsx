@@ -1,5 +1,10 @@
 "use client";
 import { buildImprovementPlan } from "@/lib/domain/improvement-plan";
+import type { FinanceData } from "@/lib/domain/finance";
+import type { CapabilityView } from "@/lib/domain/capabilities";
+import { scenarioSchedule } from "@/lib/domain/scenario-schedule";
+import { ScheduleResults } from "./schedule-results";
+import { InlineNotice } from "@/components/ui/states";
 import {
   improvementFromRow,
   improvementLabor,
@@ -80,12 +85,16 @@ const rowState = (r: PlanningRow) =>
 
 export function PlanningWorkspace({
   initial,
+  finance = null,
+  capabilities = [],
   workforce,
   kinds,
   canEdit,
   now,
 }: {
   initial: PlanningData;
+  finance?: FinanceData | null;
+  capabilities?: CapabilityView[];
   workforce: WorkforceData | null;
   kinds: PlanningKind[];
   canEdit: boolean;
@@ -417,6 +426,57 @@ export function PlanningWorkspace({
             ).size,
           };
 
+  const scenarioSelector =
+    kind === "initiative" && finance ? (
+      <Toolbar>
+        <FilterSelect
+          label="Roadmap planning scenario"
+          value={params.get("scenario") ?? ""}
+          onChange={(id) => setFilters({ scenario: id, mode: "timeline" })}
+        >
+          <option value="">Enterprise planned dates</option>
+          {finance.rows
+            .filter((r) => r.kind === "scenario")
+            .map((r) => (
+              <option key={r.id} value={r.id}>
+                {String(r.values.title)} · calculated scenario
+              </option>
+            ))}
+        </FilterSelect>
+      </Toolbar>
+    ) : null;
+  const selectedScenario = finance?.rows.find(
+    (r) => r.kind === "scenario" && r.id === params.get("scenario"),
+  );
+  if (kind === "initiative" && selectedScenario && finance && workforce) {
+    const schedule = historical
+      ? historical.dataset?.scenarioSchedules?.[selectedScenario.id]
+      : scenarioSchedule(
+          finance,
+          data,
+          workforce,
+          capabilities,
+          selectedScenario,
+        );
+    return (
+      <div className="space-y-4">
+        {scenarioSelector}
+        {schedule ? (
+          <ScheduleResults
+            schedule={schedule}
+            planning={data}
+            workforce={workforce}
+            timeline
+          />
+        ) : (
+          <InlineNotice>
+            This historical capture predates frozen resource schedules. Select
+            Enterprise planned dates to view its original Roadmap.
+          </InlineNotice>
+        )}
+      </div>
+    );
+  }
   return (
     <fieldset
       disabled={!hydrated}
@@ -426,6 +486,7 @@ export function PlanningWorkspace({
       )}
       aria-label="Planning workspace"
     >
+      {scenarioSelector}
       {kind === "initiative" ? (
         <RoadmapSummary
           items={roadmapItems}

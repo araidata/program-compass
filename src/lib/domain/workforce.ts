@@ -43,10 +43,16 @@ export const bauInput = z
     positionId: id,
     title: z.string().trim().min(1).max(200),
     hoursPerYear: z.number().finite().gt(0).max(8784),
+    startDate: z.iso.date().nullable().optional(),
+    endDate: z.iso.date().nullable().optional(),
     notes: z.string().trim().max(4000),
     active: z.boolean(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (v) => !v.startDate || !v.endDate || v.endDate >= v.startDate,
+    "Operational period end precedes start",
+  );
 export const workforceInput = z.discriminatedUnion("kind", [
   z
     .object({

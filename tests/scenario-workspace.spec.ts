@@ -282,7 +282,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     ).toBeVisible();
     await expect(
       page.getByText(
-        /Resource-constrained scenario scheduling has not been calculated/,
+        /Resource-constrained projected contribution under stated scenario assumptions/,
       ),
     ).toBeVisible();
     await page.getByRole("button", { name: "Duplicate", exact: true }).click();

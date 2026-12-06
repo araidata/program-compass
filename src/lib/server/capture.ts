@@ -2,6 +2,10 @@ import "server-only";
 import { loadFinance } from "./finance";
 import type { FinanceData } from "@/lib/domain/finance";
 import { scenarioReport } from "@/lib/domain/finance";
+import {
+  scenarioSchedule,
+  type ScenarioSchedule,
+} from "@/lib/domain/scenario-schedule";
 import { loadCapacity } from "./capacity";
 import type { CapacityData } from "@/lib/domain/capacity";
 import { loadPlanning } from "./planning";
@@ -24,6 +28,7 @@ export type SnapshotDataset = {
   capacity?: CapacityData;
   finance?: FinanceData;
   scenarioResults?: Record<string, ReturnType<typeof scenarioReport>>;
+  scenarioSchedules?: Record<string, ScenarioSchedule>;
   planning?: PlanningData;
   capturedAt: string;
   methods: Methods;
@@ -108,32 +113,47 @@ export async function captureDataset(
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     include: { actor: { select: { name: true } } },
   });
+  const capabilityViews = caps.map((c) => toView(c, methods));
+  const scenarioResults = workforce
+    ? Object.fromEntries(
+        finance.rows
+          .filter((r) => r.kind === "scenario")
+          .map((s) => [
+            s.id,
+            scenarioReport(finance, planning, workforce, capabilityViews, s),
+          ]),
+      )
+    : undefined;
+  const scenarioSchedules =
+    workforce && scenarioResults
+      ? Object.fromEntries(
+          finance.rows
+            .filter((r) => r.kind === "scenario")
+            .map((s) => [
+              s.id,
+              scenarioSchedule(
+                finance,
+                planning,
+                workforce,
+                capabilityViews,
+                s,
+                scenarioResults[s.id],
+              ),
+            ]),
+        )
+      : undefined;
   return JSON.parse(
     JSON.stringify({
       version: 2,
       assessmentName,
       capacity,
       finance,
-      scenarioResults: workforce
-        ? Object.fromEntries(
-            finance.rows
-              .filter((r) => r.kind === "scenario")
-              .map((s) => [
-                s.id,
-                scenarioReport(
-                  finance,
-                  planning,
-                  workforce,
-                  caps.map((c) => toView(c, methods)),
-                  s,
-                ),
-              ]),
-          )
-        : undefined,
+      scenarioResults,
+      scenarioSchedules,
       planning,
       capturedAt: new Date().toISOString(),
       methods,
-      capabilities: caps.map((c) => toView(c, methods)),
+      capabilities: capabilityViews,
       context,
       workforce,
       functionOptions,

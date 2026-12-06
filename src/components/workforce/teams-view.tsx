@@ -60,6 +60,9 @@ export function TeamsView({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
+  const [effortFrequency, setEffortFrequency] = useState(1);
+  const [effortVolume, setEffortVolume] = useState(1);
+  const [effortHours, setEffortHours] = useState(0);
   const busy = saving || deleting;
   const teams = data.teams ?? [];
   const bauWork = data.bauWork ?? [];
@@ -499,6 +502,104 @@ export function TeamsView({
                       about {hours(defaultHours)} productive hours.
                     </span>
                   </label>
+                  <details className="pc-disclosure">
+                    <summary>Estimate recurring effort</summary>
+                    <div className="space-y-3 p-3">
+                      <label className="block">
+                        Frequency
+                        <select
+                          aria-label="Frequency"
+                          className="form-input"
+                          value={effortFrequency}
+                          onChange={(e) =>
+                            setEffortFrequency(Number(e.target.value))
+                          }
+                        >
+                          <option value={1}>Annual / annual volume</option>
+                          <option value={4}>Quarterly</option>
+                          <option value={12}>Monthly</option>
+                        </select>
+                      </label>
+                      <label className="block">
+                        Occurrences per period
+                        <input
+                          className="form-input"
+                          type="number"
+                          min="0"
+                          value={effortVolume}
+                          onChange={(e) =>
+                            setEffortVolume(Number(e.target.value))
+                          }
+                        />
+                      </label>
+                      <label className="block">
+                        Hours per occurrence
+                        <input
+                          className="form-input"
+                          type="number"
+                          min="0"
+                          step="0.25"
+                          value={effortHours}
+                          onChange={(e) =>
+                            setEffortHours(Number(e.target.value))
+                          }
+                        />
+                      </label>
+                      <Button
+                        type="button"
+                        disabled={
+                          effortHours * effortVolume * effortFrequency <= 0 ||
+                          effortHours * effortVolume * effortFrequency > 8784
+                        }
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            value: {
+                              ...draft.value,
+                              hoursPerYear:
+                                effortHours * effortVolume * effortFrequency,
+                              notes:
+                                `${draft.value.notes}\nEstimate: ${effortVolume} occurrences × ${effortHours} hours × ${effortFrequency} periods/year.`
+                                  .trim()
+                                  .slice(0, 4000),
+                            },
+                          })
+                        }
+                      >
+                        Use{" "}
+                        {hours(effortHours * effortVolume * effortFrequency)}{" "}
+                        annual hours
+                      </Button>
+                    </div>
+                  </details>
+                  <div className="grid grid-cols-2 gap-3">
+                    {(["startDate", "endDate"] as const).map((key) => (
+                      <label key={key}>
+                        {key === "startDate"
+                          ? "Applicable from"
+                          : "Applicable through"}
+                        <input
+                          aria-label={
+                            key === "startDate"
+                              ? "Operational workload start"
+                              : "Operational workload end"
+                          }
+                          className="form-input"
+                          type="date"
+                          value={draft.value[key] ?? ""}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              value: {
+                                ...draft.value,
+                                [key]: e.target.value || null,
+                              },
+                            })
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
                   <label className="block">
                     Notes
                     <textarea
@@ -823,6 +924,12 @@ function TeamRows({
                                   </button>{" "}
                                   <span className="text-meta text-muted-foreground tabular">
                                     {hours(b.hoursPerYear)} h
+                                    {(b.startDate || b.endDate) && (
+                                      <span className="block">
+                                        {b.startDate ?? "Ongoing"} –{" "}
+                                        {b.endDate ?? "Ongoing"}
+                                      </span>
+                                    )}
                                   </span>
                                 </span>
                                 {canEdit && (

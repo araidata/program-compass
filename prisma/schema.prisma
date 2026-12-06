@@ -353,6 +353,8 @@ model BauWork {
   position     Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
   title        String
   hoursPerYear Decimal  @db.Decimal(10, 2)
+  startDate    DateTime? @db.Date
+  endDate      DateTime? @db.Date
   notes        String   @default("")
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())

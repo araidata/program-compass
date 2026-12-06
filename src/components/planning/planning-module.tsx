@@ -11,6 +11,8 @@ import { HistoricalProvider } from "./historical-provider";
 import { HistoricalUnavailable } from "./historical-notice";
 import { permits } from "@/lib/permissions";
 import type { PlanningKind } from "@/lib/domain/planning";
+import { loadFinance } from "@/lib/server/finance";
+import { loadCapabilities } from "@/lib/server/capabilities";
 export async function PlanningModule({
   searchParams,
   title,
@@ -36,6 +38,12 @@ export async function PlanningModule({
       ? (cycle.dataset?.workforce ?? null)
       : await loadWorkforce()
     : null;
+  const [finance, capabilities] = kinds.includes("initiative")
+    ? await Promise.all([
+        cycle ? (cycle.dataset?.finance ?? null) : loadFinance(),
+        cycle ? cycle.capabilities : loadCapabilities(),
+      ])
+    : [null, []];
   const content = (
     <div>
       <PageHeader title={title} description={description} actions={actions} />
@@ -44,6 +52,8 @@ export async function PlanningModule({
           <PlanningWorkspace
             key={cycle?.id ?? "current"}
             initial={data}
+            finance={finance}
+            capabilities={capabilities ?? []}
             workforce={workforce}
             kinds={kinds}
             canEdit={!cycle && permits(user.role, "write")}

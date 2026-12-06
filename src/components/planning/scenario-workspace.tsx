@@ -49,6 +49,9 @@ import { useHistorical } from "./historical-provider";
 import { RecordEditor, type RecordDraft } from "./record-editor";
 import { financeFields, newFinanceDraft } from "./finance-fields";
 import { InvestmentChooser, type InvestmentMember } from "./investment-chooser";
+import { scenarioSchedule } from "@/lib/domain/scenario-schedule";
+import { ScheduleResults } from "./schedule-results";
+import { SchedulingAssumptions } from "./scheduling-assumptions";
 type Props = {
   initial: FinanceData;
   planning: PlanningData;
@@ -582,6 +585,18 @@ function ScenarioEditor({
   };
   const result = calculate(draftScenario, draftData),
     report = result.report;
+  const schedule = report
+    ? historical
+      ? (historical.dataset?.scenarioSchedules?.[selected.id] ?? null)
+      : scenarioSchedule(
+          draftData,
+          planning,
+          workforce,
+          capabilities,
+          draftScenario,
+          report,
+        )
+    : null;
   const money = (v: string | null) =>
     v === null ? "Unknown" : formatMoney(v, scenario.currency);
   function changeMany(keys: string[], patch: Partial<InvestmentMember>) {
@@ -751,12 +766,36 @@ function ScenarioEditor({
           <Metric
             label="Additional proposed positions"
             value={positions.length}
-            detail={`${positions.reduce((s, p) => s + p.fte, 0)} FTE · no staffed capacity assumed`}
+            detail={`${positions.reduce((s, p) => s + p.fte, 0)} FTE · capacity requires a dated scenario hire`}
           />
         </MetricStrip>
       )}
       {tab === "summary" && report && (
         <>
+          <SchedulingAssumptions
+            value={assumptions.scheduling}
+            planning={planning}
+            workforce={workforce}
+            disabled={!editable || busy}
+            onChange={(scheduling) => {
+              setAssumptions((a) => ({ ...a, scheduling }));
+              setDirty(true);
+            }}
+          />
+          {schedule && (
+            <ScheduleResults
+              schedule={schedule}
+              planning={planning}
+              workforce={workforce}
+            />
+          )}
+          {historical && !schedule && (
+            <InlineNotice>
+              This capture predates frozen capacity schedules. Its historical
+              financial and planned outcomes are retained; no current schedule
+              is substituted.
+            </InlineNotice>
+          )}
           {report.constraints
             .filter((c) => c.type === "Budget period not included")
             .map((c) => (
@@ -873,6 +912,12 @@ function ScenarioEditor({
             </Button>
             <Link
               className="text-link underline"
+              href={`/roadmap?scenario=${selected.id}${historical ? `&cycle=${historical.cycleId}` : ""}`}
+            >
+              Calculated scenario Roadmap
+            </Link>
+            <Link
+              className="text-link underline"
               href={`/roadmap${historical ? `?cycle=${historical.cycleId}` : ""}`}
             >
               Enterprise Roadmap
@@ -977,9 +1022,9 @@ function ScenarioEditor({
       {tab === "outcomes" && report && (
         <>
           <InlineNotice>
-            Planned contribution from selected investments. Resource-constrained
-            scenario scheduling has not been calculated. Enterprise Roadmap
-            forecasts remain independent.
+            {schedule
+              ? "Resource-constrained projected contribution under stated scenario assumptions. Current assessed maturity and verified achievement remain unchanged."
+              : "Historical planned contribution; this capture has no frozen resource-constrained schedule."}
           </InlineNotice>
           <Section
             title="Capability outcomes"
@@ -997,29 +1042,32 @@ function ScenarioEditor({
                 </tr>
               </thead>
               <tbody>
-                {report.annual[4].gaps.map((g) => (
-                  <Tr key={g.id}>
-                    <RowHeader>
-                      {g.code} · {g.name}
-                    </RowHeader>
-                    <Td>{g.actual ?? "Not assessed"}</Td>
-                    <Td>{g.target ?? "Unknown"}</Td>
-                    <Td>
-                      {report.annual[2].gaps.find((c) => c.id === g.id)
-                        ?.projected ?? "Unknown"}
-                    </Td>
-                    <Td>
-                      {g.projected === 6
-                        ? "6 · Pioneering"
-                        : (g.projected ?? "Unknown")}
-                    </Td>
-                    <Td>
-                      {g.projected === null || g.target === null
-                        ? "Unknown"
-                        : Math.max(0, g.target - g.projected)}
-                    </Td>
-                  </Tr>
-                ))}
+                {(schedule?.annual[4].gaps ?? report.annual[4].gaps).map(
+                  (g) => (
+                    <Tr key={g.id}>
+                      <RowHeader>
+                        {g.code} · {g.name}
+                      </RowHeader>
+                      <Td>{g.actual ?? "Not assessed"}</Td>
+                      <Td>{g.target ?? "Unknown"}</Td>
+                      <Td>
+                        {(
+                          schedule?.annual[2].gaps ?? report.annual[2].gaps
+                        ).find((c) => c.id === g.id)?.projected ?? "Unknown"}
+                      </Td>
+                      <Td>
+                        {g.projected === 6
+                          ? "6 · Pioneering"
+                          : (g.projected ?? "Unknown")}
+                      </Td>
+                      <Td>
+                        {g.projected === null || g.target === null
+                          ? "Unknown"
+                          : Math.max(0, g.target - g.projected)}
+                      </Td>
+                    </Tr>
+                  ),
+                )}
               </tbody>
             </DataTable>
           </Section>
@@ -1236,7 +1284,21 @@ function ScenarioEditor({
                     p.status === "proposed" &&
                     r.members.some((i) => i.positionId === p.id && i.included),
                 );
-                const gaps = r.annual[4].gaps;
+                const comparedSchedule =
+                  id === selected.id
+                    ? schedule
+                    : historical
+                      ? historical.dataset?.scenarioSchedules?.[id]
+                      : scenarioSchedule(
+                          data,
+                          planning,
+                          workforce,
+                          capabilities,
+                          row,
+                          r,
+                        );
+                const gaps =
+                  comparedSchedule?.annual[4].gaps ?? r.annual[4].gaps;
                 const work = r.planningRows.filter(
                   (i) => i.kind === "initiative",
                 );
@@ -1356,6 +1418,59 @@ function ScenarioEditor({
                         ).length
                       }{" "}
                       missing requirements
+                      {comparedSchedule && (
+                        <p className="mt-2 text-meta">
+                          Year 1: {comparedSchedule.annual[0].fte.toFixed(2)}{" "}
+                          available FTE ·{" "}
+                          {Math.round(
+                            comparedSchedule.annual[0].productive,
+                          ).toLocaleString()}{" "}
+                          productive h −{" "}
+                          {Math.round(
+                            comparedSchedule.annual[0].operational,
+                          ).toLocaleString()}{" "}
+                          operational h ={" "}
+                          {Math.round(
+                            comparedSchedule.annual[0].strategic,
+                          ).toLocaleString()}{" "}
+                          strategic h.
+                          <br />
+                          Year 3 / 5 completions:{" "}
+                          {comparedSchedule.annual[2].completed} /{" "}
+                          {comparedSchedule.annual[4].completed}.<br />
+                          {
+                            comparedSchedule.improvements.filter(
+                              (i) =>
+                                i.state === "unscheduled" ||
+                                i.state === "deferred",
+                            ).length
+                          }{" "}
+                          unscheduled/deferred ·{" "}
+                          {
+                            comparedSchedule.improvements.filter((i) =>
+                              i.constraints.some((c) => c.type === "capacity"),
+                            ).length
+                          }{" "}
+                          resource bottlenecks.
+                          <br />
+                          {
+                            comparedSchedule.improvements.filter((i) => i.late)
+                              .length
+                          }{" "}
+                          miss requested completion.
+                          <br />
+                          {id !== selected.id && schedule
+                            ? comparedSchedule.improvements.filter(
+                                (i) =>
+                                  i.end !==
+                                  schedule.improvements.find(
+                                    (s) => s.id === i.id,
+                                  )?.end,
+                              ).length
+                            : 0}{" "}
+                          completion dates differ from working scenario.
+                        </p>
+                      )}
                     </Td>
                     <Td>
                       {
@@ -1370,7 +1485,14 @@ function ScenarioEditor({
                       <br />
                       {gaps.filter((g) => g.projected === 6).length} Pioneering
                       <br />
-                      {r.remainingDeficiencies.length} maturity gaps
+                      {
+                        gaps.filter(
+                          (g) =>
+                            g.target !== null &&
+                            (g.projected === null || g.projected < g.target),
+                        ).length
+                      }{" "}
+                      maturity gaps
                       <br />
                       {
                         gaps.filter(

@@ -100,6 +100,8 @@ export async function loadWorkforce(
         positionId: b.positionId,
         title: b.title,
         hoursPerYear: Number(b.hoursPerYear),
+        startDate: date(b.startDate),
+        endDate: date(b.endDate),
         notes: b.notes,
         active: b.active,
         revision: b.updatedAt.toISOString(),
@@ -245,7 +247,21 @@ export async function saveWorkforce(
           })
         : await tx.organizationalFunction.create({ data: values });
     } else if (input.kind === "bau") {
-      const values = input.values;
+      const values = {
+        ...input.values,
+        startDate: input.values.startDate
+          ? new Date(`${input.values.startDate}T00:00:00Z`)
+          : null,
+        endDate: input.values.endDate
+          ? new Date(`${input.values.endDate}T00:00:00Z`)
+          : null,
+      };
+      if (
+        values.startDate &&
+        values.endDate &&
+        values.endDate < values.startDate
+      )
+        throw new HttpError(400, "Operational period end precedes start");
       if (!(await tx.position.findUnique({ where: { id: values.positionId } })))
         throw new HttpError(400, "Position not found");
       record = id

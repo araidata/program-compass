@@ -297,6 +297,21 @@ export function CapacityWorkspace({
       </p>
 
       <div className="space-y-3">
+        <p className="text-dense">
+          <Link
+            href={withCycle(
+              withScope("/roadmap/plan?view=summary", scope),
+              historical?.cycleId ?? null,
+            )}
+            className="text-link underline"
+          >
+            Resource-constrained scenario capacity
+          </Link>{" "}
+          · Position/team productive hours, recurring BAU and strategic
+          improvement schedules are evaluated together in Planning &amp;
+          Funding. Responsibility workload below is a separate diagnostic and is
+          not added again.
+        </p>
         <CompensationToggle
           visible={showCompensation}
           onChange={setShowCompensation}

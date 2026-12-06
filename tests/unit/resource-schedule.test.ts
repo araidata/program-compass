@@ -1,0 +1,477 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { resourceSchedule } from "../../src/lib/domain/resource-schedule";
+import { scenarioSchedule } from "../../src/lib/domain/scenario-schedule";
+import { schedulingAssumptions } from "../../src/lib/domain/scenario-assumptions";
+import { defaultMethods } from "../../src/lib/domain/methods";
+import { operationalHoursInYear } from "../../src/lib/domain/team-capacity";
+import type {
+  WorkforceData,
+  PositionView,
+} from "../../src/lib/domain/workforce";
+import type { PlanningData, PlanningRow } from "../../src/lib/domain/planning";
+import type { FinanceData, FinanceRow } from "../../src/lib/domain/finance";
+function position(id = "p", patch: Partial<PositionView> = {}): PositionView {
+  return {
+    id,
+    title: id,
+    revision: "r",
+    status: "filled",
+    pillarId: null,
+    fte: 1,
+    annualCost: 100000,
+    currency: "USD",
+    startYear: null,
+    justification: null,
+    teamId: "team",
+    productiveHours: 1200,
+    ...patch,
+  };
+}
+function improvement(
+  id = "a",
+  hours: number | null = 100,
+  patch: PlanningRow["values"] = {},
+): PlanningRow {
+  return {
+    id,
+    revision: "r",
+    kind: "initiative",
+    values: {
+      title: id,
+      status: "planned",
+      priority: 3,
+      effortHours: hours,
+      teamId: "team",
+      dependencyIds: [],
+      technologyIds: [],
+      positionIds: [],
+      capabilityIds: [],
+      objectiveIds: [],
+      ...patch,
+    },
+  };
+}
+function setup() {
+  const workforce: WorkforceData = {
+    positions: [position()],
+    pillars: [],
+    ownership: [],
+    bauWork: [
+      {
+        id: "b",
+        revision: "r",
+        title: "operations",
+        positionId: "p",
+        active: true,
+        hoursPerYear: 600,
+        notes: "",
+      },
+    ],
+  };
+  return {
+    startYear: 2027,
+    fiscalStartMonth: 1,
+    workforce,
+    rows: [improvement()],
+    selectedIds: ["a"],
+    members: [],
+    assumptions: schedulingAssumptions.parse({}),
+    funding: {},
+  } satisfies Parameters<typeof resourceSchedule>[0];
+}
+test("monthly operational demand is deducted first; stable deterministic allocations never exceed known capacity", () => {
+  const input = setup();
+  input.rows = [improvement("b", 100), improvement("a", 150)];
+  input.selectedIds = ["b", "a"];
+  const before = JSON.stringify(input),
+    r = resourceSchedule(input);
+  assert.equal(r.resources[0].months[0].productive, 100);
+  assert.equal(r.resources[0].months[0].operational, 50);
+  assert.equal(r.improvements.find((i) => i.id === "a")!.end, "2027-03-31");
+  assert.equal(r.improvements.find((i) => i.id === "b")!.start, "2027-04-01");
+  assert.ok(r.resources.every((p) => p.months.every((m) => m.remaining >= 0)));
+  assert.deepEqual(
+    r,
+    resourceSchedule({ ...input, rows: [...input.rows].reverse() }),
+  );
+  assert.equal(JSON.stringify(input), before);
+});
+test("vacancies supply no automatic capacity; included proposed hires require dates and prorate partial month and year", () => {
+  const input = setup();
+  input.workforce.bauWork = [];
+  input.workforce.positions = [position("p", { status: "vacant" })];
+  assert.equal(
+    resourceSchedule(input).resources[0].months.reduce(
+      (s, m) => s + m.productive,
+      0,
+    ),
+    0,
+  );
+  input.workforce.positions = [position("p", { status: "proposed" })];
+  input.members = [
+    { positionId: "p", included: true, startDate: "2027-07-16" },
+  ] as never;
+  const r = resourceSchedule(input),
+    months = r.resources[0].months;
+  assert.equal(
+    months.slice(0, 6).reduce((s, m) => s + m.productive, 0),
+    0,
+  );
+  assert.ok(Math.abs(months[6].productive - (100 * 16) / 31) < 1e-8);
+  assert.ok(r.improvements[0].start! >= "2027-07-16");
+  assert.equal(
+    months.slice(7, 12).reduce((s, m) => s + m.productive, 0),
+    500,
+  );
+});
+test("multi-position and pooled team effort share residual capacity without duplication", () => {
+  const input = setup();
+  input.workforce.bauWork = [];
+  input.workforce.positions.push(position("q"));
+  input.rows[0].teamEfforts = [
+    {
+      positionId: "p",
+      teamId: "team",
+      hours: 150,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+    {
+      positionId: null,
+      teamId: "team",
+      hours: 250,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+  ];
+  const r = resourceSchedule(input);
+  assert.equal(r.improvements[0].end, "2027-02-28");
+  assert.equal(
+    r.improvements[0].allocations.reduce((s, a) => s + a.hours, 0),
+    400,
+  );
+  assert.ok(
+    r.resources.every((p) =>
+      p.months.every((m) => m.allocated <= m.productive),
+    ),
+  );
+});
+test("dependencies precede work, omitted/deferred dependencies block and cycles are explicit", () => {
+  const input = setup();
+  input.rows = [
+    improvement("a", 50, { dependencyIds: ["b"] }),
+    improvement("b", 50),
+  ];
+  input.selectedIds = ["a", "b"];
+  let r = resourceSchedule(input);
+  assert.equal(r.improvements.find((i) => i.id === "a")!.start, "2027-02-01");
+  input.rows[1].values.dependencyIds = ["a"];
+  r = resourceSchedule(input);
+  assert.ok(
+    r.improvements.every(
+      (i) => !i.feasible && i.constraints.some((c) => c.type === "invalid"),
+    ),
+  );
+  input.selectedIds = ["a"];
+  assert.ok(
+    resourceSchedule(input).improvements[0].constraints.some(
+      (c) => c.type === "dependency",
+    ),
+  );
+});
+test("funding availability delays work; unknown funding and unverified external resources prevent feasibility", () => {
+  const input = setup();
+  let r = resourceSchedule({
+    ...input,
+    funding: { a: { from: "2028-01-01" } },
+  });
+  assert.equal(r.improvements[0].start, "2028-01-01");
+  r = resourceSchedule({
+    ...input,
+    funding: { a: { from: null, message: "Unknown cost" } },
+  });
+  assert.equal(r.improvements[0].end, null);
+  assert.match(r.improvements[0].constraints[0].message, /Unknown cost/);
+  input.assumptions.teamKinds.team = "external";
+  r = resourceSchedule(input);
+  assert.equal(r.improvements[0].feasible, false);
+  assert.ok(r.improvements[0].constraints.some((c) => c.type === "external"));
+});
+test("fixed commitments expose overload, requested dates stay intact; missing estimates and horizon overruns stay explicit", () => {
+  const input = setup();
+  input.rows = [
+    improvement("a", 150, { startDate: "2027-01-01", endDate: "2027-01-31" }),
+  ];
+  let r = resourceSchedule(input);
+  assert.equal(r.improvements[0].targetEnd, "2027-01-31");
+  assert.equal(r.improvements[0].feasible, false);
+  assert.ok(r.improvements[0].constraints.some((c) => c.type === "commitment"));
+  assert.equal(r.resources[0].months[0].remaining, -100);
+  input.rows = [improvement("a", null)];
+  r = resourceSchedule(input);
+  assert.ok(r.improvements[0].constraints.some((c) => c.type === "estimate"));
+  input.rows = [improvement("a", 4000)];
+  r = resourceSchedule(input);
+  assert.equal(r.improvements[0].unmetHours, 1000);
+  assert.ok(r.improvements[0].constraints.some((c) => c.type === "horizon"));
+});
+test("priority, in-progress reservations, defaults, dated BAU and scenario workload overrides use existing records", () => {
+  const input = setup();
+  input.workforce.positions[0].productiveHours = null;
+  input.workforce.bauWork![0].startDate = "2027-07-01";
+  input.assumptions.operationalMultiplier = 0.5;
+  input.rows = [
+    improvement("a", 100, { priority: 5 }),
+    improvement("b", 100, { status: "in-progress", priority: 1 }),
+  ];
+  input.selectedIds = ["a", "b"];
+  const r = resourceSchedule(input);
+  assert.equal(r.defaultProductiveHours, 1500);
+  assert.equal(r.resources[0].months[0].operational, 0);
+  assert.equal(r.resources[0].months[6].operational, 25);
+  assert.equal(r.improvements.find((i) => i.id === "b")!.start, "2027-01-01");
+  assert.equal(r.improvements.find((i) => i.id === "a")!.end, "2027-02-28");
+});
+test("scenario adapter keeps reconciled funding unknowns and hypothetical selections separate; snapshots are independent values", () => {
+  const input = setup();
+  const planning: PlanningData = {
+    rows: [
+      improvement("a", 100, {
+        technologyIds: ["t"],
+        oneTimeCost: 0,
+        recurringCost: 0,
+        startDate: "2027-01-01",
+        currency: "USD",
+      }),
+      {
+        id: "t",
+        kind: "technology",
+        revision: "r",
+        values: {
+          title: "Purchase",
+          state: "proposed",
+          startDate: "2027-01-01",
+          implementationCost: 100,
+          annualLicenseCost: 0,
+          annualOperatingCost: 0,
+          currency: "USD",
+        },
+      },
+    ],
+    options: { functions: [], positions: [], capabilities: [], objectives: [] },
+  };
+  const row: FinanceRow = {
+    id: "s",
+    kind: "scenario",
+    revision: "r",
+    values: {
+      title: "Scenario",
+      kind: "alternative-funding",
+      methodVersionId: defaultMethods.id,
+      startYear: 2027,
+      fiscalStartMonth: 1,
+      currency: "USD",
+      active: true,
+      source: "",
+    },
+  };
+  const finance: FinanceData = {
+    methods: [defaultMethods],
+    rows: [
+      row,
+      ...["a", "t"].map((id): FinanceRow => ({
+        id: `item:${id}`,
+        kind: "item",
+        revision: "r",
+        values: {
+          scenarioId: "s",
+          title: id,
+          initiativeId: id === "a" ? id : null,
+          technologyId: id === "t" ? id : null,
+          positionId: null,
+          included: true,
+          startDate: id === "t" ? "2028-01-01" : null,
+          endDate: null,
+          source: "",
+          deferral: "",
+        },
+      })),
+    ],
+  };
+  let r = scenarioSchedule(finance, planning, input.workforce, [], row);
+  assert.equal(r.improvements[0].feasible, false);
+  assert.ok(r.improvements[0].constraints.some((c) => c.type === "funding"));
+  for (let year = 2027; year < 2032; year++)
+    finance.rows.push({
+      id: `budget:${year}`,
+      kind: "budget",
+      revision: "r",
+      values: {
+        title: "Limit",
+        scenarioId: "s",
+        year,
+        amount: "1000000",
+        source: "",
+      },
+    });
+  const before = JSON.stringify({
+    finance,
+    planning,
+    workforce: input.workforce,
+  });
+  r = scenarioSchedule(finance, planning, input.workforce, [], row);
+  assert.equal(
+    r.improvements[0].start,
+    "2028-01-01",
+    JSON.stringify(r.improvements[0]),
+  );
+  assert.equal(
+    JSON.stringify({ finance, planning, workforce: input.workforce }),
+    before,
+  );
+  const frozen = JSON.parse(JSON.stringify(r));
+  input.workforce.positions[0].fte = 0.5;
+  scenarioSchedule(finance, planning, input.workforce, [], row);
+  assert.deepEqual(r, frozen);
+  planning.rows[1].values.implementationCost = null;
+  r = scenarioSchedule(finance, planning, input.workforce, [], row);
+  assert.equal(r.improvements[0].feasible, false);
+});
+
+test("dated operational annualization reconciles the team view with monthly schedules including leap February", () => {
+  const input = setup();
+  input.startYear = 2028;
+  const b = input.workforce.bauWork![0];
+  b.startDate = "2028-02-15";
+  b.endDate = "2028-07-31";
+  const r = resourceSchedule(input);
+  const operational = r.resources[0].months
+    .slice(0, 12)
+    .reduce((s, m) => s + m.operational, 0);
+  assert.equal(operational, operationalHoursInYear(b, 2028));
+  assert.ok(
+    Math.abs(r.resources[0].months[1].operational - (50 * 15) / 29) < 1e-8,
+  );
+});
+test("resource availability dependencies and retirement limit eligibility; post-implementation operations cannot overallocate earlier work", () => {
+  const input = setup();
+  input.workforce.bauWork = [];
+  input.workforce.positions.push(position("q", { teamId: "other" }));
+  input.rows = [improvement("a", 50, { positionIds: ["q"] })];
+  let r = resourceSchedule({
+    ...input,
+    members: [{ positionId: "q", included: true, startDate: "2028-01-01" }],
+  });
+  assert.equal(r.improvements[0].start, "2028-01-01");
+  input.rows = [improvement("a", 50, { recurringHoursPerMonth: 200 })];
+  r = resourceSchedule(input);
+  assert.equal(r.improvements[0].feasible, false);
+  assert.ok(r.improvements[0].constraints.some((c) => c.type === "capacity"));
+  assert.ok(r.resources.every((p) => p.months.every((m) => m.remaining >= 0)));
+  input.rows = [improvement("a", 0)];
+  r = resourceSchedule({ ...input, funding: { a: { from: "2033-01-01" } } });
+  assert.equal(r.improvements[0].end, null);
+  assert.ok(r.improvements[0].constraints.some((c) => c.type === "horizon"));
+  input.rows = [improvement("a", 250)];
+  r = resourceSchedule({
+    ...input,
+    funding: { a: { from: "2027-01-01", until: "2027-01-31" } },
+  });
+  assert.equal(r.improvements[0].end, null);
+});
+test("unknown staffing finance cannot create new capacity; assumptions validate rather than accepting negative hours", () => {
+  const input = setup();
+  input.workforce.positions[0].status = "proposed";
+  const r = resourceSchedule({
+    ...input,
+    members: [{ positionId: "p", included: true, startDate: "2027-01-01" }],
+    resourceFunding: { p: { from: null, message: "Personnel cost unknown" } },
+  });
+  assert.equal(r.resources[0].months[0].productive, 0);
+  assert.match(r.resources[0].uncertainty!, /Personnel cost unknown/);
+  assert.equal(r.improvements[0].feasible, false);
+  assert.equal(
+    schedulingAssumptions.safeParse({ productiveHours: -1 }).success,
+    false,
+  );
+  assert.equal(
+    schedulingAssumptions.safeParse({ improvements: { a: { priority: 6 } } })
+      .success,
+    false,
+  );
+});
+test("hundreds of improvements and multiple resource streams remain deterministic without excess allocations", () => {
+  const input = setup();
+  input.workforce.bauWork = [];
+  input.workforce.positions = Array.from({ length: 12 }, (_, n) =>
+    position(`p${n}`),
+  );
+  input.rows = Array.from({ length: 500 }, (_, n) =>
+    improvement(`improvement-${String(n).padStart(3, "0")}`, 100, {
+      priority: (n % 5) + 1,
+    }),
+  );
+  input.selectedIds = input.rows.map((r) => r.id);
+  const before = performance.now(),
+    r = resourceSchedule(input),
+    elapsed = performance.now() - before;
+  assert.equal(r.improvements.length, 500);
+  assert.ok(
+    r.resources.every((p) =>
+      p.months.every((m) => m.allocated <= m.productive + 1e-6),
+    ),
+  );
+  assert.ok(elapsed < 5000, `500 improvements took ${elapsed} ms`);
+  assert.deepEqual(
+    r,
+    resourceSchedule({ ...input, rows: [...input.rows].reverse() }),
+  );
+});
+
+test("in-progress commitments starting before the horizon reserve their remaining estimate inside the horizon", () => {
+  const input = setup();
+  input.rows = [
+    improvement("a", 100, {
+      status: "in-progress",
+      startDate: "2026-11-01",
+      endDate: "2027-02-28",
+    }),
+  ];
+  const r = resourceSchedule(input);
+  assert.equal(r.improvements[0].feasible, true);
+  assert.equal(r.improvements[0].end, "2027-02-28");
+  assert.equal(
+    r.improvements[0].allocations.reduce((s, a) => s + a.hours, 0),
+    100,
+  );
+});
+
+test("recurring effort savings cannot create capacity beyond productive hours", () => {
+  const input = setup();
+  input.rows = [
+    improvement("a", 50, { recurringHoursPerMonth: -500 }),
+    improvement("b", 500),
+  ];
+  input.selectedIds = ["a", "b"];
+  let r = resourceSchedule(input);
+  assert.ok(
+    r.resources.every((p) =>
+      p.months.every(
+        (m) => m.operational >= 0 && m.allocated <= m.productive + 1e-6,
+      ),
+    ),
+  );
+  input.rows[0].values.status = "completed";
+  r = resourceSchedule(input);
+  assert.equal(r.resources[0].months[0].operational, 0);
+  assert.ok(
+    r.resources.every((p) =>
+      p.months.every((m) => m.remaining <= m.productive),
+    ),
+  );
+});
