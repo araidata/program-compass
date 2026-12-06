@@ -754,6 +754,7 @@ model WorkforceConstraint {
 }
 
 model PlanningScenario {
+  assumptions        String                   @default("{}")
   isDefault          Boolean                  @default(false)
   baselineAnnualCost Decimal?                 @db.Decimal(16, 2)
   baselineSource     String?

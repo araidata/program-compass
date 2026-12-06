@@ -917,7 +917,7 @@ function ImprovementDetail({
           />
         </Sub>
         <ScopedLink
-          href="/roadmap/plan?view=builder&step=2"
+          href="/roadmap/plan?view=investments"
           className="inline-block text-dense text-link hover:underline"
         >
           Choose a funding scenario and include this improvement

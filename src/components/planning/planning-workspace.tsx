@@ -876,7 +876,7 @@ export function PlanningWorkspace({
         <p className="text-meta text-muted-foreground">
           <Link
             className="text-link underline"
-            href={link("/roadmap/plan?view=builder&step=2")}
+            href={link("/roadmap/plan?view=investments")}
           >
             Choose a funding scenario and include improvements
           </Link>

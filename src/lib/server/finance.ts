@@ -13,8 +13,16 @@ import {
   type FinanceKind,
   type FinanceRow,
   type FinanceData,
+  type ScenarioItem,
+  scenarioReport,
 } from "@/lib/domain/finance";
 import { methodValuesSchema } from "@/lib/domain/methods";
+import {
+  startingSelections,
+  type startingPoints,
+} from "@/lib/domain/scenario-workspace";
+import { loadPlanning } from "./planning";
+import { loadWorkforce } from "./workforce";
 type Raw = Record<string, unknown> & { id: string; updatedAt: Date };
 type Store = {
   findUnique: (q: unknown) => Promise<Raw | null>;
@@ -224,6 +232,11 @@ export async function saveFinance(
         const record = id
           ? await target.update({ where: { id }, data })
           : await target.create({ data: { id: randomUUID(), ...data } });
+        if (kind !== "scenario" && kind !== "cost" && values.scenarioId)
+          await tx.planningScenario.update({
+            where: { id: String(values.scenarioId) },
+            data: { updatedAt: new Date() },
+          });
         await tx.changeEvent.create({
           data: {
             actorId,
@@ -278,6 +291,11 @@ export async function deleteFinance(
         await tx.scenarioBudget.deleteMany({ where: { scenarioId: id } });
       }
       await target.delete({ where: { id } });
+      if (kind !== "scenario" && kind !== "cost" && before.scenarioId)
+        await tx.planningScenario.update({
+          where: { id: String(before.scenarioId) },
+          data: { updatedAt: new Date() },
+        });
       await tx.changeEvent.create({
         data: {
           actorId,
@@ -293,5 +311,287 @@ export async function deleteFinance(
       return { id };
     },
     { timeout: 30_000, maxWait: 10_000 },
+  );
+}
+
+/** Create/duplicate all decisions atomically; no enterprise resource is written. */
+export async function createScenario(
+  actorId: string | null,
+  input: {
+    title: string;
+    startingPoint: (typeof startingPoints)[number];
+    startYear: number;
+    sourceId: string | null;
+  },
+) {
+  return db().$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
+      const data = await loadFinance(tx);
+      const source =
+        input.startingPoint === "Duplicate Existing Scenario"
+          ? data.rows.find(
+              (r) => r.kind === "scenario" && r.id === input.sourceId,
+            )
+          : undefined;
+      if (input.startingPoint === "Duplicate Existing Scenario" && !source)
+        throw new HttpError(404, "Source scenario not found");
+      const method = data.methods[0];
+      if (!method && !source)
+        throw new HttpError(409, "Configure planning assumptions first");
+      const values = financeSchemas.scenario.parse(
+        source
+          ? {
+              ...source.values,
+              title: input.title,
+              active: true,
+              isDefault: false,
+            }
+          : {
+              title: input.title,
+              kind: "alternative-funding",
+              source: input.startingPoint,
+              methodVersionId: method.id,
+              startYear: input.startYear,
+              fiscalStartMonth: method.values.fiscalStartMonth,
+              currency: method.values.currency,
+              active: true,
+              isDefault: !data.rows.some(
+                (r) => r.kind === "scenario" && r.values.isDefault,
+              ),
+            },
+      );
+      const [planning, workforce] = source
+        ? [null, null]
+        : await Promise.all([loadPlanning(tx), loadWorkforce(tx)]);
+      if (!source && !workforce)
+        throw new HttpError(409, "Workforce records unavailable");
+      const seeded = source
+        ? null
+        : startingSelections(
+            input.startingPoint,
+            data,
+            planning!,
+            workforce!,
+            values,
+          );
+      const id = randomUUID();
+      await tx.planningScenario.create({
+        data: {
+          ...values,
+          id,
+          assumptions: seeded?.assumptions ?? values.assumptions ?? "{}",
+        },
+      });
+      if (seeded)
+        await tx.scenarioItem.createMany({
+          data: seeded.items.map((i) => ({
+            ...i,
+            id: randomUUID(),
+            scenarioId: id,
+          })),
+        });
+      if (source) {
+        for (const kind of ["item", "budget", "target"] as const) {
+          for (const row of data.rows.filter(
+            (r) => r.kind === kind && r.values.scenarioId === source.id,
+          )) {
+            const copied = Object.fromEntries(
+              Object.entries(row.values).map(([k, v]) => [
+                k,
+                k.endsWith("Date") && typeof v === "string"
+                  ? new Date(`${v}T00:00:00Z`)
+                  : v,
+              ]),
+            );
+            await store(tx, models[kind]).create({
+              data: { ...copied, id: randomUUID(), scenarioId: id },
+            });
+          }
+        }
+      }
+      await tx.changeEvent.create({
+        data: {
+          actorId,
+          entityType: "planningScenario",
+          entityId: id,
+          action: "planningScenario.created",
+          details: {
+            startingPoint: input.startingPoint,
+            sourceId: source?.id ?? null,
+            after: values,
+          } as Prisma.InputJsonObject,
+        },
+      });
+      return { id };
+    },
+    { isolationLevel: "RepeatableRead", timeout: 30000, maxWait: 10000 },
+  );
+}
+
+export async function saveScenarioDecisions(
+  actorId: string | null,
+  id: string,
+  input: {
+    revision: string;
+    assumptions?: string;
+    items: ScenarioItem[];
+    budgets: {
+      title: string;
+      scenarioId: string;
+      year: number;
+      amount: string | null;
+      source: string;
+    }[];
+  },
+) {
+  return db().$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
+      const before = await tx.planningScenario.findUnique({ where: { id } });
+      if (!before) throw new HttpError(404, "Scenario not found");
+      if (before.updatedAt.toISOString() !== input.revision)
+        throw new HttpError(
+          409,
+          "Scenario changed. Reload before saving; entered work is retained.",
+        );
+      const previousItems = await tx.scenarioItem.findMany({
+        where: { scenarioId: id },
+      });
+      const previousBudgets = await tx.scenarioBudget.findMany({
+        where: { scenarioId: id },
+      });
+      const seen = new Set<string>();
+      for (const item of input.items) {
+        if (item.scenarioId !== id)
+          throw new HttpError(400, "Scenario mismatch");
+        const field = item.initiativeId
+          ? "initiativeId"
+          : item.technologyId
+            ? "technologyId"
+            : "positionId";
+        const ref = String(item[field]);
+        if (seen.has(`${field}:${ref}`))
+          throw new HttpError(400, "Duplicate investment");
+        seen.add(`${field}:${ref}`);
+        const resource = await store(
+          tx,
+          field === "initiativeId"
+            ? "initiative"
+            : field === "technologyId"
+              ? "technology"
+              : "position",
+        ).findUnique({ where: { id: ref } });
+        if (!resource) throw new HttpError(400, "Investment no longer exists");
+        if (
+          field === "positionId" &&
+          resource.status === "conditional" &&
+          item.included &&
+          (!before.conditional || before.evidenceStatus !== "illustrative")
+        )
+          throw new HttpError(
+            400,
+            "Conditional positions require a separately labelled illustrative scenario",
+          );
+        const existing = previousItems.find((i) => i[field] === ref);
+        const values = {
+          ...item,
+          startDate: item.startDate
+            ? new Date(`${item.startDate}T00:00:00Z`)
+            : null,
+          endDate: item.endDate ? new Date(`${item.endDate}T00:00:00Z`) : null,
+        };
+        if (existing) {
+          const current = view("item", existing as unknown as Raw).values;
+          if (
+            Object.entries(item).every(([key, value]) => current[key] === value)
+          )
+            continue;
+        }
+        if (existing)
+          await tx.scenarioItem.update({
+            where: { id: existing.id },
+            data: values,
+          });
+        else await tx.scenarioItem.create({ data: values });
+      }
+      const years = new Set<number>();
+      for (const budget of input.budgets) {
+        if (
+          budget.scenarioId !== id ||
+          budget.year < before.startYear ||
+          budget.year > before.startYear + 4 ||
+          years.has(budget.year)
+        )
+          throw new HttpError(400, "Invalid funding year");
+        years.add(budget.year);
+        const previous = previousBudgets.find((b) => b.year === budget.year);
+        if (
+          previous &&
+          previous.title === budget.title &&
+          previous.source === budget.source &&
+          (previous.amount === null
+            ? budget.amount === null
+            : budget.amount !== null && previous.amount.equals(budget.amount))
+        )
+          continue;
+        await tx.scenarioBudget.upsert({
+          where: { scenarioId_year: { scenarioId: id, year: budget.year } },
+          create: budget,
+          update: budget,
+        });
+      }
+      const after = await tx.planningScenario.update({
+        where: { id },
+        data: {
+          assumptions: input.assumptions ?? before.assumptions,
+          updatedAt: new Date(),
+        },
+      });
+      // Validate source reconciliation within the write transaction. Unknown amounts
+      // remain valid incomplete inputs; competing coverage must roll back atomically.
+      const [finance, planning, workforce] = await Promise.all([
+        loadFinance(tx),
+        loadPlanning(tx),
+        loadWorkforce(tx),
+      ]);
+      if (!workforce) throw new HttpError(409, "Workforce records unavailable");
+      try {
+        scenarioReport(
+          finance,
+          planning,
+          workforce,
+          [],
+          finance.rows.find((r) => r.id === id && r.kind === "scenario")!,
+        );
+      } catch (error) {
+        throw new HttpError(
+          400,
+          error instanceof Error
+            ? error.message
+            : "Financial reconciliation failed",
+        );
+      }
+      await tx.changeEvent.create({
+        data: {
+          actorId,
+          entityType: "planningScenario",
+          entityId: id,
+          action: "planningScenario.decisionsSaved",
+          details: JSON.parse(
+            JSON.stringify({
+              before: {
+                assumptions: before.assumptions,
+                items: previousItems,
+                budgets: previousBudgets,
+              },
+              after: input,
+            }),
+          ) as Prisma.InputJsonObject,
+        },
+      });
+      return { id: after.id };
+    },
+    { timeout: 30000, maxWait: 10000 },
   );
 }

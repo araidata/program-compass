@@ -8,7 +8,7 @@ import { loadPlanning } from "@/lib/server/planning";
 import { loadWorkforce } from "@/lib/server/workforce";
 import { loadCapabilities } from "@/lib/server/capabilities";
 import { PageHeader } from "@/components/page-header";
-import { FinanceWorkspace } from "@/components/planning/finance-workspace";
+import { ScenarioWorkspace } from "@/components/planning/scenario-workspace";
 import { MethodProvider } from "@/components/planning/method-provider";
 import { HistoricalProvider } from "@/components/planning/historical-provider";
 import { HistoricalUnavailable } from "@/components/planning/historical-notice";
@@ -36,7 +36,7 @@ export default async function Page({
       />
       {data && planning && workforce && capabilities ? (
         <Suspense>
-          <FinanceWorkspace
+          <ScenarioWorkspace
             key={cycle?.id ?? "current"}
             initial={data}
             planning={planning}

@@ -1,6 +1,7 @@
 import "server-only";
 import { loadFinance } from "./finance";
 import type { FinanceData } from "@/lib/domain/finance";
+import { scenarioReport } from "@/lib/domain/finance";
 import { loadCapacity } from "./capacity";
 import type { CapacityData } from "@/lib/domain/capacity";
 import { loadPlanning } from "./planning";
@@ -22,6 +23,7 @@ export type SnapshotDataset = {
   version: 2;
   capacity?: CapacityData;
   finance?: FinanceData;
+  scenarioResults?: Record<string, ReturnType<typeof scenarioReport>>;
   planning?: PlanningData;
   capturedAt: string;
   methods: Methods;
@@ -112,6 +114,22 @@ export async function captureDataset(
       assessmentName,
       capacity,
       finance,
+      scenarioResults: workforce
+        ? Object.fromEntries(
+            finance.rows
+              .filter((r) => r.kind === "scenario")
+              .map((s) => [
+                s.id,
+                scenarioReport(
+                  finance,
+                  planning,
+                  workforce,
+                  caps.map((c) => toView(c, methods)),
+                  s,
+                ),
+              ]),
+          )
+        : undefined,
       planning,
       capturedAt: new Date().toISOString(),
       methods,

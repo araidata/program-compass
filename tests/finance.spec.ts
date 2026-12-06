@@ -286,41 +286,50 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/roadmap/plan?scenario=${s1}&compare=${s2}`);
     await expect(
-      page.getByRole("heading", { name: base.title, exact: true }),
-    ).toBeVisible();
+      page.getByRole("combobox", { name: "Working scenario", exact: true }),
+    ).toHaveValue(base.title);
+    await page
+      .getByText("Financial details and sources", { exact: true })
+      .click();
     await expect(
-      page.getByRole("cell", { name: "EXCEEDED", exact: false }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Costs", exact: true }).click();
-    const costrow = page.getByRole("row").filter({
-      has: page.getByRole("button", { name: cost.title, exact: true }),
+      page
+        .getByRole("row")
+        .filter({
+          has: page.getByRole("rowheader", { name: new RegExp(cost.title) }),
+        })
+        .first(),
+    ).toContainText("0.10");
+    const costRecord = await client.financialCost.findUniqueOrThrow({
+      where: { identity: cost.identity },
     });
-    await expect(costrow).toContainText("0.10");
-    await page.getByRole("button", { name: cost.title, exact: true }).click();
-    await page
-      .getByLabel("Amount (exact decimal; blank = unknown)", { exact: true })
-      .fill("0.20");
-    await page
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const changed = await request.patch(`/api/finance/${costRecord.id}`, {
+      data: {
+        kind: "cost",
+        revision: costRecord.updatedAt.toISOString(),
+        values: { ...cost, amount: "0.20" },
+      },
+    });
+    expect(changed.status(), await changed.text()).toBe(200);
     await page.reload();
-    await expect(
-      page.getByRole("row").filter({
-        has: page.getByRole("button", { name: cost.title, exact: true }),
-      }),
-    ).toContainText("0.20");
     await page
-      .getByRole("button", { name: "Constraints", exact: true })
+      .getByText("Financial details and sources", { exact: true })
       .click();
     await expect(
-      page.getByRole("heading", {
-        name: "Infeasibility, incomplete inputs and unfunded requirements",
-      }),
+      page
+        .getByRole("row")
+        .filter({
+          has: page.getByRole("rowheader", { name: new RegExp(cost.title) }),
+        })
+        .first(),
+    ).toContainText("0.20");
+    await page.getByRole("tab", { name: "Outcomes", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Known constraints", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByText(/2027: known costs.*exceed limit/),
     ).toBeVisible();
+    await page.getByRole("tab", { name: "Summary", exact: true }).click();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export planning CSV" }).click();
     expect((await download).suggestedFilename()).toContain(s1);
@@ -390,15 +399,14 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
     await page.goto(
       `/roadmap/plan?scenario=${s1}&cycle=${cycleId}&view=resources`,
     );
+    await page
+      .getByRole("button", { name: `Details for ${before.title}`, exact: true })
+      .click();
     await expect(
-      page.getByText(/Included · 2027-01-01 → 2027-06-30/),
-    ).toBeVisible();
-    await page.getByRole("button", { name: member.title, exact: true }).click();
-    await expect(
-      page.getByLabel("Activation / implementation start", { exact: true }),
+      page.getByLabel(`Scenario start for ${before.title}`, { exact: true }),
     ).toBeDisabled();
     await expect(
-      page.getByLabel("Activation / implementation start", { exact: true }),
+      page.getByLabel(`Scenario start for ${before.title}`, { exact: true }),
     ).toHaveValue("2027-01-01");
     expect(
       (
@@ -411,11 +419,6 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       (await client.capability.findUniqueOrThrow({ where: { id: cap.id } }))
         .currentLevel,
     ).toBe(cap.currentLevel);
-    await page
-      .getByRole("dialog")
-      .getByRole("contentinfo")
-      .getByRole("button", { name: "Close", exact: true })
-      .click();
     await page.screenshot({
       path: testInfo.outputPath("scenario-1280.png"),
       fullPage: true,

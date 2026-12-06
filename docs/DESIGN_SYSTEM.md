@@ -29,7 +29,7 @@ shadcn token names are kept so existing components resolve: `background`, `card`
 | `chart-1…6`, `chart-investment-1…7`                           | Ordered categorical series; fixed investment mapping            |
 | Pillar colours                                                | SecOps violet, SA&E teal, GRC rose; pillar tags and series only |
 
-No component uses hex values, `bg-white` or light-only utilities. Every route is on the component system; the former `.legacy-workspace` wrapper is retired. `src/app/styles/pages.css` keeps only tokenised page-specific styles that have no shared component: page guidance, record-editor footers, the plan builder and the print-first leadership report pages (`.board-*`, `.report-*`).
+No component uses hex values, `bg-white` or light-only utilities. Every route is on the component system; the former `.legacy-workspace` wrapper is retired. `src/app/styles/pages.css` keeps only tokenised page-specific styles that have no shared component: page guidance, record-editor footers and the print-first leadership report pages (`.board-*`, `.report-*`).
 
 ## Typography
 
@@ -104,3 +104,5 @@ Native SVG with tokens and an accessible text label or values table:
 Phases 3 and 4 are complete: tokens, themes, shell, navigation, palette/search, and all current routes on the component system, with `.legacy-workspace` retired. Phase 5 (systematic QA at 1920/2560, axe scan, print/PDF re-inspection) remains.
 
 Maintenance & Renewals preserves the FinSec Ops register and selected-detail layout, including its original columns, density, surfaces and underline section tabs. Native theme tokens and shared controls provide light/dark contrast and keyboard access; do not replace this register with the standard planning workspace pattern. FINANCIAL_INTEGRATION records the bounded native-reference, financial-basis and excluded-integration adaptations.
+
+Planning & Funding uses four peer tabs (Summary, Investments, Outcomes, Compare), a searchable working-scenario selector, compact creation/rename panels and explicit Save changes/Discard changes. Investment categories retain bounded searchable tables, status/selection filters, matching-record bulk actions and expandable timing/required-investment details. Summary edits annual limits directly; source details and advanced target assumptions stay in disclosures. Historical capture browsing preserves filters/details with mutation controls disabled.

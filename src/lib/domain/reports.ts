@@ -467,13 +467,15 @@ export function buildReport(
   );
   let financial: ReturnType<typeof scenarioReport> | null = null;
   if (selected && data.finance && planning && data.workforce) {
-    financial = scenarioReport(
-      data.finance,
-      planning,
-      data.workforce,
-      data.capabilities,
-      selected,
-    );
+    financial =
+      data.scenarioResults?.[selected.id] ??
+      scenarioReport(
+        data.finance,
+        planning,
+        data.workforce,
+        data.capabilities,
+        selected,
+      );
     add(
       "finances",
       "Five-year funding and strategic plan — Enterprise costs",
@@ -489,7 +491,7 @@ export function buildReport(
       financial.annual.map((a) => [
         `${a.year} / ${a.detail}`,
         a.baseline,
-        a.incremental,
+        a.baselineComplete === false ? null : a.incremental,
         `${a.total} ${financial!.scenario.currency}`,
         `${a.budget ?? "unknown"}; ${a.missing.length} incomplete lines${a.overBudget ? "; exceeded" : ""}`,
       ]),
@@ -518,7 +520,7 @@ export function buildReport(
             a.year,
             link(
               `${d.title} · ${d.identity}`,
-              `/roadmap/plan?scenario=${selected.id}&view=costs`,
+              `/roadmap/plan?scenario=${selected.id}&view=summary`,
             ),
             d.baseline,
             !options.showCompensation &&

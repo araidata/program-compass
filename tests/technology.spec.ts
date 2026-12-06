@@ -49,10 +49,10 @@ test("technology needs, product choices, departments and ongoing effort persist 
       .getByRole("combobox", { name: /^Deployment state/ })
       .selectOption("planned");
     await dialog
-      .getByRole("combobox", { name: /^Owning department/ })
+      .getByRole("combobox", { name: /^Owning team/ })
       .selectOption(teamIds[0]);
     await dialog
-      .getByRole("combobox", { name: /^Paying department/ })
+      .getByRole("combobox", { name: /^Funding team/ })
       .selectOption(teamIds[1]);
     await dialog.getByLabel("Ongoing maintenance (hours / month)").fill("12.5");
     await dialog
@@ -118,7 +118,7 @@ test("technology needs, product choices, departments and ongoing effort persist 
     });
     await row.getByRole("button", { name: title, exact: true }).click();
     await expect(
-      dialog.getByRole("combobox", { name: /^Owning department/ }),
+      dialog.getByRole("combobox", { name: /^Owning team/ }),
     ).toHaveValue(teamIds[0]);
     await dialog
       .getByRole("combobox", { name: /^Record type/ })

@@ -56,24 +56,29 @@ export function InvestmentChooser({
   resources,
   members,
   onChange,
+  onMany,
   data,
   planning,
   workforce,
   scenario,
   showCompensation,
+  readOnly = false,
 }: {
   resources: InvestmentResource[];
   members: Record<string, InvestmentMember>;
   onChange: (key: string, patch: Partial<InvestmentMember>) => void;
+  onMany?: (keys: string[], patch: Partial<InvestmentMember>) => void;
   data: FinanceData;
   planning: PlanningData;
   workforce: WorkforceData;
   scenario: Scenario;
   showCompensation: boolean;
+  readOnly?: boolean;
 }) {
   const [category, setCategory] = useState<string>("initiativeId");
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState("");
+  const [status, setStatus] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   // Keep source estimates visible when the plan uses a single reported baseline.
   const lines = costLines(data, planning, workforce, {
@@ -87,6 +92,7 @@ export function InvestmentChooser({
   const matches = resources.filter(
     (r) =>
       r.kind === category &&
+      (!status || r.detail === status) &&
       `${r.title} ${r.detail} ${r.drivers ?? ""}`
         .toLowerCase()
         .includes(query.toLowerCase()) &&
@@ -120,7 +126,10 @@ export function InvestmentChooser({
       <ViewTabs
         label="Investment categories"
         value={category}
-        onChange={setCategory}
+        onChange={(value) => {
+          setCategory(value);
+          setStatus("");
+        }}
         options={categories.map((c) => ({
           value: c.value,
           label: `${c.label} (${resources.filter((r) => r.kind === c.value && included(r.key)).length}/${resources.filter((r) => r.kind === c.value).length})`,
@@ -154,6 +163,50 @@ export function InvestmentChooser({
         <span className="text-meta text-muted-foreground">
           {matches.length} items
         </span>
+        <FilterSelect
+          label="Investment status"
+          value={status}
+          onChange={setStatus}
+        >
+          <option value="">All statuses</option>
+          {[
+            ...new Set(
+              resources.filter((r) => r.kind === category).map((r) => r.detail),
+            ),
+          ].map((s) => (
+            <option key={s} value={s}>
+              {humanize(s)}
+            </option>
+          ))}
+        </FilterSelect>
+        {onMany && (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                onMany(
+                  matches.map((r) => r.key),
+                  { included: true },
+                )
+              }
+            >
+              Include all matching
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                onMany(
+                  matches.map((r) => r.key),
+                  { included: false },
+                )
+              }
+            >
+              Exclude all matching
+            </Button>
+          </>
+        )}
       </Toolbar>
       <div role="tabpanel" aria-label={active.label}>
         <DataTable
@@ -224,6 +277,9 @@ export function InvestmentChooser({
                       ...(Array.isArray(row.values.positionIds)
                         ? (row.values.positionIds as string[])
                         : []),
+                      ...(Array.isArray(row.values.dependencyIds)
+                        ? (row.values.dependencyIds as string[])
+                        : []),
                       ...(row.teamEfforts ?? []).flatMap((e) =>
                         e.positionId ? [e.positionId] : [],
                       ),
@@ -238,6 +294,7 @@ export function InvestmentChooser({
                     <Td className="align-middle">
                       <input
                         type="checkbox"
+                        disabled={readOnly}
                         className="size-4 accent-primary"
                         aria-label={`Include ${r.title}`}
                         checked={included(r.key)}
@@ -376,6 +433,62 @@ export function InvestmentChooser({
                                     "No description entered.",
                                 )}
                               </p>
+                              <div className="mt-3 grid grid-cols-2 gap-3">
+                                <label>
+                                  Scenario start
+                                  <input
+                                    type="date"
+                                    disabled={readOnly}
+                                    className="form-input mt-1 w-full"
+                                    aria-label={`Scenario start for ${r.title}`}
+                                    value={members[r.key]?.startDate ?? ""}
+                                    onChange={(e) =>
+                                      onChange(r.key, {
+                                        included: included(r.key),
+                                        startDate: e.target.value,
+                                      })
+                                    }
+                                  />
+                                </label>
+                                <label>
+                                  Scenario end / retirement
+                                  <input
+                                    type="date"
+                                    disabled={readOnly}
+                                    className="form-input mt-1 w-full"
+                                    aria-label={`Scenario end for ${r.title}`}
+                                    value={members[r.key]?.endDate ?? ""}
+                                    onChange={(e) =>
+                                      onChange(r.key, {
+                                        included: included(r.key),
+                                        endDate: e.target.value,
+                                      })
+                                    }
+                                  />
+                                </label>
+                              </div>
+                              <p className="mt-1 text-meta text-muted-foreground">
+                                {members[r.key]?.startDate ||
+                                members[r.key]?.endDate
+                                  ? "Scenario timing override"
+                                  : "Inherited timing"}{" "}
+                                · Financial assumption; delivery feasibility has
+                                not been calculated.
+                              </p>
+                              <Button
+                                variant="ghost"
+                                disabled={readOnly}
+                                size="sm"
+                                onClick={() =>
+                                  onChange(r.key, {
+                                    included: included(r.key),
+                                    startDate: "",
+                                    endDate: "",
+                                  })
+                                }
+                              >
+                                Restore inherited timing
+                              </Button>
                               <p className="mt-2 text-meta text-muted-foreground">
                                 Cost activation:{" "}
                                 {members[r.key]?.startDate ||
@@ -431,7 +544,7 @@ export function InvestmentChooser({
                             {row?.kind === "initiative" && (
                               <div>
                                 <h4 className="font-medium">
-                                  Linked technology & staff
+                                  Required investments
                                 </h4>
                                 {linked.length ? (
                                   <ul className="mt-1 space-y-1 text-meta text-muted-foreground">
@@ -450,6 +563,21 @@ export function InvestmentChooser({
                                     No technology or positions linked.
                                   </p>
                                 )}
+                                {linked.length > 0 && onMany && (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="mt-2"
+                                    onClick={() =>
+                                      onMany(
+                                        linked.map((l) => l.key),
+                                        { included: true },
+                                      )
+                                    }
+                                  >
+                                    Include required investments
+                                  </Button>
+                                )}
                                 <p className="mt-2 text-meta text-muted-foreground">
                                   Each shared resource is budgeted once. Review
                                   improvement estimates for expenses already
@@ -460,6 +588,7 @@ export function InvestmentChooser({
                             <label className="block text-meta font-medium">
                               Consequence of exclusion or deferral
                               <textarea
+                                disabled={readOnly}
                                 className="form-input mt-2 min-h-20 w-full"
                                 aria-label={`Consequence of exclusion or deferral for ${r.title}`}
                                 value={members[r.key]?.deferral ?? ""}
@@ -484,8 +613,8 @@ export function InvestmentChooser({
       </div>
       <p className="text-meta text-muted-foreground">
         Source cost inputs are shown before timing and escalation. Unknown
-        amounts remain incomplete; annual plan totals are calculated in Set
-        funding.
+        amounts remain incomplete; scenario totals update above as selections
+        change.
       </p>
     </div>
   );

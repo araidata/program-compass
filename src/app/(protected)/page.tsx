@@ -215,10 +215,10 @@ async function OverviewContent({
             </Link>
             {cycle ? null : (
               <Link
-                href={href("/roadmap/plan?view=builder&step=1&scenario=new")}
+                href={href("/roadmap/plan")}
                 className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
               >
-                Create three-year plan
+                Planning & Funding
               </Link>
             )}
             <Link

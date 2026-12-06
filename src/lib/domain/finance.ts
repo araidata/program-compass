@@ -1,4 +1,10 @@
 import type { BudgetsData } from "./budgets";
+import { reconcileBudgetPerspective } from "./budgets";
+import { scenarioBudgetPeriod } from "./scenario-budget";
+import {
+  assumptionsText,
+  readScenarioAssumptions,
+} from "./scenario-assumptions";
 import { reconcileRenewals } from "./renewal-finance";
 import type { RenewalsData } from "./renewals";
 import { MAX_LEVEL } from "./maturity";
@@ -50,6 +56,7 @@ export const scenarioInput = z
       .enum(["reported", "proposed", "illustrative", "approved"])
       .optional(),
     isDefault: z.boolean().optional(),
+    assumptions: assumptionsText,
   })
   .strict();
 const resource = {
@@ -470,7 +477,7 @@ export function scheduledCost(
   workforce: WorkforceData,
   scenario: Scenario,
 ): ResolvedCostLine {
-  if (!member || line.renewalBasis || line.excludedPeriods?.length) return line;
+  if (!member || line.renewalBasis) return line;
   const resource = planning.rows.find(
     (r) => r.id === (line.initiativeId ?? line.technologyId),
   );
@@ -617,14 +624,88 @@ export function scenarioReport(
   scenarioRow: FinanceRow,
 ) {
   const scenario = scenarioRow.values as Scenario;
+  const assumptions = readScenarioAssumptions(scenario.assumptions);
   const methods = data.methods.find((m) => m.id === scenario.methodVersionId);
   if (!methods) throw new Error("Scenario method version unavailable");
   const members = data.rows
     .filter((r) => r.kind === "item" && r.values.scenarioId === scenarioRow.id)
     .map((r) => r.values as ScenarioItem);
   const lines = costLines(data, planning, workforce, scenario);
+  // Standalone/additional obligations have no Technology fallback after their
+  // recorded terms. Preserve an unknown future requirement rather than implying
+  // that continuing operations become free or that a quote is confirmed forever.
+  if (scenario.baselineAnnualCost == null && data.renewals) {
+    const horizonEnd = new Date(
+      Date.UTC(scenario.startYear + 5, scenario.fiscalStartMonth - 1, 0),
+    )
+      .toISOString()
+      .slice(0, 10);
+    for (const obligation of data.renewals.obligations.filter(
+      (o) => o.coverage === "additional" || !o.technologyId,
+    )) {
+      const latest = data.renewals.cycles
+        .filter((c) => c.obligationId === obligation.id)
+        .sort((a, b) => b.serviceEnd.localeCompare(a.serviceEnd))[0];
+      if (
+        latest &&
+        ["RETIRED", "DECOMMISSION", "NON_RENEWAL_PLANNED"].includes(
+          latest.renewalStatus,
+        )
+      )
+        continue;
+      const startDate = latest
+        ? new Date(
+            Date.UTC(
+              Number(latest.serviceEnd.slice(0, 4)),
+              Number(latest.serviceEnd.slice(5, 7)),
+              1,
+            ),
+          )
+            .toISOString()
+            .slice(0, 10)
+        : `${scenario.startYear}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`;
+      if (startDate > horizonEnd) continue;
+      lines.push({
+        identity: `obligation:${obligation.id}:future-unpriced`,
+        title: `${latest?.productOrService ?? "Recurring obligation"} · future renewal not recorded`,
+        initiativeId: null,
+        positionId: null,
+        technologyId: obligation.technologyId,
+        capabilityId: null,
+        component: "additional",
+        category: "operating",
+        frequency: "annual",
+        amount: null,
+        currency: obligation.currency,
+        startDate,
+        endDate: horizonEnd,
+        escalationPercent: 0,
+        baseline: true,
+        saving: false,
+        active: true,
+        derived: true,
+        source:
+          "Future service amount unknown; record a projected renewal cycle in Maintenance & Renewals.",
+        renewalBasis: {
+          obligationId: obligation.id,
+          cycleId: latest?.id ?? "",
+          revision: latest?.revision ?? "",
+          basis: "future amount unknown",
+          coverage: obligation.coverage,
+          periodStart: startDate,
+          periodEnd: horizonEnd,
+        },
+      });
+    }
+  }
   const projectedRows = scenarioPlanning(data, planning, scenarioRow.id);
   const selected = (line: CostLine) => {
+    const renewal = (line as ResolvedCostLine).renewalBasis;
+    if (
+      renewal &&
+      assumptions.excludedRenewalIds.includes(renewal.obligationId)
+    )
+      return false;
     const key = resourceIdentity(line);
     const member = members.find((m) => resourceIdentity(m) === key);
     return member ? member.included : line.baseline;
@@ -634,12 +715,14 @@ export function scenarioReport(
     const missing: { identity: string; title: string; fields: string[] }[] = [];
     let baseline = new Prisma.Decimal(0),
       total = new Prisma.Decimal(0);
-    const details = lines
+    let baselineComplete = true;
+    let details = lines
       .filter((l) => l.baseline || selected(l))
       .map((line) => {
         const original = line.baseline
           ? annualCost(line, scenario, year, methods)
           : { amount: "0.00", missing: [] };
+        if (original.amount === null) baselineComplete = false;
         const member = members.find(
           (m) => resourceIdentity(m) === resourceIdentity(line),
         );
@@ -667,14 +750,148 @@ export function scenarioReport(
           currency: line.currency,
           source: line.source,
           renewalBasis: line.renewalBasis ?? null,
+          category: line.category,
+          personnel: Boolean(line.positionId),
+          sourceId: null as string | null,
+          basis: line.renewalBasis?.basis ?? "Source estimate",
+          existing: line.baseline,
         };
       });
+    const periodStart = `${year}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`;
+    const periodEnd = new Date(
+      Date.UTC(year + 1, scenario.fiscalStartMonth - 1, 0),
+    )
+      .toISOString()
+      .slice(0, 10);
+    const budgetData = data.annualBudgets;
+    if (budgetData && assumptions.budgetIds.length) {
+      const chosen = scenarioBudgetPeriod(
+        budgetData,
+        scenario,
+        assumptions,
+        year,
+      );
+      const applicablePlans = chosen.plans.filter(
+        (p) =>
+          p.periodStart === periodStart &&
+          p.periodEnd === periodEnd &&
+          chosen.lines.some((l) => l.planId === p.id),
+      );
+      if (applicablePlans.length > 1)
+        throw new Error(
+          "Select requests from one Annual Budget plan per fiscal period",
+        );
+      for (const plan of applicablePlans) {
+        const sources = details.map((d) => {
+          const line = lines.find((l) => l.identity === d.identity)!;
+          return {
+            ...d,
+            expenditureId: line.renewalBasis
+              ? `obligation:${line.renewalBasis.obligationId}`
+              : (resourceIdentity(line) ?? line.identity),
+            component: line.component,
+            periodStart,
+            periodEnd,
+            amount: d.total,
+          };
+        });
+        const resolved = reconcileBudgetPerspective(
+          sources,
+          chosen,
+          plan.id,
+          assumptions.perspective,
+          data.renewals,
+        );
+        details = resolved.map((r) => {
+          if ("total" in r) return r;
+          const request = chosen.lines.find((l) => l.id === r.sourceId)!;
+          if (
+            scenario.baselineAnnualCost != null &&
+            !request.additionalExpense &&
+            (request.obligationId ||
+              planning.rows.some(
+                (p) =>
+                  p.id === request.technologyId &&
+                  p.values.state === "existing",
+              ))
+          )
+            throw new Error(
+              "Clear the reported aggregate baseline before selecting overlapping baseline budget requests",
+            );
+          const prior = sources.filter(
+            (s) =>
+              !resolved.includes(s) &&
+              (s.expenditureId === r.expenditureId ||
+                (request.technologyId &&
+                  lines.find((l) => l.identity === s.identity)?.technologyId ===
+                    request.technologyId) ||
+                (request.obligationId &&
+                  lines.find((l) => l.identity === s.identity)?.renewalBasis
+                    ?.obligationId === request.obligationId)),
+          );
+          const priorBaseline = prior.reduce(
+            (sum, s) => sum.plus(s.baseline ?? 0),
+            new Prisma.Decimal(0),
+          );
+          return {
+            identity: r.identity,
+            title: request.title,
+            baseline: prior.some((s) => s.baseline === null)
+              ? null
+              : moneyString(priorBaseline),
+            total: r.currency === scenario.currency ? r.amount : null,
+            currency: r.currency,
+            source: `Annual Budget · ${plan.label} · ${r.perspective} · revision ${r.revision}`,
+            renewalBasis: null,
+            category: "operating" as const,
+            personnel: false,
+            sourceId: r.sourceId,
+            basis: r.perspective,
+            existing:
+              !request.additionalExpense &&
+              (prior.some((s) => s.existing) ||
+                Boolean(request.obligationId) ||
+                planning.rows.some(
+                  (p) =>
+                    p.id === request.technologyId &&
+                    p.values.state === "existing",
+                )),
+          };
+        });
+      }
+      // Rebuild totals/completeness after replacement; an unknown estimate replaced by
+      // an explicit request is no longer missing, but an unknown approval still is.
+      missing.length = 0;
+      for (const d of details)
+        if (d.total === null)
+          missing.push({
+            identity: d.identity,
+            title: d.title,
+            fields: [
+              d.currency !== scenario.currency
+                ? "currency mismatch"
+                : "amount or activation date",
+            ],
+          });
+      total = details.reduce(
+        (sum, d) => sum.plus(d.total ?? 0),
+        new Prisma.Decimal(0),
+      );
+    }
     const budget = data.rows.find(
       (r) =>
         r.kind === "budget" &&
         r.values.scenarioId === scenarioRow.id &&
         r.values.year === year,
     )?.values.amount as string | null | undefined;
+    if (!baselineComplete && !missing.length)
+      missing.push({
+        identity: "scenario:baseline",
+        title: "Baseline comparison",
+        fields: [
+          "Baseline cost unknown; incremental change cannot be determined",
+        ],
+      });
     const end = new Date(Date.UTC(year + 1, scenario.fiscalStartMonth - 1, 0))
       .toISOString()
       .slice(0, 10);
@@ -708,6 +925,7 @@ export function scenarioReport(
       end,
       detail: i < 3 ? "Detailed" : "Directional",
       baseline: moneyString(baseline),
+      baselineComplete,
       incremental: moneyString(total.minus(baseline)),
       total: moneyString(total),
       budget: budget ?? null,
@@ -721,6 +939,27 @@ export function scenarioReport(
     };
   });
   const constraints: { type: string; recordId: string; message: string }[] = [];
+  for (const requestId of assumptions.budgetIds) {
+    const request = data.annualBudgets?.lines.find((l) => l.id === requestId);
+    const plan = data.annualBudgets?.plans.find(
+      (p) => p.id === request?.planId,
+    );
+    if (
+      !plan ||
+      Number(plan.periodStart.slice(5, 7)) !== scenario.fiscalStartMonth ||
+      !annual.some(
+        (a) =>
+          a.year ===
+          (assumptions.budgetYears[requestId] ??
+            Number(plan.periodStart.slice(0, 4))),
+      )
+    )
+      constraints.push({
+        type: "Budget period not included",
+        recordId: requestId,
+        message: `${request?.title ?? "Selected request"}: missing or outside this scenario's exact fiscal periods; no expense included`,
+      });
+  }
   const selectedInitiatives = projectedRows.filter(
     (r) => r.kind === "initiative",
   );
@@ -780,13 +1019,14 @@ export function scenarioReport(
                 (p) => p.id === resource && p.values.state === "existing",
               );
         if (
-          !existing &&
+          (!existing ||
+            members.some((m) => m[key] === resource && !m.included)) &&
           !members.some((m) => m[key] === resource && m.included)
         )
           constraints.push({
             type: "Unfunded resource",
             recordId: r.id,
-            message: `${v.title}: required ${key} ${resource} is not included`,
+            message: `${v.title}: required ${key === "positionId" ? (workforce.positions.find((p) => p.id === resource)?.title ?? resource) : (planning.rows.find((p) => p.id === resource)?.values.title ?? resource)} is not included`,
           });
       }
   }

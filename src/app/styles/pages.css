@@ -1,6 +1,6 @@
 /*
  * Page-specific styles that do not map to a shared component: page guidance,
- * record-editor footers, the plan builder and the print-first leadership
+ * record-editor footers and the print-first leadership
  * report pages (.board-*, .report-*). Token-based so they follow light/dark
  * themes. Shared surfaces live in components; see docs/DESIGN_SYSTEM.md.
  */
@@ -339,63 +339,6 @@
 .board-section-links a:hover {
   background: var(--hover);
   color: var(--foreground);
-}
-
-/* Guided plan builder */
-.plan-builder {
-  display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
-  gap: 20px;
-}
-.builder-steps {
-  align-self: start;
-  position: sticky;
-  top: 72px;
-  display: grid;
-  gap: 4px;
-}
-.builder-steps button {
-  text-align: left;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  color: var(--muted-foreground);
-}
-.builder-steps button:hover {
-  background: var(--hover);
-}
-.builder-steps button[aria-current="step"] {
-  color: var(--accent-foreground);
-  background: var(--accent);
-  font-weight: 600;
-}
-.builder-body {
-  min-width: 0;
-}
-.builder-body form {
-  display: grid;
-  gap: 18px;
-}
-.builder-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
-}
-.builder-fields label,
-.builder-body form > label {
-  display: grid;
-  gap: 6px;
-  font-weight: 500;
-}
-.builder-body label small {
-  font-weight: 400;
-}
-.builder-actions {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding-top: 20px;
-  margin-top: 20px;
-  border-top: 1px solid var(--border);
 }
 
 @media print {

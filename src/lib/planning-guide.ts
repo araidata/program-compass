@@ -121,7 +121,7 @@ export const planningSteps = [
     area: "Planning & Funding",
     href: "/roadmap/plan",
     first:
-      "Choose Create three-year plan for the guided workflow, or continue a saved scenario to review investments and funding.",
+      "Create or select a scenario, then move freely among Summary, Investments, Outcomes and Compare.",
     steps: [
       "The planning guide saves definition, investments, timing, budgets and annual targets in explicit steps. Incomplete inputs remain visible; the first three years are detailed within the five-year horizon.",
       "Set scenario-specific inclusion and timing. The shared improvement and resource records stay reusable across alternatives.",
