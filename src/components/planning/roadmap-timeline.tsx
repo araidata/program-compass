@@ -17,6 +17,7 @@ import {
   dateRange,
   monthYear,
   pillarColor,
+  type ObjectiveLane,
   type RoadmapItem,
 } from "./roadmap-model";
 import type { PlanningRow } from "@/lib/domain/planning";
@@ -43,6 +44,8 @@ type Lane = {
   label: string;
   color: string;
   items: RoadmapItem[];
+  /** Objective lanes: target marker and projected completion. */
+  objective?: ObjectiveLane;
 };
 
 /** Detail shown on hover or focus; the canvas itself carries names only. */
@@ -215,6 +218,9 @@ export function RoadmapTimeline({
   onShift,
   capacity,
   capacityStorageId = "roadmap",
+  objectiveLanes,
+  groupBy = "pillar",
+  onGroupBy,
 }: {
   items: RoadmapItem[];
   startYear: number;
@@ -230,6 +236,10 @@ export function RoadmapTimeline({
   capacity?: CapacityView;
   /** Separates remembered team choices between views. */
   capacityStorageId?: string;
+  /** Enables grouping by strategic objective. */
+  objectiveLanes?: ObjectiveLane[];
+  groupBy?: "pillar" | "objective";
+  onGroupBy?: (value: "pillar" | "objective") => void;
 }) {
   const [span, setSpan] = useState<"5" | "3" | "1">("5");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -277,42 +287,56 @@ export function RoadmapTimeline({
   const placed = items.filter(inWindow);
   const tray = items.filter((i) => !inWindow(i));
 
-  const lanes: Lane[] = scope
-    ? Object.values(
-        placed.reduce<Record<string, Lane>>((acc, item) => {
-          const cap =
-            item.capabilities.find((c) => scopedCapIds.has(c.id)) ??
-            item.capabilities[0];
-          const key = cap?.id ?? "none";
-          acc[key] ??= {
-            key,
-            label: cap?.label ?? "No capability",
-            color: pillarColor(scope.id),
-            items: [],
-          };
-          acc[key].items.push(item);
-          return acc;
-        }, {}),
-      ).sort(
-        (a, b) =>
-          Math.min(...a.items.map((i) => time(i.start!))) -
-            Math.min(...b.items.map((i) => time(i.start!))) ||
-          a.label.localeCompare(b.label),
-      )
-    : [
-        ...pillars.map((p) => ({
-          key: p.id,
-          label: p.name,
-          color: pillarColor(p.id),
-          items: placed.filter((i) => i.pillar === p.id),
-        })),
-        {
-          key: "cross",
-          label: "Cross-cutting",
-          color: pillarColor(null),
-          items: placed.filter((i) => !i.pillar),
-        },
-      ].filter((l) => l.items.length);
+  const byObjective = groupBy === "objective" && !!objectiveLanes;
+  const lanes: Lane[] = byObjective
+    ? objectiveLanes.map((l) => ({
+        key: `objective:${l.key}`,
+        label: l.label,
+        color:
+          l.key === "none"
+            ? pillarColor(null)
+            : l.late
+              ? "var(--critical)"
+              : "var(--primary)",
+        items: l.items.filter(inWindow),
+        objective: l,
+      }))
+    : scope
+      ? Object.values(
+          placed.reduce<Record<string, Lane>>((acc, item) => {
+            const cap =
+              item.capabilities.find((c) => scopedCapIds.has(c.id)) ??
+              item.capabilities[0];
+            const key = cap?.id ?? "none";
+            acc[key] ??= {
+              key,
+              label: cap?.label ?? "No capability",
+              color: pillarColor(scope.id),
+              items: [],
+            };
+            acc[key].items.push(item);
+            return acc;
+          }, {}),
+        ).sort(
+          (a, b) =>
+            Math.min(...a.items.map((i) => time(i.start!))) -
+              Math.min(...b.items.map((i) => time(i.start!))) ||
+            a.label.localeCompare(b.label),
+        )
+      : [
+          ...pillars.map((p) => ({
+            key: p.id,
+            label: p.name,
+            color: pillarColor(p.id),
+            items: placed.filter((i) => i.pillar === p.id),
+          })),
+          {
+            key: "cross",
+            label: "Cross-cutting",
+            color: pillarColor(null),
+            items: placed.filter((i) => !i.pillar),
+          },
+        ].filter((l) => l.items.length);
 
   const pxToPct = (px: number) => (px / width) * 100;
   const layout = (lane: Lane) =>
@@ -349,7 +373,7 @@ export function RoadmapTimeline({
   );
   const conflictById = new Map(conflicts.map((c) => [c.id, c]));
   const placedIds = new Set(placed.map((i) => i.row.id));
-  const links = placed.flatMap((item) =>
+  const links = (byObjective ? [] : placed).flatMap((item) =>
     item.dependencyIds
       .filter((id) => placedIds.has(id))
       .map((from) => ({
@@ -488,10 +512,12 @@ export function RoadmapTimeline({
           </h2>
           <p className="mt-0.5 text-dense text-muted-foreground">
             {placed.length} improvements
-            {scope
-              ? ` in ${scope.name}`
-              : ` across ${lanes.length} pillars`} · {startYear}–
-            {startYear + years - 1}. Hover a bar for detail.
+            {byObjective
+              ? ` across ${objectiveLanes.filter((l) => l.key !== "none").length} objectives`
+              : scope
+                ? ` in ${scope.name}`
+                : ` across ${lanes.length} pillars`}{" "}
+            · {startYear}–{startYear + years - 1}. Hover a bar for detail.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -531,6 +557,18 @@ export function RoadmapTimeline({
               </li>
             )}
           </ul>
+          {objectiveLanes && onGroupBy && (
+            <Segmented
+              size="sm"
+              label="Group lanes by"
+              value={groupBy}
+              onChange={onGroupBy}
+              options={[
+                { value: "pillar", label: scope ? "Capability" : "Pillar" },
+                { value: "objective", label: "Objective" },
+              ]}
+            />
+          )}
           <Segmented
             size="sm"
             label="Timeline span"
@@ -615,7 +653,7 @@ export function RoadmapTimeline({
           style={{ gridTemplateColumns: `${RAIL}px 1fr` }}
         >
           <div className="flex items-end px-5 pb-2.5 text-meta font-medium text-muted-foreground">
-            {scope ? "Capability" : "Pillar"}
+            {byObjective ? "Objective" : scope ? "Capability" : "Pillar"}
           </div>
           <div ref={axisRef} className="relative flex">
             {columns.map((c) => (
@@ -756,6 +794,31 @@ export function RoadmapTimeline({
                         </dd>
                       </>
                     )}
+                    {lane.objective && lane.objective.key !== "none" && (
+                      <>
+                        <dt>Target</dt>
+                        <dd className="text-right font-medium text-foreground tabular">
+                          {lane.objective.targetLabel ?? "Not set"}
+                        </dd>
+                        <dt>Completes</dt>
+                        <dd
+                          className={cn(
+                            "text-right font-medium tabular",
+                            lane.objective.late
+                              ? "text-critical"
+                              : lane.objective.completion
+                                ? "text-foreground"
+                                : "text-caution",
+                          )}
+                        >
+                          {lane.objective.completion
+                            ? monthYear(lane.objective.completion)
+                            : lane.objective.items.length
+                              ? `${lane.objective.undated} ${lane.objective.items.some((i) => i.unscheduled) ? "not scheduled" : "undated"}`
+                              : "No improvements"}
+                        </dd>
+                      </>
+                    )}
                     {uplift > 0 && (
                       <>
                         <dt>Maturity mappings</dt>
@@ -778,6 +841,13 @@ export function RoadmapTimeline({
                     className="relative"
                     style={{ height: tracks * TRACK_H + 20 }}
                   >
+                    {lane.objective && (
+                      <ObjectiveMarkers
+                        lane={lane.objective}
+                        pct={pct}
+                        visible={(iso) => time(iso) >= from && time(iso) <= to}
+                      />
+                    )}
                     {packed.map(
                       ({ item: { item, left, right, inside }, track }) => {
                         const top =
@@ -937,6 +1007,48 @@ export function RoadmapTimeline({
         {today}.
       </p>
     </section>
+  );
+}
+
+/** Target-period line and projected completion point for an objective lane. */
+function ObjectiveMarkers({
+  lane,
+  pct,
+  visible,
+}: {
+  lane: ObjectiveLane;
+  pct: (iso: string) => number;
+  visible: (iso: string) => boolean;
+}) {
+  return (
+    <>
+      {lane.targetEnd && visible(lane.targetEnd) && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 z-[4] border-l-2 border-dashed border-caution/80"
+          style={{ left: `${pct(lane.targetEnd)}%` }}
+        >
+          <span className="absolute top-0.5 left-1 text-[10px] font-semibold whitespace-nowrap text-caution">
+            Target {lane.targetLabel}
+          </span>
+        </div>
+      )}
+      {lane.completion && visible(lane.completion) && (
+        <Tooltip
+          content={`Projected completion ${monthYear(lane.completion)}${lane.late ? ", after the target" : ""}`}
+        >
+          <span
+            role="img"
+            aria-label={`Projected completion ${monthYear(lane.completion)}`}
+            className={cn(
+              "absolute bottom-1 z-[8] size-2.5 -translate-x-1/2 rotate-45 rounded-[2px] ring-2 ring-card",
+              lane.late ? "bg-critical" : "bg-positive",
+            )}
+            style={{ left: `${pct(lane.completion)}%` }}
+          />
+        </Tooltip>
+      )}
+    </>
   );
 }
 

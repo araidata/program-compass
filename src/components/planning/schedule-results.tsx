@@ -4,10 +4,7 @@ import { useState } from "react";
 import type { ScenarioSchedule } from "@/lib/domain/scenario-schedule";
 import type { PlanningData } from "@/lib/domain/planning";
 import type { WorkforceData } from "@/lib/domain/workforce";
-import { quarterOf } from "@/lib/domain/improvements";
-import { buildRoadmapItems } from "./roadmap-model";
-import { RoadmapTimeline } from "./roadmap-timeline";
-import { scheduleCapacity } from "@/lib/domain/capacity-strip";
+import { summarizeConstraints } from "@/lib/domain/resource-schedule";
 import { Section } from "@/components/ui/section";
 import { Metric, MetricStrip } from "@/components/ui/metric";
 import {
@@ -29,12 +26,10 @@ export function ScheduleResults({
   schedule,
   planning,
   workforce,
-  timeline = false,
 }: {
   schedule: ScenarioSchedule;
   planning: PlanningData;
   workforce: WorkforceData;
-  timeline?: boolean;
 }) {
   const [year, setYear] = useState("0"),
     [quarter, setQuarter] = useState(""),
@@ -113,44 +108,6 @@ export function ScheduleResults({
   const sum = (key: "productive" | "operational" | "allocated" | "remaining") =>
     [...groups.values()].reduce((s, g) => s + g[key], 0);
   const annual = schedule.annual[Number(year)];
-  const items = timeline
-    ? buildRoadmapItems(
-        planning.rows,
-        {
-          fiscalStartMonth: Number(schedule.start.slice(5, 7)),
-          currentQ: quarterOf(schedule.start),
-          firstFy: Number(schedule.start.slice(0, 4)),
-          defaultHoursPerFte: schedule.defaultProductiveHours,
-          forecasts: {},
-          readiness: {},
-          teams: [],
-          unassignedHours: 0,
-          missingEstimates: 0,
-        },
-        planning,
-        () => [],
-      )
-        .filter((i) => visible.some((r) => r.id === i.row.id))
-        .map((i) => {
-          const r = visible.find((r) => r.id === i.row.id)!;
-          return {
-            ...i,
-            fill:
-              r.state === "completed"
-                ? ("complete" as const)
-                : r.feasible
-                  ? ("tentative" as const)
-                  : ("paused" as const),
-            start: r.start,
-            end: r.end,
-            basis: r.fixed ? "Committed scenario" : "Calculated scenario",
-            forecastText: r.end ?? humanize(r.state),
-            forecast: undefined,
-            flags: r.constraints.map((c) => c.message),
-            late: r.late,
-          };
-        })
-    : [];
   return (
     <div className="space-y-4" aria-label="Resource-constrained schedule">
       <InlineNotice>
@@ -431,43 +388,6 @@ export function ScheduleResults({
           ))}
         </FilterSelect>
       </Toolbar>
-      {timeline && (
-        <RoadmapTimeline
-          items={items}
-          startYear={Number(schedule.start.slice(0, 4))}
-          fiscalStartMonth={Number(schedule.start.slice(5, 7))}
-          maturityNotes={Object.fromEntries(
-            schedule.improvements.map((i) => [
-              i.id,
-              (schedule.maturity?.capabilities ?? []).flatMap((c) =>
-                c.outcomes
-                  .filter((o) => o.improvementId === i.id)
-                  .map(
-                    (o) =>
-                      `${c.code}: projected level ${o.level} recognition ${o.date ?? "not established"}${o.issues.length ? `; ${o.issues.join("; ")}` : ""}`,
-                  ),
-              ),
-            ]),
-          )}
-          today={schedule.start}
-          capacity={scheduleCapacity(
-            schedule,
-            (teamId) =>
-              workforce.teams?.find((t) => t.id === teamId)?.name ??
-              workforce.pillars.find((x) => `pillar:${x.id}` === teamId)
-                ?.name ??
-              "Positions without a team",
-          )}
-          capacityStorageId="scenario-schedule"
-          scope={null}
-          scopedCapIds={new Set()}
-          onOpen={(row) => {
-            const element = document.getElementById(`schedule-${row.id}`);
-            element?.scrollIntoView({ block: "center" });
-            element?.focus();
-          }}
-        />
-      )}
       <Section
         title="Calculated improvement schedule"
         description="Requested dates remain distinct. Fixed demand may exceed capacity and is labelled as a conflict; automatic allocation respects known capacity. Missing external capacity prevents a feasible completion."
@@ -512,10 +432,9 @@ export function ScheduleResults({
                   </p>
                 </Td>
                 <Td>
-                  {i.constraints.map((c, n) => (
+                  {summarizeConstraints(i.constraints).map((c, n) => (
                     <p key={n}>
                       {humanize(c.type)}: {c.message}
-                      {c.hours == null ? "" : ` (${hours(c.hours)} h)`}
                     </p>
                   ))}
                   {i.unmetHours > 0 && (

@@ -4,7 +4,6 @@ import { buildImprovementPlan } from "@/lib/domain/improvement-plan";
 import type { FinanceData } from "@/lib/domain/finance";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import { scenarioSchedule } from "@/lib/domain/scenario-schedule";
-import { ScheduleResults } from "./schedule-results";
 import { InlineNotice } from "@/components/ui/states";
 import {
   fiscalYearPeriod,
@@ -13,7 +12,10 @@ import {
 } from "@/lib/domain/improvements";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import { ImprovementForecast } from "./improvement-forecast";
-import { enterpriseCapacity } from "@/lib/domain/capacity-strip";
+import {
+  enterpriseCapacity,
+  scheduleCapacity,
+} from "@/lib/domain/capacity-strip";
 import { RoadmapSummary } from "./roadmap-summary";
 import { GapCoverage } from "./gap-coverage";
 import {
@@ -22,7 +24,11 @@ import {
   type RoadmapSort,
 } from "./roadmap-list";
 import { RoadmapTimeline } from "./roadmap-timeline";
-import { buildRoadmapItems } from "./roadmap-model";
+import {
+  buildRoadmapItems,
+  objectiveLanes,
+  scenarioRoadmapItems,
+} from "./roadmap-model";
 import { RecordHistory } from "./record-history";
 import { ImprovementFocus } from "./improvement-focus";
 import {
@@ -274,34 +280,62 @@ export function PlanningWorkspace({
     }
     return found;
   }
-  const roadmapItems =
+  const selectedScenario = finance?.rows.find(
+    (r) => r.kind === "scenario" && r.id === params.get("scenario"),
+  );
+  const scenarioView = kind === "initiative" && !!selectedScenario;
+  // A selected scenario shows its calculated dates through the same Roadmap views.
+  const selectedSchedule =
+    scenarioView && finance && workforce
+      ? historical
+        ? historical.dataset?.scenarioSchedules?.[selectedScenario!.id]
+        : scenarioSchedule(
+            finance,
+            data,
+            workforce,
+            capabilities,
+            selectedScenario!,
+          )
+      : undefined;
+  const enterpriseItems =
     kind === "initiative" && improvementPlan
       ? buildRoadmapItems(rows, improvementPlan, data, flagList)
       : [];
+  const roadmapItems = selectedSchedule
+    ? scenarioRoadmapItems(enterpriseItems, selectedSchedule.improvements)
+    : enterpriseItems;
   const roadmapCapacity =
-    kind === "initiative" && mode === "timeline" && improvementPlan
-      ? enterpriseCapacity({
-          items: buildRoadmapItems(
-            data.rows.filter((r) => r.kind === "initiative"),
-            improvementPlan,
-            data,
-            flagList,
-          ).map((i) => ({
-            id: i.row.id,
-            title: i.short,
-            start: i.start,
-            end: i.end,
-            improvement: improvementFromRow(i.row),
-          })),
-          improvements: data.rows
-            .filter((r) => r.kind === "initiative")
-            .map(improvementFromRow),
-          plan: improvementPlan,
-          workforce,
-          startYear: methods.values.planStartYear,
-          timelineStartMonth: 1,
-        })
-      : undefined;
+    selectedSchedule && workforce
+      ? scheduleCapacity(
+          selectedSchedule,
+          (teamId) =>
+            workforce.teams?.find((t) => t.id === teamId)?.name ??
+            workforce.pillars.find((x) => `pillar:${x.id}` === teamId)?.name ??
+            "Positions without a team",
+        )
+      : kind === "initiative" && mode === "timeline" && improvementPlan
+        ? enterpriseCapacity({
+            items: buildRoadmapItems(
+              data.rows.filter((r) => r.kind === "initiative"),
+              improvementPlan,
+              data,
+              flagList,
+            ).map((i) => ({
+              id: i.row.id,
+              title: i.short,
+              start: i.start,
+              end: i.end,
+              improvement: improvementFromRow(i.row),
+            })),
+            improvements: data.rows
+              .filter((r) => r.kind === "initiative")
+              .map(improvementFromRow),
+            plan: improvementPlan,
+            workforce,
+            startYear: methods.values.planStartYear,
+            timelineStartMonth: 1,
+          })
+        : undefined;
   const horizonEnd = fiscalYearPeriod(
     methods.values.planStartYear + 4,
     methods.values.fiscalStartMonth,
@@ -467,38 +501,6 @@ export function PlanningWorkspace({
         </FilterSelect>
       </Toolbar>
     ) : null;
-  const selectedScenario = finance?.rows.find(
-    (r) => r.kind === "scenario" && r.id === params.get("scenario"),
-  );
-  if (kind === "initiative" && selectedScenario && finance && workforce) {
-    const schedule = historical
-      ? historical.dataset?.scenarioSchedules?.[selectedScenario.id]
-      : scenarioSchedule(
-          finance,
-          data,
-          workforce,
-          capabilities,
-          selectedScenario,
-        );
-    return (
-      <div className="space-y-4">
-        {scenarioSelector}
-        {schedule ? (
-          <ScheduleResults
-            schedule={schedule}
-            planning={data}
-            workforce={workforce}
-            timeline
-          />
-        ) : (
-          <InlineNotice>
-            This historical capture predates frozen resource schedules. Select
-            Enterprise planned dates to view its original Roadmap.
-          </InlineNotice>
-        )}
-      </div>
-    );
-  }
   return (
     <fieldset
       disabled={!hydrated}
@@ -509,6 +511,31 @@ export function PlanningWorkspace({
       aria-label="Planning workspace"
     >
       {scenarioSelector}
+      {scenarioView && (
+        <InlineNotice>
+          {selectedSchedule ? (
+            <>
+              Showing calculated dates from{" "}
+              <span className="font-medium">
+                {String(selectedScenario!.values.title)}
+              </span>
+              . Dates come from the scenario&apos;s capacity and funding, so the
+              timeline is read-only. Work the scenario could not schedule keeps
+              its requested dates and is flagged.{" "}
+              <Link
+                className="text-link hover:underline"
+                href={link(
+                  `/roadmap/plan?scenario=${selectedScenario!.id}&view=summary`,
+                )}
+              >
+                Resource capacity and full schedule
+              </Link>
+            </>
+          ) : (
+            "This historical capture predates frozen resource schedules. Select Enterprise planned dates to view its original Roadmap."
+          )}
+        </InlineNotice>
+      )}
       {kind === "initiative" ? (
         <RoadmapSummary
           items={roadmapItems}
@@ -601,7 +628,10 @@ export function PlanningWorkspace({
             options={[
               { value: "list", label: "List" },
               { value: "timeline", label: "Timeline" },
-              { value: "gaps", label: "Gap coverage" },
+              // Gap coverage reflects the enterprise plan only.
+              ...(scenarioView
+                ? []
+                : [{ value: "gaps", label: "Gap coverage" }]),
             ]}
             onChange={(m) => setFilters({ mode: m })}
           />
@@ -696,17 +726,53 @@ export function PlanningWorkspace({
           link={link}
         />
       ) : isTimeline ? (
-        <RoadmapTimeline
-          items={roadmapItems}
-          startYear={methods.values.planStartYear}
-          today={today}
-          scope={scope}
-          scopedCapIds={scopedCapIds}
-          onOpen={edit}
-          onShift={canEdit ? shiftDates : undefined}
-          capacity={roadmapCapacity}
-          capacityStorageId="roadmap-enterprise"
-        />
+        scenarioView && !selectedSchedule ? null : (
+          <RoadmapTimeline
+            items={roadmapItems}
+            startYear={methods.values.planStartYear}
+            today={today}
+            scope={scope}
+            scopedCapIds={scopedCapIds}
+            onOpen={edit}
+            onShift={canEdit && !scenarioView ? shiftDates : undefined}
+            capacity={roadmapCapacity}
+            capacityStorageId={
+              scenarioView ? "scenario-schedule" : "roadmap-enterprise"
+            }
+            objectiveLanes={objectiveLanes(
+              roadmapItems,
+              data.options.objectives,
+              methods.values.fiscalStartMonth,
+            ).filter(
+              // Empty objective lanes are informative only when nothing is filtered out.
+              (l) =>
+                l.items.length ||
+                !(scope || search || capability || state || flag),
+            )}
+            groupBy={
+              params.get("lanes") === "objective" ? "objective" : "pillar"
+            }
+            onGroupBy={(v) => setFilters({ lanes: v === "objective" ? v : "" })}
+            maturityNotes={
+              selectedSchedule
+                ? Object.fromEntries(
+                    selectedSchedule.improvements.map((i) => [
+                      i.id,
+                      (selectedSchedule.maturity?.capabilities ?? []).flatMap(
+                        (c) =>
+                          c.outcomes
+                            .filter((o) => o.improvementId === i.id)
+                            .map(
+                              (o) =>
+                                `${c.code}: projected level ${o.level} recognition ${o.date ?? "not established"}${o.issues.length ? `; ${o.issues.join("; ")}` : ""}`,
+                            ),
+                      ),
+                    ]),
+                  )
+                : undefined
+            }
+          />
+        )
       ) : isTechCoverage ? (
         <TechnologyCoverage
           coverage={techCoverage}

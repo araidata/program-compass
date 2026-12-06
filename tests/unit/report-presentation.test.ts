@@ -566,7 +566,64 @@ test("executive objectives use direct feasible work and retain owner-confirmed o
   data.planning!.rows[0].values.objectiveIds = [];
   assert.equal(
     executiveReport(data, { ...options, horizon: 3 }).objectives[0].outlook,
-    "Insufficient planning information",
+    "No active improvements linked directly",
+  );
+  data.planning!.rows[0].values.objectiveIds = ["o"];
+  data.context.objectives[0].desiredOutcome = "";
+  assert.equal(
+    executiveReport(data, { ...options, horizon: 3 }).objectives[0].outlook,
+    "No desired outcome recorded",
+  );
+});
+
+test("executive objectives use enterprise dates when no scenario is selected", async () => {
+  const { executiveReport } =
+    await import("../../src/lib/domain/executive-report");
+  const data = fixture();
+  data.context = {
+    profile: null,
+    threats: [],
+    positions: [],
+    objectives: [
+      {
+        id: "o",
+        revision: "r",
+        title: "Strategic outcome",
+        rationale: "Business need",
+        desiredOutcome: "Verified operating capability",
+        outcomeConfirmation: "",
+        targetPeriod: "FY2027",
+        lifecycleStatus: "in-progress",
+        active: true,
+        ownerId: null,
+        priority: null,
+        capabilityIds: ["c1"],
+        deficiencyIds: [],
+      },
+    ],
+  };
+  const row = data.planning!.rows[0];
+  row.values.objectiveIds = ["o"];
+  const noScenario = { ...options, scenarioId: null, horizon: 3 as const };
+  data.plannedDates = [{ id: row.id, end: null }];
+  assert.equal(
+    executiveReport(data, noScenario).objectives[0].outlook,
+    "1 of 1 improvement without an end date or forecast",
+  );
+  data.plannedDates = [{ id: row.id, end: "2026-06-30" }];
+  const dated = executiveReport(data, noScenario).objectives[0];
+  assert.equal(dated.date, "2026-06-30");
+  assert.equal(dated.basis, "enterprise");
+  assert.ok(dated.outlook.startsWith("Supporting delivery"));
+  data.plannedDates = [{ id: row.id, end: "2028-03-31" }];
+  assert.equal(
+    executiveReport(data, noScenario).objectives[0].outlook,
+    "At risk: after target date",
+  );
+  data.plannedDates = undefined;
+  assert.equal(
+    executiveReport(data, noScenario).objectives[0].outlook,
+    "No delivery dates in this capture",
   );
 });
 

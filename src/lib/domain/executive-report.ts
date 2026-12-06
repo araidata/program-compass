@@ -80,7 +80,31 @@ export function executiveReport(
       !options.scope ||
       ids(r.values.capabilityIds).some((id) => capIds.has(id)),
   );
-  const workById = new Map(schedule?.improvements.map((i) => [i.id, i]));
+  // A selected scenario uses its calculated schedule; otherwise the enterprise plan
+  // (commitment, else forecast) supplies completion dates, as for planned maturity.
+  type Work = {
+    end: string | null;
+    feasible: boolean;
+    constraints: { type: string }[];
+  };
+  const workById = new Map<string, Work>(
+    schedule
+      ? schedule.improvements.map((i) => [i.id, i])
+      : (data.plannedDates ?? []).map((d) => [
+          d.id,
+          {
+            end: d.end,
+            feasible: d.end !== null,
+            constraints: d.end ? [] : [{ type: "No end date or forecast" }],
+          },
+        ]),
+  );
+  const scheduledById = new Map(schedule?.improvements.map((i) => [i.id, i]));
+  const dateBasis = schedule
+    ? "scenario"
+    : data.plannedDates
+      ? "enterprise"
+      : null;
   const sections: ReportSection[] = [];
   const add = (
     id: string,
@@ -119,9 +143,14 @@ export function executiveReport(
         data.capturedAt.slice(0, 10),
         data.methods.values.fiscalStartMonth,
       );
-      const work = delivery.direct.map((r) => workById.get(r.id));
-      const complete =
-        work.length > 0 && work.every((i) => i?.feasible && i.end);
+      // Cancelled or deferred work no longer delivers the objective, as in its progress count.
+      const work = delivery.direct
+        .filter(
+          (r) => !["cancelled", "deferred"].includes(String(r.values.status)),
+        )
+        .map((r) => workById.get(r.id));
+      const undated = work.filter((i) => !i?.feasible || !i.end).length;
+      const complete = work.length > 0 && undated === 0;
       const date = complete
         ? work
             .map((i) => i!.end!)
@@ -145,16 +174,28 @@ export function executiveReport(
           ? "Outcome confirmed"
           : o.lifecycleStatus === "deferred"
             ? "Deferred"
-            : !o.desiredOutcome || !delivery.direct.length || !schedule
-              ? "Insufficient planning information"
-              : !date
-                ? "Constrained / no feasible completion"
-                : target && date > target
-                  ? "At risk: after target date"
-                  : date > end
-                    ? "Beyond selected horizon"
-                    : "Supporting delivery within horizon; outcome confirmation required";
-      return { objective: o, delivery, date, target, constraints, outlook };
+            : !o.desiredOutcome
+              ? "No desired outcome recorded"
+              : !work.length
+                ? "No active improvements linked directly"
+                : !dateBasis
+                  ? "No delivery dates in this capture"
+                  : !date
+                    ? `${undated} of ${work.length} improvement${work.length === 1 ? "" : "s"} ${dateBasis === "scenario" ? "not scheduled in this scenario" : "without an end date or forecast"}`
+                    : target && date > target
+                      ? "At risk: after target date"
+                      : date > end
+                        ? "Beyond selected horizon"
+                        : "Supporting delivery within horizon; outcome confirmation required";
+      return {
+        objective: o,
+        delivery,
+        date,
+        target,
+        constraints,
+        outlook,
+        basis: dateBasis,
+      };
     });
   add(
     "executive-summary",
@@ -270,7 +311,7 @@ export function executiveReport(
   add(
     "objectives-executive",
     "Strategic objective outlook",
-    "Uses direct authoritative improvement relationships and feasible scenario completion dates. Desired outcomes require owner confirmation; no completion percentage is inferred.",
+    "Uses direct authoritative improvement relationships and completion dates from the selected scenario, otherwise the enterprise plan (committed date, else capacity forecast). Desired outcomes require owner confirmation; no completion percentage is inferred.",
     [
       "Objective / rationale / desired outcome",
       "Status / target",
@@ -334,7 +375,7 @@ export function executiveReport(
             )),
       )
       .map((r) => {
-        const scheduled = workById.get(r.id);
+        const scheduled = scheduledById.get(r.id);
         return [
           recordLink(
             `${r.values.title}\n${r.values.justification || "No business rationale supplied"}\n${r.values.outcomes || "No desired outcome supplied"}`,

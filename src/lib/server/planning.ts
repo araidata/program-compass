@@ -199,7 +199,9 @@ export async function loadPlanning(
         include: { pillars: { include: { pillar: true } } },
         orderBy: { sortOrder: "asc" },
       }),
-      tx.businessObjective.findMany({ select: { id: true, title: true } }),
+      tx.businessObjective.findMany({
+        select: { id: true, title: true, targetPeriod: true, active: true },
+      }),
       tx.pillar.findMany({ orderBy: { sortOrder: "asc" } }),
     ]);
   return {
@@ -232,7 +234,12 @@ export async function loadPlanning(
         applicable: c.applicable,
         pillars: c.pillars.map((p) => p.pillar.key),
       })),
-      objectives: objectives.map((o) => ({ id: o.id, label: o.title })),
+      objectives: objectives.map((o) => ({
+        id: o.id,
+        label: o.title,
+        targetPeriod: o.targetPeriod,
+        active: o.active,
+      })),
     },
   };
 }

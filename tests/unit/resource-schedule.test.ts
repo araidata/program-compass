@@ -534,3 +534,39 @@ test("recurring effort savings cannot create capacity beyond productive hours", 
     ),
   );
 });
+
+test("a committed window that ends before the plan starts says so instead of blaming capacity", () => {
+  const input = setup();
+  input.rows = [
+    improvement("a", 100, { startDate: "2026-01-01", endDate: "2026-09-30" }),
+  ];
+  const r = resourceSchedule(input).improvements[0];
+  assert.equal(r.end, null);
+  assert.ok(
+    r.constraints.some(
+      (c) =>
+        c.type === "horizon" &&
+        c.message.includes("before the plan starts (2027-01-01)"),
+    ),
+  );
+  assert.ok(!r.constraints.some((c) => c.type === "capacity"));
+});
+
+test("repeated monthly constraints collapse into one line with a count and total hours", async () => {
+  const { summarizeConstraints } =
+    await import("../../src/lib/domain/resource-schedule");
+  const message = "Analyst: fixed commitment exceeds monthly capacity.";
+  const lines = summarizeConstraints([
+    { type: "commitment", message, hours: 27.5 },
+    { type: "commitment", message, hours: 27.5 },
+    { type: "commitment", message, hours: 27.5 },
+    { type: "funding", message: "Funding unverified." },
+  ]);
+  assert.deepEqual(
+    lines.map((l) => l.message),
+    [
+      "Analyst: fixed commitment exceeds monthly capacity in 3 months: 82.5 h in total, about 27.5 h a month.",
+      "Funding unverified.",
+    ],
+  );
+});

@@ -118,6 +118,31 @@ function applyOperations(
  * Pooled team demand consumes the same residual position buckets as named demand.
  * Dependencies finish before the next monthly period. No task sequencing is inferred.
  */
+/** One line per distinct constraint; monthly repeats become a count and total hours. */
+export function summarizeConstraints(constraints: ScheduleConstraint[]) {
+  const groups = new Map<
+    string,
+    { type: ScheduleConstraint["type"]; count: number; hours: number }
+  >();
+  for (const c of constraints) {
+    const g = groups.get(c.message) ?? { type: c.type, count: 0, hours: 0 };
+    g.count += 1;
+    g.hours += c.hours ?? 0;
+    groups.set(c.message, g);
+  }
+  const fmt = (n: number) =>
+    n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  return [...groups].map(([message, g]) => ({
+    type: g.type,
+    message:
+      g.count > 1
+        ? `${message.replace(/\.$/, "")} in ${g.count} months${g.hours ? `: ${fmt(g.hours)} h in total, about ${fmt(g.hours / g.count)} h a month` : ""}.`
+        : g.hours
+          ? `${message} (${fmt(g.hours)} h)`
+          : message,
+  }));
+}
+
 export function resourceSchedule(input: {
   startYear: number;
   fiscalStartMonth: number;
@@ -439,6 +464,16 @@ export function resourceSchedule(input: {
       add(
         "commitment",
         `Fixed window conflicts with earliest eligible start ${earliest} or verified funding coverage.`,
+      );
+      results.set(id, r);
+      return r;
+    }
+    // A committed window that closes before the horizon opens has no month to use;
+    // say so instead of reporting a capacity shortfall.
+    if (fixed && r.targetEnd! < months[0]) {
+      add(
+        "horizon",
+        `Committed finish ${r.targetEnd} is before the plan starts (${months[0]}). Mark it completed or move its dates into the plan.`,
       );
       results.set(id, r);
       return r;

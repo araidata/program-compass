@@ -304,7 +304,13 @@ export type PlanningData = {
       applicable: boolean;
       pillars: string[];
     }[];
-    objectives: { id: string; label: string }[];
+    objectives: {
+      id: string;
+      label: string;
+      /** Optional for older captures, which stored only id and label. */
+      targetPeriod?: string | null;
+      active?: boolean;
+    }[];
   };
 };
 export function dependencyCycle(

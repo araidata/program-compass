@@ -3,6 +3,7 @@ import { improvementTiming } from "@/lib/domain/improvement-plan";
 import {
   forecastLabels,
   improvementFromRow,
+  parsePeriod,
   improvementLabor,
   quarterLabel,
   statusLabels,
@@ -17,6 +18,10 @@ import {
   type RoadmapFill,
 } from "@/lib/domain/roadmap-layout";
 import type { PillarId } from "@/lib/pillars";
+import {
+  summarizeConstraints,
+  type ScheduledImprovement,
+} from "@/lib/domain/resource-schedule";
 
 /** One improvement as every roadmap view presents it. */
 export type RoadmapItem = {
@@ -39,6 +44,8 @@ export type RoadmapItem = {
   forecastText: string;
   flags: string[];
   late: boolean;
+  /** Scenario could not schedule it; its dates are the requested window only. */
+  unscheduled?: boolean;
   oneTimeCost: number | null;
   recurringCost: number | null;
   currency: string;
@@ -163,3 +170,131 @@ export const currencyFormat = (value: number, currency: string) =>
     notation: value >= 100_000 ? "compact" : "standard",
     maximumFractionDigits: value >= 100_000 ? 1 : 0,
   }).format(value);
+
+/** Replace enterprise timing with a scenario's calculated schedule. Work the scenario
+ * could not schedule keeps its requested window, drawn as paused and flagged; work the
+ * scenario does not include has no dates and goes to the tray. */
+export function scenarioRoadmapItems(
+  items: RoadmapItem[],
+  improvements: ScheduledImprovement[],
+): RoadmapItem[] {
+  const byId = new Map(improvements.map((i) => [i.id, i]));
+  return items.map((item) => {
+    const s = byId.get(item.row.id);
+    if (!s)
+      return {
+        ...item,
+        start: null,
+        end: null,
+        fill: "paused",
+        basis: "Not in this scenario",
+        forecast: undefined,
+        forecastText: "Not in this scenario",
+        flags: ["Not included in this scenario"],
+        late: false,
+        unscheduled: true,
+      };
+    const unscheduled =
+      s.state !== "completed" && s.state !== "deferred" && (!s.start || !s.end);
+    return {
+      ...item,
+      start: s.start ?? (unscheduled ? s.requestedStart : null),
+      end: s.end ?? (unscheduled ? s.targetEnd : null),
+      fill:
+        s.state === "completed"
+          ? "complete"
+          : s.feasible
+            ? "tentative"
+            : "paused",
+      basis: unscheduled
+        ? "Requested dates; not scheduled in this scenario"
+        : s.fixed
+          ? "Committed scenario"
+          : "Calculated scenario",
+      forecast: undefined,
+      forecastText: unscheduled
+        ? "Not scheduled"
+        : (s.end ?? statusLabels[s.state] ?? s.state),
+      flags: [
+        ...(unscheduled ? ["Not scheduled in this scenario"] : []),
+        ...summarizeConstraints(s.constraints).map((c) => c.message),
+      ],
+      late: s.late,
+      unscheduled,
+    };
+  });
+}
+
+export type ObjectiveLane = {
+  key: string;
+  label: string;
+  /** End of the objective's target period. */
+  targetEnd: string | null;
+  targetLabel: string | null;
+  /** Last finish among the active linked improvements, once every one has a date. */
+  completion: string | null;
+  undated: number;
+  late: boolean;
+  items: RoadmapItem[];
+};
+
+const INACTIVE = ["cancelled", "deferred"];
+
+/** One lane per active objective (by target date) holding its directly linked
+ * improvements, then a lane for improvements that serve no objective. */
+export function objectiveLanes(
+  items: RoadmapItem[],
+  objectives: PlanningData["options"]["objectives"],
+  fiscalStartMonth = 1,
+): ObjectiveLane[] {
+  const linkedTo = (item: RoadmapItem) =>
+    (item.row.values.objectiveIds as string[] | undefined) ?? [];
+  const lanes = objectives
+    .filter((o) => o.active !== false)
+    .map((o) => {
+      const laneItems = items.filter((i) => linkedTo(i).includes(o.id));
+      const active = laneItems.filter((i) => !INACTIVE.includes(i.status));
+      const undated = active.filter((i) => !i.end || i.unscheduled).length;
+      const completion =
+        active.length && !undated
+          ? active
+              .map((i) => i.end!.slice(0, 10))
+              .sort()
+              .at(-1)!
+          : null;
+      const targetEnd =
+        parsePeriod(o.targetPeriod ?? null, fiscalStartMonth)?.end ?? null;
+      return {
+        key: o.id,
+        label: o.label,
+        targetEnd,
+        targetLabel: o.targetPeriod || null,
+        completion,
+        undated,
+        late: !!(completion && targetEnd && completion > targetEnd),
+        items: laneItems,
+      };
+    })
+    .sort(
+      (a, b) =>
+        (a.targetEnd ?? "9999").localeCompare(b.targetEnd ?? "9999") ||
+        a.label.localeCompare(b.label),
+    );
+  const ids = new Set(lanes.map((l) => l.key));
+  const unlinked = items.filter((i) => !linkedTo(i).some((id) => ids.has(id)));
+  return unlinked.length
+    ? [
+        ...lanes,
+        {
+          key: "none",
+          label: "No objective",
+          targetEnd: null,
+          targetLabel: null,
+          completion: null,
+          undated: 0,
+          late: false,
+          items: unlinked,
+        },
+      ]
+    : lanes;
+}

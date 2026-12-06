@@ -52,8 +52,8 @@ function outlookOf(
     return { label: outlook, tone: "positive" };
   if (outlook.startsWith("Supporting delivery"))
     return { label: "On track · outcome to confirm", tone: "positive" };
-  if (outlook.startsWith("At risk") || outlook.startsWith("Constrained"))
-    return { label: outlook, tone: "critical" };
+  if (outlook.startsWith("At risk"))
+    return { label: "At risk · after target", tone: "critical" };
   if (outlook === "Deferred") return { label: outlook, tone: "neutral" };
   return { label: outlook, tone: "caution" };
 }
@@ -105,14 +105,12 @@ async function CommandContent({
     href(`/capabilities${query ? `?${query}` : ""}`);
   const today = now.toISOString().slice(0, 10);
 
-  const scenario = data?.finance?.rows.find(
-    (r) => r.kind === "scenario" && r.values.active,
-  );
   const startYear = data?.methods.values.planStartYear ?? now.getFullYear();
   const report = data
     ? executiveReport(data, {
         scope: scope?.id ?? null,
-        scenarioId: scenario?.id ?? null,
+        // Command shows the authoritative enterprise plan; scenarios are compared on Roadmap.
+        scenarioId: null,
         horizon: 3,
         year: startYear,
       })
@@ -150,8 +148,9 @@ async function CommandContent({
     (data?.context?.positions ?? []).map((p) => [p.id, p.title]),
   );
   const objectives: ObjectiveRow[] = (report?.objectives ?? [])
-    .map(({ objective: o, delivery, outlook }) => {
+    .map(({ objective: o, delivery, outlook, date }) => {
       const shown = outlookOf(outlook, delivery.health);
+      const targetPeriod = o.targetPeriod ? ` · target ${o.targetPeriod}` : "";
       return {
         id: o.id,
         title: o.title,
@@ -163,12 +162,14 @@ async function CommandContent({
         total: delivery.total,
         outlook: shown.label,
         tone: shown.tone,
+        detail: date ? `Completes ${readableDate(date)}${targetPeriod}` : null,
         href: href(`/objectives?search=${encodeURIComponent(o.title)}`),
       };
     })
     .sort(
       (a, b) =>
-        (a.priority ?? 9) - (b.priority ?? 9) || a.title.localeCompare(b.title),
+        // Priority 5 is highest; unset sorts last.
+        (b.priority ?? 0) - (a.priority ?? 0) || a.title.localeCompare(b.title),
     );
 
   const undated = work.filter((r) => !end(r)).length;

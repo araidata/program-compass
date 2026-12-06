@@ -4,8 +4,29 @@ import { MAX_LEVEL } from "./maturity";
 import { mean, type CapabilityView } from "./capabilities";
 import { quarterPeriod, type Forecast } from "./improvements";
 
+export type EnterpriseDate = { id: string; end: string | null };
+
 /** Enterprise dates are commitments first, otherwise the existing capacity forecast.
  * Funding selection and investment approval do not gate the strategic plan. */
+export function enterpriseImprovementDates(
+  rows: PlanningRow[],
+  forecasts: Record<string, Forecast> = {},
+  fiscalStartMonth = 1,
+): EnterpriseDate[] {
+  return rows
+    .filter((r) => r.kind === "initiative")
+    .map((r) => {
+      const forecast = forecasts[r.id];
+      const end =
+        typeof r.values.endDate === "string"
+          ? r.values.endDate
+          : forecast?.endQ != null
+            ? quarterPeriod(forecast.endQ, fiscalStartMonth).end
+            : null;
+      return { id: r.id, end };
+    });
+}
+
 export function plannedMaturity(
   capabilities: Parameters<typeof maturityProjection>[0],
   rows: PlanningRow[],
@@ -16,18 +37,9 @@ export function plannedMaturity(
   return maturityProjection(
     capabilities,
     rows,
-    rows
-      .filter((r) => r.kind === "initiative")
-      .map((r) => {
-        const forecast = forecasts[r.id];
-        const end =
-          typeof r.values.endDate === "string"
-            ? r.values.endDate
-            : forecast?.endQ != null
-              ? quarterPeriod(forecast.endQ, fiscalStartMonth).end
-              : null;
-        return { id: r.id, end, feasible: end !== null, constraints: [] };
-      }),
+    enterpriseImprovementDates(rows, forecasts, fiscalStartMonth).map(
+      ({ id, end }) => ({ id, end, feasible: end !== null, constraints: [] }),
+    ),
     periods,
     "planned",
   );

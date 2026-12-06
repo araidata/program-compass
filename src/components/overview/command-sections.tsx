@@ -159,6 +159,8 @@ export type ObjectiveRow = {
   total: number;
   outlook: string;
   tone: Tone;
+  /** Completion date of the last directly linked improvement, when known. */
+  detail: string | null;
   href: string;
 };
 
@@ -208,6 +210,9 @@ export function ObjectivesTable({ rows }: { rows: ObjectiveRow[] }) {
             </td>
             <td className={td}>
               <StatusText tone={r.tone}>{r.outlook}</StatusText>
+              {r.detail ? (
+                <div className="text-xs text-subtle-foreground">{r.detail}</div>
+              ) : null}
             </td>
           </tr>
         ))}

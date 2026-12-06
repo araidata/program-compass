@@ -1,6 +1,8 @@
 import "server-only";
 import {
+  enterpriseImprovementDates,
   plannedMaturity,
+  type EnterpriseDate,
   type MaturityProjection,
 } from "@/lib/domain/maturity-projection";
 import { buildImprovementPlan } from "@/lib/domain/improvement-plan";
@@ -35,6 +37,8 @@ export type SnapshotDataset = {
   finance?: FinanceData;
   scenarioResults?: Record<string, ReturnType<typeof scenarioReport>>;
   plannedMaturity?: MaturityProjection;
+  /** Enterprise improvement completion dates (commitment, else forecast). Absent in older captures. */
+  plannedDates?: EnterpriseDate[];
   scenarioSchedules?: Record<string, ScenarioSchedule>;
   planning?: PlanningData;
   capturedAt: string;
@@ -178,6 +182,11 @@ export async function captureDataset(
       scenarioResults,
       scenarioSchedules,
       plannedMaturity: maturity,
+      plannedDates: enterpriseImprovementDates(
+        planning.rows,
+        plan.forecasts,
+        methods.values.fiscalStartMonth,
+      ),
       planning,
       capturedAt,
       methods,
