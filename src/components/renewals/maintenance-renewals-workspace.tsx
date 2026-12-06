@@ -20,6 +20,7 @@ import { renewalPeriodSummary } from "@/lib/domain/finance";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMethods } from "@/components/planning/method-provider";
 import { useEffect, useRef, useState } from "react";
+import { useHydrated } from "@/components/use-url-filters";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -270,7 +271,9 @@ function shortDate(value?: string | null) {
   }).format(new Date(value));
 }
 
-function dateTime(value?: string | null) {
+/** The server cannot know the viewer's time zone, so the server render and
+ * hydration use UTC (labelled); the browser then switches to local time. */
+function dateTime(value: string | null | undefined, local: boolean) {
   if (!value) return "—";
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
@@ -278,6 +281,7 @@ function dateTime(value?: string | null) {
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    ...(local ? {} : { timeZone: "UTC", timeZoneName: "short" }),
   }).format(new Date(value));
 }
 
@@ -1027,6 +1031,7 @@ function RenewalRow({
   onSelect: (tab?: Tab) => void;
   rowRef: (node: HTMLTableRowElement | null) => void;
 }) {
+  const hydrated = useHydrated();
   const coop = coOpValues(renewal);
   const coopState = coOpExpirationState({
     expirationDate: coop.expiration,
@@ -1047,7 +1052,7 @@ function RenewalRow({
     reseller: renewal.sellerCompany?.name ?? "Direct",
     coOpAgreement: coop.agreement || "None",
     coOpContractNumber: coop.contractNumber || "—",
-    lastUpdated: dateTime(renewal.updatedAt),
+    lastUpdated: dateTime(renewal.updatedAt, hydrated),
   };
 
   return (
@@ -1126,6 +1131,7 @@ function Cell({
   latestComment?: Note;
   onComments: () => void;
 }) {
+  const hydrated = useHydrated();
   if (column === "vendor")
     return (
       <div className="font-medium text-foreground">
@@ -1213,7 +1219,7 @@ function Cell({
     );
   return (
     <span className="tabular-nums text-muted-foreground">
-      {dateTime(renewal.updatedAt)}
+      {dateTime(renewal.updatedAt, hydrated)}
     </span>
   );
 }
@@ -1975,6 +1981,7 @@ function SelectedWorkspace({
 }) {
   const methods = useMethods();
   const [nextCycle, setNextCycle] = useState(false);
+  const hydrated = useHydrated();
   if (!renewal) return null;
   const original = data.cycles.find((c) => c.id === renewal.id)!,
     obligation = data.obligations.find((o) => o.id === renewal.obligationId)!;
@@ -2122,7 +2129,7 @@ function SelectedWorkspace({
               ],
               ["Renewal status", titleCaseEnum(renewal.renewalStatus)],
               ["Owner", renewal.ownerTeamMember?.fullName ?? "Unassigned"],
-              ["Last updated", dateTime(renewal.revision)],
+              ["Last updated", dateTime(renewal.revision, hydrated)],
               [
                 "Technology",
                 tech ? String(tech.values.title) : "Standalone obligation",

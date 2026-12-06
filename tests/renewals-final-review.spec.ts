@@ -8,6 +8,7 @@ import { loginPage } from "./helpers";
 
 test("current renewal metrics, quantity formatting and Dense desktop presentation", async ({
   page,
+  browser,
 }, testInfo) => {
   test.setTimeout(60000);
   if (!authenticationDisabled) await loginPage(page);
@@ -151,6 +152,26 @@ test("current renewal metrics, quantity formatting and Dense desktop presentatio
       path: testInfo.outputPath("comfortable-1280.png"),
       fullPage: true,
     });
+    // A viewer in another time zone must hydrate without a text mismatch.
+    const elsewhere = await browser.newContext({
+      timezoneId: "Pacific/Kiritimati",
+      viewport: { width: 1440, height: 900 },
+    });
+    try {
+      const remote = await elsewhere.newPage();
+      if (!authenticationDisabled) await loginPage(remote);
+      const hydrationErrors: string[] = [];
+      remote.on("pageerror", (e) => hydrationErrors.push(e.message));
+      remote.on("console", (m) => {
+        if (m.type() === "error") hydrationErrors.push(m.text());
+      });
+      await remote.goto("/renewals");
+      await expect(remote.getByText("Last Updated").first()).toBeVisible();
+      await remote.waitForLoadState("networkidle");
+      expect(hydrationErrors).toEqual([]);
+    } finally {
+      await elsewhere.close();
+    }
   } finally {
     await db.renewalProduct.deleteMany({
       where: { cycleId: { in: cycleIds } },
