@@ -57,9 +57,8 @@ export function Metric({
     </>
   );
   const base = cn(
-    "relative block min-w-0 px-5 py-4 text-left first:pl-0",
-    (href || onSelect) &&
-      "rounded-md transition-colors hover:bg-hover first:pl-5 -mx-px",
+    "relative block min-w-0 px-5 py-3.5 text-left",
+    (href || onSelect) && "transition-colors hover:bg-hover",
     active &&
       "bg-selected hover:bg-selected after:absolute after:inset-x-5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary",
     className,
@@ -84,7 +83,7 @@ export function Metric({
   return <div className={base}>{body}</div>;
 }
 
-/** Hairline-divided row of metrics that reads as one instrument. */
+/** Framed, hairline-divided row of metrics that reads as one instrument. */
 export function MetricStrip({
   children,
   className,
@@ -96,7 +95,10 @@ export function MetricStrip({
 }) {
   return (
     <div
-      className={cn("grid divide-x divide-hairline", className)}
+      className={cn(
+        "grid divide-x divide-hairline overflow-hidden rounded-lg border bg-card",
+        className,
+      )}
       style={
         columns
           ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }

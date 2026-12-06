@@ -2,17 +2,16 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import {
-  coverageOptions,
   riskOptions,
   priorityOptions,
 } from "@/lib/domain/capability-assessment";
 import { cn } from "@/lib/utils";
-import { byGroup, gap, type CapabilityView } from "@/lib/domain/capabilities";
-import { MaturityBar } from "@/components/analytics/visuals";
+import { byGroup, type CapabilityView } from "@/lib/domain/capabilities";
+import { MaturityLadder } from "@/components/analytics/maturity-ladder";
 import { RatingInput } from "./rating-input";
-import { GapValue, ReviewBadge } from "./format";
+import { ReviewBadge } from "./format";
 import { useMethods } from "@/components/planning/method-provider";
-import type { CapabilityPatch } from "./capability-workspace";
+import type { CapabilityPatch, Planned } from "./capability-workspace";
 import { EmptyRows } from "./empty-rows";
 import { levelFill, levelInk } from "@/lib/domain/maturity";
 
@@ -47,15 +46,6 @@ function CellSelect({
   const definition = options.find((o) => o.value === value)?.definition;
   return (
     <span className="relative flex items-center">
-      {high ? (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none absolute left-1.5 size-1.5 rounded-full",
-            value === "Critical" ? "bg-critical" : "bg-caution",
-          )}
-        />
-      ) : null}
       <select
         aria-label={label}
         title={`${value ?? "Not recorded"}${definition ? `: ${definition}` : ""}`}
@@ -63,9 +53,12 @@ function CellSelect({
         disabled={disabled}
         onChange={(e) => onChange(e.target.value || null)}
         className={cn(
-          "h-7 w-full min-w-0 appearance-none truncate rounded-md border border-transparent bg-transparent pr-4 text-dense transition-colors",
-          high ? "pl-4" : "pl-1.5",
+          "h-7 w-full min-w-0 appearance-none truncate rounded-md border border-transparent bg-transparent pr-4 pl-1.5 text-dense transition-colors",
           empty ? "text-subtle-foreground" : "text-foreground",
+          high &&
+            (value === "Critical"
+              ? "bg-critical-subtle font-medium text-critical"
+              : "bg-caution-subtle font-medium text-caution"),
           !disabled &&
             "cursor-pointer hover:border-input hover:bg-card focus-visible:border-ring focus-visible:bg-card",
           disabled && "cursor-default",
@@ -110,7 +103,9 @@ export function AssessmentView({
   selectedId,
   onOpen,
   onUpdate,
+  planned = null,
 }: {
+  planned?: Planned | null;
   items: CapabilityView[];
   canEdit: boolean;
   now: Date;
@@ -141,45 +136,33 @@ export function AssessmentView({
             <th scope="col" className={cn(head, "rounded-tl-lg pl-4")}>
               Capability
             </th>
+            <th scope="col" className={head} style={{ width: 104 }}>
+              Exposure
+            </th>
+            <th scope="col" className={head} style={{ width: 104 }}>
+              Priority
+            </th>
             <th scope="col" className={head} style={{ width: 156 }}>
               Current
             </th>
             <th scope="col" className={head} style={{ width: 120 }}>
               Target
             </th>
-            <th
-              scope="col"
-              className={cn(head, "hidden min-[1440px]:table-cell")}
-              style={{ width: "13%" }}
-            >
-              Profile
-            </th>
-            <th
-              scope="col"
-              className={cn(head, "text-right")}
-              style={{ width: 52 }}
-            >
-              Gap
-            </th>
-            <th scope="col" className={head} style={{ width: "10%" }}>
-              Coverage
-            </th>
-            <th scope="col" className={head} style={{ width: "8%" }}>
-              Risk
-            </th>
-            <th scope="col" className={head} style={{ width: "8%" }}>
-              Priority
+            <th scope="col" className={head} style={{ width: 170 }}>
+              {planned
+                ? `Now → FY${String(planned.year).slice(-2)} → target`
+                : "Now → target"}
             </th>
             <th
               scope="col"
               className={cn(head, "rounded-tr-lg pr-4")}
-              style={{ width: "15%" }}
+              style={{ width: "17%" }}
             >
-              Accountable · review
+              Accountable position
             </th>
           </tr>
         </thead>
-        {groups.length === 0 ? <EmptyRows colSpan={8} /> : null}
+        {groups.length === 0 ? <EmptyRows colSpan={7} /> : null}
         {groups.map((entry) => {
           const hidden = collapsed.has(entry.key);
           const rows = items.filter((item) => item.groupCode === entry.key);
@@ -188,7 +171,7 @@ export function AssessmentView({
               <tr>
                 <th
                   scope="rowgroup"
-                  colSpan={8}
+                  colSpan={7}
                   className="h-9 border-b border-hairline bg-muted/50 px-2 text-left font-normal"
                 >
                   <span className="flex items-center gap-3">
@@ -216,18 +199,8 @@ export function AssessmentView({
                         ? ` · ${entry.belowTarget} below target`
                         : ""}
                     </span>
-                    <MaturityBar
-                      current={entry.averageCurrent}
-                      target={entry.averageTarget}
-                      size="sm"
-                      className="ml-auto w-40 max-w-40 min-w-0"
-                    />
                   </span>
                 </th>
-                <td
-                  aria-hidden="true"
-                  className="hidden border-b border-hairline bg-muted/50 min-[1440px]:table-cell"
-                />
               </tr>
               {rows.map((item) => {
                 const index = row++;
@@ -258,6 +231,32 @@ export function AssessmentView({
                           {item.name}
                         </span>
                       </button>
+                    </td>
+                    <td className={cn(cell, "px-1")}>
+                      <CellSelect
+                        label={"Risk for " + item.name}
+                        value={item.riskExposure ?? "Not Assessed"}
+                        options={riskOptions}
+                        emptyValues={["Not Assessed"]}
+                        emphasis
+                        disabled={!canEdit}
+                        onChange={(v) =>
+                          onUpdate(item.id, { riskExposure: v! })
+                        }
+                      />
+                    </td>
+                    <td className={cn(cell, "px-1")}>
+                      <CellSelect
+                        label={"Priority for " + item.name}
+                        value={item.planningPriority ?? "Not Assigned"}
+                        options={priorityOptions}
+                        emptyValues={["Not Assigned"]}
+                        emphasis
+                        disabled={!canEdit}
+                        onChange={(v) =>
+                          onUpdate(item.id, { planningPriority: v! })
+                        }
+                      />
                     </td>
                     {item.applicable ? (
                       <>
@@ -326,69 +325,19 @@ export function AssessmentView({
                             <ReadOnlyLevel value={item.targetLevel} />
                           )}
                         </td>
-                        <td
-                          className={cn(cell, "hidden min-[1440px]:table-cell")}
-                        >
-                          <MaturityBar
+                        <td className={cell}>
+                          <LadderCell
                             current={item.currentLevel}
+                            planned={planned?.levels[item.id] ?? null}
                             target={item.targetLevel}
-                            size="sm"
                           />
-                        </td>
-                        <td className={cn(cell, "text-right tabular")}>
-                          <GapValue value={gap(item)} />
                         </td>
                       </>
                     ) : (
-                      <>
-                        <td
-                          colSpan={2}
-                          className={cn(cell, "text-meta italic")}
-                        >
-                          Not applicable to this organization
-                        </td>
-                        <td
-                          className={cn(cell, "hidden min-[1440px]:table-cell")}
-                        />
-                        <td className={cell} />
-                      </>
+                      <td colSpan={3} className={cn(cell, "text-meta italic")}>
+                        Not applicable to this organization
+                      </td>
                     )}
-                    <td className={cn(cell, "px-1")}>
-                      <CellSelect
-                        label={"Coverage for " + item.name}
-                        value={item.coverage}
-                        options={coverageOptions}
-                        optional
-                        disabled={!canEdit}
-                        onChange={(v) => onUpdate(item.id, { coverage: v })}
-                      />
-                    </td>
-                    <td className={cn(cell, "px-1")}>
-                      <CellSelect
-                        label={"Risk for " + item.name}
-                        value={item.riskExposure ?? "Not Assessed"}
-                        options={riskOptions}
-                        emptyValues={["Not Assessed"]}
-                        emphasis
-                        disabled={!canEdit}
-                        onChange={(v) =>
-                          onUpdate(item.id, { riskExposure: v! })
-                        }
-                      />
-                    </td>
-                    <td className={cn(cell, "px-1")}>
-                      <CellSelect
-                        label={"Priority for " + item.name}
-                        value={item.planningPriority ?? "Not Assigned"}
-                        options={priorityOptions}
-                        emptyValues={["Not Assigned"]}
-                        emphasis
-                        disabled={!canEdit}
-                        onChange={(v) =>
-                          onUpdate(item.id, { planningPriority: v! })
-                        }
-                      />
-                    </td>
                     <td className={cn(cell, "pr-4")}>
                       <span
                         className={cn(
@@ -419,6 +368,46 @@ export function AssessmentView({
           "Read-only view. — means not recorded."
         )}
       </p>
+    </div>
+  );
+}
+
+function LadderCell({
+  current,
+  planned,
+  target,
+}: {
+  current: number | null;
+  planned: number | null;
+  target: number | null;
+}) {
+  const advance = current != null && planned != null && planned > current;
+  return (
+    <div className="flex items-center gap-2.5">
+      <MaturityLadder
+        className="w-20 shrink-0"
+        current={current}
+        planned={advance ? planned : null}
+        target={target}
+      />
+      <span className="text-dense whitespace-nowrap tabular text-muted-foreground">
+        {current == null ? (
+          "Not assessed"
+        ) : (
+          <>
+            <span className="font-semibold text-foreground">{current}</span>
+            {advance ? (
+              <>
+                {" → "}
+                <span className="font-semibold text-link">{planned}</span>
+              </>
+            ) : null}
+            {target != null && target !== (advance ? planned : current)
+              ? ` → ${target}`
+              : ""}
+          </>
+        )}
+      </span>
     </div>
   );
 }

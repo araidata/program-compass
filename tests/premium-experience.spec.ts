@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectCurrentPage } from "./helpers";
 import { navigation } from "../src/lib/navigation";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -15,11 +16,7 @@ test("premium desktop shell retains all destinations, scope and readable layouts
     const response = await page.goto(item.href);
     expect(response?.status(), item.href).toBe(200);
     await expect(page.locator("h1")).toBeVisible();
-    await expect(
-      page
-        .getByRole("navigation", { name: "Main navigation" })
-        .locator('[aria-current="page"]'),
-    ).toHaveAttribute("href", item.href);
+    await expectCurrentPage(page, item);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -30,26 +27,24 @@ test("premium desktop shell retains all destinations, scope and readable layouts
   await page.goto("/capabilities?pillar=grc");
   await page
     .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Resources", exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Section navigation" })
     .getByRole("link", { name: "Workload & capacity", exact: true })
     .click();
   await expect(page).toHaveURL(/pillar=grc/);
   await page
-    .getByRole("button", { name: "Collapse sidebar", exact: true })
-    .click();
-  await page
     .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name: "Roadmap", exact: true })
+    .getByRole("link", { name: "Plan", exact: true })
     .focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/roadmap\?pillar=grc/);
-  await page
-    .getByRole("button", { name: "Expand sidebar", exact: true })
-    .click();
   for (const width of [1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/");
     await expect(
-      page.getByRole("link", { name: "Planning & Funding", exact: true }),
+      page.getByRole("link", { name: "Assess capabilities", exact: true }),
     ).toBeVisible();
     expect(
       await page.evaluate(
@@ -57,7 +52,7 @@ test("premium desktop shell retains all destinations, scope and readable layouts
       ),
     ).toBe(true);
     await page.screenshot({
-      path: testInfo.outputPath(`premium-overview-${width}.png`),
+      path: testInfo.outputPath(`premium-command-${width}.png`),
     });
   }
   expect(errors).toEqual([]);

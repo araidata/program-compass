@@ -378,6 +378,7 @@ export function deficiencies(
 
 export const quickFilters = [
   { id: "all", label: "All" },
+  { id: "exposure", label: "High exposure" },
   { id: "below", label: "Below target" },
   { id: "unassessed", label: "Not assessed" },
   { id: "no-target", label: "No target" },
@@ -398,6 +399,12 @@ export function matchesFilter(
       return true;
     case "na":
       return !capability.applicable;
+    case "exposure":
+      return (
+        capability.applicable &&
+        (capability.riskExposure === "High" ||
+          capability.riskExposure === "Critical")
+      );
     case "below":
       return (gap(capability) ?? 0) > 0;
     case "unassessed":

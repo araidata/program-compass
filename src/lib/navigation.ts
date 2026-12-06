@@ -12,6 +12,8 @@ import {
   Calculator,
   CalendarRange,
   DatabaseBackup,
+  Compass,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -38,13 +40,13 @@ export const navigationGroups: readonly NavGroup[] = [
     label: null,
     items: [
       {
-        title: "Overview",
+        title: "Command",
         href: "/",
         icon: LayoutGrid,
         description:
-          "Program position for the selected scope: gaps, coverage, capacity, and items needing attention.",
+          "Program posture for the selected scope: objective outlook, exposure watchlist, pending decisions and the next 90 days.",
         phase: 2,
-        views: ["Summary", "Attention"],
+        views: ["Objectives", "Exposure", "Decisions"],
       },
     ],
   },
@@ -238,4 +240,79 @@ export function findNavGroupLabel(item: NavItem): string | null {
   return (
     navigationGroups.find((group) => group.items.includes(item))?.label ?? null
   );
+}
+
+/**
+ * Workspaces are the primary navigation (the rail). Each groups existing
+ * destinations, shown as section tabs in the top bar; no route changes.
+ */
+export type Workspace = {
+  id: string;
+  title: string;
+  icon: LucideIcon;
+  items: readonly NavItem[];
+  footer?: boolean;
+};
+
+const byHref = (href: string) => {
+  const item = navigation.find((n) => n.href === href);
+  if (!item) throw new Error(`Unknown navigation destination ${href}`);
+  return item;
+};
+
+export const workspaces: readonly Workspace[] = [
+  { id: "command", title: "Command", icon: Compass, items: [byHref("/")] },
+  {
+    id: "strategy",
+    title: "Strategy",
+    icon: Target,
+    items: [byHref("/objectives")],
+  },
+  {
+    id: "capabilities",
+    title: "Capabilities",
+    icon: Gauge,
+    items: [byHref("/capabilities"), byHref("/capabilities/planning")],
+  },
+  {
+    id: "plan",
+    title: "Plan",
+    icon: GanttChart,
+    items: [byHref("/roadmap"), byHref("/roadmap/plan")],
+  },
+  {
+    id: "resources",
+    title: "Resources",
+    icon: Users,
+    items: [
+      byHref("/workforce"),
+      byHref("/workforce/planning"),
+      byHref("/technology"),
+    ],
+  },
+  {
+    id: "finance",
+    title: "Finance",
+    icon: Wallet,
+    items: [byHref("/budgets"), byHref("/renewals")],
+  },
+  {
+    id: "reports",
+    title: "Reports",
+    icon: FileText,
+    items: [byHref("/reports"), byHref("/reports/data")],
+    footer: true,
+  },
+  {
+    id: "settings",
+    title: "Settings",
+    icon: Settings,
+    items: [settingsItem, guideItem],
+    footer: true,
+  },
+];
+
+export function findWorkspace(pathname: string): Workspace | undefined {
+  const item = findNavItem(pathname);
+  return item ? workspaces.find((w) => w.items.includes(item)) : undefined;
 }

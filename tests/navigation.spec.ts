@@ -6,17 +6,17 @@ test.beforeEach(async ({ page }) => {
   if (!authenticationDisabled) await loginPage(page);
 });
 
-const modules = [
-  ["Capabilities", "/capabilities"],
-  ["Objectives", "/objectives"],
-  ["Roadmap", "/roadmap"],
-  ["Workforce", "/workforce"],
-  ["Technology", "/technology"],
-  ["Reports", "/reports"],
-  ["Settings", "/settings"],
-];
+const workspaces = [
+  ["Strategy", "/objectives", "Objectives"],
+  ["Capabilities", "/capabilities", "Capabilities"],
+  ["Plan", "/roadmap", "Roadmap"],
+  ["Resources", "/workforce", "Workforce"],
+  ["Finance", "/budgets", null],
+  ["Reports", "/reports", "Leadership reports"],
+  ["Settings", "/settings", "Settings"],
+] as const;
 
-test("overview and all protected navigation modules work", async ({
+test("command and all workspace navigation work", async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
@@ -26,56 +26,48 @@ test("overview and all protected navigation modules work", async ({
   });
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Overview", exact: true }),
+    page.getByRole("heading", { name: "Command", exact: true }),
   ).toBeVisible();
   await expect(
     page
       .getByRole("heading", { name: "No assessments recorded yet" })
-      .or(page.getByRole("heading", { name: "Maturity by group" })),
+      .or(page.getByRole("heading", { name: "Strategic objectives" })),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Planning workflow" }),
-  ).toBeVisible();
-  for (const [title, path] of modules) {
-    if (testInfo.project.name === "mobile")
-      await page.getByRole("button", { name: "Open navigation" }).click();
+  for (const [title, path, heading] of workspaces) {
     await page
       .getByRole("navigation", { name: "Main navigation" })
       .getByRole("link", { name: title, exact: true })
       .click();
     await expect(page).toHaveURL(path);
-    await expect(
-      page.getByRole("heading", {
-        name: title === "Reports" ? "Leadership reports" : title,
-        exact: true,
-      }),
-    ).toBeVisible();
-    if (
-      path !== "/settings" &&
-      path !== "/capabilities" &&
-      path !== "/workforce" &&
-      path !== "/objectives" &&
-      path !== "/roadmap" &&
-      path !== "/technology" &&
-      path !== "/reports"
-    )
+    if (heading)
       await expect(
-        page.getByRole("heading", { name: "Not available yet" }),
+        page.getByRole("heading", { name: heading, exact: true }),
       ).toBeVisible();
-    if (testInfo.project.name === "mobile")
-      await expect(page.getByRole("dialog")).not.toBeVisible();
+    else await expect(page.locator("h1")).toBeVisible();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true);
   }
-  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Resources", exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Section navigation" })
+    .getByRole("link", { name: "Technology", exact: true })
+    .click();
+  await expect(page).toHaveURL("/technology");
   await expect(
-    page.getByRole("heading", { name: "Overview", exact: true }),
+    page.getByRole("heading", { name: "Technology", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Program Compass home" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Command", exact: true }),
   ).toBeVisible();
   await page.screenshot({
-    path: testInfo.outputPath("overview.png"),
+    path: testInfo.outputPath("command.png"),
     fullPage: true,
   });
   expect(errors).toEqual([]);
@@ -83,30 +75,19 @@ test("overview and all protected navigation modules work", async ({
 
 test("pillar scope is held in the URL and kept across modules", async ({
   page,
-}, testInfo) => {
+}) => {
   await page.goto("/capabilities");
-  if (testInfo.project.name === "mobile") {
-    await expect(async () => {
-      await page.getByRole("combobox", { name: "Scope" }).selectOption("grc");
-      await expect(page).toHaveURL("/capabilities?pillar=grc", {
-        timeout: 1000,
-      });
-    }).toPass();
-  } else {
-    await page
-      .getByRole("navigation", { name: "Scope" })
-      .getByRole("link", { name: "GRC" })
-      .click();
-  }
+  await page
+    .getByRole("navigation", { name: "Scope" })
+    .getByRole("link", { name: "GRC" })
+    .click();
   await expect(page).toHaveURL("/capabilities?pillar=grc");
   await expect(
     page.getByRole("main").getByText("Governance, Risk & Compliance"),
   ).toBeVisible();
-  if (testInfo.project.name === "mobile")
-    await page.getByRole("button", { name: "Open navigation" }).click();
   await page
     .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name: "Workforce", exact: true })
+    .getByRole("link", { name: "Resources", exact: true })
     .click();
   await expect(page).toHaveURL("/workforce?pillar=grc");
 });

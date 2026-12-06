@@ -1,5 +1,6 @@
 import { PageHeader } from "@/components/page-header";
 import { ScopedLink } from "@/components/scoped-link";
+import { guideTopics } from "@/lib/guide-topics";
 import { planningSteps } from "@/lib/planning-guide";
 
 export const metadata = { title: "How to use Program Compass" };
@@ -55,6 +56,15 @@ export default function GuidePage() {
             {i + 1}. {step.area}
           </a>
         ))}
+        {guideTopics.map((topic) => (
+          <a
+            key={topic.id}
+            href={`#${topic.id}`}
+            className="rounded-md border bg-card px-3 py-1.5 text-dense text-foreground hover:bg-muted"
+          >
+            {topic.title}
+          </a>
+        ))}
         <a
           href="#example"
           className="rounded-md border bg-card px-3 py-1.5 text-dense text-foreground hover:bg-muted"
@@ -98,6 +108,52 @@ export default function GuidePage() {
             <p className="mt-3 border-t border-hairline pt-3 text-dense">
               <strong>What you get:</strong> {step.result}
             </p>
+          </section>
+        ))}
+      </div>
+      <div className="space-y-4">
+        {guideTopics.map((topic) => (
+          <section
+            id={topic.id}
+            key={topic.id}
+            aria-labelledby={`${topic.id}-title`}
+            className="scroll-mt-20 rounded-lg border bg-card p-5"
+          >
+            <div className="flex items-start justify-between gap-5">
+              <div>
+                <p className="text-meta font-medium text-muted-foreground">
+                  Reference · {topic.area}
+                </p>
+                <h2 id={`${topic.id}-title`} className="mt-0.5 text-section">
+                  {topic.title}
+                </h2>
+              </div>
+              <ScopedLink
+                href={topic.href}
+                className="shrink-0 text-dense font-medium text-primary hover:underline"
+              >
+                Open {topic.area} →
+              </ScopedLink>
+            </div>
+            <p className="mt-3 max-w-4xl text-dense">{topic.intro}</p>
+            {topic.groups.map((group) => (
+              <div
+                key={group.heading}
+                className="mt-4 border-t border-hairline pt-4"
+              >
+                <h3 className="text-dense font-semibold">{group.heading}</h3>
+                <dl className="mt-3 grid grid-cols-[13rem_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-dense">
+                  {group.items.map(([term, meaning]) => (
+                    <div key={term} className="contents">
+                      <dt className="font-medium">{term}</dt>
+                      <dd className="max-w-4xl text-muted-foreground">
+                        {meaning}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
           </section>
         ))}
       </div>

@@ -4,7 +4,7 @@
 @import "./styles/pages.css";
 
 /*
- * Program Compass design system — "Cobalt".
+ * Program Compass design system — "Meridian" (ink navy rail, teal/cyan accent).
  * Every colour is a token defined once below, in a light (default) and a dark
  * theme. Components reference tokens only (bg-card, text-muted-foreground,
  * bg-positive-subtle …) and never hard-code hex or palette utilities.
@@ -129,84 +129,84 @@
   color-scheme: light;
   --radius: 6px;
 
-  --background: #fafbfc;
-  --foreground: #111827;
+  --background: #e8ecf2;
+  --foreground: #0a1322;
   --card: #ffffff;
   --card-foreground: var(--foreground);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --primary: #2952cc;
-  --primary-hover: #2247b6;
+  --primary: #0a7c8c;
+  --primary-hover: #086b79;
   --primary-foreground: #ffffff;
-  --secondary: #f3f5f8;
+  --secondary: #f4f6fa;
   --secondary-foreground: var(--foreground);
-  --muted: #f3f5f8;
-  --muted-foreground: #5b6577;
-  --subtle-foreground: #687184;
-  --accent: #eef2fc;
-  --accent-foreground: #1f44b0;
-  --destructive: #c2253a;
-  --border: #e3e7ed;
-  --hairline: #edf0f4;
-  --input: #d5dbe3;
-  --ring: #2952cc;
-  --link: #2350c8;
-  --hover: #f5f7fa;
-  --selected: #eef2fc;
+  --muted: #eef1f6;
+  --muted-foreground: #4a5a70;
+  --subtle-foreground: #56667d;
+  --accent: #e1f1f3;
+  --accent-foreground: #065a66;
+  --destructive: #c4243f;
+  --border: #d3dae4;
+  --hairline: #e3e8ef;
+  --input: #b7c2d1;
+  --ring: #0a7c8c;
+  --link: #08707e;
+  --hover: #f1f4f8;
+  --selected: #e1f1f3;
 
-  --sidebar: #f5f6f9;
-  --sidebar-foreground: #3b4455;
-  --sidebar-primary: #2952cc;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e7edfb;
-  --sidebar-accent-foreground: #1f44b0;
-  --sidebar-border: #e6e9ee;
+  --sidebar: #070c15;
+  --sidebar-foreground: #8c9ab0;
+  --sidebar-primary: #22c7d9;
+  --sidebar-primary-foreground: #031014;
+  --sidebar-accent: #0f1b2c;
+  --sidebar-accent-foreground: #e7eef8;
+  --sidebar-border: #141e2e;
   --sidebar-ring: var(--ring);
 
-  --positive: #15803d;
-  --positive-subtle: #e8f5ec;
-  --caution: #b45309;
-  --caution-subtle: #fdf3e4;
-  --critical: #c2253a;
-  --critical-subtle: #fcebee;
-  --neutral: #94a3b8;
-  --neutral-subtle: #f1f4f8;
+  --positive: #0b7f5b;
+  --positive-subtle: #e2f4ec;
+  --caution: #9f5b00;
+  --caution-subtle: #fbf0dd;
+  --critical: #c4243f;
+  --critical-subtle: #fbe9ec;
+  --neutral: #8796ab;
+  --neutral-subtle: #eef1f6;
 
   --pillar-secops: #6d4ad8;
   --pillar-sae: #0e8a83;
   --pillar-grc: #b4407a;
 
-  --level-0: #e8eefb;
-  --level-1: #c5d4f5;
-  --level-2: #94aeeb;
-  --level-3: #5c82dc;
-  --level-4: #2952cc;
-  --level-5: #1a3591;
-  --level-6: #122566;
+  --level-0: #e3eef0;
+  --level-1: #bfe0e5;
+  --level-2: #8ccad3;
+  --level-3: #4fafbd;
+  --level-4: #0a7c8c;
+  --level-5: #075e6a;
+  --level-6: #053f48;
   --level-ink-6: #ffffff;
-  --level-ink-0: #1f2a44;
-  --level-ink-1: #1a2645;
-  --level-ink-2: #14213f;
-  --level-ink-3: #0b1430;
+  --level-ink-0: #0a1322;
+  --level-ink-1: #0a1322;
+  --level-ink-2: #0a1322;
+  --level-ink-3: #0a1322;
   --level-ink-4: #ffffff;
   --level-ink-5: #ffffff;
-  --target: #111827;
-  --track: #e9edf2;
+  --target: #0a1322;
+  --track: #e3e8ef;
 
-  --chart-1: #2952cc;
-  --chart-2: #0e8a83;
+  --chart-1: #0a7c8c;
+  --chart-2: #2f6fd0;
   --chart-3: #7a5ad8;
   --chart-4: #c98a12;
   --chart-5: #64748b;
   --chart-6: #c2457a;
 
-  --chart-investment-1: #2952cc;
-  --chart-investment-2: #7fa0ea;
-  --chart-investment-3: #0e8a83;
+  --chart-investment-1: #0a7c8c;
+  --chart-investment-2: #6fb8c3;
+  --chart-investment-3: #2f6fd0;
   --chart-investment-4: #a3afc2;
   --chart-investment-5: #7a5ad8;
   --chart-investment-6: #3e4a61;
-  --chart-investment-7: #8cc7c2;
+  --chart-investment-7: #9fc3f0;
 
   --shadow-float-value:
     0 1px 2px rgb(17 24 39 / 6%), 0 8px 24px rgb(17 24 39 / 10%);
@@ -215,80 +215,80 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --background: #0b0d12;
-  --foreground: #e6e9ef;
-  --card: #12151c;
-  --popover: #181c25;
-  --primary: #3d63dd;
-  --primary-hover: #4b70e6;
-  --primary-foreground: #ffffff;
-  --secondary: #1a1e28;
-  --muted: #171b24;
-  --muted-foreground: #9aa3b5;
-  --subtle-foreground: #8790a3;
-  --accent: #1a2341;
-  --accent-foreground: #b0c3fa;
-  --destructive: #f26b7e;
-  --border: #262b38;
-  --hairline: #1d212c;
-  --input: #303647;
-  --ring: #6e8ef5;
-  --link: #8ea8f8;
-  --hover: #161a23;
-  --selected: #19213b;
+  --background: #060a12;
+  --foreground: #e6edf7;
+  --card: #0b1220;
+  --popover: #101928;
+  --primary: #22c7d9;
+  --primary-hover: #45d3e2;
+  --primary-foreground: #031014;
+  --secondary: #101928;
+  --muted: #0e1726;
+  --muted-foreground: #8fa3bd;
+  --subtle-foreground: #7e91ab;
+  --accent: #0d2f44;
+  --accent-foreground: #7fe3ee;
+  --destructive: #f0546a;
+  --border: #1a2638;
+  --hairline: #131d2c;
+  --input: #25344b;
+  --ring: #22c7d9;
+  --link: #5ed6e4;
+  --hover: #0f1828;
+  --selected: #0d2a3d;
 
-  --sidebar: #0e1117;
-  --sidebar-foreground: #b8c0cf;
-  --sidebar-primary: #6e8ef5;
-  --sidebar-primary-foreground: #0b0d12;
-  --sidebar-accent: #1a2341;
-  --sidebar-accent-foreground: #c8d5fc;
-  --sidebar-border: #1d212c;
+  --sidebar: #050911;
+  --sidebar-foreground: #8c9ab0;
+  --sidebar-primary: #22c7d9;
+  --sidebar-primary-foreground: #031014;
+  --sidebar-accent: #0f1b2c;
+  --sidebar-accent-foreground: #e7eef8;
+  --sidebar-border: #121b29;
 
-  --positive: #5ccb8a;
-  --positive-subtle: rgb(92 203 138 / 12%);
+  --positive: #2dd4a0;
+  --positive-subtle: rgb(45 212 160 / 12%);
   --caution: #f2a93b;
   --caution-subtle: rgb(242 169 59 / 13%);
-  --critical: #f26b7e;
-  --critical-subtle: rgb(242 107 126 / 13%);
-  --neutral: #6b7487;
-  --neutral-subtle: rgb(107 116 135 / 16%);
+  --critical: #f0546a;
+  --critical-subtle: rgb(240 84 106 / 13%);
+  --neutral: #6b7d96;
+  --neutral-subtle: rgb(107 125 150 / 16%);
 
   --pillar-secops: #a08bf0;
   --pillar-sae: #4cc4bc;
   --pillar-grc: #e07aae;
 
-  --level-0: #1e2740;
-  --level-1: #2b3d6e;
-  --level-2: #3a57a3;
-  --level-3: #5577d6;
-  --level-4: #7f9df0;
-  --level-5: #b3c6fa;
-  --level-6: #d5e0ff;
-  --level-ink-6: #101828;
-  --level-ink-0: #c8d2ea;
-  --level-ink-1: #dde5f8;
+  --level-0: #12202f;
+  --level-1: #133b4a;
+  --level-2: #155a68;
+  --level-3: #178091;
+  --level-4: #1ba6b8;
+  --level-5: #5ed6e4;
+  --level-6: #a6eef5;
+  --level-ink-6: #031014;
+  --level-ink-0: #c9d6e6;
+  --level-ink-1: #e6edf7;
   --level-ink-2: #ffffff;
   --level-ink-3: #ffffff;
-  --level-ink-4: #0b1020;
-  --level-ink-5: #0b1020;
-  --target: #e6e9ef;
-  --track: #232937;
+  --level-ink-4: #031014;
+  --level-ink-5: #031014;
+  --target: #e6edf7;
+  --track: #16202f;
 
-  --chart-1: #6e8ef5;
-  --chart-2: #4cc4bc;
+  --chart-1: #22c7d9;
+  --chart-2: #3b82f6;
   --chart-3: #a08bf0;
-  --chart-4: #e3ad3e;
+  --chart-4: #f2a93b;
   --chart-5: #8a94a7;
   --chart-6: #e07aae;
 
-  --chart-investment-1: #6e8ef5;
-  --chart-investment-2: #3f5db8;
-  --chart-investment-3: #4cc4bc;
+  --chart-investment-1: #22c7d9;
+  --chart-investment-2: #14808f;
+  --chart-investment-3: #3b82f6;
   --chart-investment-4: #5b6477;
   --chart-investment-5: #a08bf0;
   --chart-investment-6: #a9b3c6;
-  --chart-investment-7: #2d7f7a;
+  --chart-investment-7: #1e4f9c;
 
   --shadow-float-value:
     0 0 0 1px rgb(255 255 255 / 6%), 0 12px 32px rgb(0 0 0 / 45%);
@@ -386,6 +386,16 @@
     transparent 1.5px 4px
   );
   background-color: var(--caution-subtle);
+}
+
+/* Planned maturity on the ladder: accent hatch, distinct from achieved levels. */
+.ladder-planned {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--primary) 0 2px,
+    transparent 2px 4.5px
+  );
+  background-color: color-mix(in oklch, var(--primary) 18%, transparent);
 }
 
 /* Not assessed: neutral and textured, distinct from any level (including 0). */

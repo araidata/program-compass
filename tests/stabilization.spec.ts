@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
+import { expectCurrentPage } from "./helpers";
 import { newPlanningValues } from "../src/components/planning/planning-fields";
 import { newFinanceDraft } from "../src/components/planning/finance-fields";
 import { defaultMethods } from "../src/lib/domain/methods";
@@ -19,9 +20,7 @@ test("all desktop routes work after reset and retired APIs are absent", async ({
   for (const item of navigation) {
     await page.goto(item.href);
     await expect(page.locator("main h1")).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: item.title, exact: true }).first(),
-    ).toHaveAttribute("aria-current", "page");
+    await expectCurrentPage(page, item);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

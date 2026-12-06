@@ -130,7 +130,7 @@ export function GapCoverage({
         <div>
           <h2
             id="gap-coverage"
-            className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+            className="text-meta font-medium text-muted-foreground"
           >
             Planned maturity coverage · {totals.horizonYear}
           </h2>
@@ -177,7 +177,7 @@ export function GapCoverage({
 
       <div className="overflow-clip rounded-xl border bg-card">
         <div className="sticky top-12 z-10 grid grid-cols-[260px_minmax(0,1fr)_72px_150px] items-end gap-4 border-b bg-card/95 px-5 pt-3 pb-2 backdrop-blur">
-          <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+          <span className="text-meta font-medium text-muted-foreground">
             Capability
           </span>
           <div className="relative h-8">
@@ -197,7 +197,7 @@ export function GapCoverage({
               </span>
             ))}
           </div>
-          <span className="text-right text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+          <span className="text-right text-meta font-medium text-muted-foreground">
             Gap
           </span>
           <div className="flex justify-end">

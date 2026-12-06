@@ -127,7 +127,7 @@ test("method versions, captured context/positions and shared cycle selection pre
     ).toBe(3);
     await page
       .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("link", { name: "Objectives", exact: true })
+      .getByRole("link", { name: "Strategy", exact: true })
       .click();
     await expect(page).toHaveURL(new RegExp(`cycle=${cycleId}`));
     await expect(
@@ -138,7 +138,7 @@ test("method versions, captured context/positions and shared cycle selection pre
     ).toHaveCount(0);
     await page
       .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("link", { name: "Workforce", exact: true })
+      .getByRole("link", { name: "Resources", exact: true })
       .click();
     await page.goto(`/workforce?cycle=${cycleId}&view=positions`);
     await expect(

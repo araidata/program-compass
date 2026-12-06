@@ -292,82 +292,90 @@ export function WorkforceWorkspace({
     <fieldset
       disabled={!hydrated}
       aria-label="Workforce workspace"
-      className="min-w-0 space-y-8"
+      className="min-w-0 space-y-5"
     >
-      <div className="space-y-4">
-        <MetricStrip columns={4}>
-          <Metric
-            label="Authorized FTE"
-            value={counts.authorizedFte.toFixed(2)}
-            detail="Filled, vacant and approved positions"
+      <div className="space-y-3">
+        <section aria-label="Position summary">
+          <MetricStrip columns={4}>
+            <Metric
+              label="Authorized FTE"
+              value={counts.authorizedFte.toFixed(2)}
+              detail="Filled, vacant and approved positions"
+            />
+            <Metric
+              label="Filled FTE"
+              value={counts.filledFte.toFixed(2)}
+              detail="The only positions that supply hours"
+            />
+            <Metric
+              label="Vacant FTE"
+              value={counts.vacantFte.toFixed(2)}
+              detail="Supply no hours until filled"
+            />
+            <Metric
+              label="Future and proposed FTE"
+              value={(counts.futureFte + counts.proposedFte).toFixed(2)}
+              detail={`${counts.futureFte.toFixed(2)} approved · ${counts.proposedFte.toFixed(2)} proposed`}
+            />
+          </MetricStrip>
+        </section>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <CompensationToggle
+            visible={showCompensation}
+            onChange={setShowCompensation}
           />
-          <Metric
-            label="Filled FTE"
-            value={counts.filledFte.toFixed(2)}
-            detail="The only positions that supply hours"
-          />
-          <Metric
-            label="Vacant FTE"
-            value={counts.vacantFte.toFixed(2)}
-            detail="Supply no hours until filled"
-          />
-          <Metric
-            label="Future and proposed FTE"
-            value={(counts.futureFte + counts.proposedFte).toFixed(2)}
-            detail={`${counts.futureFte.toFixed(2)} approved · ${counts.proposedFte.toFixed(2)} proposed`}
-          />
-        </MetricStrip>
-        <MetricStrip columns={4}>
-          <Metric
-            label="Authorized personnel budget"
-            value={money(costs.authorized)}
-            unit="USD / yr"
-            detail={`Includes ${money(costs.vacant)} for vacancies${unknownNote(costs.unknown.authorized)}`}
-          />
-          <Metric
-            label="Filled-position cost"
-            value={money(costs.occupied)}
-            unit="USD / yr"
-            detail={`Filled positions only${unknownNote(costs.unknown.occupied)}`}
-          />
-          <Metric
-            label="Projected future personnel cost"
-            value={money(costs.projected)}
-            unit="USD / yr"
-            detail={`Approved future and proposed${unknownNote(costs.unknown.projected)}`}
-          />
-          <Metric
-            label="Conditional positions"
-            value={money(costs.conditional)}
-            unit="USD / yr"
-            detail={`${counts.conditionalFte.toFixed(2)} FTE · not in projections`}
-          />
-        </MetricStrip>
-        <p className="text-meta text-muted-foreground">
-          Only filled positions supply working hours.
-          {needsReview > 0 && (
-            <>
-              {" "}
-              <button
-                type="button"
-                className="font-medium text-caution hover:underline"
-                onClick={() =>
-                  setFilters({ view: "positions", status: "review" })
-                }
-              >
-                {needsReview} migrated{" "}
-                {needsReview === 1 ? "position needs" : "positions need"} a
-                status review.
-              </button>
-            </>
-          )}
-        </p>
+          <p className="text-meta text-muted-foreground">
+            Only filled positions supply working hours.
+            {needsReview > 0 && (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  className="font-medium text-caution hover:underline"
+                  onClick={() =>
+                    setFilters({ view: "positions", status: "review" })
+                  }
+                >
+                  {needsReview} migrated{" "}
+                  {needsReview === 1 ? "position needs" : "positions need"} a
+                  status review.
+                </button>
+              </>
+            )}
+          </p>
+        </div>
+        {showCompensation ? (
+          <section aria-label="Compensation summary">
+            <MetricStrip columns={4}>
+              <Metric
+                label="Authorized personnel budget"
+                value={money(costs.authorized)}
+                unit="USD / yr"
+                detail={`Includes ${money(costs.vacant)} for vacancies${unknownNote(costs.unknown.authorized)}`}
+              />
+              <Metric
+                label="Filled-position cost"
+                value={money(costs.occupied)}
+                unit="USD / yr"
+                detail={`Filled positions only${unknownNote(costs.unknown.occupied)}`}
+              />
+              <Metric
+                label="Projected future personnel cost"
+                value={money(costs.projected)}
+                unit="USD / yr"
+                detail={`Approved future and proposed${unknownNote(costs.unknown.projected)}`}
+              />
+              <Metric
+                label="Conditional positions"
+                value={money(costs.conditional)}
+                unit="USD / yr"
+                detail={`${counts.conditionalFte.toFixed(2)} FTE · not in projections`}
+              />
+            </MetricStrip>
+          </section>
+        ) : null}
       </div>
       <div className="space-y-3">
-        <CompensationToggle
-          visible={showCompensation}
-          onChange={setShowCompensation}
-        />
         <Toolbar
           actions={
             isTeams ? null : (

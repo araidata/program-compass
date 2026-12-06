@@ -21,14 +21,6 @@ const sparkFill: Record<RoadmapItem["fill"], string> = {
   paused: "bg-neutral",
 };
 const laneCss = (color: string) => ({ "--lane": color }) as React.CSSProperties;
-const initials = (name: string) =>
-  name
-    .replace(/&/g, " ")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("");
 
 /** Portfolio list: one line per improvement; everything else in a drawer. */
 export function RoadmapList({
@@ -161,7 +153,7 @@ export function RoadmapList({
         />
       </div>
       <div className="overflow-clip rounded-xl border bg-card">
-        <div className="grid grid-cols-[minmax(0,1fr)_200px_220px_96px_36px_72px] items-center border-b px-4 py-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+        <div className="grid grid-cols-[minmax(0,1fr)_200px_220px_96px_36px_72px] items-center border-b px-4 py-2 text-meta font-medium text-muted-foreground">
           <span className="pl-7">Improvement</span>
           <span>Delivery</span>
           <span className="flex justify-between pr-2">
@@ -274,21 +266,6 @@ export function RoadmapList({
                             </div>
                           </div>
                           <div className="flex min-w-0 items-center gap-2 pr-3">
-                            {item.teams[0] ? (
-                              <span
-                                aria-hidden="true"
-                                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklch,var(--lane)_14%,var(--card))] text-[10px] font-semibold text-foreground"
-                              >
-                                {initials(item.teams[0])}
-                              </span>
-                            ) : (
-                              <span
-                                aria-hidden="true"
-                                className="flex size-7 shrink-0 items-center justify-center rounded-full border border-dashed text-[10px] text-subtle-foreground"
-                              >
-                                —
-                              </span>
-                            )}
                             <span className="min-w-0">
                               <span className="block truncate text-meta text-foreground">
                                 {owner ?? item.teams[0] ?? "No team assigned"}

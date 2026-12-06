@@ -1,0 +1,302 @@
+/**
+ * Reference sections for the in-app guide. Plain descriptions of what each
+ * screen does; guidance never creates, changes or assesses records.
+ */
+export type GuideTopic = {
+  id: string;
+  title: string;
+  area: string;
+  href: string;
+  intro: string;
+  groups: { heading: string; items: [term: string, meaning: string][] }[];
+};
+
+export const guideTopics: GuideTopic[] = [
+  {
+    id: "scenarios",
+    title: "Plan and compare funding scenarios",
+    area: "Planning & Funding",
+    href: "/roadmap/plan",
+    intro:
+      "A scenario is one version of the five-year plan: which improvements, technology and positions you fund, and when. Every scenario draws on the same shared improvement, technology and position records, so editing a scenario never changes those records or any other scenario.",
+    groups: [
+      {
+        heading: "Create and manage a scenario",
+        items: [
+          [
+            "Create scenario",
+            "Choose a starting point. Every option except Duplicate starts with existing obligations and authorized positions (filled, vacant or approved for the future). Current Staffing and Funding and Custom Selection stop there, ready for you to add investments. All Planned Investments also includes every active improvement and technology, proposed positions and all Annual Budget lines. Approved Investments adds approved improvements and budget lines with an approved amount. Duplicate Existing Scenario copies another scenario's choices.",
+          ],
+          [
+            "Horizon and fiscal year",
+            "Enter the starting fiscal year. The fiscal start month, currency and compensation rules come from Settings. Every scenario covers five years: years 1–3 are detailed and years 4–5 are directional.",
+          ],
+          [
+            "Working scenario",
+            "Pick the scenario you are editing from the Working scenario list. Its menu lets you duplicate, rename, open advanced assumptions, archive or restore, set it as the default, or delete it.",
+          ],
+          [
+            "Saving",
+            "Changes are a preview until you choose Save changes; Discard changes returns to the last saved version. Save before switching scenarios or capturing a cycle, or the unsaved changes are lost.",
+          ],
+        ],
+      },
+      {
+        heading: "The four tabs",
+        items: [
+          [
+            "Summary",
+            "Headline figures: three-year and five-year program cost, incremental investment compared with the baseline, and additional proposed positions. Below them: Scenario Maturity, the staffing and scheduling assumptions, the calculated schedule, the annual financial outlook and Annual Budget requests.",
+          ],
+          [
+            "Investments",
+            "Choose Improvements, Technology or Staff, then tick Include for each item to fund. Open an item's details to set its scenario start and end dates, check its cost inputs and labor, and record the consequence of leaving it out or deferring it. Use Manage to edit the shared record itself.",
+          ],
+          [
+            "Outcomes",
+            "Planned maturity for each capability at three and five years, the remaining gap, optional annual target overrides, which improvements are selected, which deficiencies the selection covers, and known constraints.",
+          ],
+          [
+            "Compare",
+            "Pick two or more scenarios to see three- and five-year cost, the mix of investment and existing expense, known funding shortfall, investments and workforce, and strategic outcomes side by side.",
+          ],
+        ],
+      },
+      {
+        heading: "Reading the annual financial outlook",
+        items: [
+          [
+            "Existing non-personnel expenses",
+            "Tools, contracts and renewals you already pay for.",
+          ],
+          [
+            "New non-personnel investments",
+            "Purchases and services added by the technology and improvements this scenario includes.",
+          ],
+          [
+            "Authorized and proposed personnel",
+            "Fully burdened cost of authorized positions, and of proposed or vacant positions the scenario includes with a hiring date. Compensation stays hidden until you reveal it.",
+          ],
+          [
+            "Unallocated reported baseline",
+            "Shown only when an advanced assumption records a single baseline total. Existing costs are then not broken down, so those subtotals show as unknown.",
+          ],
+          [
+            "Total program budget (known)",
+            "The sum of every known cost for the year. If any cost is missing, the total is a known subtotal and is marked incomplete.",
+          ],
+          [
+            "Incremental investment / reduction",
+            "How much more or less this scenario costs than the existing baseline. Unknown when baseline costs are incomplete.",
+          ],
+          [
+            "Applicable separate savings",
+            "Recorded savings that apply to the year. They are listed separately and are not netted into the costs above.",
+          ],
+          [
+            "Funding surplus / (shortfall)",
+            "The annual funding limit you enter minus known costs. A blank funding limit is unknown, not zero, and the surplus or shortfall stays blank.",
+          ],
+          [
+            "Annual Budget requests",
+            "Choose requested or approved amounts. An exact budget line for a fiscal year replaces any estimate for the same cost. Approval is not the same as available funding.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    id: "scheduling",
+    title: "How the scenario schedule is calculated",
+    area: "Planning & Funding",
+    href: "/roadmap/plan",
+    intro:
+      "Each scenario schedules its selected improvements month by month against the time its positions actually have free. Dates move when capacity, funding or a prerequisite is not ready. The schedule is a planning calculation; it never changes the improvement's own dates or anyone's assessment.",
+    groups: [
+      {
+        heading: "Where capacity comes from",
+        items: [
+          [
+            "Positions",
+            "Filled positions supply time from the start of the scenario unless you exclude them. A vacant or proposed position supplies time only when it is included in Investments with a start date; selecting it without a date supplies nothing.",
+          ],
+          [
+            "Productive hours",
+            "Each FTE supplies productive annual hours, spread evenly by month. These hours already allow for leave and administration. The order of precedence is a position-specific scenario value, then the scenario-wide value, then the position's own setting, then the workforce default, then 1,500.",
+          ],
+          [
+            "Recurring work first",
+            "Each position's ongoing operational work is taken from its hours before any improvement is scheduled. Only the remaining strategic hours are available for improvements. A vacant position's recurring work still counts, so unmet operational demand stays visible.",
+          ],
+          [
+            "Recurring workload multiplier",
+            "Scales the recorded operational work. 1 keeps it as recorded; 0.8 tests what happens if it falls by 20%.",
+          ],
+          [
+            "External and vendor teams",
+            "In Position productivity and external resources, mark a team as managed, external or vendor. Work assigned to external or vendor teams is not scheduled, because their capacity has not been confirmed.",
+          ],
+        ],
+      },
+      {
+        heading: "How improvements are placed",
+        items: [
+          [
+            "Order",
+            "Committed work goes first: improvements in progress, improvements with both start and end dates, and improvements marked Fixed scenario dates. The rest follow by priority, highest first.",
+          ],
+          [
+            "Earliest eligible start",
+            "The latest of the scenario start, the requested start, any earliest-start override, the month after every prerequisite finishes, the date funding is confirmed, and the date a required position becomes available.",
+          ],
+          [
+            "Allocation",
+            "From the earliest eligible month, the improvement uses each assigned team's or position's remaining hours until its estimated effort is met. Work that does not fit pushes the finish date later.",
+          ],
+          [
+            "Fixed dates",
+            "Fixed work is spread across its committed window even if that exceeds capacity. The overrun is shown as a commitment constraint and the item is never called feasible.",
+          ],
+          [
+            "Funding gate",
+            "An improvement that needs new technology or has its own purchase cost can start only when the years it affects have a funding limit, complete costs and spending within the limit. Technology already in use needs no purchase gate, and labor-only improvements are not gated. Approval is never assumed.",
+          ],
+        ],
+      },
+      {
+        heading: "Scheduling overrides for this scenario",
+        items: [
+          ["Earliest start", "Holds an improvement back until a date."],
+          [
+            "Priority",
+            "Replaces the improvement's priority for this scenario only. Inherit keeps the recorded priority.",
+          ],
+          [
+            "Effort factor",
+            "Multiplies the estimated hours: 1.5 tests a 50% overrun, 0.8 a 20% saving.",
+          ],
+          [
+            "Fixed scenario dates",
+            "Treats the scenario start and target completion as a commitment.",
+          ],
+          [
+            "Defer",
+            "Leaves the improvement out of the schedule while keeping it selected.",
+          ],
+        ],
+      },
+      {
+        heading: "Reading the results",
+        items: [
+          [
+            "Headline figures",
+            "Staffing counts, available FTE, how many improvements finish by year 3 and year 5, and how many are unscheduled or deferred.",
+          ],
+          [
+            "Resource capacity",
+            "For each position or team, by year or quarter: FTE, productive hours, operational hours, strategic hours, hours planned for improvements, remaining hours and utilization.",
+          ],
+          [
+            "Calculated improvement schedule",
+            "Requested or committed dates beside the earliest eligible date and the calculated start and finish. Filter by constraint, capability, objective or status.",
+          ],
+          [
+            "Constraints",
+            "Capacity: not enough hours within five years. Funding: costs, limits or a hire are unconfirmed. Dependency: a prerequisite is missing, excluded, blocked or circular. Estimate: effort is not estimated. External: the work belongs to an external or vendor team. Commitment: fixed dates conflict with eligibility or capacity. Invalid: dates or links contradict each other.",
+          ],
+          [
+            "Strategic objective dependencies",
+            "For each objective, how many supporting improvements are feasible by year 5, and which are outstanding and why.",
+          ],
+          [
+            "Scenario Maturity",
+            "Each improvement can record the absolute maturity level it is expected to reach for a capability. That level is recognized from the improvement's feasible finish date in this scenario, and only after its maturity prerequisites are recognized too. A capability's projected level is the higher of its current level and every outcome recognized by then. Projection is not assessment: reassess the capability once the work is validated.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    id: "timeline",
+    title: "Read and adjust the Roadmap timeline",
+    area: "Roadmap",
+    href: "/roadmap?mode=timeline",
+    intro:
+      "On Roadmap, choose Timeline to see improvements on a calendar. By default it shows Enterprise planned dates, the dates on the shared improvement records. Choose a scenario in Roadmap planning scenario to see that scenario's calculated schedule instead.",
+    groups: [
+      {
+        heading: "Layout",
+        items: [
+          [
+            "Lanes",
+            "At Enterprise scope there is one lane per pillar, taken from the assigned team or else the linked capabilities; within a pillar, one lane per capability. Improvements with no single pillar appear under Cross-cutting.",
+          ],
+          [
+            "Span",
+            "Switch between 5 years, 3 years and the first fiscal year by quarter. Years 4 and 5 are shaded as directional.",
+          ],
+          [
+            "Bars",
+            "Each bar runs from start to finish. Hover over a bar for its timing, status, delivery, forecast, prerequisites and the improvements that depend on it. Click it to open the improvement.",
+          ],
+        ],
+      },
+      {
+        heading: "Where the dates come from",
+        items: [
+          ["Committed", "The improvement has both a start and an end date."],
+          [
+            "Forecast",
+            "No committed dates, so the bar uses the capacity forecast in quarters.",
+          ],
+          [
+            "Desired",
+            "No dates or forecast, so the bar uses the target period.",
+          ],
+          [
+            "Unscheduled",
+            "None of the above. Improvements with no dates, or dates outside the span, are listed under the timeline as not shown on this view.",
+          ],
+        ],
+      },
+      {
+        heading: "Bar colours",
+        items: [
+          [
+            "Funded",
+            "Committed dates, and approved for investment or planned or in progress.",
+          ],
+          ["Proposed", "Committed dates but not yet approved or started."],
+          ["Timing not committed", "The bar uses forecast or desired timing."],
+          ["Complete", "The improvement is marked completed."],
+          ["Blocked or deferred", "Blocked, deferred or cancelled."],
+          [
+            "Past finish",
+            "A red marker at the end of a bar: the planned finish has passed, or the forecast misses the desired period.",
+          ],
+          [
+            "Depends on",
+            "Arrows run from a prerequisite to the improvement that needs it.",
+          ],
+        ],
+      },
+      {
+        heading: "Fixing prerequisite conflicts",
+        items: [
+          [
+            "Conflict list",
+            "When an improvement is committed to start before a prerequisite finishes, it is listed above the timeline with both dates.",
+          ],
+          [
+            "Move to",
+            "Shifts the improvement's start and end forward by whole months until it starts after the prerequisite finishes, keeping its duration. This changes the shared improvement record, which is kept in its history. You need edit access.",
+          ],
+          [
+            "Timeline or scenario schedule?",
+            "The Enterprise timeline shows the dates people recorded. A scenario schedule shows when the work could happen with that scenario's staff, funding and choices. Use the timeline to keep commitments consistent, and scenarios to test alternatives.",
+          ],
+        ],
+      },
+    ],
+  },
+];

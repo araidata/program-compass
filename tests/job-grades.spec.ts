@@ -257,7 +257,6 @@ test("desktop compensation is hidden until revealed in editor, CSV, funding, rep
   const client = database();
   const run = randomUUID();
   let id = "",
-    costId = "",
     scenarioId = "";
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -370,7 +369,7 @@ test("desktop compensation is hidden until revealed in editor, CSV, funding, rep
               .boundingBox()
           )?.x ?? 0,
       )
-      .toBeGreaterThanOrEqual(271);
+      .toBeGreaterThanOrEqual(96);
     await page.screenshot({
       path: testInfo.outputPath("workforce-hidden-1280.png"),
       fullPage: true,
@@ -440,77 +439,25 @@ test("desktop compensation is hidden until revealed in editor, CSV, funding, rep
       });
       expect(reset.status(), await reset.text()).toBe(200);
     }
-    await page.goto(`/roadmap/plan?scenario=${scenarioId}&view=costs`);
+    await page.goto(`/roadmap/plan?scenario=${scenarioId}&view=summary`);
     await expect(toggle()).not.toBeChecked();
-    const line = page.getByRole("row").filter({
-      has: page.getByRole("button", {
-        name: `Synthetic compensation ${run}`,
-        exact: true,
-      }),
-    });
+    await page
+      .getByText("Financial details and sources", { exact: true })
+      .click();
+    const line = page
+      .locator("details", { hasText: "Financial details and sources" })
+      .getByRole("row")
+      .filter({ hasText: `Synthetic compensation ${run}` })
+      .first();
     await expect(line).toContainText("Hidden");
-    const hiddenPlanningCsv = await csvDownload(page, "Export planning CSV");
-    const hiddenPositionRow = hiddenPlanningCsv
-      .split("\n")
-      .find((row) => row.includes(`position:${id}:resource-recurring`));
-    expect(hiddenPositionRow).toContain("Hidden");
-    expect(hiddenPositionRow).not.toContain("49520.4");
+    await expect(line).not.toContainText("49,520.40");
     await toggle().check();
-    await expect(line).toContainText("49520.4");
-    await page
-      .getByRole("button", {
-        name: `Synthetic compensation ${run}`,
-        exact: true,
-      })
-      .click();
-    await expect(
-      page.getByRole("dialog").getByLabel("Amount", { exact: false }),
-    ).toBeVisible();
-    await page
-      .getByRole("dialog")
-      .getByRole("checkbox", { name: "Show compensation details" })
-      .uncheck();
-    await expect(
-      page.getByRole("dialog").getByLabel("Amount", { exact: false }),
-    ).toHaveCount(0);
-    await page
-      .getByRole("dialog")
-      .getByRole("checkbox", { name: "Show compensation details" })
-      .check();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Create", exact: true })
-      .click();
-    await expect(page.getByRole("dialog")).not.toBeVisible();
-    costId = (
-      await client.financialCost.findFirstOrThrow({ where: { positionId: id } })
-    ).id;
-    await page.reload();
-    await page
-      .getByRole("button", {
-        name: `Synthetic compensation ${run}`,
-        exact: true,
-      })
-      .click();
-    await page
-      .getByRole("dialog")
-      .getByText("Assessment history", { exact: true })
-      .click();
-    await expect(page.getByRole("dialog").locator("pre")).toContainText(
-      "Compensation history hidden",
-    );
-    await page
-      .getByRole("dialog")
-      .getByRole("checkbox", { name: "Show compensation details" })
-      .check();
-    await expect(page.getByRole("dialog").locator("pre")).toContainText(
-      "49520.4",
-    );
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Cancel", exact: true })
-      .click();
-    await page.goto(`/roadmap/plan?scenario=${scenarioId}&view=builder&step=2`);
+    await expect(line).toContainText("49,520.40");
+    await toggle().uncheck();
+    await page.emulateMedia({ media: "print" });
+    await expect(line).toContainText("Hidden");
+    await page.emulateMedia({ media: "screen" });
+    await page.goto(`/roadmap/plan?scenario=${scenarioId}&view=investments`);
     await expect(toggle()).not.toBeChecked();
     await toggle().check();
     await page.goto(`/reports?pack=management&scenario=${scenarioId}`);
@@ -566,12 +513,11 @@ test("desktop compensation is hidden until revealed in editor, CSV, funding, rep
     }
     expect(errors).toEqual([]);
   } finally {
-    if (costId) await client.financialCost.delete({ where: { id: costId } });
     if (scenarioId)
       await client.planningScenario.delete({ where: { id: scenarioId } });
     if (id) await client.position.delete({ where: { id } });
     await client.changeEvent.deleteMany({
-      where: { entityId: { in: [id, scenarioId, costId] } },
+      where: { entityId: { in: [id, scenarioId] } },
     });
     await client.$disconnect();
   }

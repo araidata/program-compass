@@ -1,4 +1,4 @@
-# Design system — Cobalt (Phase 4, 2026-12-03)
+# Design system — Meridian (2026-12-05; supersedes Cobalt)
 
 Authoritative visual and interaction conventions for the desktop interface. Technical boundaries stay in ARCHITECTURE; behaviour stays in FUNCTIONAL_REQUIREMENTS. Desktop only, 1280 px and above.
 
@@ -8,7 +8,7 @@ Quiet, analytical enterprise software. Hierarchy comes from typography, spacing 
 
 ## Themes
 
-- **Cobalt light** is the default. **Cobalt dark** is a separately tuned theme, not an inversion.
+- **Meridian light** (cool grey canvas #e8ecf2, white surfaces, teal accent #0a7c8c) is the default. **Meridian dark** (navy #060a12 / #0b1220, cyan accent #22c7d9, after FinSec Ops) is tuned separately, not inverted. Both keep the ink-navy rail (#070c15 / #050911).
 - Preference: Light · Dark · System, from the top-bar theme menu. Stored in the `pc-theme` cookie (one year). This is a viewer preference, not business data.
 - The server renders `data-theme` and `data-theme-preference` on `<html>`, so there is no flash. An inline boot script (`src/lib/theme.ts`) resolves System from `prefers-color-scheme`.
 - Tailwind dark variant: `&:where([data-theme="dark"], [data-theme="dark"] *)`.
@@ -20,11 +20,11 @@ shadcn token names are kept so existing components resolve: `background`, `card`
 
 | Token family                                                  | Purpose                                                         |
 | ------------------------------------------------------------- | --------------------------------------------------------------- |
-| `primary`, `primary-hover`                                    | The accent: #2952CC light, #3D63DD dark fill                    |
+| `primary`, `primary-hover`                                    | The accent: #0A7C8C light, #22C7D9 dark fill                    |
 | `foreground`, `muted-foreground`, `subtle-foreground`         | Text: primary, secondary (AA), tertiary                         |
 | `hairline`, `border`, `hover`, `selected`                     | Rules, boundaries, row hover, selected row/nav                  |
 | `positive` / `caution` / `critical` / `neutral` (+ `-subtle`) | Status only; `status-*` are aliases                             |
-| `level-0…5`, `level-ink-0…5`                                  | Single-hue maturity ramp and readable ink on each step          |
+| `level-0…6`, `level-ink-0…6`                                  | Single-hue teal maturity ramp and readable ink on each step     |
 | `target`                                                      | Target marker (near-black light, near-white dark)               |
 | `chart-1…6`, `chart-investment-1…7`                           | Ordered categorical series; fixed investment mapping            |
 | Pillar colours                                                | SecOps violet, SA&E teal, GRC rose; pillar tags and series only |
@@ -48,14 +48,14 @@ Inter Variable, bundled locally through `next/font/local`. Tabular numerals in t
 ## Layout
 
 - 4 px grid. Radius: 4 sm, 6 md (controls), 8 lg (surfaces), 10 xl.
-- Shell: 240 px sidebar (60 px collapsed rail), 48 px top bar, content `px-8 pt-6 pb-12`. Overview has a 1600 px soft cap; analytical tables use full width.
+- Shell: fixed 72 px workspace rail, 52 px top bar, content `px-6 pt-5 pb-12`. Command has a 1600 px soft cap; analytical tables use full width.
 - Sections are separated by spacing plus a heading (`Section`); a bordered surface is used only for charts and tables. Cards are never nested.
 - Density: 32 px controls, 28 px small controls, 36–40 px table rows.
 
 ## Shell and navigation
 
-- Sidebar groups (sentence case): Overview · Assessment · Strategy · Resources · Financial Management · Reporting, with How to use and Settings in the footer. The 14 current routes use the shared shell; retired routes are listed in INFORMATION_ARCHITECTURE.
-- Top bar: breadcrumb (group / page), search trigger (Ctrl/⌘K), Scope segmented links, planning-cycle select with "Capture cycle" popover, theme menu.
+- Workspace rail (`workspaces` in src/lib/navigation.ts): Command · Strategy · Capabilities · Plan · Resources · Finance, with Reports and Settings in the footer. A workspace with several pages shows them as underline tabs in the top bar (`Section navigation`); no route changed. The current page is `aria-current` in the rail, or in the tabs when present.
+- Top bar: workspace title and section tabs, search trigger (Ctrl/⌘K), Scope segmented links, planning-cycle select with "Capture cycle" popover, theme menu.
 - Captured cycles show a slim read-only bar below the top bar with "Return to current assessment".
 - Command palette (`src/components/shell/command-palette.tsx`): navigation plus records from the read-only `GET /api/search` (capabilities, initiatives, technologies, people, positions, requirements; 8 per type). Selecting a record opens its existing deep link with pillar and cycle preserved.
 - Page guidance sits behind the "?" button in the page header.

@@ -72,7 +72,7 @@ export function RoadmapHoverCard({
       style={laneCss(pillarColor(item.pillar))}
     >
       <div>
-        <p className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+        <p className="flex items-center gap-1.5 text-meta font-medium text-muted-foreground">
           <span className="size-2 rounded-full bg-[var(--lane)]" />
           {pillar?.short ?? "Cross-cutting"}
           {item.priority !== null ? ` · Priority ${item.priority}` : ""}
@@ -604,7 +604,7 @@ export function RoadmapTimeline({
           className="sticky top-12 z-20 grid rounded-t-xl border-b bg-card/95 backdrop-blur"
           style={{ gridTemplateColumns: `${RAIL}px 1fr` }}
         >
-          <div className="flex items-end px-5 pb-2.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+          <div className="flex items-end px-5 pb-2.5 text-meta font-medium text-muted-foreground">
             {scope ? "Capability" : "Pillar"}
           </div>
           <div ref={axisRef} className="relative flex">
@@ -619,7 +619,7 @@ export function RoadmapTimeline({
                 <span className="block text-section font-semibold text-foreground tabular">
                   {c.label}
                 </span>
-                <span className="block h-4 text-[11px] font-medium tracking-wide text-subtle-foreground uppercase">
+                <span className="block h-4 text-meta font-medium text-subtle-foreground">
                   {c.sub}
                 </span>
               </div>

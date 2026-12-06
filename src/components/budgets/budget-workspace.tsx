@@ -1,4 +1,5 @@
 "use client";
+import { cn } from "@/lib/utils";
 import { financialDepartmentLabel } from "@/lib/domain/financial-department";
 import { defaultMethods } from "@/lib/domain/methods";
 import {
@@ -542,47 +543,89 @@ export function BudgetWorkspace({
       details,
     });
   }
+  const compact = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: plan?.currency ?? scopeCurrencies[0] ?? "USD",
+    notation: "compact",
+    maximumFractionDigits: 2,
+  });
+  const tabTotal = (w: (typeof worksheets)[number]) => {
+    if (w === "Summary" || mixedCurrencies || (!plan && !all)) return null;
+    const row = comparisonRows.find((r) => r.worksheet === w);
+    return row && row.lineCount ? compact.format(row.currentTotal / 100) : null;
+  };
   return (
     <BudgetCurrency.Provider
       value={plan?.currency ?? scopeCurrencies[0] ?? "USD"}
     >
       <div data-budget-workspace className="space-y-3">
-        <div className="flex items-end justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="text-title">
             {all ? "All Fiscal Years" : (plan?.label ?? "Annual")} Cybersecurity
             Budget
           </h1>
-          <div className="flex items-end gap-2 whitespace-nowrap">
-            <label className="grid gap-1 text-xs text-muted-foreground">
-              Fiscal Year
-              <select
-                aria-label="Fiscal Year"
-                className="h-9 rounded-md border bg-card px-2 text-foreground"
-                value={selected}
-                onChange={(e) => {
-                  if (leave()) {
-                    setSelected(e.target.value);
-                    setPage(1);
-                    context(e.target.value, tab);
-                  }
-                }}
-              >
-                <option value="">Select fiscal year</option>
-                <option value="all">All Fiscal Years</option>
-                {data.plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {draft && (
-              <span className="text-meta text-caution">
-                Unsaved local changes
-              </span>
-            )}
+          {plan ? (
+            <span
+              className={cn(
+                "rounded px-1.5 py-0.5 text-meta font-medium",
+                plan.status === "Approved"
+                  ? "bg-positive-subtle text-positive"
+                  : plan.status === "Submitted"
+                    ? "bg-accent text-accent-foreground"
+                    : "bg-caution-subtle text-caution",
+              )}
+            >
+              {plan.status}
+            </span>
+          ) : null}
+          <label className="sr-only" htmlFor="budget-department">
+            Department
+          </label>
+          <select
+            id="budget-department"
+            aria-label="Department"
+            className="h-8 rounded-md border border-input bg-card px-2 text-dense"
+            value={department}
+            onChange={() => undefined}
+          >
+            <option value={department}>
+              {data.financialDepartment?.name ?? "Not recorded"}
+            </option>
+          </select>
+          <select
+            aria-label="Fiscal Year"
+            className="h-8 rounded-md border border-input bg-card px-2 text-dense text-foreground"
+            value={selected}
+            onChange={(e) => {
+              if (leave()) {
+                setSelected(e.target.value);
+                setPage(1);
+                context(e.target.value, tab);
+              }
+            }}
+          >
+            <option value="">Select fiscal year</option>
+            <option value="all">All Fiscal Years</option>
+            {data.plans.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          {plan ? (
+            <span className="text-meta text-muted-foreground tabular">
+              {plan.periodStart} – {plan.periodEnd} · {plan.currency}
+            </span>
+          ) : null}
+          {draft && (
+            <span className="text-meta text-caution">
+              Unsaved local changes
+            </span>
+          )}
+          <div className="ml-auto flex items-center gap-2 whitespace-nowrap">
             {editable && tab !== "Summary" && (
               <Button
+                size="sm"
                 variant="secondary"
                 onClick={create}
                 disabled={busy || !!draft}
@@ -593,6 +636,7 @@ export function BudgetWorkspace({
             )}
             <Button
               variant="outline"
+              size="sm"
               disabled={!plan || !!draft}
               onClick={() => {
                 const link = document.createElement("a");
@@ -604,6 +648,50 @@ export function BudgetWorkspace({
               <FileDown />
               Export
             </Button>
+            {canEdit && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setCreateOpen(true)}
+                disabled={!!draft}
+              >
+                New Fiscal Year
+              </Button>
+            )}
+            {canEdit && plan && plan.status !== "Approved" && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || !!draft}
+                onClick={() =>
+                  void mutate({
+                    operation: "release",
+                    id: plan.id,
+                    revision: plan.revision,
+                    status: "Approved",
+                  })
+                }
+              >
+                Approve Budget
+              </Button>
+            )}
+            {canEdit && plan && (
+              <Button
+                size="sm"
+                variant={plan.status === "Draft" ? "default" : "outline"}
+                disabled={busy || !!draft}
+                onClick={() =>
+                  void mutate({
+                    operation: "release",
+                    id: plan.id,
+                    revision: plan.revision,
+                    status: plan.status === "Draft" ? "Submitted" : "Draft",
+                  })
+                }
+              >
+                {plan.status === "Draft" ? "Submit Budget" : "Reopen Draft"}
+              </Button>
+            )}
           </div>
         </div>
         {data.releases?.length || params.get("release") ? (
@@ -640,7 +728,7 @@ export function BudgetWorkspace({
         <div
           role="tablist"
           aria-label="Budget worksheets"
-          className="flex overflow-x-auto rounded-lg border border-border/80 bg-card/95 p-1"
+          className="flex overflow-x-auto overflow-y-hidden rounded-lg border bg-card px-2"
         >
           {worksheets.map((w, i) => (
             <button
@@ -648,7 +736,12 @@ export function BudgetWorkspace({
               role="tab"
               aria-selected={tab === w}
               tabIndex={tab === w ? 0 : -1}
-              className={`rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${tab === w ? "bg-secondary/80 text-foreground ring-1 ring-primary/15" : "text-muted-foreground hover:text-foreground"}`}
+              className={cn(
+                "flex items-baseline gap-1.5 border-b-2 px-3 py-2.5 text-dense font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                tab === w
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
               onKeyDown={(e) => {
                 const direction =
                   e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -676,76 +769,16 @@ export function BudgetWorkspace({
               }}
             >
               {w === "Software and SaaS" ? "Software" : w}
+              {tabTotal(w) ? (
+                <span
+                  aria-hidden="true"
+                  className="text-meta font-normal text-subtle-foreground tabular"
+                >
+                  {tabTotal(w)}
+                </span>
+              ) : null}
             </button>
           ))}
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <label className="text-meta">
-            Department{" "}
-            <select
-              aria-label="Department"
-              className="h-8 rounded-md border bg-card px-2"
-              value={department}
-              onChange={() => undefined}
-            >
-              <option value={department}>
-                {data.financialDepartment?.name ?? "Not recorded"}
-              </option>
-            </select>
-          </label>
-          <div className="flex items-center gap-2">
-            <span className="text-meta text-muted-foreground">
-              {plan?.status}{" "}
-              {plan &&
-                `${plan.periodStart} – ${plan.periodEnd} · ${plan.currency}`}
-            </span>
-            {canEdit && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setCreateOpen(true)}
-                disabled={!!draft}
-              >
-                New Fiscal Year
-              </Button>
-            )}
-            {canEdit && plan && (
-              <>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy || !!draft}
-                  onClick={() =>
-                    void mutate({
-                      operation: "release",
-                      id: plan.id,
-                      revision: plan.revision,
-                      status: plan.status === "Draft" ? "Submitted" : "Draft",
-                    })
-                  }
-                >
-                  {plan.status === "Draft" ? "Submit Budget" : "Reopen Draft"}
-                </Button>
-                {plan.status !== "Approved" && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy || !!draft}
-                    onClick={() =>
-                      void mutate({
-                        operation: "release",
-                        id: plan.id,
-                        revision: plan.revision,
-                        status: "Approved",
-                      })
-                    }
-                  >
-                    Approve Budget
-                  </Button>
-                )}
-              </>
-            )}
-          </div>
         </div>
         {error && (
           <p role="alert" className="text-critical">
@@ -764,105 +797,359 @@ export function BudgetWorkspace({
             year to view financial amounts; no currency conversion is inferred.
           </p>
         ) : tab === "Summary" ? (
-          <SummaryWorksheet
-            totals={calculateBudgetTotals(annuals)}
-            priorTotals={calculateBudgetTotals(priors)}
-            comparisonRows={comparisonRows}
-            rollups={calculateAccountRollups(accounts, annuals)}
-          />
-        ) : (
-          <>
-            {activeComparison && (
-              <FinancialSummaryStrip
-                currentBudget={activeComparison.currentTotal}
-                priorYear={activeComparison.priorTotal}
-                lineItems={activeComparison.lineCount}
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <SummaryWorksheet
+              totals={calculateBudgetTotals(annuals)}
+              priorTotals={calculateBudgetTotals(priors)}
+              comparisonRows={comparisonRows}
+              rollups={calculateAccountRollups(accounts, annuals)}
+            />
+            {plan ? (
+              <SummaryRail
+                status={plan.status}
+                lines={scoped.filter((l) => l.planId === plan.id)}
+                planning={planning}
+                onOpen={(worksheet) => {
+                  if (leave()) {
+                    setTab(worksheet);
+                    setPage(1);
+                    context(selected, worksheet);
+                  }
+                }}
               />
+            ) : null}
+          </div>
+        ) : (
+          <div
+            className={cn(
+              draft &&
+                "grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]",
             )}
-            <BudgetListControls
-              state={{
-                page: Math.min(page, pages),
-                pageSize: 25,
-                totalItems: filtered.length,
-                totalPages: pages,
-                search,
-                sort: sort as "order" | "name" | "amount",
-              }}
-              disabled={!!draft}
-              onNavigate={(changes) => {
-                if (changes.q !== undefined || "q" in changes)
-                  setSearch(changes.q ?? "");
-                if (changes.sort) setSort(changes.sort);
-                setPage(changes.page ? Number(changes.page) : 1);
-              }}
-            />
-            <EntryWorksheetGrid
-              canEdit={!!editable}
-              worksheet={tab}
-              lines={shown.map((l) => presentation(l, plan?.label ?? ""))}
-              items={shown.map((l) => item(l, data.financialDepartment))}
-              editingLineId={editable ? (draft?.id ?? null) : null}
-              softwareDetailsByLine={mapDetails<Source.SoftwareBudgetDetail>(
-                "Software and SaaS",
+          >
+            <div className="min-w-0 space-y-3">
+              {activeComparison && (
+                <FinancialSummaryStrip
+                  currentBudget={activeComparison.currentTotal}
+                  priorYear={activeComparison.priorTotal}
+                  lineItems={activeComparison.lineCount}
+                />
               )}
-              resellerOptions={[
-                ...new Set([
-                  "Direct",
-                  ...data.lines.map((l) =>
-                    String(l.details.reseller ?? "Direct"),
-                  ),
-                ]),
-              ]}
-              trainingDetailsByLine={mapDetails<Source.TrainingBudgetDetail>(
-                "Training",
-              )}
-              hardwareDetailsByLine={mapDetails<Source.HardwareBudgetDetail>(
-                "Hardware",
-              )}
-              conferenceDetailsByLine={mapDetails<Source.ConferenceBudgetDetail>(
-                "Conferences",
-              )}
-              travelDetailsByLine={mapDetails<Source.TravelBudgetDetail>(
-                "Travel",
-              )}
-              membershipDetailsByLine={mapDetails<Source.MembershipBudgetDetail>(
-                "Organizational Dues",
-              )}
-              professionalDetailsByLine={mapDetails<Source.ProfessionalServicesBudgetDetail>(
-                "Professional Services",
-              )}
-              onEditToggle={(id) => {
-                if (draft?.id === id) void save();
-                else begin(displayLines.find((l) => l.id === id)!);
-              }}
-              onItemChange={(_id, field, value) =>
-                update(field === "name" ? { title: value } : {})
-              }
-              onSoftwareDetailChange={updateDetails}
-              onTrainingDetailChange={updateDetails}
-              onHardwareDetailChange={updateDetails}
-              onConferenceDetailChange={updateDetails}
-              onTravelDetailChange={updateDetails}
-              onMembershipDetailChange={updateDetails}
-              onProfessionalDetailChange={updateDetails}
-              onAnnualAmountChange={(_id, value) =>
-                update({
-                  requested: Number.isFinite(value) ? fromCents(value) : null,
-                })
-              }
-              onLineNotesChange={(_id, value) => update({ notes: value })}
-              onOpenDetail={(id) => {
-                const line = displayLines.find((l) => l.id === id)!;
-                if (editable) begin(line);
-                setDetailId(id);
-              }}
-              onDuplicate={duplicate}
-              onDelete={(id) => {
-                if (editable)
-                  setPendingDelete(data.lines.find((l) => l.id === id) ?? null);
-              }}
-            />
-          </>
+              <BudgetListControls
+                state={{
+                  page: Math.min(page, pages),
+                  pageSize: 25,
+                  totalItems: filtered.length,
+                  totalPages: pages,
+                  search,
+                  sort: sort as "order" | "name" | "amount",
+                }}
+                disabled={!!draft}
+                onNavigate={(changes) => {
+                  if (changes.q !== undefined || "q" in changes)
+                    setSearch(changes.q ?? "");
+                  if (changes.sort) setSort(changes.sort);
+                  setPage(changes.page ? Number(changes.page) : 1);
+                }}
+              />
+              <EntryWorksheetGrid
+                canEdit={!!editable}
+                worksheet={tab}
+                lines={shown.map((l) => presentation(l, plan?.label ?? ""))}
+                items={shown.map((l) => item(l, data.financialDepartment))}
+                editingLineId={editable ? (draft?.id ?? null) : null}
+                softwareDetailsByLine={mapDetails<Source.SoftwareBudgetDetail>(
+                  "Software and SaaS",
+                )}
+                resellerOptions={[
+                  ...new Set([
+                    "Direct",
+                    ...data.lines.map((l) =>
+                      String(l.details.reseller ?? "Direct"),
+                    ),
+                  ]),
+                ]}
+                trainingDetailsByLine={mapDetails<Source.TrainingBudgetDetail>(
+                  "Training",
+                )}
+                hardwareDetailsByLine={mapDetails<Source.HardwareBudgetDetail>(
+                  "Hardware",
+                )}
+                conferenceDetailsByLine={mapDetails<Source.ConferenceBudgetDetail>(
+                  "Conferences",
+                )}
+                travelDetailsByLine={mapDetails<Source.TravelBudgetDetail>(
+                  "Travel",
+                )}
+                membershipDetailsByLine={mapDetails<Source.MembershipBudgetDetail>(
+                  "Organizational Dues",
+                )}
+                professionalDetailsByLine={mapDetails<Source.ProfessionalServicesBudgetDetail>(
+                  "Professional Services",
+                )}
+                onEditToggle={(id) => {
+                  if (draft?.id === id) void save();
+                  else begin(displayLines.find((l) => l.id === id)!);
+                }}
+                onItemChange={(_id, field, value) =>
+                  update(field === "name" ? { title: value } : {})
+                }
+                onSoftwareDetailChange={updateDetails}
+                onTrainingDetailChange={updateDetails}
+                onHardwareDetailChange={updateDetails}
+                onConferenceDetailChange={updateDetails}
+                onTravelDetailChange={updateDetails}
+                onMembershipDetailChange={updateDetails}
+                onProfessionalDetailChange={updateDetails}
+                onAnnualAmountChange={(_id, value) =>
+                  update({
+                    requested: Number.isFinite(value) ? fromCents(value) : null,
+                  })
+                }
+                onLineNotesChange={(_id, value) => update({ notes: value })}
+                onOpenDetail={(id) => {
+                  const line = displayLines.find((l) => l.id === id)!;
+                  if (editable) begin(line);
+                  setDetailId(id);
+                }}
+                onDuplicate={duplicate}
+                onDelete={(id) => {
+                  if (editable)
+                    setPendingDelete(
+                      data.lines.find((l) => l.id === id) ?? null,
+                    );
+                }}
+              />
+            </div>
+            {draft && (
+              <aside
+                className="min-w-0 space-y-3 rounded-lg border bg-card p-4 xl:sticky xl:top-16 [&_select]:h-8 [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:border-input [&_select]:bg-card [&_select]:px-2 [&_select]:text-dense"
+                aria-label="Budget row references"
+              >
+                <div>
+                  <p className="text-meta text-muted-foreground">
+                    {draft.title || "New row"}
+                  </p>
+                  <h2 className="text-section">
+                    Budget row references and fiscal amounts
+                  </h2>
+                </div>
+                <label className="flex items-center gap-2 text-meta">
+                  <input
+                    type="checkbox"
+                    checked={draft.additionalExpense}
+                    onChange={(e) =>
+                      update({ additionalExpense: e.target.checked })
+                    }
+                  />
+                  Distinct incremental expense (reference supports this expense;
+                  do not replace its source estimate)
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="grid gap-1 text-meta">
+                    Expenditure component
+                    <select
+                      value={draft.component}
+                      onChange={(e) =>
+                        update({
+                          component: e.target.value as BudgetLine["component"],
+                          recurrence:
+                            e.target.value === "resource-once"
+                              ? "One-Time"
+                              : "Recurring",
+                        })
+                      }
+                    >
+                      {[
+                        "resource-once",
+                        "resource-license",
+                        "resource-operating",
+                        "resource-recurring",
+                        "additional",
+                      ].map((v) => (
+                        <option key={v} value={v}>
+                          {componentLabels[v]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-meta">
+                    Proposed Technology
+                    <select
+                      value={draft.technologyId ?? ""}
+                      onChange={(e) => referenceTechnology(e.target.value)}
+                    >
+                      <option value="">Standalone expenditure</option>
+                      {technologies.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {String(t.values.title)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-meta">
+                    Existing obligation reference
+                    <select
+                      value={draft.obligationId ?? ""}
+                      onChange={(e) => referenceObligation(e.target.value)}
+                    >
+                      <option value="">No recurring obligation</option>
+                      {renewals.obligations.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {renewals.cycles.find((c) => c.obligationId === o.id)
+                            ?.productOrService ?? o.id}{" "}
+                          · {componentLabels[o.coverage]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-meta">
+                    Vendor
+                    <Input
+                      value={draft.vendor}
+                      onChange={(e) => update({ vendor: e.target.value })}
+                    />
+                  </label>
+                  {draft.worksheet === "Software and SaaS" && (
+                    <label className="grid gap-1 text-meta">
+                      Reseller
+                      <Input
+                        value={String(draft.details.reseller ?? "")}
+                        onChange={(e) =>
+                          updateDetails(draft.id, "reseller", e.target.value)
+                        }
+                      />
+                    </label>
+                  )}
+                  <label className="grid gap-1 text-meta">
+                    Paying department
+                    <select
+                      aria-label="Paying department"
+                      value={data.financialDepartment?.id ?? ""}
+                      onChange={() => undefined}
+                    >
+                      <option value={data.financialDepartment?.id ?? ""}>
+                        {data.financialDepartment?.name ?? "Not recorded"}
+                      </option>
+                    </select>
+                  </label>
+                  {draft.departmentId && (
+                    <p className="text-meta">
+                      Historical operating team:{" "}
+                      {teams.find((t) => t.id === draft.departmentId)?.name ??
+                        draft.departmentId}
+                    </p>
+                  )}
+                  <label className="grid gap-1 text-meta">
+                    Approved amount
+                    <Input
+                      inputMode="decimal"
+                      value={draft.approved ?? ""}
+                      onChange={(e) =>
+                        update({ approved: e.target.value || null })
+                      }
+                    />
+                  </label>
+                  <label className="grid gap-1 text-meta">
+                    Revised approved amount
+                    <Input
+                      inputMode="decimal"
+                      value={draft.revisedApproved ?? ""}
+                      onChange={(e) =>
+                        update({ revisedApproved: e.target.value || null })
+                      }
+                    />
+                  </label>
+                  <label className="grid gap-1 text-meta">
+                    Description
+                    <Input
+                      value={draft.description}
+                      onChange={(e) => update({ description: e.target.value })}
+                    />
+                  </label>
+                </div>
+                <div className="grid gap-1 text-meta">
+                  <span>Improvement cost authority (optional)</span>
+                  <MultiSelect
+                    label="Improvement cost authority (optional)"
+                    selectionMode="single"
+                    options={planning.rows
+                      .filter((r) => r.kind === "initiative")
+                      .map((r) => ({
+                        id: r.id,
+                        label: String(r.values.title),
+                      }))}
+                    value={draft.initiativeId ? [draft.initiativeId] : []}
+                    placeholder="Distinct incremental expenditure"
+                    onChange={(selectedIds) => {
+                      const record = planning.rows.find(
+                        (r) =>
+                          r.id === (selectedIds[0] ?? "") &&
+                          r.kind === "initiative",
+                      );
+                      if (!record) {
+                        update({ initiativeId: null });
+                        return;
+                      }
+                      const recurring = draft.component !== "resource-once";
+                      const amount = sourceEstimate(
+                        record.id,
+                        recurring ? "resource-recurring" : "resource-once",
+                      );
+                      const details = { ...draft.details };
+                      if ("rateCents" in details) {
+                        details.amount = 1;
+                        details.rateCents =
+                          amount == null ? null : toCents(String(amount));
+                      }
+                      update({
+                        initiativeId: record.id,
+                        technologyId: null,
+                        obligationId: null,
+                        component: recurring
+                          ? "resource-recurring"
+                          : "resource-once",
+                        title: String(record.values.title),
+                        description: String(record.values.description ?? ""),
+                        justification: String(
+                          record.values.justification ?? "",
+                        ),
+                        details,
+                        requested: requestedAmount(
+                          draft.worksheet,
+                          details,
+                          amount == null ? null : String(amount),
+                        ),
+                      });
+                    }}
+                  />
+                </div>
+                <div className="grid gap-1 text-meta">
+                  <span id="supporting-improvements-description">
+                    Supporting improvements (optional; one expense regardless of
+                    associations)
+                  </span>
+                  <MultiSelect
+                    label="Supporting improvements"
+                    describedBy="supporting-improvements-description"
+                    options={planning.rows
+                      .filter((r) => r.kind === "initiative")
+                      .map((r) => ({
+                        id: r.id,
+                        label: String(r.values.title),
+                      }))}
+                    value={draft.improvementIds}
+                    onChange={(improvementIds) => update({ improvementIds })}
+                    placeholder="Search improvements…"
+                  />
+                </div>
+                <p className="text-meta text-muted-foreground">
+                  Source information seeds this request once. Save Row preserves
+                  these fiscal-year amounts independently. Budget inclusion does
+                  not confirm a purchase or recurring service.
+                </p>
+              </aside>
+            )}
+          </div>
         )}
         {draft && (
           <div className="flex items-center justify-end gap-2 rounded-md border bg-card p-3">
@@ -923,220 +1210,6 @@ export function BudgetWorkspace({
             })
           }
         />
-        {draft && (
-          <details
-            className="space-y-3 rounded-lg border bg-card p-4"
-            aria-label="Budget row references"
-          >
-            <summary className="cursor-pointer text-section">
-              Budget row references and fiscal amounts
-            </summary>
-            <label className="flex items-center gap-2 text-meta">
-              <input
-                type="checkbox"
-                checked={draft.additionalExpense}
-                onChange={(e) =>
-                  update({ additionalExpense: e.target.checked })
-                }
-              />
-              Distinct incremental expense (reference supports this expense; do
-              not replace its source estimate)
-            </label>
-            <div className="grid grid-cols-3 gap-3">
-              <label className="grid gap-1 text-meta">
-                Expenditure component
-                <select
-                  value={draft.component}
-                  onChange={(e) =>
-                    update({
-                      component: e.target.value as BudgetLine["component"],
-                      recurrence:
-                        e.target.value === "resource-once"
-                          ? "One-Time"
-                          : "Recurring",
-                    })
-                  }
-                >
-                  {[
-                    "resource-once",
-                    "resource-license",
-                    "resource-operating",
-                    "resource-recurring",
-                    "additional",
-                  ].map((v) => (
-                    <option key={v} value={v}>
-                      {componentLabels[v]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="grid gap-1 text-meta">
-                Proposed Technology
-                <select
-                  value={draft.technologyId ?? ""}
-                  onChange={(e) => referenceTechnology(e.target.value)}
-                >
-                  <option value="">Standalone expenditure</option>
-                  {technologies.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {String(t.values.title)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="grid gap-1 text-meta">
-                Existing obligation reference
-                <select
-                  value={draft.obligationId ?? ""}
-                  onChange={(e) => referenceObligation(e.target.value)}
-                >
-                  <option value="">No recurring obligation</option>
-                  {renewals.obligations.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {renewals.cycles.find((c) => c.obligationId === o.id)
-                        ?.productOrService ?? o.id}{" "}
-                      · {componentLabels[o.coverage]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="grid gap-1 text-meta">
-                Vendor
-                <Input
-                  value={draft.vendor}
-                  onChange={(e) => update({ vendor: e.target.value })}
-                />
-              </label>
-              {draft.worksheet === "Software and SaaS" && (
-                <label className="grid gap-1 text-meta">
-                  Reseller
-                  <Input
-                    value={String(draft.details.reseller ?? "")}
-                    onChange={(e) =>
-                      updateDetails(draft.id, "reseller", e.target.value)
-                    }
-                  />
-                </label>
-              )}
-              <label className="grid gap-1 text-meta">
-                Paying department
-                <select
-                  aria-label="Paying department"
-                  value={data.financialDepartment?.id ?? ""}
-                  onChange={() => undefined}
-                >
-                  <option value={data.financialDepartment?.id ?? ""}>
-                    {data.financialDepartment?.name ?? "Not recorded"}
-                  </option>
-                </select>
-              </label>
-              {draft.departmentId && (
-                <p className="text-meta">
-                  Historical operating team:{" "}
-                  {teams.find((t) => t.id === draft.departmentId)?.name ??
-                    draft.departmentId}
-                </p>
-              )}
-              <label className="grid gap-1 text-meta">
-                Approved amount
-                <Input
-                  inputMode="decimal"
-                  value={draft.approved ?? ""}
-                  onChange={(e) => update({ approved: e.target.value || null })}
-                />
-              </label>
-              <label className="grid gap-1 text-meta">
-                Revised approved amount
-                <Input
-                  inputMode="decimal"
-                  value={draft.revisedApproved ?? ""}
-                  onChange={(e) =>
-                    update({ revisedApproved: e.target.value || null })
-                  }
-                />
-              </label>
-              <label className="grid gap-1 text-meta">
-                Description
-                <Input
-                  value={draft.description}
-                  onChange={(e) => update({ description: e.target.value })}
-                />
-              </label>
-            </div>
-            <div className="grid gap-1 text-meta">
-              <span>Improvement cost authority (optional)</span>
-              <MultiSelect
-                label="Improvement cost authority (optional)"
-                selectionMode="single"
-                options={planning.rows
-                  .filter((r) => r.kind === "initiative")
-                  .map((r) => ({ id: r.id, label: String(r.values.title) }))}
-                value={draft.initiativeId ? [draft.initiativeId] : []}
-                placeholder="Distinct incremental expenditure"
-                onChange={(selectedIds) => {
-                  const record = planning.rows.find(
-                    (r) =>
-                      r.id === (selectedIds[0] ?? "") &&
-                      r.kind === "initiative",
-                  );
-                  if (!record) {
-                    update({ initiativeId: null });
-                    return;
-                  }
-                  const recurring = draft.component !== "resource-once";
-                  const amount = sourceEstimate(
-                    record.id,
-                    recurring ? "resource-recurring" : "resource-once",
-                  );
-                  const details = { ...draft.details };
-                  if ("rateCents" in details) {
-                    details.amount = 1;
-                    details.rateCents =
-                      amount == null ? null : toCents(String(amount));
-                  }
-                  update({
-                    initiativeId: record.id,
-                    technologyId: null,
-                    obligationId: null,
-                    component: recurring
-                      ? "resource-recurring"
-                      : "resource-once",
-                    title: String(record.values.title),
-                    description: String(record.values.description ?? ""),
-                    justification: String(record.values.justification ?? ""),
-                    details,
-                    requested: requestedAmount(
-                      draft.worksheet,
-                      details,
-                      amount == null ? null : String(amount),
-                    ),
-                  });
-                }}
-              />
-            </div>
-            <div className="grid gap-1 text-meta">
-              <span id="supporting-improvements-description">
-                Supporting improvements (optional; one expense regardless of
-                associations)
-              </span>
-              <MultiSelect
-                label="Supporting improvements"
-                describedBy="supporting-improvements-description"
-                options={planning.rows
-                  .filter((r) => r.kind === "initiative")
-                  .map((r) => ({ id: r.id, label: String(r.values.title) }))}
-                value={draft.improvementIds}
-                onChange={(improvementIds) => update({ improvementIds })}
-                placeholder="Search improvements…"
-              />
-            </div>
-            <p className="text-meta text-muted-foreground">
-              Source information seeds this request once. Save Row preserves
-              these fiscal-year amounts independently. Budget inclusion does not
-              confirm a purchase or recurring service.
-            </p>
-          </details>
-        )}
         <DeleteBudgetRowSheet
           target={
             pendingDelete
@@ -1199,5 +1272,160 @@ export function BudgetWorkspace({
         </Sheet>
       </div>
     </BudgetCurrency.Provider>
+  );
+}
+
+const approvalSteps = ["Draft", "Submitted", "Approved"] as const;
+const INACTIVE_WORK = new Set(["completed", "cancelled", "deferred"]);
+
+/** Approval progress and checks drawn only from recorded rows and improvements. */
+function SummaryRail({
+  status,
+  lines,
+  planning,
+  onOpen,
+}: {
+  status: string;
+  lines: BudgetLine[];
+  planning: PlanningData;
+  onOpen: (worksheet: (typeof worksheets)[number]) => void;
+}) {
+  const reached = approvalSteps.indexOf(
+    status as (typeof approvalSteps)[number],
+  );
+  const unknown = lines.filter((l) => l.requested === null);
+  const unjustified = lines.filter((l) => !l.justification?.trim());
+  const referenced = new Set(
+    lines.flatMap((l) => [l.initiativeId, ...l.improvementIds]),
+  );
+  const unbudgeted = planning.rows.filter(
+    (r) =>
+      r.kind === "initiative" &&
+      r.values.investmentState === "approved" &&
+      !INACTIVE_WORK.has(String(r.values.status)) &&
+      !referenced.has(r.id),
+  );
+  const checks = [
+    unknown.length && {
+      tone: "bg-critical",
+      title: `${unknown.length} row${unknown.length === 1 ? " has" : "s have"} no amount`,
+      detail: "Totals include known amounts only until these are entered.",
+      worksheet: unknown[0].worksheet,
+    },
+    unbudgeted.length && {
+      tone: "bg-caution",
+      title: `${unbudgeted.length} approved improvement${unbudgeted.length === 1 ? " has" : "s have"} no budget line`,
+      detail: unbudgeted
+        .slice(0, 3)
+        .map((r) => String(r.values.title))
+        .join(", "),
+      worksheet: null,
+    },
+    unjustified.length && {
+      tone: "bg-caution",
+      title: `${unjustified.length} row${unjustified.length === 1 ? " has" : "s have"} no business justification`,
+      detail: "Approvers see the justification with each request.",
+      worksheet: unjustified[0].worksheet,
+    },
+  ].filter(Boolean) as {
+    tone: string;
+    title: string;
+    detail: string;
+    worksheet: (typeof worksheets)[number] | null;
+  }[];
+  return (
+    <div className="space-y-4">
+      <section aria-label="Approval" className="rounded-lg border bg-card p-4">
+        <h2 className="text-sm font-semibold">Approval</h2>
+        <ol className="mt-3 flex items-start">
+          {approvalSteps.map((step, i) => (
+            <li
+              key={step}
+              className="flex flex-1 flex-col items-center gap-1.5"
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-5 rounded-full border-2",
+                  i < reached
+                    ? "border-primary bg-primary"
+                    : i === reached
+                      ? "border-primary"
+                      : "border-input",
+                )}
+              />
+              <span
+                className={cn(
+                  "text-meta",
+                  i === reached
+                    ? "font-medium text-foreground"
+                    : "text-muted-foreground",
+                )}
+                aria-current={i === reached ? "step" : undefined}
+              >
+                {step}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-3 text-meta text-muted-foreground">
+          Submitting saves a frozen release of this version. Earlier releases
+          stay unchanged.
+        </p>
+      </section>
+      <section
+        aria-labelledby="budget-checks"
+        className="rounded-lg border bg-card"
+      >
+        <h2
+          id="budget-checks"
+          className="flex items-center gap-2 border-b border-hairline px-4 py-3 text-sm font-semibold"
+        >
+          Before you submit
+          <span className="rounded bg-muted px-1.5 text-meta font-normal tabular text-muted-foreground">
+            {checks.length}
+          </span>
+        </h2>
+        {checks.length ? (
+          <ul className="divide-y divide-hairline">
+            {checks.map((c) => (
+              <li key={c.title} className="flex gap-2.5 px-4 py-3">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "mt-1.5 size-1.5 shrink-0 rounded-full",
+                    c.tone,
+                  )}
+                />
+                <span className="min-w-0">
+                  <span className="block text-dense font-medium">
+                    {c.title}
+                  </span>
+                  <span className="block text-meta text-muted-foreground">
+                    {c.detail}
+                  </span>
+                  {c.worksheet ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpen(c.worksheet!)}
+                      className="mt-1 text-meta text-link hover:underline"
+                    >
+                      Open{" "}
+                      {c.worksheet === "Software and SaaS"
+                        ? "Software"
+                        : c.worksheet}
+                    </button>
+                  ) : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="px-4 py-3 text-dense text-muted-foreground">
+            No open items.
+          </p>
+        )}
+      </section>
+    </div>
   );
 }

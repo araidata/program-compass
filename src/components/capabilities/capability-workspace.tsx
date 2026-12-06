@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Metric, MetricStrip, ProgressBar } from "@/components/ui/metric";
 import { SaveIndicator } from "@/components/ui/states";
 import { Kbd } from "@/components/ui/kbd";
 import { notify } from "@/components/ui/toast";
@@ -15,7 +14,6 @@ import {
   gap,
   matchesFilter,
   quickFilters,
-  summarize,
   type CapabilityView,
   type IndicatorView,
   type QuickFilter,
@@ -33,6 +31,63 @@ export const views = [
   { id: "analysis", label: "Analysis" },
 ] as const;
 type ViewId = (typeof views)[number]["id"];
+
+const sorts = [
+  { id: "catalogue", label: "Catalogue order" },
+  { id: "exposure", label: "Exposure" },
+  { id: "gap", label: "Largest gap" },
+] as const;
+type SortId = (typeof sorts)[number]["id"];
+const RANK: Record<string, number> = {
+  Critical: 0,
+  High: 1,
+  Medium: 2,
+  Low: 3,
+};
+const rank = (value?: string | null) => RANK[value ?? ""] ?? 4;
+
+/** Planned level per capability at the end of plan year three. */
+export type Planned = { year: number; levels: Record<string, number | null> };
+
+function LadderLegend({
+  plannedYear,
+  className,
+}: {
+  plannedYear: number | null;
+  className?: string;
+}) {
+  const swatch = "inline-block h-2 w-3.5 rounded-[2px]";
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "flex items-center gap-3 text-meta text-muted-foreground",
+        className,
+      )}
+    >
+      <span className="flex items-center gap-1.5">
+        <span className={cn(swatch, "bg-primary")} />
+        Current
+      </span>
+      {plannedYear ? (
+        <span className="flex items-center gap-1.5">
+          <span className={cn(swatch, "ladder-planned")} />
+          Planned by FY{String(plannedYear).slice(-2)}
+        </span>
+      ) : null}
+      <span className="flex items-center gap-1.5">
+        <span
+          className={cn(swatch, "border border-caution/70 bg-caution-subtle")}
+        />
+        Remaining to target
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="inline-block h-3 w-[2px] rounded-full bg-target" />
+        Target
+      </span>
+    </div>
+  );
+}
 
 export type SaveState =
   | { state: "idle" }
@@ -113,12 +168,14 @@ export function CapabilityWorkspace({
   positions,
   canEdit,
   now: nowIso,
+  planned = null,
 }: {
   initial: CapabilityView[];
   functions: FunctionGroup[];
   positions: { id: string; name: string }[];
   canEdit: boolean;
   now: string;
+  planned?: Planned | null;
 }) {
   const { levelName } = useMethods();
   const now = useMemo(() => new Date(nowIso), [nowIso]);
@@ -164,6 +221,8 @@ export function CapabilityWorkspace({
   const group = params.get("group") ?? "";
   const query = params.get("q") ?? "";
   const selectedId = params.get("topic");
+  const sort = (sorts.find((entry) => entry.id === params.get("sort"))?.id ??
+    "catalogue") as SortId;
   const setParams = useCallback(
     (updates: Record<string, string | null>) => {
       const next = new URLSearchParams(params.toString());
@@ -186,10 +245,19 @@ export function CapabilityWorkspace({
         : items,
     [items, scope],
   );
-  const summary = useMemo(() => summarize(scoped, now), [scoped, now]);
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(
+        quickFilters.map((entry) => [
+          entry.id,
+          scoped.filter((item) => matchesFilter(item, entry.id, now)).length,
+        ]),
+      ) as Record<QuickFilter, number>,
+    [scoped, now],
+  );
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return scoped.filter(
+    const list = scoped.filter(
       (item) =>
         matchesFilter(item, filter, now) &&
         (!group || item.groupCode === group) &&
@@ -197,7 +265,16 @@ export function CapabilityWorkspace({
           item.name.toLowerCase().includes(needle) ||
           item.code.toLowerCase().includes(needle)),
     );
-  }, [scoped, filter, group, query, now]);
+    if (sort === "exposure")
+      return [...list].sort(
+        (a, b) =>
+          rank(a.riskExposure) - rank(b.riskExposure) ||
+          rank(a.planningPriority) - rank(b.planningPriority),
+      );
+    if (sort === "gap")
+      return [...list].sort((a, b) => (gap(b) ?? -1) - (gap(a) ?? -1));
+    return list;
+  }, [scoped, filter, group, query, now, sort]);
 
   const selected = items.find((item) => item.id === selectedId) ?? null;
   const open = useCallback(
@@ -319,12 +396,6 @@ export function CapabilityWorkspace({
     URL.revokeObjectURL(url);
   }
 
-  const toggleFilter = (next: QuickFilter) =>
-    setParams({
-      filter: filter === next ? null : next,
-      view: view === "analysis" ? null : view,
-    });
-
   // Debounced search keeps typing responsive and the URL shareable.
   const [draft, setDraft] = useState(query);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -367,85 +438,6 @@ export function CapabilityWorkspace({
 
   return (
     <div className="space-y-5">
-      <section
-        aria-label="Assessment summary"
-        className="rounded-lg border bg-card px-2"
-      >
-        <MetricStrip columns={6}>
-          <Metric
-            className="first:pl-3"
-            label="Assessed"
-            value={summary.assessed}
-            unit={`/ ${summary.applicable}`}
-            detail={
-              summary.unassessed
-                ? `${summary.unassessed} not assessed`
-                : "All rated"
-            }
-            onSelect={() => toggleFilter("unassessed")}
-            active={filter === "unassessed"}
-          >
-            <ProgressBar
-              value={summary.assessed}
-              max={summary.applicable}
-              label="Assessment coverage"
-            />
-          </Metric>
-          <Metric
-            className="first:pl-3"
-            label="Average maturity"
-            value={summary.averageCurrent?.toFixed(1) ?? "—"}
-            unit={
-              summary.averageTarget != null
-                ? `→ ${summary.averageTarget.toFixed(1)}`
-                : undefined
-            }
-            detail={
-              summary.averageTarget != null
-                ? "Current → target"
-                : "No targets set"
-            }
-            onSelect={() =>
-              setParams({
-                view: view === "analysis" ? null : "analysis",
-                filter: null,
-              })
-            }
-            active={view === "analysis"}
-          />
-          <Metric
-            label="Below target"
-            value={summary.belowTarget}
-            detail={`${summary.levelsToClose} level${summary.levelsToClose === 1 ? "" : "s"} to close`}
-            onSelect={() => toggleFilter("below")}
-            active={filter === "below"}
-          />
-          <Metric
-            label="High / critical risk"
-            value={summary.highRisk}
-            detail={`${summary.highPriority} high / critical priority`}
-          />
-          <Metric
-            label="Review due"
-            value={summary.reviewDue + summary.reviewOverdue}
-            detail={`${summary.reviewOverdue} overdue`}
-            onSelect={() => toggleFilter("review")}
-            active={filter === "review"}
-          />
-          <Metric
-            label="No owner"
-            value={summary.noOwner}
-            detail={
-              summary.noTarget
-                ? `${summary.noTarget} without a target`
-                : "Every capability has a target"
-            }
-            onSelect={() => toggleFilter("no-owner")}
-            active={filter === "no-owner"}
-          />
-        </MetricStrip>
-      </section>
-
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div
           role="tablist"
@@ -489,98 +481,41 @@ export function CapabilityWorkspace({
           ))}
         </div>
         {view !== "analysis" ? (
-          <>
-            <label className="relative">
-              <span className="sr-only">Search capabilities</span>
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-subtle-foreground"
-              />
-              <input
-                ref={searchRef}
-                type="search"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape" && draft) {
-                    event.preventDefault();
-                    setDraft("");
+          <div
+            role="group"
+            aria-label="Quick filters"
+            className="inline-flex h-8 items-center gap-0.5 rounded-md border border-input bg-card p-0.5"
+          >
+            {quickFilters
+              .filter(
+                (entry) =>
+                  entry.id === "all" ||
+                  entry.id === filter ||
+                  counts[entry.id] > 0,
+              )
+              .map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  aria-pressed={filter === entry.id}
+                  onClick={() =>
+                    setParams({ filter: entry.id === "all" ? null : entry.id })
                   }
-                }}
-                placeholder="Search capabilities"
-                className="h-8 w-56 rounded-md border border-input bg-card pr-8 pl-8 text-dense outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              />
-              {!draft ? (
-                <Kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">
-                  /
-                </Kbd>
-              ) : null}
-            </label>
-            <label className="sr-only" htmlFor="group-filter">
-              Group
-            </label>
-            <select
-              id="group-filter"
-              value={group}
-              onChange={(event) => setParams({ group: event.target.value })}
-              className="h-8 rounded-md border border-input bg-card px-2 text-dense text-foreground"
-            >
-              <option value="">All groups</option>
-              {displayGroups.map((entry) => (
-                <option key={entry.code} value={entry.code}>
-                  {entry.name}
-                </option>
+                  className={cn(
+                    "flex h-full items-center gap-1.5 rounded-[5px] px-2.5 text-dense whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
+                    filter === entry.id &&
+                      "bg-selected font-medium text-foreground",
+                  )}
+                >
+                  {entry.label}
+                  <span className="tabular text-subtle-foreground">
+                    {counts[entry.id]}
+                  </span>
+                </button>
               ))}
-            </select>
-            <label className="sr-only" htmlFor="status-filter">
-              Status filter
-            </label>
-            <select
-              id="status-filter"
-              value={filter}
-              onChange={(event) =>
-                setParams({
-                  filter:
-                    event.target.value === "all" ? null : event.target.value,
-                })
-              }
-              className={cn(
-                "h-8 rounded-md border bg-card px-2 text-dense",
-                filter === "all"
-                  ? "border-input text-foreground"
-                  : "border-primary/40 bg-selected text-foreground",
-              )}
-            >
-              {quickFilters.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.id === "all" ? "All statuses" : entry.label}
-                </option>
-              ))}
-            </select>
-            {filter !== "all" || group || query ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setDraft("");
-                  setParams({ filter: null, group: null, q: null });
-                }}
-                className="h-8 rounded-md px-2 text-dense text-link hover:bg-hover"
-              >
-                Clear
-              </button>
-            ) : null}
-            <span className="text-dense text-muted-foreground tabular">
-              {visible.length} of {scoped.length} topics
-            </span>
-          </>
+          </div>
         ) : null}
         <div className="ml-auto flex items-center gap-3">
-          <Link
-            href="/reports/data#spreadsheets"
-            className="inline-flex h-8 items-center rounded-md border bg-card px-3 text-dense font-medium hover:bg-muted"
-          >
-            Excel import / templates
-          </Link>
           <SaveIndicator
             state={save.state}
             message={
@@ -589,12 +524,105 @@ export function CapabilityWorkspace({
                 : undefined
             }
           />
+          <Link
+            href="/reports/data#spreadsheets"
+            className="inline-flex h-8 items-center rounded-md border bg-card px-3 text-dense font-medium hover:bg-muted"
+          >
+            Excel import / templates
+          </Link>
           <Button variant="outline" size="sm" onClick={exportCsv}>
             <Download aria-hidden="true" />
             Export CSV
           </Button>
         </div>
       </div>
+      {view !== "analysis" ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <label className="relative">
+            <span className="sr-only">Search capabilities</span>
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-subtle-foreground"
+            />
+            <input
+              ref={searchRef}
+              type="search"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && draft) {
+                  event.preventDefault();
+                  setDraft("");
+                }
+              }}
+              placeholder="Filter capabilities"
+              className="h-8 w-60 rounded-md border border-input bg-card pr-8 pl-8 text-dense outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            />
+            {!draft ? (
+              <Kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">
+                /
+              </Kbd>
+            ) : null}
+          </label>
+          <label className="sr-only" htmlFor="group-filter">
+            Group
+          </label>
+          <select
+            id="group-filter"
+            value={group}
+            onChange={(event) => setParams({ group: event.target.value })}
+            className="h-8 rounded-md border border-input bg-card px-2 text-dense text-foreground"
+          >
+            <option value="">All groups</option>
+            {displayGroups.map((entry) => (
+              <option key={entry.code} value={entry.code}>
+                {entry.name}
+              </option>
+            ))}
+          </select>
+          <label className="sr-only" htmlFor="capability-sort">
+            Sort
+          </label>
+          <select
+            id="capability-sort"
+            value={sort}
+            onChange={(event) =>
+              setParams({
+                sort:
+                  event.target.value === "catalogue"
+                    ? null
+                    : event.target.value,
+              })
+            }
+            className="h-8 rounded-md border border-input bg-card px-2 text-dense text-foreground"
+          >
+            {sorts.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                Sort: {entry.label}
+              </option>
+            ))}
+          </select>
+          {filter !== "all" || group || query || sort !== "catalogue" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setDraft("");
+                setParams({ filter: null, group: null, q: null, sort: null });
+              }}
+              className="h-8 rounded-md px-2 text-dense text-link hover:bg-hover"
+            >
+              Clear
+            </button>
+          ) : null}
+          <span className="text-dense text-muted-foreground tabular">
+            {visible.length} of {scoped.length} topics
+          </span>
+          <LadderLegend
+            className="ml-auto"
+            plannedYear={planned?.year ?? null}
+          />
+        </div>
+      ) : null}
 
       {view === "assessment" ? (
         <AssessmentView
@@ -604,6 +632,7 @@ export function CapabilityWorkspace({
           selectedId={selectedId}
           onOpen={open}
           onUpdate={update}
+          planned={planned}
         />
       ) : null}
       {view === "gaps" ? (
@@ -622,6 +651,7 @@ export function CapabilityWorkspace({
         onClose={() => open(null)}
         onUpdate={update}
         onStep={step}
+        planned={planned}
         position={
           position >= 0 ? { index: position, total: visible.length } : null
         }

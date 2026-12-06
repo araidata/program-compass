@@ -129,8 +129,31 @@ test("assessment API enforces roles, validation and KPI rules", async ({
   request,
   playwright,
 }) => {
-  const target = await topic("ID.01");
-  const kpi = target.indicators[0];
+  let target = await topic("ID.01");
+  // Reference topics no longer seed KPIs; add a synthetic catalogue KPI when none exists.
+  let syntheticKpi = "";
+  if (!target.indicators.some((i) => i.catalogueKey)) {
+    const client = database();
+    try {
+      syntheticKpi = (
+        await client.capabilityIndicator.create({
+          data: {
+            capabilityId: target.id,
+            catalogueKey: `ID.01-synthetic-${startedAt.getTime()}`,
+            name: `Synthetic catalogue KPI ${startedAt.getTime()}`,
+            unit: "%",
+            direction: "higher",
+            passThreshold: 90,
+            failThreshold: 70,
+          },
+        })
+      ).id;
+    } finally {
+      await client.$disconnect();
+    }
+    target = await topic("ID.01");
+  }
+  const kpi = target.indicators.find((i) => i.catalogueKey)!;
   // Role checks only apply while authentication is enforced.
   if (!authenticationDisabled) {
     const anonymous = await playwright.request.newContext({
@@ -259,14 +282,19 @@ test("assessment API enforces roles, validation and KPI rules", async ({
   } finally {
     const client = database();
     try {
-      await client.capabilityIndicator.update({
-        where: { id: kpi.id },
-        data: {
-          value: kpi.value,
-          measuredAt: kpi.measuredAt,
-          updatedById: null,
-        },
-      });
+      if (syntheticKpi)
+        await client.capabilityIndicator.delete({
+          where: { id: syntheticKpi },
+        });
+      else
+        await client.capabilityIndicator.update({
+          where: { id: kpi.id },
+          data: {
+            value: kpi.value,
+            measuredAt: kpi.measuredAt,
+            updatedById: null,
+          },
+        });
     } finally {
       await client.$disconnect();
     }

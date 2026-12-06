@@ -231,6 +231,22 @@ test("group, pillar and ranking selectors", () => {
     matchesFilter(topic({ applicable: false }), "unassessed", now),
     false,
   );
+  assert.equal(
+    matchesFilter(topic({ riskExposure: "Critical" }), "exposure", now),
+    true,
+  );
+  assert.equal(
+    matchesFilter(topic({ riskExposure: "Medium" }), "exposure", now),
+    false,
+  );
+  assert.equal(
+    matchesFilter(
+      topic({ riskExposure: "High", applicable: false }),
+      "exposure",
+      now,
+    ),
+    false,
+  );
 });
 
 test("assessment and KPI inputs are strictly validated", () => {

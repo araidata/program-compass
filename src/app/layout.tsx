@@ -15,7 +15,7 @@ const inter = localFont({
 
 export const metadata: Metadata = {
   title: {
-    default: "Overview | Program Compass",
+    default: "Command | Program Compass",
     template: "%s | Program Compass",
   },
   robots: { index: false, follow: false },

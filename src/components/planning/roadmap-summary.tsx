@@ -155,7 +155,7 @@ export function RoadmapSummary({
       {issues.length > 0 && (
         <Popover>
           <PopoverTrigger className="flex w-48 shrink-0 flex-col justify-center rounded-xl border bg-card px-4 text-left transition-colors hover:bg-hover">
-            <span className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+            <span className="flex items-center gap-1.5 text-meta font-medium text-muted-foreground">
               <AlertCircle
                 className="size-3.5 text-caution"
                 aria-hidden="true"
@@ -210,7 +210,7 @@ function Tile({
 }) {
   return (
     <div className="min-w-0 px-4 py-2.5">
-      <p className="truncate text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+      <p className="truncate text-meta font-medium text-muted-foreground">
         {label}
       </p>
       {children}

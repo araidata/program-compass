@@ -127,16 +127,15 @@ test("enterprise maturity saves without scenarios and reconciles all pages again
       path: info.outputPath("enterprise-capability-1280.png"),
       fullPage: true,
     });
-    await page.goto("/");
-    await expect(
-      page.getByRole("img", { name: /Planned Maturity/ }),
-    ).toBeVisible();
+    await page.goto("/capabilities");
     await expect(
       page
-        .getByRole("img", { name: /Planned Maturity/ })
-        .locator("text")
-        .filter({ hasText: /^4$/ }),
-    ).toHaveCount(6);
+        .getByRole("row")
+        .filter({ hasText: cap.name })
+        .getByRole("img", { name: "Current 2, planned 5, target 5" }),
+    ).toBeVisible();
+    await page.goto("/");
+    await expect(page.locator("main h1")).toBeVisible();
     await page.screenshot({
       path: info.outputPath("enterprise-overview-1280.png"),
       fullPage: true,

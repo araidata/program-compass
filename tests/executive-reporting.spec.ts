@@ -159,10 +159,10 @@ test("executive context, strategic reports and historical evidence reconcile wit
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: "Maturity by group", exact: true }),
+      page.getByRole("heading", { name: "Strategic objectives", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Planning workflow", exact: true }),
+      page.getByRole("heading", { name: "Exposure watchlist", exact: true }),
     ).toBeVisible();
     await page.goto(
       `/reports?pack=strategic&preset=five&scenario=${scenarioIds[0]}`,

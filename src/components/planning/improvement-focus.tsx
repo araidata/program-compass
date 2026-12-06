@@ -188,7 +188,7 @@ function MaturityTrack({
       .join(" · ");
   return (
     <div aria-label={trackLabel(current, target, projected)} role="img">
-      <div className="grid grid-cols-6 gap-1.5 pb-1.5 text-[10px] font-semibold tracking-wide uppercase">
+      <div className="grid grid-cols-6 gap-1.5 pb-1.5 text-meta font-semibold">
         {LEVELS.map((level) => (
           <span
             key={level}
@@ -269,7 +269,7 @@ function trackLabel(
 
 function Eyebrow({ children }: { children: React.ReactNode }) {
   return (
-    <h3 className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+    <h3 className="text-meta font-semibold text-muted-foreground">
       {children}
     </h3>
   );

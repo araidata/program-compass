@@ -108,7 +108,7 @@ export const planningSteps = [
     steps: [
       "Set an owner, dates, priority, outcomes, dependencies, effort, and the consequence of deferral.",
       "Investment approval and execution status are separate: approval says whether to fund it; execution says how the work is progressing.",
-      "Record expected capability uplift with a rationale. Check the timeline, uncovered gaps, and unmet dependencies.",
+      "Record the maturity level the improvement is expected to reach, with a rationale. Switch to Timeline to check dates, prerequisite conflicts and uncovered gaps; see Read and adjust the Roadmap timeline below.",
     ],
     result:
       "A sequenced proposal with resource needs. Completing it does not change actual maturity; reassess the capability after validating the outcome.",
@@ -123,8 +123,8 @@ export const planningSteps = [
     first:
       "Create or select a scenario, then move freely among Summary, Investments, Outcomes and Compare.",
     steps: [
-      "The planning guide saves definition, investments, timing, budgets and annual targets in explicit steps. Incomplete inputs remain visible; the first three years are detailed within the five-year horizon.",
-      "Set scenario-specific inclusion and timing. The shared improvement and resource records stay reusable across alternatives.",
+      "Every tab edits the same scenario; nothing is stored until you choose Save changes. Incomplete inputs remain visible; years 1–3 are detailed and years 4–5 directional.",
+      "In Investments, include improvements, technology and positions and set their scenario dates. The shared records stay reusable across alternatives. Review the calculated schedule on Summary.",
       "Enter annual targets, budget limits, and sourced cost or savings lines. Give each distinct cost one identity; do not enter a resource's same cost again as an improvement cost.",
       "Create a second scenario with different timing or funding. Compare annual costs, projected gaps, missed deadlines, and unfunded requirements.",
     ],

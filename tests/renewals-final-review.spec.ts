@@ -91,7 +91,9 @@ test("current renewal metrics, quantity formatting and Dense desktop presentatio
     await page.goto("/renewals");
     await page.getByLabel("Search maintenance renewals").fill(run);
     await page.getByRole("button", { name: "Search", exact: true }).click();
-    const metrics = page.locator("main .grid.grid-cols-4").first();
+    const metrics = page
+      .getByRole("region", { name: "Renewal summary" })
+      .locator(".grid.grid-cols-4");
     const cost = metrics
       .locator(":scope > div")
       .filter({ has: page.getByText("Current annual cost", { exact: true }) });

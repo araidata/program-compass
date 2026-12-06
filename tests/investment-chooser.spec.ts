@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectCurrentPage } from "./helpers";
 import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 import { navigation } from "../src/lib/navigation";
@@ -115,7 +116,7 @@ test("investment tabs disclose costs and effort, retain choices and notes, and r
     });
     scenarioId = scenario.id;
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto(`/roadmap/plan?view=builder&step=2&scenario=${scenarioId}`);
+    await page.goto(`/roadmap/plan?view=investments&scenario=${scenarioId}`);
     await expect(
       page.getByRole("heading", { name: "Planning & Funding", exact: true }),
     ).toBeVisible();
@@ -253,10 +254,15 @@ test("investment tabs disclose costs and effort, retain choices and notes, and r
       fullPage: true,
     });
     await page
-      .getByRole("button", { name: "Save step and continue", exact: true })
+      .getByRole("button", { name: "Save changes", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "Sequence delivery", exact: true }),
+      page.getByText(
+        "Scenario decisions saved. Shared records are unchanged.",
+        {
+          exact: true,
+        },
+      ),
     ).toBeVisible();
     const items = await db.scenarioItem.findMany({ where: { scenarioId } });
     expect(items).toHaveLength(3);
@@ -264,7 +270,7 @@ test("investment tabs disclose costs and effort, retain choices and notes, and r
     expect(items.find((i) => i.initiativeId === initiativeId)?.deferral).toBe(
       "Coverage gap remains open",
     );
-    await page.goto(`/roadmap/plan?view=builder&step=2&scenario=${scenarioId}`);
+    await page.goto(`/roadmap/plan?view=investments&scenario=${scenarioId}`);
     await page.getByRole("searchbox", { name: "Search investments" }).fill(run);
     await expect(
       page.getByRole("checkbox", {
@@ -294,11 +300,7 @@ test("investment tabs disclose costs and effort, retain choices and notes, and r
     for (const item of navigation) {
       const response = await page.goto(item.href);
       expect(response?.status(), item.href).toBe(200);
-      await expect(
-        page
-          .getByRole("navigation", { name: "Main navigation" })
-          .getByRole("link", { name: item.title, exact: true }),
-      ).toHaveAttribute("aria-current", "page");
+      await expectCurrentPage(page, item);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

@@ -234,7 +234,7 @@ export function RecordEditor({
               {visibleFields.map((f) => (
                 <Fragment key={f.key}>
                   {sections[f.key] && (
-                    <h3 className="col-span-2 mt-2 border-t pt-6 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                    <h3 className="col-span-2 mt-2 border-t pt-6 text-meta font-semibold text-muted-foreground">
                       {sections[f.key]}
                     </h3>
                   )}

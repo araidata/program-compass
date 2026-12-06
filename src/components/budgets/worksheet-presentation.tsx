@@ -97,10 +97,10 @@ export function SummaryWorksheet({
                   <CurrencyCell value={row.currentTotal} />
                   <CurrencyCell value={row.priorTotal} />
                   <CurrencyCell value={row.change} />
-                  <td className="px-3 py-2 text-right font-mono text-foreground">
+                  <td className="px-3 py-2 text-right tabular text-foreground">
                     {formatPercent(row.percentChange)}
                   </td>
-                  <td className="px-3 py-2 text-right font-mono text-foreground">
+                  <td className="px-3 py-2 text-right tabular text-foreground">
                     {row.lineCount}
                   </td>
                 </tr>
@@ -129,7 +129,7 @@ export function SummaryWorksheet({
                   key={rollup.accountId}
                   className="border-b border-border/60"
                 >
-                  <td className="px-3 py-2 font-mono text-primary">
+                  <td className="px-3 py-2 tabular text-primary">
                     {rollup.accountCode}
                   </td>
                   <td className="px-3 py-2 text-foreground">
@@ -159,7 +159,7 @@ export function FinancialSummaryStrip({
 
   const change = dollarChange(priorYear, currentBudget);
   return (
-    <div className="grid gap-2 rounded-lg border border-border/80 bg-card/95 px-3 py-2 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="grid divide-x divide-hairline rounded-lg border bg-card sm:grid-cols-2 xl:grid-cols-5">
       <StripValue
         label="Current Budget"
         value={formatCurrencyFromCents(currentBudget)}
@@ -170,7 +170,10 @@ export function FinancialSummaryStrip({
       />
       <StripValue
         label="Dollar Change"
-        value={formatCurrencyFromCents(change)}
+        value={`${change > 0 ? "+" : ""}${formatCurrencyFromCents(change)}`}
+        tone={
+          change > 0 ? "text-caution" : change < 0 ? "text-positive" : undefined
+        }
       />
       <StripValue
         label="Percent Change"
@@ -181,11 +184,24 @@ export function FinancialSummaryStrip({
   );
 }
 
-function StripValue({ label, value }: { label: string; value: string }) {
+function StripValue({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone?: string;
+}) {
   return (
-    <div className="min-w-0 px-2 py-1">
+    <div className="min-w-0 px-5 py-3.5">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 truncate font-mono text-sm font-semibold text-foreground">
+      <p
+        className={cn(
+          "mt-1 truncate text-xl font-semibold tracking-tight tabular",
+          tone ?? "text-foreground",
+        )}
+      >
         {value}
       </p>
     </div>
@@ -369,7 +385,7 @@ export function EntryWorksheetGrid({
               </td>
               <td
                 data-testid="worksheet-total"
-                className="px-3 py-2 text-right font-mono"
+                className="px-3 py-2 text-right tabular"
               >
                 {formatCurrencyFromCents(totals.totalProposedCents)}
               </td>
@@ -1216,7 +1232,7 @@ function BudgetAmountCell({
           }
         />
       ) : (
-        <span className="font-mono text-foreground">
+        <span className="tabular text-foreground">
           {formatCurrencyFromCents(line.proposedAmountCents)}
         </span>
       )}
@@ -1324,7 +1340,7 @@ function TextCell({ children }: { children: ReactNode }) {
 }
 
 function NumberCell({ children }: { children: ReactNode }) {
-  return <td className="px-3 py-2 text-right font-mono">{children}</td>;
+  return <td className="px-3 py-2 text-right tabular">{children}</td>;
 }
 
 export function DeleteBudgetRowSheet({
@@ -1357,7 +1373,7 @@ export function DeleteBudgetRowSheet({
                 {target.line.fiscalYear} /{" "}
                 {worksheetLabel(target.line.worksheet)}
               </p>
-              <p className="mt-3 font-mono text-sm text-critical">
+              <p className="mt-3 tabular text-sm text-critical">
                 {formatCurrencyFromCents(target.line.proposedAmountCents)}
               </p>
             </div>
@@ -1423,7 +1439,7 @@ export function BudgetRowDetail({
           >
             <div className="rounded-lg border border-border/70 bg-secondary/35 p-3">
               <p className="text-xs text-muted-foreground">Default account</p>
-              <p className="mt-1 font-mono text-primary">
+              <p className="mt-1 tabular text-primary">
                 {defaultAccount ? accountLabel(defaultAccount) : "Unassigned"}
               </p>
             </div>
@@ -1545,7 +1561,7 @@ function MoneyInput({
       aria-label={ariaLabel}
       defaultValue={Number.isFinite(value) ? String(value / 100) : ""}
       inputMode="decimal"
-      className="ml-auto h-8 w-28 border-border/80 bg-secondary/45 text-right font-mono text-sm"
+      className="ml-auto h-8 w-28 border-border/80 bg-secondary/45 text-right tabular text-sm"
       onChange={(event) => {
         const raw = event.target.value.replace(/[$,]/g, "");
         const valid = /^\d*(\.\d{0,2})?$/.test(raw);
@@ -1574,7 +1590,7 @@ function SmallNumberInput({
       aria-label={ariaLabel}
       value={String(value)}
       inputMode="numeric"
-      className="h-8 border-border/80 bg-secondary/45 text-right font-mono text-sm"
+      className="h-8 border-border/80 bg-secondary/45 text-right tabular text-sm"
       onChange={(event) => onChange(event.target.value)}
     />
   );
@@ -1592,7 +1608,7 @@ function CurrencyCell({
   return (
     <td
       className={cn(
-        "px-3 py-2 text-right font-mono text-foreground",
+        "px-3 py-2 text-right tabular text-foreground",
         warn && "text-critical",
       )}
     >

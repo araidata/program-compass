@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectCurrentPage } from "./helpers";
 import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 import { navigation } from "../src/lib/navigation";
@@ -181,11 +182,7 @@ test("technology needs, product choices, departments and ongoing effort persist 
     });
     for (const item of navigation) {
       expect((await page.goto(item.href))?.status(), item.href).toBe(200);
-      await expect(
-        page
-          .getByRole("navigation", { name: "Main navigation" })
-          .getByRole("link", { name: item.title, exact: true }),
-      ).toHaveAttribute("aria-current", "page");
+      await expectCurrentPage(page, item);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

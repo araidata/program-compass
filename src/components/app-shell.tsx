@@ -2,20 +2,19 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
-import { Suspense, useSyncExternalStore } from "react";
+import { Search } from "lucide-react";
+import { Suspense } from "react";
 import {
-  findNavGroupLabel,
   findNavItem,
-  footerItems,
-  navigationGroups,
+  findWorkspace,
+  workspaces,
   type NavItem,
+  type Workspace,
 } from "@/lib/navigation";
 import { withScope, withCycle, type Pillar } from "@/lib/pillars";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { ToastRegion } from "@/components/ui/toast";
 import { ScopeSwitcher } from "@/components/scope-switcher";
 import { useScope } from "@/components/use-scope";
@@ -28,80 +27,55 @@ import {
   openCommandPalette,
 } from "@/components/shell/command-palette";
 
-// Per-viewer layout preference only; never application data.
-const COLLAPSE_KEY = "pc.sidebar.collapsed";
-const collapseListeners = new Set<() => void>();
-
-function readCollapsed() {
-  try {
-    return window.localStorage.getItem(COLLAPSE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function writeCollapsed(value: boolean) {
-  try {
-    window.localStorage.setItem(COLLAPSE_KEY, value ? "1" : "0");
-  } catch {
-    /* storage unavailable: preference lasts for this page only */
-  }
-  collapseListeners.forEach((listener) => listener());
-}
-
-function subscribeCollapsed(listener: () => void) {
-  collapseListeners.add(listener);
-  return () => collapseListeners.delete(listener);
-}
-
 function CompassMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true" className={className}>
-      <rect width="20" height="20" rx="5" className="fill-primary" />
-      <path
-        d="M10 4.2 12.3 10 10 15.8 7.7 10Z"
-        className="fill-primary-foreground"
-        opacity="0.95"
-      />
-      <path d="M10 4.2 12.3 10H7.7Z" className="fill-primary-foreground" />
-      <circle cx="10" cy="10" r="1.1" className="fill-primary" />
+      <defs>
+        <linearGradient id="pc-mark" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#22c7d9" />
+          <stop offset="1" stopColor="#0e7e9b" />
+        </linearGradient>
+      </defs>
+      <rect width="20" height="20" rx="5.5" fill="url(#pc-mark)" />
+      <path d="M10 3.6 12.6 10 10 16.4 7.4 10Z" fill="#fff" opacity="0.5" />
+      <path d="M10 3.6 12.6 10H7.4Z" fill="#fff" />
     </svg>
   );
 }
 
-function NavLink({
-  item,
+function href(item: NavItem, pillar: Pillar | null, cycle: string | null) {
+  return withCycle(
+    withScope(item.href, pillar),
+    item.href === "/settings" ? null : cycle,
+  );
+}
+
+/** Primary navigation: one icon-and-label destination per workspace. */
+function RailLink({
+  workspace,
   pillar,
   cycle,
-  ready = true,
+  ready,
   active,
-  collapsed,
 }: {
-  item: NavItem;
+  workspace: Workspace;
   pillar: Pillar | null;
-  cycle?: string | null;
-  ready?: boolean;
+  cycle: string | null;
+  ready: boolean;
   active: boolean;
-  collapsed: boolean;
 }) {
-  const Icon = item.icon;
+  const Icon = workspace.icon;
   const className = cn(
-    "group flex h-8 items-center gap-2.5 rounded-md px-2 text-dense font-medium text-sidebar-foreground transition-colors duration-100",
-    "hover:bg-hover hover:text-foreground",
+    "rail-link relative flex w-[60px] flex-col items-center gap-1 rounded-[10px] pt-2 pb-1.5 text-[10.5px] font-medium leading-none text-sidebar-foreground transition-colors duration-100",
+    "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
     active &&
-      "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-    collapsed && "w-9 justify-center px-0",
+      "bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:top-2.5 before:bottom-2.5 before:-left-1.5 before:w-[3px] before:rounded-full before:bg-sidebar-primary",
   );
-  const icon = (
-    <Icon
-      className={cn(
-        "size-4 shrink-0 text-subtle-foreground transition-colors group-hover:text-foreground",
-        active &&
-          "text-sidebar-accent-foreground group-hover:text-sidebar-accent-foreground",
-      )}
-      strokeWidth={1.75}
-      aria-hidden="true"
-    />
+  const body = (
+    <>
+      <Icon className="size-[19px]" strokeWidth={1.75} aria-hidden="true" />
+      <span>{workspace.title}</span>
+    </>
   );
   if (!ready)
     return (
@@ -110,111 +84,93 @@ function NavLink({
         aria-disabled="true"
         className={cn(className, "opacity-60")}
       >
-        {icon}
-        <span className={cn("truncate", collapsed && "sr-only")}>
-          {item.title}
-        </span>
+        {body}
       </span>
     );
-  const link = (
+  return (
     <Link
-      href={withCycle(withScope(item.href, pillar), cycle ?? null)}
+      href={href(workspace.items[0], pillar, cycle)}
       aria-current={active ? "page" : undefined}
       className={className}
     >
-      {icon}
-      <span className={cn("truncate", collapsed && "sr-only")}>
-        {item.title}
-      </span>
+      {body}
     </Link>
-  );
-  return collapsed ? (
-    <Tooltip content={item.title} side="right">
-      {link}
-    </Tooltip>
-  ) : (
-    link
   );
 }
 
-function Navigation({
+function Rail({
   pillar,
   cycle,
   ready = true,
-  collapsed = false,
 }: {
   pillar: Pillar | null;
   cycle?: string | null;
   ready?: boolean;
-  collapsed?: boolean;
 }) {
-  const pathname = usePathname();
-  const active = findNavItem(pathname);
+  const current = findWorkspace(usePathname());
+  const link = (w: Workspace) => (
+    <RailLink
+      key={w.id}
+      workspace={w}
+      pillar={pillar}
+      cycle={cycle ?? null}
+      ready={ready}
+      active={current === w}
+    />
+  );
   return (
-    <nav aria-label="Main navigation" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex-1 space-y-5 overflow-y-auto px-3 pt-1 pb-4">
-        {navigationGroups.map((group, index) => (
-          <div key={group.label ?? `group-${index}`} className="space-y-0.5">
-            {group.label ? (
-              <p
-                className={cn(
-                  "px-2 pb-1 text-meta font-medium text-subtle-foreground",
-                  collapsed && "sr-only",
-                )}
-              >
-                {group.label}
-              </p>
-            ) : null}
-            {group.items.map((item) => (
-              <NavLink
-                key={item.href}
-                item={item}
-                pillar={pillar}
-                cycle={cycle}
-                ready={ready}
-                active={active === item}
-                collapsed={collapsed}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className="space-y-0.5 border-t border-sidebar-border px-3 py-3">
-        {footerItems.map((item) => (
-          <NavLink
-            key={item.href}
-            item={item}
-            ready={ready}
-            pillar={pillar}
-            cycle={item.href === "/settings" ? null : cycle}
-            active={active === item}
-            collapsed={collapsed}
-          />
-        ))}
-      </div>
+    <nav
+      aria-label="Main navigation"
+      className="flex min-h-0 flex-1 flex-col items-center gap-1 pb-3"
+    >
+      {workspaces.filter((w) => !w.footer).map(link)}
+      <span className="flex-1" />
+      {workspaces.filter((w) => w.footer).map(link)}
     </nav>
   );
 }
 
-function ScopedNavigation({ collapsed }: { collapsed?: boolean }) {
+function ScopedRail() {
+  return <Rail pillar={useScope()} cycle={useSearchParams().get("cycle")} />;
+}
+
+/** Secondary navigation: the destinations inside the current workspace. */
+function SectionTabs({
+  pillar,
+  cycle,
+}: {
+  pillar: Pillar | null;
+  cycle: string | null;
+}) {
+  const pathname = usePathname();
+  const workspace = findWorkspace(pathname);
+  const active = findNavItem(pathname);
+  if (!workspace || workspace.items.length < 2) return null;
   return (
-    <Navigation
-      pillar={useScope()}
-      cycle={useSearchParams().get("cycle")}
-      collapsed={collapsed}
-    />
+    <nav
+      aria-label="Section navigation"
+      className="flex h-full items-stretch gap-1"
+    >
+      {workspace.items.map((item) => (
+        <Link
+          key={item.href}
+          href={href(item, pillar, cycle)}
+          aria-current={active === item ? "page" : undefined}
+          className={cn(
+            "-mb-px flex items-center border-b-2 border-transparent px-2.5 text-dense font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
+            active === item && "border-primary text-foreground",
+          )}
+        >
+          {item.title}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
-function MainNavigation({ collapsed }: { collapsed?: boolean }) {
+function ScopedSectionTabs() {
   return (
-    <Suspense
-      fallback={
-        <Navigation pillar={null} ready={false} collapsed={collapsed} />
-      }
-    >
-      <ScopedNavigation collapsed={collapsed} />
-    </Suspense>
+    <SectionTabs pillar={useScope()} cycle={useSearchParams().get("cycle")} />
   );
 }
 
@@ -223,7 +179,7 @@ function SearchTrigger() {
     <button
       type="button"
       onClick={openCommandPalette}
-      className="flex h-8 w-full min-w-0 max-w-[22rem] items-center gap-2 rounded-md border border-input bg-card px-2.5 text-dense text-subtle-foreground transition-colors hover:border-border hover:text-muted-foreground"
+      className="flex h-8 w-full min-w-0 max-w-[20rem] items-center gap-2 rounded-md border border-input bg-card px-2.5 text-dense text-subtle-foreground transition-colors hover:border-border hover:text-muted-foreground"
     >
       <Search aria-hidden="true" className="size-3.5" />
       <span className="flex-1 truncate text-left">
@@ -246,13 +202,9 @@ export function AppShell({
   canWrite?: boolean;
 }) {
   const pathname = usePathname();
-  const collapsed = useSyncExternalStore(
-    subscribeCollapsed,
-    readCollapsed,
-    () => false,
-  );
+  const workspace = findWorkspace(pathname);
   const item = findNavItem(pathname);
-  const group = item ? findNavGroupLabel(item) : null;
+  const sectioned = (workspace?.items.length ?? 0) > 1;
 
   return (
     <TooltipProvider delay={400}>
@@ -264,71 +216,24 @@ export function AppShell({
           >
             Skip to content
           </a>
-          <aside
-            className={cn(
-              "app-sidebar fixed inset-y-0 left-0 z-30 flex flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-150",
-              collapsed ? "w-[60px]" : "w-60",
-            )}
-          >
-            <div
-              className={cn(
-                "flex h-12 shrink-0 items-center",
-                collapsed ? "justify-center" : "justify-between pr-2 pl-4",
-              )}
-            >
-              {collapsed ? null : (
-                <Link
-                  href="/"
-                  className="flex items-center gap-2 text-body font-semibold text-foreground"
-                >
-                  <CompassMark className="size-5" />
-                  Program Compass
-                </Link>
-              )}
-              <Tooltip
-                content={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                side="right"
-              >
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => writeCollapsed(!collapsed)}
-                  aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                  aria-expanded={!collapsed}
-                >
-                  {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-                </Button>
-              </Tooltip>
-            </div>
-            <div
-              className={cn(
-                "flex min-h-0 flex-1 flex-col pt-2",
-                collapsed && "[&_nav>div]:px-[11px]",
-              )}
-            >
-              <MainNavigation collapsed={collapsed} />
-            </div>
+          <aside className="app-sidebar fixed inset-y-0 left-0 z-30 flex w-[72px] flex-col items-center border-r border-sidebar-border bg-sidebar pt-3">
+            <Link href="/" aria-label="Program Compass home" className="mb-4">
+              <CompassMark className="size-[34px]" />
+            </Link>
+            <Suspense fallback={<Rail pillar={null} ready={false} />}>
+              <ScopedRail />
+            </Suspense>
           </aside>
-          <div
-            className={cn(
-              "app-content transition-[padding] duration-150",
-              collapsed ? "pl-[60px]" : "pl-60",
-            )}
-          >
-            <header className="app-topbar sticky top-0 z-20 flex h-12 items-center gap-4 border-b bg-card/90 px-6 backdrop-blur supports-[backdrop-filter]:bg-card/80">
-              <p className="flex min-w-0 shrink-0 items-center gap-1.5 text-dense">
-                {group ? (
-                  <>
-                    <span className="text-muted-foreground">{group}</span>
-                    <span aria-hidden="true" className="text-subtle-foreground">
-                      /
-                    </span>
-                  </>
-                ) : null}
-                <span className="truncate font-medium text-foreground">
-                  {item?.title ?? "Not found"}
-                </span>
+          <div className="app-content pl-[72px]">
+            <header className="app-topbar sticky top-0 z-20 flex h-[52px] items-center gap-4 border-b bg-card px-5">
+              <p className="flex min-w-0 shrink-0 items-baseline gap-1.5 text-[15px] font-semibold tracking-[-0.01em] text-foreground">
+                {workspace?.title ?? item?.title ?? "Not found"}
               </p>
+              {sectioned ? (
+                <Suspense>
+                  <ScopedSectionTabs />
+                </Suspense>
+              ) : null}
               <div className="flex min-w-0 flex-1 justify-center">
                 <SearchTrigger />
               </div>
@@ -349,7 +254,7 @@ export function AppShell({
             <main
               id="main-content"
               tabIndex={-1}
-              className="px-8 pt-6 pb-12 outline-none"
+              className="px-6 pt-5 pb-12 outline-none"
             >
               {children}
             </main>

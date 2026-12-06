@@ -230,7 +230,7 @@ test("revised assessment distinguishes zero, persists independent dimensions and
         .targetLevel,
     ).toBe(0);
     await expect(
-      page.getByRole("columnheader", { name: "Coverage", exact: true }),
+      page.getByRole("columnheader", { name: "Exposure", exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("columnheader", { name: /KPI/ })).toHaveCount(
       0,
@@ -244,7 +244,7 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     expect(
       await page
         .getByRole("columnheader", {
-          name: "Accountable · review",
+          name: "Accountable position",
           exact: true,
         })
         .evaluate((el) => {

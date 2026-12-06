@@ -21,7 +21,8 @@ import { gap, type CapabilityView } from "@/lib/domain/capabilities";
 import { PlanningLinks } from "./planning-links";
 import { ContextLinks } from "./context-links";
 import { GapValue } from "./format";
-import type { CapabilityPatch } from "./capability-workspace";
+import type { CapabilityPatch, Planned } from "./capability-workspace";
+import { MaturityLadder } from "@/components/analytics/maturity-ladder";
 import { cn } from "@/lib/utils";
 import {
   capabilitySummary,
@@ -109,7 +110,9 @@ export function CapabilityPanel({
   onUpdate,
   onStep,
   position = null,
+  planned = null,
 }: {
+  planned?: Planned | null;
   capability: CapabilityView | null;
   functions: FunctionGroup[];
   positions: { id: string; name: string }[];
@@ -157,6 +160,7 @@ export function CapabilityPanel({
             onUpdate={(patch) => onUpdate(capability.id, patch)}
             onStep={onStep}
             position={position}
+            planned={planned}
             tab={tab}
             setTab={setTab}
             wide={wide}
@@ -183,6 +187,7 @@ type PanelProps = {
   onUpdate: (patch: CapabilityPatch) => void;
   onStep?: (delta: number) => void;
   position: { index: number; total: number } | null;
+  planned: Planned | null;
   tab: Tab;
   setTab: (tab: Tab) => void;
   wide: boolean;
@@ -198,6 +203,7 @@ function PanelBody({
   onUpdate,
   onStep,
   position,
+  planned,
   tab,
   setTab,
   wide,
@@ -463,30 +469,11 @@ function PanelBody({
             onSave={(name) => onUpdate({ name })}
           />
         </SheetTitle>
-        <SheetDescription
-          render={<div />}
-          className="mt-2 flex items-center gap-x-5 gap-y-1 text-meta"
-        >
-          <Stat label="Current">
-            {item.applicable && item.currentLevel != null
-              ? `${item.currentLevel} ${levelName(item.currentLevel)}`
-              : "Not assessed"}
-          </Stat>
-          <Stat label="Target">
-            {item.applicable && item.targetLevel != null
-              ? `${item.targetLevel} ${levelName(item.targetLevel)}`
-              : "Not set"}
-          </Stat>
-          <Stat label="Gap">
-            <GapValue value={gap(item)} />
-          </Stat>
-          <Stat label="Team">{team?.name ?? "Unassigned"}</Stat>
-          <Stat label="Risk">{item.riskExposure ?? "Not Assessed"}</Stat>
-          <MaturityBar
-            className="ml-auto w-40 shrink-0"
-            size="sm"
-            current={item.applicable ? item.currentLevel : null}
-            target={item.applicable ? item.targetLevel : null}
+        <SheetDescription render={<div />} className="mt-2 block text-meta">
+          <PanelPosture
+            item={item}
+            planned={planned}
+            team={team?.name ?? null}
           />
         </SheetDescription>
       </header>
@@ -606,6 +593,121 @@ function Stat({
     <span className="flex min-w-0 items-baseline gap-1.5">
       <span className="text-muted-foreground">{label}</span>
       <span className="truncate font-medium text-foreground">{children}</span>
+    </span>
+  );
+}
+
+const chipTone = (value?: string | null) =>
+  value === "Critical"
+    ? "bg-critical-subtle text-critical"
+    : value === "High"
+      ? "bg-caution-subtle text-caution"
+      : "bg-muted text-muted-foreground";
+
+function Level({ value, note }: { value: number; note?: string }) {
+  const { levelName } = useMethods();
+  return (
+    <span className="flex items-baseline gap-1.5">
+      <span className="text-2xl font-semibold tabular text-foreground">
+        {value}
+      </span>
+      <span className="text-dense text-muted-foreground">
+        {levelName(value)}
+        {note ? ` ${note}` : ""}
+      </span>
+    </span>
+  );
+}
+
+/** Exposure, priority and decision, then current → planned → target on the ladder. */
+function PanelPosture({
+  item,
+  planned,
+  team,
+}: {
+  item: CapabilityView;
+  planned: Planned | null;
+  team: string | null;
+}) {
+  const { levelName } = useMethods();
+  const current = item.applicable ? item.currentLevel : null;
+  const target = item.applicable ? item.targetLevel : null;
+  const next = planned?.levels[item.id] ?? null;
+  const advance = current != null && next != null && next > current;
+  return (
+    <span className="block space-y-3">
+      <span className="flex flex-wrap items-center gap-2">
+        <span
+          className={cn(
+            "rounded px-1.5 py-0.5 font-medium",
+            chipTone(item.riskExposure),
+          )}
+        >
+          {item.riskExposure ?? "Not Assessed"} exposure
+        </span>
+        <span
+          className={cn(
+            "rounded px-1.5 py-0.5 font-medium",
+            chipTone(item.planningPriority),
+          )}
+        >
+          {item.planningPriority ?? "Not Assigned"} priority
+        </span>
+        {item.planningDecision ? (
+          <span className="rounded border px-1.5 py-0.5 text-muted-foreground">
+            Decision: {item.planningDecision}
+          </span>
+        ) : null}
+        <span className="ml-auto text-muted-foreground">
+          Gap <GapValue value={gap(item)} />
+        </span>
+      </span>
+      {!item.applicable ? (
+        <span className="block text-dense text-muted-foreground">
+          Not applicable to this organization
+        </span>
+      ) : current == null ? (
+        <span className="block text-dense text-muted-foreground">
+          Not assessed
+          {target != null ? ` · target ${target} ${levelName(target)}` : ""}
+        </span>
+      ) : (
+        <span className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+          <Level value={current} />
+          {advance ? (
+            <Level
+              value={next!}
+              note={`by FY${String(planned!.year).slice(-2)}`}
+            />
+          ) : null}
+          {target != null && target !== (advance ? next : current) ? (
+            <Level value={target} note="target" />
+          ) : target == null ? (
+            <span className="text-dense text-muted-foreground">
+              No target set
+            </span>
+          ) : null}
+        </span>
+      )}
+      {item.applicable ? (
+        <MaturityLadder
+          current={current}
+          planned={advance ? next : null}
+          target={target}
+          labels
+        />
+      ) : null}
+      <span className="grid grid-cols-[88px_1fr] gap-y-1 text-dense">
+        <span className="text-muted-foreground">Accountable</span>
+        <span
+          className={
+            item.ownerPositionTitle || team ? "text-foreground" : "text-caution"
+          }
+        >
+          {[item.ownerPositionTitle, team].filter(Boolean).join(" · ") ||
+            "Not assigned"}
+        </span>
+      </span>
     </span>
   );
 }
