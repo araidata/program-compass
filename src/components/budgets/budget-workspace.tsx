@@ -10,6 +10,7 @@ import { Prisma } from "@/generated/prisma/browser";
 import { useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { FileDown, Plus } from "lucide-react";
+import { MultiSelect } from "@/components/ui/multi-select";
 import { Button } from "@/components/ui/button";
 import { Input, BudgetCurrency } from "./worksheet-inputs";
 import {
@@ -1062,13 +1063,21 @@ export function BudgetWorkspace({
                 />
               </label>
             </div>
-            <label className="grid gap-1 text-meta">
-              Improvement cost authority (optional)
-              <select
-                value={draft.initiativeId ?? ""}
-                onChange={(e) => {
+            <div className="grid gap-1 text-meta">
+              <span>Improvement cost authority (optional)</span>
+              <MultiSelect
+                label="Improvement cost authority (optional)"
+                selectionMode="single"
+                options={planning.rows
+                  .filter((r) => r.kind === "initiative")
+                  .map((r) => ({ id: r.id, label: String(r.values.title) }))}
+                value={draft.initiativeId ? [draft.initiativeId] : []}
+                placeholder="Distinct incremental expenditure"
+                onChange={(selectedIds) => {
                   const record = planning.rows.find(
-                    (r) => r.id === e.target.value && r.kind === "initiative",
+                    (r) =>
+                      r.id === (selectedIds[0] ?? "") &&
+                      r.kind === "initiative",
                   );
                   if (!record) {
                     update({ initiativeId: null });
@@ -1103,45 +1112,24 @@ export function BudgetWorkspace({
                     ),
                   });
                 }}
-              >
-                <option value="">Distinct incremental expenditure</option>
-                {planning.rows
-                  .filter((r) => r.kind === "initiative")
-                  .map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {String(r.values.title)}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <fieldset>
-              <legend className="text-meta">
+              />
+            </div>
+            <div className="grid gap-1 text-meta">
+              <span id="supporting-improvements-description">
                 Supporting improvements (optional; one expense regardless of
                 associations)
-              </legend>
-              <div className="flex flex-wrap gap-4">
-                {planning.rows
+              </span>
+              <MultiSelect
+                label="Supporting improvements"
+                describedBy="supporting-improvements-description"
+                options={planning.rows
                   .filter((r) => r.kind === "initiative")
-                  .map((r) => (
-                    <label key={r.id} className="text-meta">
-                      <input
-                        type="checkbox"
-                        checked={draft.improvementIds.includes(r.id)}
-                        onChange={(e) =>
-                          update({
-                            improvementIds: e.target.checked
-                              ? [...draft.improvementIds, r.id]
-                              : draft.improvementIds.filter(
-                                  (id) => id !== r.id,
-                                ),
-                          })
-                        }
-                      />{" "}
-                      {String(r.values.title)}
-                    </label>
-                  ))}
-              </div>
-            </fieldset>
+                  .map((r) => ({ id: r.id, label: String(r.values.title) }))}
+                value={draft.improvementIds}
+                onChange={(improvementIds) => update({ improvementIds })}
+                placeholder="Search improvements…"
+              />
+            </div>
             <p className="text-meta text-muted-foreground">
               Source information seeds this request once. Save Row preserves
               these fiscal-year amounts independently. Budget inclusion does not

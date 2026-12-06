@@ -17,6 +17,7 @@ export function MultiSelect({
   disabled = false,
   placeholder = "Search to add…",
   describedBy,
+  selectionMode = "multiple",
 }: {
   label: string;
   options: MultiOption[];
@@ -25,6 +26,7 @@ export function MultiSelect({
   disabled?: boolean;
   placeholder?: string;
   describedBy?: string;
+  selectionMode?: "multiple" | "single";
 }) {
   const id = useId();
   const listId = `${id}-list`;
@@ -45,6 +47,13 @@ export function MultiSelect({
   );
 
   function toggle(optionId: string) {
+    if (selectionMode === "single") {
+      if (value[0] !== optionId) onChange([optionId]);
+      setOpen(false);
+      setQuery("");
+      setActive(0);
+      return;
+    }
     onChange(
       value.includes(optionId)
         ? value.filter((v) => v !== optionId)
@@ -70,7 +79,7 @@ export function MultiSelect({
           disabled && "opacity-60",
         )}
       >
-        {selected.length > 0 && (
+        {selectionMode === "multiple" && selected.length > 0 && (
           <ul
             aria-label={`Selected ${label.toLowerCase()}`}
             className="flex flex-wrap gap-1.5 border-b border-hairline p-2"
@@ -112,15 +121,25 @@ export function MultiSelect({
               open && matches[active] ? `${id}-${active}` : undefined
             }
             disabled={disabled}
-            value={query}
+            value={
+              selectionMode === "single" && !open
+                ? (selected[0]?.label ?? "")
+                : query
+            }
             placeholder={
-              selected.length
+              selectionMode === "multiple" && selected.length
                 ? "Add more…"
                 : options.length
                   ? placeholder
                   : "Nothing to choose from yet"
             }
-            onFocus={() => setOpen(true)}
+            onFocus={() => {
+              setOpen(true);
+              if (selectionMode === "single") {
+                setQuery("");
+                setActive(0);
+              }
+            }}
             onChange={(e) => {
               setQuery(e.target.value);
               setActive(0);
@@ -141,6 +160,7 @@ export function MultiSelect({
                 e.preventDefault();
                 e.stopPropagation();
                 setOpen(false);
+                setQuery("");
               } else if (
                 e.key === "Backspace" &&
                 !query &&
@@ -152,7 +172,21 @@ export function MultiSelect({
             }}
             className="h-9 min-w-0 flex-1 bg-transparent text-body text-foreground outline-none placeholder:text-subtle-foreground"
           />
-          {selected.length > 0 && (
+          {selectionMode === "single" && selected.length > 0 && !disabled && (
+            <button
+              type="button"
+              aria-label={`Clear ${label.toLowerCase()}`}
+              className="rounded p-1 text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => {
+                onChange([]);
+                setQuery("");
+                setOpen(false);
+              }}
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
+          {selectionMode === "multiple" && selected.length > 0 && (
             <span className="shrink-0 text-meta text-muted-foreground tabular">
               {selected.length} selected
             </span>
@@ -163,9 +197,9 @@ export function MultiSelect({
         <ul
           id={listId}
           role="listbox"
-          aria-multiselectable="true"
+          aria-multiselectable={selectionMode === "multiple"}
           aria-label={label}
-          className="absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border bg-popover p-1 shadow-float"
+          className="absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-float"
         >
           {matches.length === 0 ? (
             <li className="px-2.5 py-2 text-dense text-muted-foreground">
