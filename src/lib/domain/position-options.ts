@@ -5,6 +5,8 @@ export type PositionOption = {
   label: string;
   /** Team and status, shown muted beside the title in pickers. */
   hint: string;
+  status?: PositionStatus | null;
+  pillarId?: string | null;
   teamId?: string | null;
 };
 
@@ -18,6 +20,7 @@ export function positionOptions(
     id: string;
     title: string;
     status?: PositionStatus | null;
+    pillarId?: string | null;
     teamId?: string | null;
     teamName?: string | null;
   }[],
@@ -33,10 +36,12 @@ export function positionOptions(
     )
     .map((p) => ({
       id: p.id,
+      status: p.status,
       label: p.title,
       hint: [p.teamName ?? "No team", p.status ? statusLabel(p.status) : null]
         .filter(Boolean)
         .join(" · "),
+      pillarId: p.pillarId ?? null,
       teamId: p.teamId ?? null,
     }));
 }

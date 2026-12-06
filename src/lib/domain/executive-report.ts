@@ -1,3 +1,4 @@
+import { laborUnitLabel } from "./labor";
 import type { SnapshotDataset } from "../server/snapshots";
 import { mean } from "./capabilities";
 import { Prisma } from "../../generated/prisma/browser";
@@ -428,14 +429,23 @@ export function executiveReport(
       .filter((i) => scoped.some((r) => r.id === i.id))
       .map((i) => {
         const row = rows.find((r) => r.id === i.id)!;
-        const positions = ids(row.values.positionIds).map(
+        const positions = [
+          ...new Set([
+            ...ids(row.values.positionIds),
+            ...(row.teamEfforts ?? []).flatMap((e) =>
+              e.positionId ? [e.positionId] : [],
+            ),
+          ]),
+        ].map(
           (id) =>
             data.workforce?.positions.find((p) => p.id === id)?.title ?? id,
         );
-        const teams = (row.teamEfforts ?? []).map(
-          (e) =>
-            data.workforce?.teams?.find((t) => t.id === e.teamId)?.name ??
-            e.teamId,
+        const teams = (row.teamEfforts ?? []).map((e) =>
+          laborUnitLabel(
+            e,
+            data.workforce?.teams ?? [],
+            data.workforce?.pillars ?? [],
+          ),
         );
         return [
           recordLink(i.title, "/roadmap"),

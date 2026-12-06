@@ -80,6 +80,65 @@ function setup() {
     funding: {},
   } satisfies Parameters<typeof resourceSchedule>[0];
 }
+
+test("pillar leader and team member labor consume their own unique position capacity", () => {
+  const input = setup();
+  input.workforce.bauWork = [];
+  input.workforce.positions = [
+    position("leader", { teamId: null, pillarId: "security" }),
+    position("member", { pillarId: "security" }),
+  ];
+  input.rows[0].teamEfforts = [
+    {
+      teamId: null,
+      pillarId: "security",
+      positionId: "leader",
+      hours: 100,
+      role: "Leader",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+    {
+      teamId: "team",
+      positionId: "member",
+      hours: 100,
+      role: "Member",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+  ];
+  const result = resourceSchedule(input);
+  assert.equal(result.improvements[0].unmetHours, 0);
+  assert.equal(result.improvements[0].end, "2027-01-31");
+  assert.deepEqual(
+    result.improvements[0].allocations
+      .map((a) => [a.positionId, a.hours])
+      .sort(),
+    [
+      ["leader", 100],
+      ["member", 100],
+    ],
+  );
+  input.rows[0].teamEfforts = [
+    {
+      teamId: null,
+      pillarId: "security",
+      positionId: null,
+      hours: 150,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+  ];
+  const pooled = resourceSchedule(input);
+  assert.equal(pooled.improvements[0].end, "2027-02-28");
+  assert.ok(
+    pooled.improvements[0].allocations.every((a) => a.positionId === "leader"),
+  );
+});
 test("monthly operational demand is deducted first; stable deterministic allocations never exceed known capacity", () => {
   const input = setup();
   input.rows = [improvement("b", 100), improvement("a", 150)];

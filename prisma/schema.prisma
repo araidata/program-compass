@@ -123,6 +123,7 @@ model Pillar {
   organization   Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   createdAt      DateTime                 @default(now())
   updatedAt      DateTime                 @updatedAt
+  laborEfforts InitiativeTeamEffort[]
   functions      OrganizationalFunction[]
   capabilities   CapabilityPillar[]
   positions      Position[]
@@ -397,8 +398,10 @@ model InitiativeTeamEffort {
   position     Position?              @relation(fields: [positionId], references: [id], onDelete: Restrict)
   initiativeId String
   initiative   Initiative             @relation(fields: [initiativeId], references: [id], onDelete: Cascade)
-  teamId       String
-  team         OrganizationalFunction @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  pillarId     String?
+  pillar       Pillar? @relation(fields: [pillarId], references: [id], onDelete: Restrict)
+  teamId       String?
+  team         OrganizationalFunction? @relation(fields: [teamId], references: [id], onDelete: Restrict)
   hours        Decimal                @db.Decimal(12, 2)
   startDate    DateTime?              @db.Date
   endDate      DateTime?              @db.Date
@@ -406,6 +409,7 @@ model InitiativeTeamEffort {
   // Optional role within the team ("Security Architect"); blank means the team as a whole.
   role         String                 @default("")
 
+  @@index([pillarId])
   @@unique([initiativeId, positionId])
   @@index([teamId])
 }

@@ -37,10 +37,13 @@ export function ImprovementForecast({
   planningStartYear: number;
 }) {
   const teamName = new Map(
-    (planning.options.teams ?? []).map((t) => [
-      t.id,
-      t.label.split(" · ").pop() ?? t.label,
-    ]),
+    [
+      ...(planning.options.teams ?? []),
+      ...(planning.options.pillars ?? []).map((p) => ({
+        id: `pillar:${p.id}`,
+        label: `${p.label} (pillar positions)`,
+      })),
+    ].map((t) => [t.id, t.label.split(" · ").pop() ?? t.label]),
   );
   const capability = new Map(
     planning.options.capabilities.map((c) => [c.id, c.label]),

@@ -976,6 +976,7 @@ function ImprovementDetail({
       <div className="space-y-4">
         <Sub title="Labor">
           <TeamEffortEditor
+            pillars={data?.options.pillars ?? []}
             positions={data?.options.positions ?? []}
             key={row.id}
             value={efforts}

@@ -490,6 +490,11 @@ export async function writeSpreadsheet(
       label: r.name,
       context: r.id,
     })),
+    ...(snapshot.pillars ?? []).map((r) => ({
+      type: "Pillar",
+      id: r.id,
+      label: r.name,
+    })),
     ...snapshot.teams.map((r) => ({ type: "Team", id: r.id, label: r.name })),
     ...snapshot.positions.map((r) => ({
       type: "Position",
@@ -524,6 +529,7 @@ export async function writeSpreadsheet(
   const referenceLists = [
     ["Positions", snapshot.positions.map((p) => p.id)],
     ["Teams", snapshot.teams.map((t) => t.id)],
+    ["Pillars", (snapshot.pillars ?? []).map((p) => p.id)],
     ["Capabilities", snapshot.capabilities.map((c) => c.code)],
   ] as const;
   referenceLists.forEach(([name, values], index) => {
@@ -542,11 +548,13 @@ export async function writeSpreadsheet(
       const refName =
         column.key === "ownerId" || column.key === "positionId"
           ? "Positions"
-          : column.key === "teamId"
-            ? "Teams"
-            : column.key === "capability"
-              ? "Capabilities"
-              : null;
+          : column.key === "pillarId"
+            ? "Pillars"
+            : column.key === "teamId"
+              ? "Teams"
+              : column.key === "capability"
+                ? "Capabilities"
+                : null;
       const values = referenceLists.find(([n]) => n === refName)?.[1];
       if (!refName || !values?.length) return;
       for (
@@ -649,13 +657,19 @@ export async function readSpreadsheet(
   ]);
   for (const sheet of workbook.worksheets) {
     if (ignored.has(sheet.name)) continue;
-    const columns = Object.hasOwn(sheets, sheet.name)
+    let columns = Object.hasOwn(sheets, sheet.name)
       ? sheets[sheet.name]
       : undefined;
     if (!columns)
       invalid(
         `Unexpected worksheet ${sheet.name}. Keep notes on Instructions or Examples.`,
       );
+    // Pillar ID is appended so existing version-1 team labor workbooks retain their column positions.
+    if (
+      sheet.name === "Labor" &&
+      !sheet.getCell(headerRow, firstColumn + columns.length - 1).value
+    )
+      columns = columns.filter((c) => c.key !== "pillarId");
     columns.forEach((column, index) => {
       const header = sheet.getCell(headerRow, firstColumn + index).value;
       // Existing version-1 editing workbooks remain valid after widening the scale.

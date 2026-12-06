@@ -1,3 +1,4 @@
+import { laborPositionMatches } from "./labor";
 import { MAX_LEVEL } from "./maturity";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -36,9 +37,11 @@ export type SpreadsheetSnapshot = {
   positions: {
     id: string;
     title: string;
+    pillarId?: string | null;
     teamId: string | null;
     status: string;
   }[];
+  pillars?: { id: string; name: string }[];
   teams: { id: string; name: string }[];
   objectives: { id: string; title: string }[];
   currency: string;
@@ -98,10 +101,15 @@ export const recordContent = (r: PlanningRow) =>
         a.capabilityId.localeCompare(b.capabilityId),
       ),
       teamEfforts: [...(r.teamEfforts ?? [])]
-        .map((e) => ({ ...e, positionId: e.positionId ?? null, role: "" }))
+        .map((e) => ({
+          ...e,
+          pillarId: e.pillarId ?? null,
+          positionId: e.positionId ?? null,
+          role: "",
+        }))
         .sort((a, b) =>
-          `${a.teamId}:${a.positionId}`.localeCompare(
-            `${b.teamId}:${b.positionId}`,
+          `${a.teamId}:${a.pillarId}:${a.positionId}`.localeCompare(
+            `${b.teamId}:${b.pillarId}:${b.positionId}`,
           ),
         ),
     }),
@@ -366,14 +374,20 @@ export function compileSpreadsheet(
         );
         touch(row, record);
         if (row.sheet === "Labor") {
-          const teamId = str(row, "teamId");
+          const teamId = str(row, "teamId", false) || null;
+          const pillarId = str(row, "pillarId", false) || null;
           const positionId = str(row, "positionId", false) || null;
-          unique(row, `labor:${record.id}:${positionId ?? `team:${teamId}`}`);
+          unique(
+            row,
+            `labor:${record.id}:${positionId ?? (pillarId ? `pillar:${pillarId}` : `team:${teamId}`)}`,
+          );
           const efforts = record.teamEfforts ?? [];
           const previous = efforts.find((e) =>
             positionId
               ? e.positionId === positionId
-              : !e.positionId && e.teamId === teamId,
+              : !e.positionId &&
+                e.teamId === teamId &&
+                (e.pillarId ?? null) === pillarId,
           );
           record.teamEfforts = efforts.filter((e) => e !== previous);
           if (!remove) {
@@ -405,10 +419,17 @@ export function compileSpreadsheet(
             const effort = teamEffortInput.parse({
               ...merged,
               teamId,
+              pillarId,
               positionId,
               role: "",
             });
-            if (!snapshot.teams.some((t) => t.id === teamId))
+            if (pillarId && !snapshot.pillars?.some((p) => p.id === pillarId))
+              fail(
+                row,
+                "Pillar ID",
+                "Pillar not found. Use an ID from References.",
+              );
+            if (teamId && !snapshot.teams.some((t) => t.id === teamId))
               fail(
                 row,
                 "Team ID",
@@ -419,7 +440,7 @@ export function compileSpreadsheet(
               !snapshot.positions.some(
                 (p) =>
                   p.id === positionId &&
-                  p.teamId === teamId &&
+                  laborPositionMatches(effort, p) &&
                   p.status !== "eliminated",
               )
             )
@@ -685,14 +706,16 @@ export function compileSpreadsheet(
           );
         teamEffortsInput.parse(record.teamEfforts ?? []);
         for (const e of record.teamEfforts ?? []) {
-          if (!snapshot.teams.some((t) => t.id === e.teamId))
+          if (e.pillarId && !snapshot.pillars?.some((p) => p.id === e.pillarId))
+            fail(row, "Labor / Pillar ID", "Pillar not found.");
+          if (e.teamId && !snapshot.teams.some((t) => t.id === e.teamId))
             fail(row, "Labor / Team ID", "Team not found.");
           if (
             e.positionId &&
             !snapshot.positions.some(
               (p) =>
                 p.id === e.positionId &&
-                p.teamId === e.teamId &&
+                laborPositionMatches(e, p) &&
                 p.status !== "eliminated",
             )
           )

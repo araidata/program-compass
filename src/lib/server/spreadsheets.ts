@@ -31,25 +31,40 @@ import { writeSpreadsheet, readSpreadsheet } from "./spreadsheet-workbook";
 export async function spreadsheetSnapshot(
   tx: Prisma.TransactionClient,
 ): Promise<SpreadsheetSnapshot> {
-  const [planning, capabilities, positions, teams, objectives, methods] =
-    await Promise.all([
-      loadPlanning(tx),
-      tx.capability.findMany({
-        select: { id: true, code: true, name: true },
-        orderBy: { sortOrder: "asc" },
-      }),
-      tx.position.findMany({
-        select: { id: true, title: true, teamId: true, status: true },
-      }),
-      tx.organizationalFunction.findMany({ select: { id: true, name: true } }),
-      tx.businessObjective.findMany({ select: { id: true, title: true } }),
-      loadMethods(tx),
-    ]);
+  const [
+    planning,
+    capabilities,
+    positions,
+    teams,
+    objectives,
+    methods,
+    pillars,
+  ] = await Promise.all([
+    loadPlanning(tx),
+    tx.capability.findMany({
+      select: { id: true, code: true, name: true },
+      orderBy: { sortOrder: "asc" },
+    }),
+    tx.position.findMany({
+      select: {
+        id: true,
+        title: true,
+        teamId: true,
+        pillarId: true,
+        status: true,
+      },
+    }),
+    tx.organizationalFunction.findMany({ select: { id: true, name: true } }),
+    tx.businessObjective.findMany({ select: { id: true, title: true } }),
+    loadMethods(tx),
+    tx.pillar.findMany({ select: { id: true, name: true } }),
+  ]);
   return {
     rows: planning.rows,
     capabilities,
     positions,
     teams,
+    pillars,
     objectives,
     currency: methods.values.currency,
   };

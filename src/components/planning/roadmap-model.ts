@@ -1,3 +1,4 @@
+import { laborResourceId } from "@/lib/domain/labor";
 import { improvementTiming } from "@/lib/domain/improvement-plan";
 import {
   forecastLabels,
@@ -59,10 +60,13 @@ export function buildRoadmapItems(
   flagList: (row: PlanningRow) => string[],
 ): RoadmapItem[] {
   const teams = new Map(
-    (data.options.teams ?? data.options.functions).map((t) => [
-      t.id,
-      teamLabel(t.label),
-    ]),
+    [
+      ...(data.options.teams ?? data.options.functions),
+      ...(data.options.pillars ?? []).map((p) => ({
+        id: `pillar:${p.id}`,
+        label: `${p.label} (pillar positions)`,
+      })),
+    ].map((t) => [t.id, teamLabel(t.label)]),
   );
   const caps = new Map(data.options.capabilities.map((c) => [c.id, c.label]));
   return rows
@@ -82,7 +86,7 @@ export function buildRoadmapItems(
       const teamIds = row.teamEfforts?.length
         ? [...row.teamEfforts]
             .sort((a, b) => (b.hours ?? 0) - (a.hours ?? 0))
-            .map((e) => e.teamId)
+            .flatMap((e) => (laborResourceId(e) ? [laborResourceId(e)!] : []))
         : row.values.teamId
           ? [String(row.values.teamId)]
           : [];
@@ -99,7 +103,14 @@ export function buildRoadmapItems(
         dependencyIds,
         pillar: improvementPillar(
           teamIds,
-          data.options.teams ?? [],
+          [
+            ...(data.options.teams ?? []),
+            ...(data.options.pillars ?? []).map((p) => ({
+              id: `pillar:${p.id}`,
+              label: p.label,
+              pillar: p.key,
+            })),
+          ],
           capabilityIds,
           data.options.capabilities,
         ),

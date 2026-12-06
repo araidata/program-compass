@@ -612,7 +612,9 @@ export function buildReport(
       ) ??
       false;
     const team = (id: string | null) =>
-      planning.options.teams?.find((t) => t.id === id)?.label ?? "Unassigned";
+      planning.options.teams?.find((t) => t.id === id)?.label ??
+      planning.options.pillars?.find((p) => `pillar:${p.id}` === id)?.label ??
+      "Unassigned";
     add(
       "initiatives",
       "Improvements and operational progress",

@@ -193,12 +193,15 @@ export const detailColumns = {
     action,
     c("record", "Improvement key or ID *"),
     revision,
-    c("teamId", "Team ID *"),
+    c("teamId", "Team ID *", {
+      help: "Choose exactly one Team ID or Pillar ID. A team is optional when a pillar is supplied.",
+    }),
     optional("positionId", "Position ID"),
     c("hours", "Hours *", { type: "number" }),
     date("startDate", "Start date"),
     date("endDate", "End date"),
     text("notes", "Notes"),
+    optional("pillarId", "Pillar ID"),
   ],
   "Product Options": [
     action,

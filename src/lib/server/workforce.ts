@@ -1,4 +1,5 @@
 import "server-only";
+import { laborResourceId } from "@/lib/domain/labor";
 import {
   leaderEligible,
   placementError,
@@ -131,7 +132,7 @@ export async function loadWorkforce(
           teamId: i.teamId,
           effortHours: i.effortHours == null ? null : Number(i.effortHours),
           teamEfforts: i.teamEfforts.map((e) => ({
-            teamId: e.teamId,
+            teamId: laborResourceId(e),
             role: e.position?.title ?? "",
             hours: Number(e.hours),
           })),

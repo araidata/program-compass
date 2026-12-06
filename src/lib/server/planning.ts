@@ -1,4 +1,5 @@
 import "server-only";
+import { laborPositionMatches } from "@/lib/domain/labor";
 import { randomUUID } from "node:crypto";
 import { db } from "./db";
 import { HttpError } from "./errors";
@@ -76,7 +77,15 @@ function include(kind: PlanningKind) {
           ["capabilities", true],
           [
             "teamEfforts",
-            { include: { position: { select: { title: true } } } },
+            {
+              include: { position: { select: { title: true } } },
+              orderBy: [
+                { position: { title: "asc" } },
+                { positionId: "asc" },
+                { teamId: "asc" },
+                { pillarId: "asc" },
+              ],
+            },
           ],
         ]
       : []),
@@ -121,7 +130,8 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
   const efforts =
     kind === "initiative"
       ? (raw.teamEfforts as {
-          teamId: string;
+          teamId: string | null;
+          pillarId: string | null;
           positionId: string | null;
           position: { title: string } | null;
           role: string;
@@ -149,6 +159,7 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
       ? {
           teamEfforts: efforts.map((e) => ({
             teamId: e.teamId,
+            pillarId: e.pillarId,
             positionId: e.positionId,
             role: e.position?.title ?? "",
             hours: Number(e.hours),
@@ -171,26 +182,30 @@ export async function loadPlanning(
     });
     rows.push(...records.map((r) => view(kind, r)));
   }
-  const [functions, positions, capabilities, objectives] = await Promise.all([
-    tx.organizationalFunction.findMany({ include: { pillar: true } }),
-    tx.position.findMany({
-      select: {
-        id: true,
-        title: true,
-        teamId: true,
-        status: true,
-        team: { select: { name: true } },
-      },
-    }),
-    tx.capability.findMany({
-      include: { pillars: { include: { pillar: true } } },
-      orderBy: { sortOrder: "asc" },
-    }),
-    tx.businessObjective.findMany({ select: { id: true, title: true } }),
-  ]);
+  const [functions, positions, capabilities, objectives, pillars] =
+    await Promise.all([
+      tx.organizationalFunction.findMany({ include: { pillar: true } }),
+      tx.position.findMany({
+        select: {
+          id: true,
+          title: true,
+          pillarId: true,
+          teamId: true,
+          status: true,
+          team: { select: { name: true } },
+        },
+      }),
+      tx.capability.findMany({
+        include: { pillars: { include: { pillar: true } } },
+        orderBy: { sortOrder: "asc" },
+      }),
+      tx.businessObjective.findMany({ select: { id: true, title: true } }),
+      tx.pillar.findMany({ orderBy: { sortOrder: "asc" } }),
+    ]);
   return {
     rows,
     options: {
+      pillars: pillars.map((p) => ({ id: p.id, label: p.name, key: p.key })),
       functions: functions.map((f) => ({
         id: f.id,
         label:
@@ -431,7 +446,19 @@ export async function savePlanningInTransaction(
       }),
     });
     if (teamEfforts) {
-      const teamIds = [...new Set(teamEfforts.map((e) => e.teamId))];
+      const teamIds = [
+        ...new Set(teamEfforts.flatMap((e) => (e.teamId ? [e.teamId] : []))),
+      ];
+      const pillarIds = [
+        ...new Set(
+          teamEfforts.flatMap((e) => (e.pillarId ? [e.pillarId] : [])),
+        ),
+      ];
+      if (
+        (await tx.pillar.count({ where: { id: { in: pillarIds } } })) !==
+        pillarIds.length
+      )
+        throw new HttpError(400, "Labor pillar not found");
       if (
         (await tx.organizationalFunction.count({
           where: { id: { in: teamIds } },
@@ -453,11 +480,14 @@ export async function savePlanningInTransaction(
           !positions.some(
             (p) =>
               p.id === e.positionId &&
-              p.teamId === e.teamId &&
+              laborPositionMatches(e, p) &&
               p.status !== "eliminated",
           )
         )
-          throw new HttpError(400, "Labor position must belong to its team");
+          throw new HttpError(
+            400,
+            "Labor position must belong directly to its selected team or pillar",
+          );
       await tx.initiativeTeamEffort.deleteMany({
         where: { initiativeId: recordId },
       });
@@ -465,6 +495,7 @@ export async function savePlanningInTransaction(
         data: teamEfforts.map((e) => ({
           initiativeId: recordId,
           teamId: e.teamId,
+          pillarId: e.pillarId ?? null,
           positionId: e.positionId,
           role: positions.find((p) => p.id === e.positionId)?.title ?? "",
           hours: e.hours,

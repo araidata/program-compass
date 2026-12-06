@@ -12,6 +12,7 @@ import {
   type Forecast,
   type ImprovementPlan,
 } from "./improvements";
+import { laborResourceId } from "./labor";
 import { teamCapacity } from "./team-capacity";
 import type { PlanningData } from "./planning";
 import type { WorkforceData } from "./workforce";
@@ -60,11 +61,29 @@ export function buildImprovementPlan(
     .filter((r) => r.kind === "technology")
     .map(technologyFromRow);
   const defaultHoursPerFte = workforce?.defaultProductiveHours ?? null;
-  const teams = (workforce?.teams ?? []).map((team) => {
+  const laborPools = [
+    ...(workforce?.teams ?? []),
+    ...(workforce?.pillars ?? [])
+      .filter(
+        (p) =>
+          workforce?.positions.some((x) => !x.teamId && x.pillarId === p.id) ||
+          planning.rows.some((r) =>
+            r.teamEfforts?.some((e) => e.pillarId === p.id),
+          ),
+      )
+      .map((p) => ({
+        id: `pillar:${p.id}`,
+        name: `${p.name} (pillar positions)`,
+      })),
+  ];
+  const teams = laborPools.map((team) => {
     const cap = teamCapacity(
       team,
       {
-        positions: workforce?.positions ?? [],
+        positions: (workforce?.positions ?? []).map((p) => ({
+          ...p,
+          teamId: laborResourceId(p),
+        })),
         bauWork: workforce?.bauWork ?? [],
         efforts: [],
         defaultProductiveHours: workforce?.defaultProductiveHours ?? null,

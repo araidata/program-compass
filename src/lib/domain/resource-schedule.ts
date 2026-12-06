@@ -1,3 +1,4 @@
+import { laborResourceId } from "./labor";
 import type { WorkforceData } from "./workforce";
 import type { PlanningRow } from "./planning";
 import {
@@ -167,7 +168,7 @@ export function resourceSchedule(input: {
       return {
         id: p.id,
         title: p.title,
-        teamId: p.teamId ?? null,
+        teamId: laborResourceId(p),
         status: p.status,
         productiveHours: hours,
         availableFrom: available ? from : null,
@@ -344,7 +345,7 @@ export function resourceSchedule(input: {
     const labor = improvementLabor(imp);
     const lines = row.teamEfforts?.length
       ? row.teamEfforts.map((e) => ({
-          teamId: e.teamId,
+          teamId: laborResourceId(e),
           positionId: e.positionId ?? null,
           hours: e.hours,
           startDate: e.startDate,

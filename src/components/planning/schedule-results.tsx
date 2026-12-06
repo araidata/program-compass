@@ -1,4 +1,5 @@
 "use client";
+import { laborResourceId } from "@/lib/domain/labor";
 import { useState } from "react";
 import type { ScenarioSchedule } from "@/lib/domain/scenario-schedule";
 import type { PlanningData } from "@/lib/domain/planning";
@@ -68,7 +69,9 @@ export function ScheduleResults({
       title:
         group === "team"
           ? (workforce.teams?.find((t) => t.id === p.teamId)?.name ??
-            "Unassigned team")
+            workforce.pillars.find((x) => `pillar:${x.id}` === p.teamId)
+              ?.name ??
+            "Unassigned resource")
           : p.title,
       productive: 0,
       operational: 0,
@@ -100,7 +103,7 @@ export function ScheduleResults({
       (!status || row?.values.status === status) &&
       (!team ||
         row?.values.teamId === team ||
-        row?.teamEfforts?.some((e) => e.teamId === team)) &&
+        row?.teamEfforts?.some((e) => laborResourceId(e) === team)) &&
       (!position ||
         ((row?.values.positionIds as string[]) ?? []).includes(position) ||
         row?.teamEfforts?.some((e) => e.positionId === position))
@@ -235,7 +238,17 @@ export function ScheduleResults({
         </FilterSelect>
         <FilterSelect label="Schedule team" value={team} onChange={setTeam}>
           {[
-            { value: "", label: "All teams" },
+            { value: "", label: "All teams and pillar positions" },
+            ...workforce.pillars
+              .filter((p) =>
+                workforce.positions.some(
+                  (x) => !x.teamId && x.pillarId === p.id,
+                ),
+              )
+              .map((p) => ({
+                value: `pillar:${p.id}`,
+                label: `${p.name} (pillar positions)`,
+              })),
             ...(workforce.teams ?? []).map((t) => ({
               value: t.id,
               label: t.name,

@@ -1,3 +1,4 @@
+import { laborPositionMatches } from "@/lib/domain/labor";
 import { validateBudgetDataset } from "@/lib/domain/budgets";
 import {
   validateRenewalCoverage,
@@ -135,7 +136,8 @@ export async function validateRestoredData(
         if (
           effort.positionId &&
           !workforce.positions.some(
-            (p) => p.id === effort.positionId && p.teamId === effort.teamId,
+            (p) =>
+              p.id === effort.positionId && laborPositionMatches(effort, p),
           )
         )
           throw new ExchangeError(

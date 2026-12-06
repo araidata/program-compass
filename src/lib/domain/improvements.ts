@@ -1,3 +1,4 @@
+import { laborResourceId } from "./labor";
 /**
  * Improvement planning: the single source of derived labor, cost, readiness,
  * capacity and schedule figures. UI components and loaders call these functions
@@ -213,7 +214,12 @@ export type Labor = {
 export type LaborSource = {
   teamId?: string | null;
   effortHours?: number | null;
-  teamEfforts?: { teamId: string; role?: string; hours: number }[];
+  teamEfforts?: {
+    teamId: string | null;
+    pillarId?: string | null;
+    role?: string;
+    hours: number;
+  }[];
 };
 /**
  * A detailed breakdown replaces the summary estimate; the two are never added.
@@ -223,7 +229,7 @@ export function improvementLabor(source: LaborSource): Labor {
   const efforts = source.teamEfforts ?? [];
   if (efforts.length) {
     const lines = efforts.map((e) => ({
-      teamId: e.teamId,
+      teamId: laborResourceId(e),
       role: e.role ?? "",
       hours: e.hours,
     }));
@@ -354,7 +360,12 @@ export type ImprovementInput = {
   priority: number | null;
   teamId: string | null;
   effortHours: number | null;
-  teamEfforts?: { teamId: string; role?: string; hours: number }[];
+  teamEfforts?: {
+    teamId: string | null;
+    pillarId?: string | null;
+    role?: string;
+    hours: number;
+  }[];
   oneTimeCost: number | null;
   recurringCost: number | null;
   recurringHoursPerMonth: number | null;
@@ -993,7 +1004,12 @@ export function parsePriority(text: string | undefined): number | null {
 type RowLike = {
   id: string;
   values: Record<string, unknown>;
-  teamEfforts?: { teamId: string; role?: string; hours: number }[];
+  teamEfforts?: {
+    teamId: string | null;
+    pillarId?: string | null;
+    role?: string;
+    hours: number;
+  }[];
 };
 const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 const numOrNull = (v: unknown) =>

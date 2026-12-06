@@ -1,4 +1,5 @@
 "use client";
+import { laborPositionMatches, laborUnitLabel } from "@/lib/domain/labor";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { teamEffortsInput, type TeamEffort } from "@/lib/domain/planning";
@@ -9,6 +10,7 @@ export function TeamEffortEditor({
   onChange,
   teams,
   positions,
+  pillars = [],
   disabled = false,
   initialTeamId,
   initialHours,
@@ -17,7 +19,14 @@ export function TeamEffortEditor({
   value: TeamEffort[];
   onChange: (v: TeamEffort[]) => void;
   teams: { id: string; label: string; active: boolean }[];
-  positions: { id: string; label: string; teamId?: string | null }[];
+  pillars?: { id: string; label: string }[];
+  positions: {
+    id: string;
+    label: string;
+    teamId?: string | null;
+    pillarId?: string | null;
+    status?: string | null;
+  }[];
   disabled?: boolean;
   initialTeamId?: string | null;
   initialHours?: number | null;
@@ -36,8 +45,8 @@ export function TeamEffortEditor({
   const save = () => {
     if (!draft) return;
     if (disabled) return;
-    if (!draft.line.teamId) {
-      setError("Choose a labor team.");
+    if (!draft.line.teamId && !draft.line.pillarId) {
+      setError("Choose a labor team or pillar.");
       return;
     }
     if (!Number.isFinite(draft.line.hours) || draft.line.hours <= 0) {
@@ -47,7 +56,9 @@ export function TeamEffortEditor({
     if (
       draft.identity !== null &&
       !value.some(
-        (e) => JSON.stringify([e.teamId, e.positionId]) === draft.identity,
+        (e) =>
+          JSON.stringify([e.teamId, e.pillarId ?? null, e.positionId]) ===
+          draft.identity,
       )
     ) {
       setError(
@@ -59,7 +70,8 @@ export function TeamEffortEditor({
       draft.identity === null
         ? [...value, draft.line]
         : value.map((e) =>
-            JSON.stringify([e.teamId, e.positionId]) === draft.identity
+            JSON.stringify([e.teamId, e.pillarId ?? null, e.positionId]) ===
+            draft.identity
               ? draft.line
               : e,
           );
@@ -79,16 +91,16 @@ export function TeamEffortEditor({
         Team and role effort
       </h3>
       <p className="text-meta text-muted-foreground">
-        A breakdown replaces the summary estimate. Choose an authorized position
-        or a whole-team estimate. A position can appear once; positions with the
-        same title remain separate.
+        A breakdown replaces the summary estimate. Choose a team or pillar, then
+        an authorized position or a whole-unit estimate. A position can appear
+        once; positions with the same title remain separate.
       </p>
       {value.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full text-dense">
             <thead>
               <tr className="text-left text-meta text-muted-foreground">
-                <th className="p-2">Team</th>
+                <th className="p-2">Team / pillar</th>
                 <th className="p-2">Role</th>
                 <th className="p-2 text-right">Hours</th>
                 <th className="p-2">Dates / notes</th>
@@ -98,15 +110,15 @@ export function TeamEffortEditor({
             <tbody>
               {value.map((e, i) => (
                 <tr
-                  key={`${e.teamId}:${e.positionId}`}
+                  key={`${e.teamId}:${e.pillarId}:${e.positionId}`}
                   className="border-t border-hairline"
                 >
                   <td className="max-w-56 p-2 break-words">
-                    {teams.find((t) => t.id === e.teamId)?.label ??
-                      "Unknown team"}
+                    {laborUnitLabel(e, teams, pillars)}
                   </td>
                   <td className="max-w-48 p-2 break-words">
-                    {e.role || "Whole team"}
+                    {e.role ||
+                      (e.pillarId ? "Pillar-level positions" : "Whole team")}
                   </td>
                   <td className="p-2 text-right tabular">
                     {e.hours.toLocaleString()} h
@@ -128,7 +140,11 @@ export function TeamEffortEditor({
                         onClick={() => {
                           onDraftChange?.(true);
                           setDraft({
-                            identity: JSON.stringify([e.teamId, e.positionId]),
+                            identity: JSON.stringify([
+                              e.teamId,
+                              e.pillarId ?? null,
+                              e.positionId,
+                            ]),
                             line: { ...e },
                           });
                           setError("");
@@ -170,26 +186,76 @@ export function TeamEffortEditor({
           }}
         >
           <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(6rem,1fr)] gap-3">
-            <label className="min-w-0 text-dense">
-              Labor team
-              <select
-                autoFocus
-                className="form-input mt-1 w-full"
-                value={draft.line.teamId}
-                onChange={(e) =>
-                  patch({ teamId: e.target.value, positionId: null, role: "" })
-                }
-              >
-                <option value="">Choose a team</option>
-                {teams
-                  .filter((t) => t.active || t.id === draft.line.teamId)
-                  .map((t) => (
+            <div className="space-y-2 min-w-0">
+              <label className="block text-dense">
+                Labor level
+                <select
+                  className="form-input mt-1 w-full"
+                  value={draft.line.pillarId != null ? "pillar" : "team"}
+                  onChange={(e) =>
+                    patch(
+                      e.target.value === "pillar"
+                        ? {
+                            teamId: null,
+                            pillarId: "",
+                            positionId: null,
+                            role: "",
+                          }
+                        : {
+                            teamId: "",
+                            pillarId: null,
+                            positionId: null,
+                            role: "",
+                          },
+                    )
+                  }
+                >
+                  <option value="team">Team</option>
+                  <option value="pillar">Pillar</option>
+                </select>
+              </label>
+              <label className="block text-dense">
+                {draft.line.pillarId != null ? "Labor pillar" : "Labor team"}
+                <select
+                  autoFocus
+                  className="form-input mt-1 w-full"
+                  value={draft.line.pillarId ?? draft.line.teamId ?? ""}
+                  onChange={(e) =>
+                    patch(
+                      draft.line.pillarId != null
+                        ? {
+                            pillarId: e.target.value,
+                            teamId: null,
+                            positionId: null,
+                            role: "",
+                          }
+                        : {
+                            teamId: e.target.value,
+                            pillarId: null,
+                            positionId: null,
+                            role: "",
+                          },
+                    )
+                  }
+                >
+                  <option value="">
+                    {draft.line.pillarId != null
+                      ? "Choose a pillar"
+                      : "Choose a team"}
+                  </option>
+                  {(draft.line.pillarId != null
+                    ? pillars
+                    : teams.filter(
+                        (t) => t.active || t.id === draft.line.teamId,
+                      )
+                  ).map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.label}
                     </option>
                   ))}
-              </select>
-            </label>
+                </select>
+              </label>
+            </div>
             <label className="min-w-0 text-dense">
               Position (optional)
               <select
@@ -204,9 +270,18 @@ export function TeamEffortEditor({
                   })
                 }
               >
-                <option value="">Whole team</option>
+                <option value="">
+                  {draft.line.pillarId != null
+                    ? "Pillar-level positions"
+                    : "Whole team"}
+                </option>
                 {positions
-                  .filter((p) => p.teamId === draft.line.teamId)
+                  .filter(
+                    (p) =>
+                      laborPositionMatches(draft.line, p) &&
+                      (p.status !== "eliminated" ||
+                        p.id === draft.line.positionId),
+                  )
                   .map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.label}
@@ -289,7 +364,7 @@ export function TeamEffortEditor({
             disabled ||
             !!draft ||
             value.length >= 100 ||
-            !teams.some((t) => t.active)
+            (!teams.some((t) => t.active) && !pillars.length)
           }
           onClick={() => {
             setError("");
@@ -298,6 +373,7 @@ export function TeamEffortEditor({
               identity: null,
               line: {
                 teamId: initialTeamId ?? "",
+                pillarId: null,
                 positionId: null,
                 role: "",
                 hours: value.length ? 0 : (initialHours ?? 0),
@@ -315,9 +391,9 @@ export function TeamEffortEditor({
           h
         </span>
       </div>
-      {!teams.some((t) => t.active) && (
+      {!teams.some((t) => t.active) && !pillars.length && (
         <p className="text-meta text-caution">
-          Add an active team on the Workforce page first.
+          Add a pillar or an active team on the Workforce page first.
         </p>
       )}
       {value.length >= 100 && (

@@ -137,6 +137,7 @@ async function createSpreadsheetRecords(
     teamEffortsInput.parse(after.teamEfforts ?? []).map((e) => ({
       initiativeId: id,
       teamId: e.teamId,
+      pillarId: e.pillarId ?? null,
       positionId: e.positionId ?? null,
       role: positions.find((p) => p.id === e.positionId)?.title ?? "",
       hours: e.hours,

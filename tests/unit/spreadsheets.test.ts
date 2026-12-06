@@ -26,6 +26,51 @@ import { defaultMethodValues } from "../../src/lib/domain/methods";
 import type { PlanningRow } from "../../src/lib/domain/planning";
 const revision = "2026-12-04T12:00:00.000Z";
 const namespace = "12345678-1234-4234-a234-123456789abc";
+
+test("pillar labor round-trips with a direct leader and rejects a descendant team member", async () => {
+  const s = snapshot();
+  s.pillars = [{ id: "pillar-a", name: "Security" }];
+  s.positions[1].pillarId = "pillar-a";
+  const imp = saved("initiative", "pillar-work", { effortHours: 20 });
+  imp.teamEfforts = [
+    {
+      teamId: null,
+      pillarId: "pillar-a",
+      positionId: "pos-b",
+      hours: 20,
+      role: "Engineer",
+      startDate: null,
+      endDate: null,
+      notes: "Leadership",
+    },
+  ];
+  s.rows = [imp];
+  const workbook = await readSpreadsheet(
+    await writeSpreadsheet("planning", s, true),
+  );
+  assert.deepEqual(compileSpreadsheet(workbook, s).changes, []);
+  const labor = workbook.rows.find((r) => r.sheet === "Labor")!;
+  labor.cells.positionId = "pos-a";
+  assert.throws(() => compileSpreadsheet(workbook, s), SpreadsheetError);
+});
+
+test("old team labor workbooks without the appended Pillar ID column remain readable", async () => {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(
+    (await writeSpreadsheet(
+      "planning",
+      snapshot(),
+      true,
+    )) as unknown as ExcelJS.Buffer,
+  );
+  const labor = workbook.getWorksheet("Labor")!;
+  labor.eachRow((r) =>
+    r.eachCell((c) => {
+      if (c.value === "Pillar ID") c.value = null;
+    }),
+  );
+  await readSpreadsheet(Buffer.from(await workbook.xlsx.writeBuffer()));
+});
 test("Pioneering uplift accepts six and keeps existing version-1 workbook headers readable", async () => {
   const bytes = await editTemplate("planning", (w) => {
     const sheet = w.getWorksheet("Capability Links")!;

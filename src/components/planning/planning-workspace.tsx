@@ -48,6 +48,7 @@ import {
   ViewTabs,
 } from "@/components/ui/toolbar";
 import { RecordEditor, type RecordDraft } from "./record-editor";
+import { laborUnitLabel } from "@/lib/domain/labor";
 import { TeamEffortEditor } from "./team-effort-editor";
 import type { TeamEffort } from "@/lib/domain/planning";
 import { planningFields, newPlanningValues } from "./planning-fields";
@@ -830,11 +831,12 @@ export function PlanningWorkspace({
                         </span>
                         {r.teamEfforts?.length
                           ? ` · ${r.teamEfforts
-                              .map(
-                                (e) =>
-                                  data.options.teams?.find(
-                                    (t) => t.id === e.teamId,
-                                  )?.label ?? "Team",
+                              .map((e) =>
+                                laborUnitLabel(
+                                  e,
+                                  data.options.teams ?? [],
+                                  data.options.pillars ?? [],
+                                ),
                               )
                               .join(", ")}`
                           : r.values.teamId
@@ -971,6 +973,7 @@ export function PlanningWorkspace({
           extra={
             draft.kind === "initiative" ? (
               <TeamEffortEditor
+                pillars={data.options.pillars ?? []}
                 positions={data.options.positions}
                 value={teamEfforts}
                 onDraftChange={setLaborDraftOpen}
