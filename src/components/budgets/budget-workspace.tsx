@@ -549,7 +549,7 @@ export function BudgetWorkspace({
       <div data-budget-workspace className="space-y-3">
         <div className="flex items-end justify-between gap-3">
           <h1 className="text-title">
-            {all ? "All Fiscal Years" : (plan?.label ?? "Annual")} Acme County
+            {all ? "All Fiscal Years" : (plan?.label ?? "Annual")} Cybersecurity
             Budget
           </h1>
           <div className="flex items-end gap-2 whitespace-nowrap">

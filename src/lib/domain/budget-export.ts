@@ -127,7 +127,7 @@ export async function budgetWorkbook(data: BudgetsData, planId: string) {
       w === "Software and SaaS" ? "Software" : w,
       { views: [{ state: "frozen", ySplit: 4 }] },
     );
-    sheet.addRow([`${plan.label} Acme County Budget`]);
+    sheet.addRow([`${plan.label} Cybersecurity Budget`]);
     sheet.addRow([
       `${plan.periodStart} – ${plan.periodEnd}`,
       plan.currency,
