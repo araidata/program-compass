@@ -90,6 +90,8 @@ export async function captureDataset(
           "annualCapabilityTarget",
           "scenarioBudget",
           "financialCost",
+          "annualBudgetPlan",
+          "annualBudgetLine",
           "renewalCycle",
           "renewalObligation",
           "renewalComment",

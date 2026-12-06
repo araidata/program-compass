@@ -109,6 +109,8 @@ model Pillar {
 }
 
 model OrganizationalFunction {
+  annualBudgetLines AnnualBudgetLine[]
+
   renewalCycles      RenewalCycle[]
   id                 String                 @id @default(uuid())
   name               String
@@ -529,6 +531,9 @@ model PlanningIssue {
 }
 
 model Initiative {
+  annualBudgetOwnedLines AnnualBudgetLine[] @relation("BudgetCostOwner")
+  annualBudgetLines AnnualBudgetLine[]
+
   scenarioItems          ScenarioItem[]
   financialCosts         FinancialCost[]
   id                     String                  @id @default(uuid())
@@ -584,6 +589,8 @@ model InitiativeCapability {
 }
 
 model Technology {
+  annualBudgetLines AnnualBudgetLine[]
+
   renewalProducts          RenewalProduct[]
   renewalObligations       RenewalObligation[]
   recordType               String                  @default("unspecified")
@@ -884,6 +891,8 @@ model DataUploadPart {
 
 // Stable expense identity and immutable coverage; cycles preserve historical observations.
 model RenewalObligation {
+  annualBudgetLines AnnualBudgetLine[]
+
   id           String         @id @default(uuid())
   technologyId String?
   technology   Technology?    @relation(fields: [technologyId], references: [id], onDelete: Restrict)
@@ -960,4 +969,74 @@ model RenewalProduct {
   updatedAt        DateTime     @updatedAt
 
   @@index([cycleId])
+}
+
+// Fiscal amounts are snapshots of the request perspective, never live source estimates.
+model AnnualBudgetPlan {
+  id String @id @default(uuid())
+  label String @unique
+  periodStart DateTime @unique @db.Date
+  periodEnd DateTime @db.Date
+  currency String
+  status String @default("Draft")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  lines AnnualBudgetLine[]
+  releases AnnualBudgetRelease[]
+}
+model AnnualBudgetAccount {
+  id String @id
+  code String @unique
+  name String
+  worksheet String
+  active Boolean @default(true)
+  sortOrder Int
+  lines AnnualBudgetLine[] @relation("BudgetDefaultAccount")
+  overrides AnnualBudgetLine[] @relation("BudgetOverrideAccount")
+}
+model AnnualBudgetLine {
+  id String @id @default(uuid())
+  planId String
+  plan AnnualBudgetPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  accountId String
+  account AnnualBudgetAccount @relation("BudgetDefaultAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  accountOverrideId String?
+  accountOverride AnnualBudgetAccount? @relation("BudgetOverrideAccount", fields: [accountOverrideId], references: [id], onDelete: Restrict)
+  expenditureId String
+  additionalExpense Boolean @default(false)
+  component String
+  worksheet String
+  title String
+  description String @default("")
+  vendor String @default("")
+  departmentId String?
+  department OrganizationalFunction? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  technologyId String?
+  technology Technology? @relation(fields: [technologyId], references: [id], onDelete: Restrict)
+  obligationId String?
+  obligation RenewalObligation? @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+  initiativeId String?
+  initiative Initiative? @relation("BudgetCostOwner", fields: [initiativeId], references: [id], onDelete: Restrict)
+  improvements Initiative[]
+  requested Decimal? @db.Decimal(18,2)
+  approved Decimal? @db.Decimal(18,2)
+  revisedApproved Decimal? @db.Decimal(18,2)
+  recurrence String @default("One-Time")
+  details Json
+  attribution Json
+  justification String @default("")
+  risk String @default("")
+  notes String @default("")
+  sortOrder Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([planId, expenditureId, component])
+}
+model AnnualBudgetRelease {
+  id String @id @default(uuid())
+  planId String
+  plan AnnualBudgetPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  status String
+  payload Json
+  createdAt DateTime @default(now())
 }

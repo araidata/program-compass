@@ -48,11 +48,16 @@ export const businessTables = [
   "RenewalCycle",
   "RenewalProduct",
   "RenewalComment",
+  "AnnualBudgetPlan",
+  "AnnualBudgetAccount",
+  "AnnualBudgetLine",
+  "AnnualBudgetRelease",
   "PlanningCycle",
   "CapabilitySnapshot",
   "ChangeEvent",
 ] as const;
 const immutable = new Set([
+  "AnnualBudgetRelease",
   "RenewalObligation",
   "RenewalComment",
   "PlanningMethodVersion",

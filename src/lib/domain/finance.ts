@@ -1,3 +1,4 @@
+import type { BudgetsData } from "./budgets";
 import { reconcileRenewals } from "./renewal-finance";
 import type { RenewalsData } from "./renewals";
 import { MAX_LEVEL } from "./maturity";
@@ -195,6 +196,7 @@ export type FinanceData = {
   rows: FinanceRow[];
   methods: Methods[];
   renewals?: RenewalsData;
+  annualBudgets?: BudgetsData;
 };
 export const resourceIdentity = (v: {
   initiativeId?: string | null;

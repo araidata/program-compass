@@ -139,6 +139,24 @@ export const navigationGroups: readonly NavGroup[] = [
     label: "Financial Management",
     items: [
       {
+        title: "Annual Budget",
+        href: "/budgets",
+        icon: Calculator,
+        description:
+          "Fiscal-year expenditure requests, worksheets and account rollups.",
+        phase: 5,
+        views: [
+          "Summary",
+          "Software",
+          "Training",
+          "Hardware",
+          "Conferences",
+          "Travel",
+          "Organizational Dues",
+          "Professional Services",
+        ],
+      },
+      {
         title: "Maintenance & Renewals",
         href: "/renewals",
         icon: CalendarRange,

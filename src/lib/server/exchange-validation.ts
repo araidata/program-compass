@@ -1,3 +1,4 @@
+import { validateBudgetDataset } from "@/lib/domain/budgets";
 import {
   validateRenewalCoverage,
   renewalProductInput,
@@ -135,6 +136,11 @@ export async function validateRestoredData(
     )
       throw new ExchangeError(400, "Dated assignments exceed position FTE");
   const finance = await loadFinance(tx);
+  if (finance.annualBudgets) {
+    validateBudgetDataset(finance.annualBudgets);
+    for (const release of await tx.annualBudgetRelease.findMany())
+      validateBudgetDataset(release.payload);
+  }
   if (finance.renewals) {
     validateRenewalCoverage(finance.renewals);
     for (const { id, revision, ...values } of finance.renewals.products ?? []) {
