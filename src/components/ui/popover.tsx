@@ -29,6 +29,7 @@ export function PopoverContent({
         side={side}
         align={align}
         sideOffset={sideOffset}
+        className="z-[60]"
       >
         <PopoverPrimitive.Popup
           className={cn(floatingSurface, "p-3", className)}

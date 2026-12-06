@@ -89,6 +89,25 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     await expect(
       page.getByRole("term").filter({ hasText: "Depends on" }),
     ).toBeVisible();
+    // The hover card paints above every timeline bar it overlaps.
+    expect(
+      await page
+        .getByRole("term")
+        .filter({ hasText: "Depends on" })
+        .evaluate((term) => {
+          const card = term.closest("[data-side]") ?? term.parentElement!;
+          const r = card.getBoundingClientRect();
+          const points = [0.25, 0.5, 0.75].flatMap((x) =>
+            [0.25, 0.5, 0.75].map((y) => [
+              r.left + r.width * x,
+              r.top + r.height * y,
+            ]),
+          );
+          return points.every(([x, y]) =>
+            card.contains(document.elementFromPoint(x, y)),
+          );
+        }),
+    ).toBe(true);
     await page.mouse.move(260, 100);
     // Existing native dependency-date adoption remains an explicit enterprise write.
     await page.getByRole("button", { name: /^Move to/ }).click();

@@ -25,7 +25,12 @@ export function MenuContent({
 }) {
   return (
     <MenuPrimitive.Portal>
-      <MenuPrimitive.Positioner align={align} side={side} sideOffset={6}>
+      <MenuPrimitive.Positioner
+        align={align}
+        side={side}
+        sideOffset={6}
+        className="z-[60]"
+      >
         <MenuPrimitive.Popup
           className={cn(floatingSurface, "min-w-48 p-1", className)}
         >

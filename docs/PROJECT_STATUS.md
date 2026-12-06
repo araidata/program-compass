@@ -342,6 +342,10 @@ Removed the docked decision panel at the owner's request; the register is full w
 
 Released as `9ff38ca` (Vercel Production success). Live check found the rightward Columns menu overflowing the right edge at wide widths, where the toolbar fits on one row and Columns sits far right. Both menus now open rightward and shift left only as far as needed to stay in the viewport; the final-review spec checks the menu bounds at 1600 and 1100 px. Isolated PGlite Renewals specs: 2 passed.
 
+## Hover cards above timeline bars (2026-12-06)
+
+Owner reported Roadmap timeline hover detail painting behind other bars. Cause: the shared tooltip, menu and popover set their stacking level on the unpositioned popup, where it has no effect; the positioned wrapper stayed at the default level beneath positioned bars (z 5–15). The level now sits on the positioner for all three. The roadmap-preservation spec samples nine points of the hover card and requires the card on top; it failed before the fix and passes after. Full isolated PGlite desktop suite: 48 passed, 6 skipped (authentication suspended), 0 failed. Typecheck and lint pass. Released to Production.
+
 ## 2026-12-06 — Workforce department/pillar/team hierarchy
 
 Delivered Organization view and direct position placement/leadership at Department → Pillar → Team. Initial department is Information Technology, containing the existing three pillars; no position, leader or reporting line was guessed. Positions can sit directly at department/pillar level. Leaders are selected after creating/placing the position; Reports to position connects the chain independently. Parent FTE/capacity/cost rollups filter unique positions, and costs remain separate by currency. Existing team capacity and financial department settings remain independent. New leadership selections require direct placement; existing cross-team lead associations are preserved. API mutations retain revisions/audit/deletion guards, and valid leaders cannot move/be eliminated before reassignment. Optional fields preserve old captures; relational exchange handles department/pillar/team leader references after position writes.
