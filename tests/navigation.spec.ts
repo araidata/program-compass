@@ -29,12 +29,12 @@ test("overview and all protected navigation modules work", async ({
     page.getByRole("heading", { name: "Overview", exact: true }),
   ).toBeVisible();
   await expect(
-    page
-      .getByRole("heading", { name: "No assessments recorded yet" })
-      .or(page.getByRole("heading", { name: "Maturity by group" })),
+    page.getByRole("heading", { name: "Executive planning outlook" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Planning workflow" }),
+    page.getByRole("heading", {
+      name: "Program direction and decision context",
+    }),
   ).toBeVisible();
   for (const [title, path] of modules) {
     if (testInfo.project.name === "mobile")

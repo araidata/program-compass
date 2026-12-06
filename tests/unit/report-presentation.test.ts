@@ -439,3 +439,174 @@ test("reports reconcile shared selected technology once and retain both improvem
     2,
   );
 });
+
+test("executive reporting reconciles ledger totals, selected periods and absolute maturity without source writes", async () => {
+  const { executiveReport } =
+    await import("../../src/lib/domain/executive-report");
+  const data = fixture();
+  const financial = buildReport(data, options).financial!;
+  const schedule = scenarioSchedule(
+    data.finance!,
+    data.planning!,
+    data.workforce!,
+    data.capabilities,
+    data.finance!.rows[0],
+    financial,
+  );
+  data.scenarioResults = { s1: financial };
+  data.scenarioSchedules = { s1: schedule };
+  const before = JSON.stringify(data);
+  for (const horizon of [1, 3, 5] as const) {
+    const result = executiveReport(data, { ...options, horizon });
+    assert.equal(result.knownTotal, (horizon * 0.1).toFixed(2));
+    assert.equal(
+      result.sections.find((s) => s.id === "financial-outlook")!.rows.length,
+      horizon,
+    );
+    assert.equal(
+      result.sections.find((s) => s.id === "forecast")!.columns.length,
+      horizon + 4,
+    );
+    assert.deepEqual(result.projection, schedule.maturity);
+    assert.equal(result.end, financial.annual[horizon - 1].end);
+    assert.deepEqual(
+      result.model.report.financial!.annual.map((a) => a.total),
+      financial.annual.map((a) => a.total),
+    );
+    assert.ok(result.insufficient > 0);
+  }
+  assert.equal(JSON.stringify(data), before);
+});
+
+test("executive historical evidence never substitutes missing schedules or fabricates an assessed baseline", async () => {
+  const { executiveReport } =
+    await import("../../src/lib/domain/executive-report");
+  const data = fixture();
+  const result = executiveReport(data, { ...options, horizon: 3 });
+  assert.equal(result.projection, undefined);
+  assert.equal(result.schedule, undefined);
+  assert.equal(
+    result.sections.find((s) => s.id === "forecast")!.rows.length,
+    0,
+  );
+  assert.equal(
+    result.sections.find((s) => s.id === "resources-executive")!.rows.length,
+    0,
+  );
+  assert.equal(result.model.summary.unassessed, 1);
+});
+
+test("executive comparison reports exact Decimal differences and declines incompatible period comparisons", async () => {
+  const { executiveReport, executiveComparison } =
+    await import("../../src/lib/domain/executive-report");
+  const data = fixture();
+  const baseline = executiveReport(data, { ...options, horizon: 3 });
+  const alternative = fixture();
+  alternative.finance!.rows.find((r) => r.id === "cost1")!.values.amount =
+    "0.20";
+  const changed = executiveReport(alternative, { ...options, horizon: 3 });
+  assert.equal(executiveComparison(baseline, changed, 3).rows[0][3], "0.30");
+  alternative.finance!.rows[0].values.fiscalStartMonth = 7;
+  const incompatible = executiveReport(alternative, { ...options, horizon: 3 });
+  assert.ok(
+    executiveComparison(baseline, incompatible, 3).rows.every(
+      (r) => r[0] === "Scenario assumptions" || r[3] === "Not comparable",
+    ),
+  );
+});
+
+test("executive objectives use direct feasible work and retain owner-confirmed outcome status", async () => {
+  const { executiveReport } =
+    await import("../../src/lib/domain/executive-report");
+  const data = fixture();
+  data.context = {
+    profile: null,
+    threats: [],
+    positions: [],
+    objectives: [
+      {
+        id: "o",
+        revision: "r",
+        title: "Strategic outcome",
+        rationale: "Business need",
+        desiredOutcome: "Verified operating capability",
+        outcomeConfirmation: "",
+        targetPeriod: "FY2027",
+        lifecycleStatus: "in-progress",
+        active: true,
+        ownerId: null,
+        priority: null,
+        capabilityIds: ["c1"],
+        deficiencyIds: [],
+      },
+    ],
+  };
+  data.planning!.rows[0].values.objectiveIds = ["o"];
+  const financial = buildReport(data, options).financial!;
+  data.scenarioSchedules = {
+    s1: scenarioSchedule(
+      data.finance!,
+      data.planning!,
+      data.workforce!,
+      data.capabilities,
+      data.finance!.rows[0],
+      financial,
+    ),
+  };
+  const result = executiveReport(data, { ...options, horizon: 3 });
+  assert.equal(result.objectives[0].objective.lifecycleStatus, "in-progress");
+  assert.equal(result.objectives[0].delivery.direct.length, 1);
+  assert.ok(!result.objectives[0].outlook.includes("Outcome confirmed"));
+  data.planning!.rows[0].values.objectiveIds = [];
+  assert.equal(
+    executiveReport(data, { ...options, horizon: 3 }).objectives[0].outlook,
+    "Insufficient planning information",
+  );
+});
+
+test("executive scope preserves Enterprise costs while restricting capability and objective evidence", async () => {
+  const { executiveReport } =
+    await import("../../src/lib/domain/executive-report");
+  const data = fixture();
+  const financial = buildReport(data, options).financial!;
+  data.scenarioSchedules = {
+    s1: scenarioSchedule(
+      data.finance!,
+      data.planning!,
+      data.workforce!,
+      data.capabilities,
+      data.finance!.rows[0],
+      financial,
+    ),
+  };
+  const result = executiveReport(data, {
+    ...options,
+    scope: "secops",
+    horizon: 5,
+  });
+  assert.equal(result.knownTotal, "0.50");
+  assert.equal(result.capabilities.length, 0);
+});
+
+test("executive staffing justification exposes excluded demand separately from allocator utilization", async () => {
+  const { executiveReport } =
+    await import("../../src/lib/domain/executive-report");
+  const data = fixture();
+  data.planning!.rows[0].values.effortHours = 2400;
+  data.finance!.rows.find((r) => r.id === "m1")!.values.included = false;
+  const result = executiveReport(data, { ...options, horizon: 3 });
+  const excluded = result.sections.find((s) => s.id === "excluded-demand")!;
+  assert.equal(excluded.rows.length, 1);
+  assert.equal(excluded.rows[0][1], 2400);
+  assert.equal(result.schedule, undefined);
+  assert.ok(
+    result.sections
+      .find((s) => s.id === "executive-summary")!
+      .rows.some(
+        (r) =>
+          r[0] ===
+            "Excluded source improvements / known excluded effort / missing estimates" &&
+          String(r[1]).includes("2400 hours"),
+      ),
+  );
+});

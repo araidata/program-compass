@@ -461,3 +461,28 @@
     font-size: 16pt;
   }
 }
+
+@media print {
+  .strategic-book .report-heading,
+  .strategic-book .report-heading + p {
+    break-after: avoid;
+  }
+  .strategic-book .initiative-timeline,
+  .strategic-book svg {
+    break-inside: avoid;
+  }
+  .strategic-book svg {
+    max-height: 55mm;
+  }
+  .strategic-book .pc-table :where(th, td) {
+    padding: 6px;
+    line-height: 1.3;
+  }
+}
+
+@media print {
+  .strategic-book .report-heading + p,
+  .strategic-book .strategic-roadmap {
+    break-inside: avoid;
+  }
+}

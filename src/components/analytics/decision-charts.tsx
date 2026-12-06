@@ -484,9 +484,18 @@ export function TrajectoryChart({ model }: { model: ReportPresentation }) {
     </div>
   );
 }
-export function InitiativeTimeline({ model }: { model: ReportPresentation }) {
-  const start = Date.UTC(model.startYear, 0, 1),
-    end = Date.UTC(model.startYear + 3, 0, 1);
+export function InitiativeTimeline({
+  model,
+  horizon = 3,
+}: {
+  model: ReportPresentation;
+  horizon?: 1 | 3 | 5;
+}) {
+  const month =
+    model.report.financial?.scenario.fiscalStartMonth ??
+    model.method.values.fiscalStartMonth;
+  const start = Date.UTC(model.startYear, month - 1, 1),
+    end = Date.UTC(model.startYear + horizon, month - 1, 1);
   const position = (date: string) =>
     Math.max(
       0,
@@ -496,8 +505,8 @@ export function InitiativeTimeline({ model }: { model: ReportPresentation }) {
     <div className="initiative-timeline">
       <div className="timeline-years">
         <span>Improvement / owner</span>
-        <div>
-          {[0, 1, 2].map((i) => (
+        <div style={{ gridTemplateColumns: `repeat(${horizon}, 1fr)` }}>
+          {Array.from({ length: horizon }, (_, i) => i).map((i) => (
             <span key={i}>{model.startYear + i}</span>
           ))}
         </div>
@@ -533,8 +542,8 @@ export function InitiativeTimeline({ model }: { model: ReportPresentation }) {
         </ChartEmpty>
       )}
       <p className="chart-note">
-        First three years shown · {model.priorities.length} initiatives in scope
-        · full dates and dependencies in the management pack.
+        First {horizon} years shown · {model.priorities.length} initiatives in
+        scope · full dates and dependencies in the management pack.
       </p>
     </div>
   );

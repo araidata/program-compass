@@ -1273,6 +1273,13 @@ function ScenarioEditor({
           title="Compare investment strategies"
           description="Known costs and projected maturity; fiscal start years, currencies and horizons remain explicit."
         >
+          <Link
+            className="text-dense text-link hover:underline"
+            href={`/reports?pack=strategic&preset=comparison&scenario=${selected.id}${historical ? `&cycle=${historical.cycleId}` : ""}`}
+          >
+            Prepare executive scenario trade-offs report (working scenario is
+            the baseline)
+          </Link>
           <MultiSelect
             label="Scenarios to compare"
             options={data.rows

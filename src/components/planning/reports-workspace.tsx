@@ -20,6 +20,7 @@ import {
   readableDate,
 } from "@/lib/domain/report-presentation";
 import { ExecutiveBoard } from "./executive-board";
+import { ExecutiveAnalysis } from "./executive-analysis";
 function ReportTable({ section }: { section: ReportSection }) {
   return (
     <section
@@ -79,6 +80,26 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
   const scope = useScope();
   const hydrated = useHydrated();
   const { params, setFilters } = useUrlFilters();
+  const strategic = params.get("pack") === "strategic";
+  if (strategic)
+    return (
+      <div className="space-y-5">
+        <div className="print-hidden">
+          <ViewTabs
+            label="Leadership pack"
+            value="strategic"
+            options={[
+              { value: "executive", label: "Executive brief" },
+              { value: "management", label: "Management pack" },
+              { value: "strategic", label: "Strategic reports" },
+            ]}
+            onChange={(pack) => setFilters({ pack })}
+          />
+        </div>
+        <ExecutiveAnalysis data={data} reporting />
+      </div>
+    );
+
   const pack = params.get("pack") === "management" ? "management" : "executive";
   const year = Number(params.get("year") ?? data.methods.values.planStartYear);
   const safeYear =
@@ -183,10 +204,11 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
         >
           <ViewTabs
             label="Leadership pack"
-            value={pack === "management" ? "management" : "executive"}
+            value={pack}
             options={[
               { value: "executive", label: "Executive brief" },
               { value: "management", label: "Management pack" },
+              { value: "strategic", label: "Strategic reports" },
             ]}
             onChange={(v) => setFilters({ pack: v })}
           />
