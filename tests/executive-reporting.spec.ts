@@ -157,14 +157,16 @@ test("executive context, strategic reports and historical evidence reconcile wit
       }),
     );
     await page.setViewportSize({ width: 1280, height: 1000 });
-    await page.goto(`/?scenario=${scenarioIds[0]}&horizon=5`);
+    await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: "Executive planning outlook" }),
+      page.getByRole("heading", { name: "Maturity by group", exact: true }),
     ).toBeVisible();
-    await expect(page.locator("#strategic-executive-summary")).toContainText(
-      "2027–2031",
+    await expect(
+      page.getByRole("heading", { name: "Planning workflow", exact: true }),
+    ).toBeVisible();
+    await page.goto(
+      `/reports?pack=strategic&preset=five&scenario=${scenarioIds[0]}`,
     );
-    await page.getByRole("tab", { name: "Maturity", exact: true }).click();
     await expect(page.locator("#strategic-forecast")).toContainText(
       "Year 5 · 2031",
     );
@@ -194,46 +196,6 @@ test("executive context, strategic reports and historical evidence reconcile wit
         ),
       ).toBe(true);
     }
-    for (const theme of ["light", "dark"]) {
-      await page.getByRole("button", { name: "Theme", exact: true }).click();
-      await page
-        .getByRole("menuitemradio", {
-          name: theme === "light" ? "Light" : "Dark",
-          exact: true,
-        })
-        .click();
-      await page.keyboard.press("Escape");
-      for (const tab of ["Summary", "Finance", "Resources", "Comparison"]) {
-        await page.getByRole("tab", { name: tab, exact: true }).click();
-        await page.screenshot({
-          path: `outputs/phase8/${tab.toLowerCase()}-${theme}.png`,
-        });
-        expect(
-          await page.evaluate(
-            () => document.documentElement.scrollWidth <= innerWidth,
-          ),
-        ).toBe(true);
-      }
-    }
-    for (const [tab, section] of [
-      ["Finance", "financial-outlook"],
-      ["Resources", "resources-executive"],
-      ["Objectives", "objectives-executive"],
-      ["Investments", "investment-outcomes"],
-    ]) {
-      await page.getByRole("tab", { name: tab, exact: true }).click();
-      await expect(page.locator(`#strategic-${section}`)).toBeVisible();
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      ).toBe(true);
-    }
-    await page.getByRole("tab", { name: "Comparison", exact: true }).click();
-    await page.getByLabel("Alternative scenario").selectOption(scenarioIds[1]);
-    await expect(page.locator("#strategic-scenario-comparison")).toContainText(
-      "Difference",
-    );
     await page.goto(
       `/reports?pack=strategic&preset=five&scenario=${scenarioIds[0]}&compare=${scenarioIds[1]}`,
     );
@@ -324,7 +286,7 @@ test("executive context, strategic reports and historical evidence reconcile wit
       ),
     ).toBe(before);
     expect(errors).toEqual([]);
-    await page.goto(`/?scenario=unavailable-${run}`);
+    await page.goto(`/reports?pack=strategic&scenario=unavailable-${run}`);
     await expect(
       page.getByText(
         "Requested scenario unavailable in this dataset. No alternative scenario was substituted.",
