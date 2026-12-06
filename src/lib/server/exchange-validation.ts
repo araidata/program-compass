@@ -143,6 +143,11 @@ export async function validateRestoredData(
   }
   if (finance.renewals) {
     validateRenewalCoverage(finance.renewals);
+    for (const cycle of finance.renewals.cycles)
+      if (
+        cycle.financialDepartmentId !== finance.renewals.financialDepartment?.id
+      )
+        throw new ExchangeError(400, "Invalid financial department");
     for (const { id, revision, ...values } of finance.renewals.products ?? []) {
       void id;
       void revision;

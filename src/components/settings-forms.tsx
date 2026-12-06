@@ -4,10 +4,12 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 
 export function SettingsForms({
+  financialDepartment,
   name,
   dateFormat,
   assessmentName,
 }: {
+  financialDepartment: { id: string; name: string };
   name: string;
   dateFormat: string;
   assessmentName?: string;
@@ -68,6 +70,19 @@ export function SettingsForms({
             maxLength={150}
             required
           />
+        </label>
+        <label className="block text-dense font-medium">
+          Financial department
+          <input
+            aria-label="Financial department"
+            className="form-input mt-1 block w-full"
+            value={financialDepartment.name}
+            readOnly
+          />
+          <span className="mt-1 block text-meta text-muted-foreground">
+            Financial ownership is separate from the pillars, teams and
+            positions configured in Workforce.
+          </span>
         </label>
         <label className="block text-dense font-medium">
           Date display preference

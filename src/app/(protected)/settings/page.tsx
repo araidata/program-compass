@@ -1,3 +1,4 @@
+import { financialDepartmentConfiguration } from "@/lib/domain/financial-department";
 import { OrganizationProfile } from "@/components/settings/organization-profile";
 import { loadContext } from "@/lib/server/context";
 import { JobGradeSettings } from "@/components/settings/job-grade-settings";
@@ -94,6 +95,9 @@ async function General() {
   return (
     <>
       <SettingsForms
+        financialDepartment={financialDepartmentConfiguration(
+          settings?.financialDepartment,
+        )}
         name={organization?.name ?? ""}
         dateFormat={settings?.dateFormat ?? "YYYY-MM-DD"}
         assessmentName={settings?.currentAssessmentName ?? undefined}

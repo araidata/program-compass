@@ -1,4 +1,5 @@
 "use client";
+import { financialDepartmentLabel } from "@/lib/domain/financial-department";
 import { defaultMethods } from "@/lib/domain/methods";
 import {
   costLines,
@@ -104,10 +105,17 @@ function presentation(
     owner: "",
   };
 }
-function item(line: BudgetLine): Source.BudgetItem {
+function item(
+  line: BudgetLine,
+  financialDepartment?: { id: string; name: string },
+): Source.BudgetItem {
   return {
     id: line.id,
     name: line.title,
+    departmentName: financialDepartmentLabel(
+      line.financialDepartmentId,
+      financialDepartment as BudgetsData["financialDepartment"],
+    ),
     description: line.description,
     vendorId: line.vendor,
     owner: "",
@@ -140,9 +148,7 @@ export function BudgetWorkspace({
   const [tab, setTab] = useState<(typeof worksheets)[number]>(
     worksheets.find((w) => w === initialTab) ?? "Summary",
   );
-  const [department, setDepartment] = useState(
-    params.get("department") ?? "all",
-  );
+  const department = data.financialDepartment?.id ?? "";
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("order");
   const [page, setPage] = useState(1);
@@ -179,7 +185,9 @@ export function BudgetWorkspace({
   const scoped = displayLines.filter(
     (l) =>
       (all || l.planId === selected) &&
-      (department === "all" || l.departmentId === department),
+      (!data.financialDepartment ||
+        !l.financialDepartmentId ||
+        l.financialDepartmentId === department),
   );
   const scopeCurrencies = [
     ...new Set(
@@ -190,7 +198,9 @@ export function BudgetWorkspace({
   const priorLines = data.lines.filter(
     (l) =>
       l.planId === prior?.id &&
-      (department === "all" || l.departmentId === department),
+      (!data.financialDepartment ||
+        !l.financialDepartmentId ||
+        l.financialDepartmentId === department),
   );
   const annuals = scoped.map((l) =>
     presentation(l, data.plans.find((p) => p.id === l.planId)!.label),
@@ -345,6 +355,7 @@ export function BudgetWorkspace({
     if (!account) return;
     setDraft({
       ...newBudgetLine(plan.id, tab, account.id),
+      financialDepartmentId: data.financialDepartment?.id ?? null,
       id: crypto.randomUUID(),
       revision: "",
       expenditureId: "",
@@ -674,19 +685,11 @@ export function BudgetWorkspace({
               aria-label="Department"
               className="h-8 rounded-md border bg-card px-2"
               value={department}
-              onChange={(e) => {
-                if (leave()) {
-                  setDepartment(e.target.value);
-                  setPage(1);
-                }
-              }}
+              onChange={() => undefined}
             >
-              <option value="all">All Departments</option>
-              {teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
+              <option value={department}>
+                {data.financialDepartment?.name ?? "Not recorded"}
+              </option>
             </select>
           </label>
           <div className="flex items-center gap-2">
@@ -796,7 +799,7 @@ export function BudgetWorkspace({
               canEdit={!!editable}
               worksheet={tab}
               lines={shown.map((l) => presentation(l, plan?.label ?? ""))}
-              items={shown.map(item)}
+              items={shown.map((l) => item(l, data.financialDepartment))}
               editingLineId={editable ? (draft?.id ?? null) : null}
               softwareDetailsByLine={mapDetails<Source.SoftwareBudgetDetail>(
                 "Software and SaaS",
@@ -880,9 +883,23 @@ export function BudgetWorkspace({
           </div>
         )}
         <BudgetRowDetail
+          financialDepartmentName={
+            detailLine
+              ? financialDepartmentLabel(
+                  detailLine.financialDepartmentId,
+                  data.financialDepartment,
+                )
+              : undefined
+          }
+          legacyTeamName={
+            detailLine?.departmentId
+              ? (teams.find((t) => t.id === detailLine.departmentId)?.name ??
+                detailLine.departmentId)
+              : undefined
+          }
           readOnly={!editable}
           line={detailLine ? presentation(detailLine, plan?.label ?? "") : null}
-          item={detailLine ? item(detailLine) : null}
+          item={detailLine ? item(detailLine, data.financialDepartment) : null}
           defaultAccount={
             accounts.find((a) => a.id === detailLine?.accountId) ?? null
           }
@@ -1003,19 +1020,22 @@ export function BudgetWorkspace({
               <label className="grid gap-1 text-meta">
                 Paying department
                 <select
-                  value={draft.departmentId ?? ""}
-                  onChange={(e) =>
-                    update({ departmentId: e.target.value || null })
-                  }
+                  aria-label="Paying department"
+                  value={data.financialDepartment?.id ?? ""}
+                  onChange={() => undefined}
                 >
-                  <option value="">Unassigned</option>
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
+                  <option value={data.financialDepartment?.id ?? ""}>
+                    {data.financialDepartment?.name ?? "Not recorded"}
+                  </option>
                 </select>
               </label>
+              {draft.departmentId && (
+                <p className="text-meta">
+                  Historical operating team:{" "}
+                  {teams.find((t) => t.id === draft.departmentId)?.name ??
+                    draft.departmentId}
+                </p>
+              )}
               <label className="grid gap-1 text-meta">
                 Approved amount
                 <Input
@@ -1134,7 +1154,7 @@ export function BudgetWorkspace({
             pendingDelete
               ? {
                   line: presentation(pendingDelete, plan?.label ?? ""),
-                  item: item(pendingDelete),
+                  item: item(pendingDelete, data.financialDepartment),
                 }
               : null
           }

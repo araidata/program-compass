@@ -1,3 +1,4 @@
+import { type FinancialDepartment } from "./financial-department";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
 
@@ -47,6 +48,7 @@ export const cycleInput = z
     productOrService: text.min(1).max(150),
     reseller: text,
     ownerId: reference,
+    financialDepartmentId: reference.optional(),
     departmentId: reference,
     periodStart: z.iso.date(),
     periodEnd: z.iso.date(),
@@ -126,6 +128,7 @@ export type RenewalHistory = {
   author: string;
 };
 export type RenewalsData = {
+  financialDepartment?: FinancialDepartment;
   products?: RenewalProduct[];
   obligations: Obligation[];
   cycles: RenewalCycle[];

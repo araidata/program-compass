@@ -72,7 +72,7 @@ test("renewal register preserves editing, preferences, historical cycles, financ
     await dialog.getByLabel("Product", { exact: true }).fill(product);
     await dialog
       .getByRole("combobox", { name: "Department", exact: true })
-      .selectOption(team.id);
+      .selectOption("it-security");
     await dialog
       .getByRole("combobox", { name: "Owner", exact: true })
       .selectOption(position.id);
@@ -188,7 +188,7 @@ test("renewal register preserves editing, preferences, historical cycles, financ
     await page.getByRole("button", { name: /^Filters/ }).click();
     await page
       .getByRole("combobox", { name: "Department", exact: true })
-      .selectOption(team.id);
+      .selectOption("it-security");
     await page.getByRole("button", { name: /^Filters/ }).click();
     await page
       .getByRole("combobox", { name: "Fiscal year filter" })

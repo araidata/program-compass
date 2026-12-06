@@ -1,3 +1,7 @@
+import {
+  financialDepartmentSchema,
+  type FinancialDepartment,
+} from "./financial-department";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
 import type { BudgetWorksheetType } from "@/types/budget";
@@ -108,6 +112,7 @@ export const budgetLineInput = z
     title: z.string().trim().min(1).max(150),
     description: text,
     vendor: text,
+    financialDepartmentId: id.nullable().optional(),
     departmentId: id.nullable(),
     additionalExpense: z.boolean().default(false),
     technologyId: id.nullable(),
@@ -181,6 +186,7 @@ export type BudgetAccount = {
   sortOrder: number;
 };
 export type BudgetsData = {
+  financialDepartment?: FinancialDepartment;
   plans: BudgetPlan[];
   accounts: BudgetAccount[];
   lines: BudgetLine[];
@@ -215,6 +221,7 @@ export function validateBudgetDataset(input: unknown): BudgetsData {
     }, "Budget must cover one complete fiscal year");
   const parsed = z
     .object({
+      financialDepartment: financialDepartmentSchema.optional(),
       policy: z.literal("annual-budget-v1-fixed-fiscal"),
       plans: z.array(planSchema),
       accounts: z.array(
@@ -246,6 +253,12 @@ export function validateBudgetDataset(input: unknown): BudgetsData {
     })
     .parse(input);
   for (const line of parsed.lines) {
+    if (
+      line.financialDepartmentId &&
+      parsed.financialDepartment &&
+      line.financialDepartmentId !== parsed.financialDepartment.id
+    )
+      throw new Error("Invalid financial department");
     if (
       !parsed.plans.some((p) => p.id === line.planId) ||
       !parsed.accounts.some((a) => a.id === line.accountId) ||

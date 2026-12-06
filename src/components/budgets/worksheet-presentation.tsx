@@ -1381,6 +1381,8 @@ export function DeleteBudgetRowSheet({
 }
 
 export function BudgetRowDetail({
+  financialDepartmentName,
+  legacyTeamName,
   readOnly,
   line,
   item,
@@ -1390,6 +1392,8 @@ export function BudgetRowDetail({
   onOverrideChange,
   onTextChange,
 }: {
+  financialDepartmentName?: string;
+  legacyTeamName?: string;
   readOnly: boolean;
   line: BudgetAnnualFinancial | null;
   item: BudgetItem | null;
@@ -1422,6 +1426,15 @@ export function BudgetRowDetail({
               <p className="mt-1 font-mono text-primary">
                 {defaultAccount ? accountLabel(defaultAccount) : "Unassigned"}
               </p>
+            </div>
+            <div className="text-meta">
+              <p>
+                Financial department:{" "}
+                {financialDepartmentName ?? "Not recorded"}
+              </p>
+              {legacyTeamName && (
+                <p>Historical operating team: {legacyTeamName}</p>
+              )}
             </div>
             <AccountSelect
               line={line}

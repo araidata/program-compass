@@ -1,3 +1,4 @@
+import { defaultFinancialDepartment } from "../src/lib/domain/financial-department";
 import {
   CAPABILITY_CATALOGUE_VERSION,
   standardCapabilities,
@@ -16,7 +17,10 @@ export async function seedFoundation(client: PrismaClient) {
       });
       await tx.applicationSettings.upsert({
         where: { id: "application" },
-        create: { id: "application" },
+        create: {
+          id: "application",
+          financialDepartment: defaultFinancialDepartment,
+        },
         update: {},
       });
       const definitions = [

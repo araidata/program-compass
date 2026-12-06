@@ -1,3 +1,7 @@
+import {
+  loadFinancialDepartment,
+  financialDepartmentForWrite,
+} from "./financial-department";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
@@ -14,19 +18,22 @@ import { defaultMethodValues, methodValuesSchema } from "@/lib/domain/methods";
 export async function loadBudgets(
   tx: Prisma.TransactionClient = db(),
 ): Promise<BudgetsData> {
-  const [plans, accounts, lines, releases] = await Promise.all([
-    tx.annualBudgetPlan.findMany({ orderBy: { periodStart: "desc" } }),
-    tx.annualBudgetAccount.findMany({ orderBy: { sortOrder: "asc" } }),
-    tx.annualBudgetLine.findMany({
-      include: { improvements: { select: { id: true } } },
-      orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-    }),
-    tx.annualBudgetRelease.findMany({
-      select: { id: true, planId: true, status: true, createdAt: true },
-      orderBy: { createdAt: "desc" },
-    }),
-  ]);
+  const [plans, accounts, lines, releases, financialDepartment] =
+    await Promise.all([
+      tx.annualBudgetPlan.findMany({ orderBy: { periodStart: "desc" } }),
+      tx.annualBudgetAccount.findMany({ orderBy: { sortOrder: "asc" } }),
+      tx.annualBudgetLine.findMany({
+        include: { improvements: { select: { id: true } } },
+        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+      }),
+      tx.annualBudgetRelease.findMany({
+        select: { id: true, planId: true, status: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      loadFinancialDepartment(tx),
+    ]);
   return {
+    financialDepartment,
     releases: releases.map((r) => ({
       ...r,
       createdAt: r.createdAt.toISOString(),
@@ -238,13 +245,15 @@ export async function saveBudgetLine(actorId: string | null, input: unknown) {
         }))
       )
         throw new HttpError(400, "Invalid improvement reference");
-      if (
-        body.departmentId &&
-        !(await tx.organizationalFunction.findUnique({
-          where: { id: body.departmentId },
-        }))
-      )
-        throw new HttpError(400, "Invalid department");
+      if (body.departmentId !== (before?.departmentId ?? null))
+        throw new HttpError(
+          400,
+          "Legacy operating-team references are read-only",
+        );
+      const financialDepartmentId = financialDepartmentForWrite(
+        body.financialDepartmentId,
+        await loadFinancialDepartment(tx),
+      );
       const id = before?.id ?? randomUUID();
       const expenditureId = body.additionalExpense
         ? `budget:${id}`
@@ -337,6 +346,7 @@ export async function saveBudgetLine(actorId: string | null, input: unknown) {
           : [];
       const data = {
         ...values,
+        financialDepartmentId,
         requested: requestedAmount(
           body.worksheet,
           body.details,

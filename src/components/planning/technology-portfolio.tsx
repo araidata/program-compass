@@ -286,9 +286,9 @@ export function TechnologyPortfolio({
                     {owner ? ` · Owner: ${owner}` : ""}
                   </p>
                   <p className="mt-1 text-meta text-muted-foreground">
-                    Owns: {department("owningDepartmentId")}
+                    Owning team: {department("owningDepartmentId")}
                     <br />
-                    Pays: {department("payingDepartmentId")}
+                    Funding team: {department("payingDepartmentId")}
                   </p>
                   {r.values.description ? (
                     <p className="mt-1 line-clamp-1 text-meta text-subtle-foreground">

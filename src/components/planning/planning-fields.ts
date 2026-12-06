@@ -151,14 +151,14 @@ export function planningFields(
       owner,
       {
         key: "owningDepartmentId",
-        label: "Owning department",
+        label: "Owning team",
         type: "select",
         options: data.options.functions,
-        help: "Uses the departments / teams configured in Workforce.",
+        help: "Operating team configured in Workforce; financial department ownership is separate.",
       },
       {
         key: "payingDepartmentId",
-        label: "Paying department",
+        label: "Funding team",
         type: "select",
         options: data.options.functions,
       },

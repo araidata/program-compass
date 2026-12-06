@@ -1,4 +1,5 @@
 "use client";
+import { financialDepartmentLabel } from "@/lib/domain/financial-department";
 // Register columns, presets, table/cell rendering and menus extracted from FinSec Ops 969497d.
 import {
   ArrowDown,
@@ -373,7 +374,7 @@ export function MaintenanceRenewalsWorkspace({
     coOpFilter = searchParams.get("coop") ?? "all",
     windowFilter = searchParams.get("window") ?? "all",
     fy = searchParams.get("fy") ?? "all",
-    departmentFilter = searchParams.get("department") ?? "all";
+    departmentFilter = raw.financialDepartment?.id ?? "all";
   const data = {
     ...raw,
     optionSets: { registerStatuses: renewalRegisterStatuses },
@@ -394,7 +395,10 @@ export function MaintenanceRenewalsWorkspace({
       ? { id: c.reseller, name: c.reseller, active: true }
       : null,
     departmentRef:
-      (workforce.teams ?? []).find((t) => t.id === c.departmentId) ?? null,
+      c.financialDepartmentId &&
+      raw.financialDepartment?.id === c.financialDepartmentId
+        ? raw.financialDepartment
+        : null,
     ownerTeamMember: (() => {
       const p = workforce.positions.find((p) => p.id === c.ownerId);
       return p ? { fullName: p.title } : null;
@@ -428,7 +432,9 @@ export function MaintenanceRenewalsWorkspace({
     .filter(
       (c) =>
         (fy === "all" || c.periodStart === fy) &&
-        (departmentFilter === "all" || c.departmentId === departmentFilter) &&
+        (departmentFilter === "all" ||
+          !c.financialDepartmentId ||
+          c.financialDepartmentId === departmentFilter) &&
         (statusFilter === "all" || c.renewalStatus === statusFilter) &&
         (ownerFilter === "all" || c.ownerId === ownerFilter) &&
         (vendorFilter === "all" || c.vendor === vendorFilter) &&
@@ -706,7 +712,9 @@ export function MaintenanceRenewalsWorkspace({
                     setCoOpFilter={(value) => {
                       navigateWithQuery({ coop: value });
                     }}
-                    departments={workforce.teams ?? []}
+                    departments={
+                      raw.financialDepartment ? [raw.financialDepartment] : []
+                    }
                     departmentFilter={departmentFilter}
                     setDepartmentFilter={(v) =>
                       navigateWithQuery({ department: v })
@@ -1013,7 +1021,7 @@ function RenewalRow({
     vendor: renewal.vendor,
     product: productLabel(renewal),
     owner: renewal.ownerTeamMember?.fullName ?? "Unassigned",
-    department: renewal.departmentRef?.name ?? "Unassigned",
+    department: renewal.departmentRef?.name ?? "Not recorded",
     reseller: renewal.sellerCompany?.name ?? "Direct",
     coOpAgreement: coop.agreement || "None",
     coOpContractNumber: coop.contractNumber || "—",
@@ -1112,7 +1120,7 @@ function Cell({
       <div className="font-medium text-foreground">{productLabel(renewal)}</div>
     );
   if (column === "department")
-    return <span>{renewal.departmentRef?.name ?? "Unassigned"}</span>;
+    return <span>{renewal.departmentRef?.name ?? "Not recorded"}</span>;
   if (column === "reseller")
     return <span>{renewal.sellerCompany?.name ?? "Direct"}</span>;
   if (column === "coOpAgreement")
@@ -1271,6 +1279,7 @@ function FilterMenu(props: {
     <div className="absolute right-0 top-11 z-50 grid w-80 gap-3 rounded-lg border bg-popover p-4 shadow-float">
       <p className="text-sm font-semibold">Additional filters</p>
       <Select
+        allowAll={false}
         label="Department"
         value={props.departmentFilter}
         onChange={props.setDepartmentFilter}
@@ -1411,11 +1420,13 @@ function ColumnMenu({
 }
 
 function Select({
+  allowAll = true,
   label,
   value,
   onChange,
   options,
 }: {
+  allowAll?: boolean;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -1429,7 +1440,11 @@ function Select({
         onChange={(event) => onChange(event.target.value)}
         className="h-9 w-full min-w-0 rounded-md border bg-secondary/35 px-2 text-sm text-foreground"
       >
-        <option value="all">All</option>
+        {allowAll ? (
+          <option value="all">All</option>
+        ) : !options.length ? (
+          <option value="all">Not recorded</option>
+        ) : null}
         {options.map(([id, name]) => (
           <option key={id} value={id}>
             {name}
@@ -1440,6 +1455,7 @@ function Select({
   );
 }
 function FormSelect({
+  allowEmpty = true,
   label,
   name,
   options,
@@ -1449,6 +1465,7 @@ function FormSelect({
   required,
   error,
 }: {
+  allowEmpty?: boolean;
   label: string;
   name: string;
   options: [string, string][];
@@ -1472,7 +1489,7 @@ function FormSelect({
         aria-invalid={Boolean(error)}
         className="h-10 w-full min-w-0 rounded-md border bg-secondary/35 px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
       >
-        <option value="">Select</option>
+        {allowEmpty && <option value="">Select</option>}
         {options.map(([id, name]) => (
           <option key={`${name}-${id}`} value={id}>
             {name}
@@ -1786,7 +1803,23 @@ function SelectedWorkspace({
                 "Technology",
                 tech ? String(tech.values.title) : "Standalone obligation",
               ],
-              ["Department", renewal.departmentRef?.name ?? "Unassigned"],
+              [
+                "Department",
+                financialDepartmentLabel(
+                  original.financialDepartmentId,
+                  data.financialDepartment,
+                ),
+              ],
+              ...(original.departmentId
+                ? [
+                    [
+                      "Historical operating team",
+                      (workforce.teams ?? []).find(
+                        (t) => t.id === original.departmentId,
+                      )?.name ?? original.departmentId,
+                    ],
+                  ]
+                : []),
               [
                 "Fiscal year",
                 `${renewal.periodLabel} (${renewal.periodStart}–${renewal.periodEnd})`,
@@ -1996,7 +2029,7 @@ function RenewalForm({
     const entries = Object.fromEntries(form.entries()),
       nullable = new Set([
         "ownerId",
-        "departmentId",
+        "financialDepartmentId",
         "noticeDate",
         "currentAnnualCost",
         "estimatedCost",
@@ -2027,7 +2060,7 @@ function RenewalForm({
             coverage,
             currency: existing?.currency ?? entries.currency,
           },
-          values,
+          values: { ...values, departmentId: renewal?.departmentId ?? null },
         }),
       });
       const result = await response.json();
@@ -2131,10 +2164,17 @@ function RenewalForm({
           defaultValue={value("reseller")}
         />
         <FormSelect
+          allowEmpty={false}
           label="Department"
-          name="departmentId"
-          defaultValue={value("departmentId")}
-          options={(workforce.teams ?? []).map((t) => [t.id, t.name])}
+          name="financialDepartmentId"
+          defaultValue={
+            initial?.financialDepartmentId ?? data.financialDepartment?.id ?? ""
+          }
+          options={
+            data.financialDepartment
+              ? [[data.financialDepartment.id, data.financialDepartment.name]]
+              : []
+          }
         />
         <FormSelect
           label="Owner"

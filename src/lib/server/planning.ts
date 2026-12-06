@@ -304,7 +304,7 @@ export async function savePlanningInTransaction(
           where: { id: String(values[key]) },
         }))
       )
-        throw new HttpError(400, "Department not found");
+        throw new HttpError(400, "Operating team not found");
     }
   }
   if (

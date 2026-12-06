@@ -137,6 +137,7 @@ model OrganizationalFunction {
 }
 
 model ApplicationSettings {
+  financialDepartment Json @default("{\"id\":\"it-security\",\"name\":\"IT Security\"}")
   workforceConfiguration Json?
   id                     String   @id @default("application")
   // Explicit safe setting; never store secrets in application settings.
@@ -915,6 +916,8 @@ model RenewalCycle {
   reseller                    String                  @default("")
   ownerId                     String?
   owner                       Position?               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  financialDepartmentId       String @default("it-security")
+  // Legacy operating-team reference, retained for historical evidence; never a financial department.
   departmentId                String?
   department                  OrganizationalFunction? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   periodStart                 DateTime                @db.Date
@@ -1009,6 +1012,8 @@ model AnnualBudgetLine {
   title String
   description String @default("")
   vendor String @default("")
+  financialDepartmentId String @default("it-security")
+  // Legacy operating-team reference, retained for historical evidence; never a financial department.
   departmentId String?
   department OrganizationalFunction? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   technologyId String?

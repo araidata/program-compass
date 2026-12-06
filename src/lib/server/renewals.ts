@@ -1,3 +1,7 @@
+import {
+  loadFinancialDepartment,
+  financialDepartmentForWrite,
+} from "./financial-department";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
@@ -62,6 +66,7 @@ export async function loadRenewals(
     revision: updatedAt,
   })) as RenewalCycle[];
   return {
+    financialDepartment: await loadFinancialDepartment(tx),
     products: products.map((p) => ({
       id: p.id,
       cycleId: p.cycleId,
@@ -164,7 +169,6 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
         for (const [key, model] of [
           [body.obligation.technologyId, "technology"],
           [body.values.ownerId, "position"],
-          [body.values.departmentId, "organizationalFunction"],
         ] as const) {
           if (
             key &&
@@ -174,10 +178,7 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
               }
             ).findUnique({ where: { id: key } }))
           )
-            throw new HttpError(
-              400,
-              "Invalid technology, position or department",
-            );
+            throw new HttpError(400, "Invalid technology or position");
         }
         if (
           body.obligation.technologyId &&
@@ -203,12 +204,28 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
               "This technology has an aggregate recurring estimate; declare whole recurring coverage or a distinct additional expense",
             );
         }
+        if (
+          body.values.departmentId !==
+          (before?.departmentId ??
+            current.cycles.find((c) => c.id === body.priorCycleId)
+              ?.departmentId ??
+            null)
+        )
+          throw new HttpError(
+            400,
+            "Legacy operating-team references are read-only",
+          );
+        const financialDepartmentId = financialDepartmentForWrite(
+          body.values.financialDepartmentId,
+          await loadFinancialDepartment(tx),
+        );
         const id = before?.id ?? randomUUID();
         const candidate = {
           id,
           obligationId,
           priorCycleId: body.priorCycleId,
           ...body.values,
+          financialDepartmentId,
           revision: "",
           createdAt: before?.createdAt ?? new Date().toISOString(),
         };
@@ -254,6 +271,7 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
         );
         const data = {
           ...values,
+          financialDepartmentId,
           obligationId,
           priorCycleId: body.priorCycleId,
         } as Prisma.RenewalCycleUncheckedCreateInput;
