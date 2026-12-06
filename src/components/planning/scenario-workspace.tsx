@@ -1057,7 +1057,7 @@ function ScenarioEditor({
         <>
           <MaturityResults
             projection={schedule?.maturity}
-            title="Capability outcomes"
+            title="Scenario Maturity"
           />
           <InlineNotice>
             {schedule

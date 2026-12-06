@@ -1,3 +1,5 @@
+import { plannedMaturity } from "../../src/lib/domain/maturity-projection";
+import { executiveReport } from "../../src/lib/domain/executive-report";
 import { improvementTiming } from "../../src/lib/domain/improvement-plan";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -608,5 +610,44 @@ test("executive staffing justification exposes excluded demand separately from a
             "Excluded source improvements / known excluded effort / missing estimates" &&
           String(r[1]).includes("2400 hours"),
       ),
+  );
+});
+
+test("enterprise presentation and both report packs share planned maturity without a scenario or finance module", () => {
+  const data = fixture();
+  delete data.finance;
+  const cap = data.capabilities[0];
+  const row = data.planning!.rows.find((r) => r.kind === "initiative")!;
+  row.values.expectedMaturity = 5;
+  row.values.endDate = "2027-09-30";
+  row.values.investmentState = "proposed";
+  data.capabilities.push({ ...cap, id: "baseline", currentLevel: 3 });
+  const periods = Array.from({ length: 5 }, (_, n) => ({
+    year: 2027 + n,
+    end: `${2027 + n}-12-31`,
+  }));
+  data.plannedMaturity = plannedMaturity(
+    data.capabilities,
+    data.planning!.rows,
+    periods,
+  );
+  const before = JSON.stringify(data);
+  const opts = { ...options, scenarioId: null };
+  const model = buildPresentation(data, opts);
+  const report = executiveReport(data, { ...opts, horizon: 5 });
+  assert.equal(model.maturityLabel, "Planned Maturity");
+  assert.equal(model.trajectory[0].projected, 4);
+  assert.equal(report.projection, data.plannedMaturity);
+  assert.equal(
+    report.projection!.capabilities.find((c) => c.id === cap.id)!.years[0]
+      .projected,
+    5,
+  );
+  assert.equal(buildReport(data, opts).maturity, data.plannedMaturity);
+  assert.equal(JSON.stringify(data), before);
+  delete data.plannedMaturity;
+  assert.equal(
+    executiveReport(data, { ...opts, horizon: 5 }).projection,
+    undefined,
   );
 });

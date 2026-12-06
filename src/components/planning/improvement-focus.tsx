@@ -7,6 +7,7 @@ import {
   levelName,
   maturityTicks,
 } from "@/lib/domain/maturity";
+import type { MaturityProjection } from "@/lib/domain/maturity-projection";
 import type { PlanningData, PlanningRow } from "@/lib/domain/planning";
 import { cn } from "@/lib/utils";
 
@@ -15,12 +16,14 @@ const LEVELS = maturityTicks.filter((level) => level > 0);
 /** Existing expanded Roadmap detail, with absolute maturity judgment. */
 export function ImprovementFocus({
   row,
+  projection,
   data,
   canEdit,
   link,
   onEdit,
 }: {
   row: PlanningRow;
+  projection: MaturityProjection;
   data: PlanningData;
   canEdit: boolean;
   link: (href: string) => string;
@@ -101,7 +104,7 @@ export function ImprovementFocus({
         aria-label="Maturity impact"
         className="flex flex-col p-6 lg:col-span-8"
       >
-        <Eyebrow>Maturity impact</Eyebrow>
+        <Eyebrow>Planned Maturity</Eyebrow>
         <p className="mt-2 text-meta text-muted-foreground">
           Conditional expected outcome, subject to completion and maturity
           prerequisites. Select a calculated scenario for feasible recognition
@@ -122,9 +125,8 @@ export function ImprovementFocus({
                   ? (capability?.target ?? null)
                   : null;
               const projected =
-                current == null || expected == null
-                  ? null
-                  : Math.max(current, expected);
+                projection.capabilities.find((c) => c.id === id)?.years.at(-1)
+                  ?.projected ?? null;
               return (
                 <li
                   key={String(id)}

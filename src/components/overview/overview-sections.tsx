@@ -420,13 +420,13 @@ export function TrajectoryOutlook({ model }: { model: ReportPresentation }) {
     return (
       <EmptyState
         title="Projection not available"
-        description={`Observed average is ${current.toFixed(1)}. A funded scenario with improvement-to-capability mappings is needed to project year-end maturity.`}
+        description={`Observed average is ${current.toFixed(1)}. Planned maturity information is unavailable.`}
       />
     );
   return (
     <div>
       <TrendLine
-        title={`Observed average maturity ${current.toFixed(1)} and scenario year-end projections for ${model.cohortCount} assessed capabilities`}
+        title={`Observed average maturity ${current.toFixed(1)} and ${model.maturityLabel} for ${model.cohortCount} assessed capabilities`}
         points={[
           { label: "Now", value: current },
           ...model.trajectory.map((t) => ({
@@ -437,7 +437,7 @@ export function TrajectoryOutlook({ model }: { model: ReportPresentation }) {
         ]}
       />
       <p className="mt-1 text-meta text-muted-foreground">
-        Solid point observed; dashed points are scenario projections across{" "}
+        Solid point observed; dashed points show {model.maturityLabel} across{" "}
         {model.cohortCount} assessed capabilities. Projections never change
         observations.
       </p>

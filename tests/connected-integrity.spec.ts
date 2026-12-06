@@ -216,7 +216,7 @@ test("Level 6 flows through assessment, shared improvements, scenario targets, p
       page.getByText(/Expected Maturity Upon Completion: 6/),
     ).toBeVisible();
     await expect(
-      page.getByText(/^Projected gap change by/).locator(".."),
+      page.getByText(/^Planned Maturity gap change by/).locator(".."),
     ).toContainText(/\+1\s*of 1 levels/);
     await expect(
       page.getByText(/Expected maturity is an absolute level/),

@@ -75,9 +75,10 @@ export function investmentYears(
 /** Presentation only: source domain arithmetic and snapshot boundaries remain authoritative. */
 export function buildPresentation(
   data: SnapshotDataset,
-  options: ReportOptions,
+  options: ReportOptions & { enterpriseMaturity?: boolean },
 ) {
   const report = buildReport(data, options);
+  if (options.enterpriseMaturity) report.maturity = data.plannedMaturity;
   const capabilities = data.capabilities.filter(
     (c) => !options.scope || c.pillarKeys.includes(options.scope),
   );
@@ -142,20 +143,38 @@ export function buildPresentation(
     (c) => c.applicable && c.currentLevel !== null,
   );
   const cohortIds = new Set(cohort.map((c) => c.id));
-  const trajectory = scopedAnnual.map((a) => {
-    const observations = a.gaps.filter((g) => cohortIds.has(g.id));
-    const projected = observations
-      .map((g) => g.projected)
-      .filter((v): v is number => v !== null);
-    return {
-      year: a.year,
-      projected:
-        projected.length === cohort.length && projected.length
-          ? projected.reduce((sum, value) => sum + value, 0) / projected.length
-          : null,
-      count: projected.length,
-    };
-  });
+  const trajectory =
+    report.maturity?.program.map((a, index) => {
+      const projected = report
+        .maturity!.capabilities.filter((c) => cohortIds.has(c.id))
+        .map((c) => c.years[index].projected)
+        .filter((v): v is number => v !== null);
+      return {
+        year: a.year,
+        projected:
+          projected.length === cohort.length && projected.length
+            ? projected.reduce((sum, value) => sum + value, 0) /
+              projected.length
+            : null,
+        count: projected.length,
+      };
+    }) ??
+    (options.enterpriseMaturity
+      ? []
+      : scopedAnnual.map((a) => {
+          const projected = a.gaps
+            .filter((g) => cohortIds.has(g.id))
+            .map((g) => g.projected)
+            .filter((v): v is number => v !== null);
+          return {
+            year: a.year,
+            projected:
+              projected.length === cohort.length && projected.length
+                ? projected.reduce((sum, v) => sum + v, 0) / projected.length
+                : null,
+            count: projected.length,
+          };
+        }));
   const total =
     hasCosts && annual.length
       ? annual
@@ -185,6 +204,10 @@ export function buildPresentation(
       : null;
   return {
     report,
+    maturityLabel:
+      options.scenarioId && !options.enterpriseMaturity
+        ? "Scenario Maturity"
+        : "Planned Maturity",
     excludedImprovements: finance
       ? (data.planning?.rows ?? [])
           .filter(

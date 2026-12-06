@@ -122,7 +122,7 @@ export function GapCoverage({
       ? "Every assessed capability is at or above target."
       : totals.potentialLevels === 0
         ? `${totals.openLevels} maturity levels remain open across ${open.length} capabilities, with no eligible absolute maturity advancement by this date.`
-        : `The approved plan closes ${totals.approvedLevels} of ${totals.openLevels} open maturity levels by ${totals.horizonYear}; approving all proposed work would close ${totals.potentialLevels}.`;
+        : `Planned Maturity closes ${totals.approvedLevels} of ${totals.openLevels} open maturity levels by ${totals.horizonYear}.`;
 
   return (
     <section aria-labelledby="gap-coverage" className="min-w-0 space-y-3">

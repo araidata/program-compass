@@ -10,7 +10,7 @@ export function MaturityResults({
   projection,
   capabilityId,
   summaryOnly = false,
-  title = "Projected Maturity",
+  title = "Scenario Maturity",
 }: {
   projection?: MaturityProjection | null;
   capabilityId?: string;
@@ -58,7 +58,7 @@ export function MaturityResults({
       )}
       {!summaryOnly && (
         <>
-          <DataTable caption="Projected Maturity by planning year">
+          <DataTable caption={`${title} by planning year`}>
             <thead>
               <tr>
                 <Th>Capability</Th>

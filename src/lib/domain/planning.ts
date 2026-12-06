@@ -1,5 +1,5 @@
 import { MAX_LEVEL } from "./maturity";
-import { maturityProjection } from "./maturity-projection";
+import { plannedMaturity } from "./maturity-projection";
 import { defaultMethodValues, type MethodValues } from "./methods";
 import {
   productOptionsInput,
@@ -319,9 +319,9 @@ export function projectedLevel(
   rows: PlanningRow[],
   capabilityId: string,
   asOf: string,
-  methods: MethodValues = defaultMethodValues,
+  _methods: MethodValues = defaultMethodValues,
 ) {
-  return maturityProjection(
+  return plannedMaturity(
     [
       {
         id: capabilityId,
@@ -333,19 +333,6 @@ export function projectedLevel(
       },
     ],
     rows,
-    rows
-      .filter((r) => r.kind === "initiative")
-      .map((r) => ({
-        id: r.id,
-        end: typeof r.values.endDate === "string" ? r.values.endDate : null,
-        feasible:
-          (!methods.projectionRequiresApproval ||
-            r.values.investmentState === "approved") &&
-          ["proposed", "planned", "in-progress", "completed"].includes(
-            String(r.values.status),
-          ),
-        constraints: [],
-      })),
     [{ year: Number(asOf.slice(0, 4)), end: asOf }],
   ).capabilities[0].years[0].projected;
 }

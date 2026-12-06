@@ -153,6 +153,7 @@ async function OverviewContent({
         pack: "executive",
         year: data.methods.values.planStartYear,
         scenarioId: scenario?.id ?? null,
+        enterpriseMaturity: true,
       })
     : null;
 

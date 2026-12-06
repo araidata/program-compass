@@ -2,6 +2,36 @@ import type { PlanningRow } from "./planning";
 import type { ScheduledImprovement } from "./resource-schedule";
 import { MAX_LEVEL } from "./maturity";
 import { mean, type CapabilityView } from "./capabilities";
+import { quarterPeriod, type Forecast } from "./improvements";
+
+/** Enterprise dates are commitments first, otherwise the existing capacity forecast.
+ * Funding selection and investment approval do not gate the strategic plan. */
+export function plannedMaturity(
+  capabilities: Parameters<typeof maturityProjection>[0],
+  rows: PlanningRow[],
+  periods: { year: number; end: string }[],
+  forecasts: Record<string, Forecast> = {},
+  fiscalStartMonth = 1,
+) {
+  return maturityProjection(
+    capabilities,
+    rows,
+    rows
+      .filter((r) => r.kind === "initiative")
+      .map((r) => {
+        const forecast = forecasts[r.id];
+        const end =
+          typeof r.values.endDate === "string"
+            ? r.values.endDate
+            : forecast?.endQ != null
+              ? quarterPeriod(forecast.endQ, fiscalStartMonth).end
+              : null;
+        return { id: r.id, end, feasible: end !== null, constraints: [] };
+      }),
+    periods,
+    "planned",
+  );
+}
 
 export type MaturityOutcome = {
   improvementId: string;
@@ -46,6 +76,7 @@ export function maturityProjection(
     "id" | "end" | "feasible" | "constraints"
   >[],
   periods: { year: number; end: string }[],
+  basis: "planned" | "scenario" = "scenario",
 ) {
   const improvements = rows
       .filter((r) => r.kind === "initiative")
@@ -95,7 +126,7 @@ export function maturityProjection(
       issues.push(
         completed
           ? `${row.values.title}: actual completion date is missing`
-          : `${row.values.title}: no feasible completion in this scenario`,
+          : `${row.values.title}: ${basis === "planned" ? "no planned completion date" : "no feasible completion in this scenario"}`,
       );
       constraints.push(
         ...(timing?.constraints.map((c) => c.type) ?? ["selection"]),

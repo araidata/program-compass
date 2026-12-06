@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { maturityProjection } from "../../src/lib/domain/maturity-projection";
+import {
+  maturityProjection,
+  plannedMaturity,
+} from "../../src/lib/domain/maturity-projection";
 import type { PlanningRow } from "../../src/lib/domain/planning";
 const cap = {
   id: "c",
@@ -202,4 +205,51 @@ test("hundreds of mapped improvements with transitive prerequisites remain deter
       periods,
     ),
   );
+});
+
+test("enterprise planned maturity prefers committed completion without funding or approval and includes unmapped assessed capabilities", () => {
+  const rows = [row("a", 5, "2027-09-30", { investmentState: "proposed" })];
+  const before = JSON.stringify(rows);
+  const caps = [cap, { ...cap, id: "baseline", currentLevel: 3 }];
+  const forecasts = {
+    a: {
+      state: "scheduled" as const,
+      startQ: 2028 * 4,
+      endQ: 2028 * 4,
+      desiredEndQ: null,
+      varianceQuarters: null,
+      reasons: [],
+    },
+  };
+  let p = plannedMaturity(caps, rows, periods, forecasts);
+  assert.equal(p.capabilities[0].years[0].projected, 5);
+  assert.equal(p.capabilities[0].outcomes[0].date, "2027-09-30");
+  assert.equal(p.program[0].projected, 4);
+  assert.equal(p.program[0].assessed, 2);
+  assert.equal(p.assessedCurrent, 2.5);
+  assert.equal(JSON.stringify(rows), before);
+  assert.equal(
+    maturityProjection(caps, rows, [], periods).capabilities[0].years[0]
+      .projected,
+    2,
+  );
+  assert.equal(
+    maturityProjection(
+      caps,
+      rows,
+      [{ id: "a", end: "2028-03-31", feasible: true, constraints: [] }],
+      periods,
+    ).capabilities[0].years[0].projected,
+    2,
+  );
+  rows[0].values.endDate = null;
+  p = plannedMaturity(caps, rows, periods, forecasts);
+  assert.equal(p.capabilities[0].years[0].projected, 2);
+  assert.equal(p.capabilities[0].years[1].projected, 5);
+  rows[0].values.endDate = "2027-09-30";
+  rows[0].values.maturityPrerequisiteIds = ["prereq"];
+  rows.push(row("prereq", null, "2029-01-01"));
+  p = plannedMaturity(caps, rows, periods, forecasts);
+  assert.equal(p.capabilities[0].years[0].projected, 2);
+  assert.equal(p.capabilities[0].years[2].projected, 5);
 });

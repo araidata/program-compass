@@ -106,9 +106,7 @@ export function ExecutiveAnalysis({
       ? null
       : rawScenario
         ? (scenarios.find((s) => s.id === rawScenario)?.id ?? null)
-        : (scenarios.find((s) => s.values.active && s.values.isDefault)?.id ??
-          scenarios.find((s) => s.values.active)?.id ??
-          null);
+        : null;
   const scenarioId =
     selectedScenarioId === null ? null : String(selectedScenarioId);
   const preset = (
@@ -493,7 +491,7 @@ export function ExecutiveAnalysis({
             User-authored executive narrative: {narrative}
           </p>
         )}
-        {(!projection || !result.schedule) && (
+        {!projection && (
           <p className="text-dense text-caution">
             Calculated maturity and resource evidence is unavailable in this
             context. Select a scenario with captured schedules. Older historical
@@ -504,7 +502,7 @@ export function ExecutiveAnalysis({
       {((!reporting && ["summary", "maturity"].includes(view)) ||
         (reporting && ["summary", "three", "five"].includes(preset))) && (
         <Section
-          title="Assessed maturity and future scenario outlook"
+          title={model.maturityLabel}
           description={`Overall target: ${model.summary.averageTarget?.toFixed(2) ?? "Unknown"}. Unknown baselines are excluded from the unweighted mean. Baseline-only values remain included; mapping limitations remain visible in the matrix.`}
           surface
           bodyClassName="p-4"
@@ -514,10 +512,9 @@ export function ExecutiveAnalysis({
             points={points}
           />
           <p className="text-meta text-muted-foreground">
-            Solid point: current assessment. Dashed: future scenario projection.
-            No historical assessment values are fabricated. Projection
-            information insufficient for {result.insufficient} capabilities in
-            this scope.
+            Solid point: current assessment. Dashed: {model.maturityLabel}. No
+            historical assessment values are fabricated. Projection information
+            insufficient for {result.insufficient} capabilities in this scope.
           </p>
         </Section>
       )}

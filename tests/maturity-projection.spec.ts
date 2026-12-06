@@ -283,7 +283,7 @@ test("absolute maturity saves, waits for outcome prerequisites, compares funding
     await page.goto(`/roadmap/plan?scenario=${scenarioIds[0]}&view=outcomes`);
     const table = () =>
       page.getByRole("table", {
-        name: "Projected Maturity by planning year",
+        name: "Scenario Maturity by planning year",
         exact: true,
       });
     const row = () =>

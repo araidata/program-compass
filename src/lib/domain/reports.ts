@@ -48,6 +48,12 @@ export function buildReport(
     showCompensation?: boolean;
   },
 ) {
+  const maturity = options.scenarioId
+    ? data.scenarioSchedules?.[options.scenarioId]?.maturity
+    : data.plannedMaturity;
+  const maturityLabel = options.scenarioId
+    ? "Scenario Maturity"
+    : "Planned Maturity";
   const caps = data.capabilities.filter(
     (c) => !options.scope || c.pillarKeys.includes(options.scope),
   );
@@ -169,6 +175,7 @@ export function buildReport(
       "Owner / function",
       "Assessment date",
       "Planning rationale",
+      ...(maturity?.program.map((p) => `${maturityLabel} ${p.year}`) ?? []),
     ],
     caps.map((c) => [
       link(c.name, `/capabilities?topic=${c.id}`),
@@ -176,6 +183,11 @@ export function buildReport(
       c.ownerPositionTitle ?? c.accountableFunctionName ?? "Unassigned",
       c.assessedAt,
       c.rationale,
+      ...(maturity?.capabilities
+        .find((p) => p.id === c.id)
+        ?.years.map((y) => y.projected) ??
+        maturity?.program.map(() => null) ??
+        []),
     ]),
   );
   if (options.pack === "management")
@@ -767,6 +779,7 @@ export function buildReport(
     ],
   );
   return {
+    maturity,
     sections,
     summary,
     financial,

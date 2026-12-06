@@ -58,7 +58,7 @@ export function executiveReport(
   const schedule = options.scenarioId
     ? data.scenarioSchedules?.[options.scenarioId]
     : undefined;
-  const projection = schedule?.maturity;
+  const projection = model.report.maturity;
   const capIds = new Set(
     data.capabilities
       .filter((c) => !options.scope || c.pillarKeys.includes(options.scope))
@@ -235,8 +235,8 @@ export function executiveReport(
   );
   add(
     "forecast",
-    "Capability maturity forecast",
-    "Absolute Phase 7B results. Unknown baselines are excluded from program means; known baseline-only values remain included and are not a confident prediction of no advancement. Information limitations can overlap target status. Targets are current capability targets, not annual scenario target overrides.",
+    model.maturityLabel,
+    "Absolute expected maturity outcomes. Unknown baselines are excluded from program means; known baseline-only values remain included and are not a confident prediction of no advancement. Information limitations can overlap target status. Targets are current capability targets, not annual scenario target overrides.",
     [
       "Capability / owner",
       "Assessed",

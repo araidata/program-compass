@@ -109,12 +109,7 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
   const scenarios =
     data.finance?.rows.filter((r) => r.kind === "scenario") ?? [];
   const scenarioId =
-    params.get("scenario") === "none"
-      ? null
-      : (params.get("scenario") ??
-        scenarios.find((r) => r.values.active && r.values.isDefault)?.id ??
-        scenarios.find((r) => r.values.active)?.id ??
-        null);
+    params.get("scenario") === "none" ? null : (params.get("scenario") ?? null);
   const report = buildReport(data, {
     showCompensation,
     scope: scope?.id ?? null,
@@ -221,7 +216,7 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
               value={scenarioId ?? "none"}
               onChange={(e) => setFilters({ scenario: e.target.value })}
             >
-              <option value="none">No selected scenario</option>
+              <option value="none">Enterprise plan</option>
               {scenarios.map((s) => (
                 <option key={s.id} value={s.id}>
                   {String(s.values.title)}
@@ -325,12 +320,6 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
               the same cycle when one is selected. Missing historical modules
               are disclosed.
             </p>
-            {!scenarioId && (
-              <p className="mt-2">
-                No scenario selected. Configure a funding scenario to include
-                reconciled financial constraints and projected deficiencies.
-              </p>
-            )}
             {Object.entries(report.completeModules)
               .filter(([, present]) => !present)
               .map(([name]) => (

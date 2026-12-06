@@ -4,6 +4,10 @@ import type { PlanningData } from "@/lib/domain/planning";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import type { FinanceData } from "@/lib/domain/finance";
 import type { WorkforceData } from "@/lib/domain/workforce";
+import { plannedMaturity } from "@/lib/domain/maturity-projection";
+import { buildImprovementPlan } from "@/lib/domain/improvement-plan";
+import { fiscalYearPeriod } from "@/lib/domain/improvements";
+import { useMethods } from "@/components/planning/method-provider";
 import { scenarioSchedule } from "@/lib/domain/scenario-schedule";
 import { useHistorical } from "@/components/planning/historical-provider";
 import { MaturityResults } from "@/components/planning/maturity-results";
@@ -16,6 +20,7 @@ export function CapabilityMaturityProjection({
   planning: PlanningData | null;
 }) {
   const historical = useHistorical();
+  const methods = useMethods();
   const [source, setSource] = useState<{
       finance: FinanceData;
       workforce: WorkforceData;
@@ -45,13 +50,34 @@ export function CapabilityMaturityProjection({
   const finance = historical ? historical.dataset?.finance : source?.finance,
     workforce = historical ? historical.dataset?.workforce : source?.workforce;
   const scenarios = finance?.rows.filter((r) => r.kind === "scenario") ?? [];
-  const selected =
-    scenarios.find((r) => r.id === scenarioId) ??
-    scenarios.find((r) => r.values.isDefault) ??
-    scenarios[0];
+  const selected = scenarios.find((r) => r.id === scenarioId);
   let projection = null;
   let projectionError = "";
   try {
+    if (!scenarioId && planning) {
+      if (historical) projection = historical.dataset?.plannedMaturity ?? null;
+      else {
+        const plan = buildImprovementPlan(
+          planning,
+          workforce ?? null,
+          methods,
+          new Date().toISOString().slice(0, 10),
+        );
+        projection = plannedMaturity(
+          [item],
+          planning.rows,
+          Array.from({ length: 5 }, (_, n) => {
+            const year = methods.values.planStartYear + n;
+            return {
+              year,
+              end: fiscalYearPeriod(year, methods.values.fiscalStartMonth).end,
+            };
+          }),
+          plan.forecasts,
+          methods.values.fiscalStartMonth,
+        );
+      }
+    }
     if (selected && finance && workforce && planning)
       projection = historical
         ? (historical.dataset?.scenarioSchedules?.[selected.id]?.maturity ??
@@ -67,16 +93,17 @@ export function CapabilityMaturityProjection({
       {(error || projectionError) && (
         <InlineNotice tone="caution">{error || projectionError}</InlineNotice>
       )}
-      {selected ? (
+      {planning ? (
         <>
           <label className="block text-meta">
             Maturity planning scenario
             <select
               aria-label="Maturity planning scenario"
               className="form-input mt-1"
-              value={selected.id}
+              value={scenarioId}
               onChange={(e) => setScenarioId(e.target.value)}
             >
+              <option value="">Enterprise plan</option>
               {scenarios.map((s) => (
                 <option key={s.id} value={s.id}>
                   {String(s.values.title)}
@@ -84,12 +111,16 @@ export function CapabilityMaturityProjection({
               ))}
             </select>
           </label>
-          <MaturityResults projection={projection} capabilityId={item.id} />
+          <MaturityResults
+            projection={projection}
+            capabilityId={item.id}
+            title={scenarioId ? "Scenario Maturity" : "Planned Maturity"}
+          />
         </>
       ) : (
         <InlineNotice>
           {finance
-            ? "Create a Planning & Funding scenario to evaluate maturity advancement against feasible schedules."
+            ? "Maturity planning inputs unavailable."
             : "Loading maturity planning inputs…"}
         </InlineNotice>
       )}

@@ -1,4 +1,5 @@
 "use client";
+import { plannedMaturity } from "@/lib/domain/maturity-projection";
 import { buildImprovementPlan } from "@/lib/domain/improvement-plan";
 import type { FinanceData } from "@/lib/domain/finance";
 import type { CapabilityView } from "@/lib/domain/capabilities";
@@ -6,6 +7,7 @@ import { scenarioSchedule } from "@/lib/domain/scenario-schedule";
 import { ScheduleResults } from "./schedule-results";
 import { InlineNotice } from "@/components/ui/states";
 import {
+  fiscalYearPeriod,
   improvementFromRow,
   improvementLabor,
 } from "@/lib/domain/improvements";
@@ -58,7 +60,6 @@ import { downloadCsv } from "@/lib/domain/csv";
 import { humanize, stateTone } from "@/lib/presentation/labels";
 import { cn } from "@/lib/utils";
 import {
-  projectedLevel,
   planningAccountability,
   type PlanningKind,
   type PlanningData,
@@ -275,37 +276,32 @@ export function PlanningWorkspace({
     kind === "initiative" && improvementPlan
       ? buildRoadmapItems(rows, improvementPlan, data, flagList)
       : [];
-  const horizonEnd = `${methods.values.planStartYear + 4}-12-31`;
-  // Display-only "if approved" view: the same projection with proposed work
-  // counted. Observed maturity and the configured projection are unchanged.
-  const potentialMethods = {
-    ...methods.values,
-    projectionRequiresApproval: false,
-    projectionStatuses: [
-      "proposed",
-      "planned",
-      "in-progress",
-    ] as unknown as typeof methods.values.projectionStatuses,
-  };
+  const horizonEnd = fiscalYearPeriod(
+    methods.values.planStartYear + 4,
+    methods.values.fiscalStartMonth,
+  ).end;
+  const enterpriseMaturity = plannedMaturity(
+    data.options.capabilities.map((c) => ({
+      id: c.id,
+      code: "",
+      name: c.label,
+      applicable: c.applicable,
+      currentLevel: c.current,
+      targetLevel: c.target,
+    })),
+    data.rows,
+    [{ year: methods.values.planStartYear + 4, end: horizonEnd }],
+    improvementPlan?.forecasts,
+    methods.values.fiscalStartMonth,
+  );
   const coverageRows = data.options.capabilities
     .filter((c) => scopedCapIds.has(c.id) && c.applicable)
-    .map((c) => ({
-      capability: c,
-      projected: projectedLevel(
-        c.current,
-        rows,
-        c.id,
-        horizonEnd,
-        methods.values,
-      ),
-      potential: projectedLevel(
-        c.current,
-        rows,
-        c.id,
-        horizonEnd,
-        potentialMethods,
-      ),
-    }));
+    .map((c) => {
+      const projected =
+        enterpriseMaturity.capabilities.find((p) => p.id === c.id)?.years[0]
+          .projected ?? null;
+      return { capability: c, projected, potential: projected };
+    });
   const coverage = {
     capabilities: coverageRows.length,
     horizonYear: methods.values.planStartYear + 4,
@@ -736,6 +732,7 @@ export function PlanningWorkspace({
           }
           renderDetails={(r) => (
             <ImprovementFocus
+              projection={enterpriseMaturity}
               row={r}
               data={data}
               canEdit={canEdit}
