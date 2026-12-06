@@ -49,9 +49,13 @@ import { useHistorical } from "./historical-provider";
 import { RecordEditor, type RecordDraft } from "./record-editor";
 import { financeFields, newFinanceDraft } from "./finance-fields";
 import { InvestmentChooser, type InvestmentMember } from "./investment-chooser";
-import { scenarioSchedule } from "@/lib/domain/scenario-schedule";
+import {
+  scenarioSchedule,
+  type ScenarioSchedule,
+} from "@/lib/domain/scenario-schedule";
 import { ScheduleResults } from "./schedule-results";
 import { SchedulingAssumptions } from "./scheduling-assumptions";
+import { MaturityResults } from "./maturity-results";
 type Props = {
   initial: FinanceData;
   planning: PlanningData;
@@ -597,6 +601,35 @@ function ScenarioEditor({
           report,
         )
     : null;
+  const comparisons = new Map<
+    string,
+    { report: Report | null; error: string; schedule: ScenarioSchedule | null }
+  >();
+  if (tab === "compare")
+    for (const id of compareIds) {
+      const row = data.rows.find((r) => r.id === id && r.kind === "scenario");
+      if (!row) continue;
+      const result =
+        id === selected.id ? { report, error: "" } : calculate(row);
+      comparisons.set(id, {
+        ...result,
+        schedule:
+          id === selected.id
+            ? schedule
+            : !result.report
+              ? null
+              : historical
+                ? (historical.dataset?.scenarioSchedules?.[id] ?? null)
+                : scenarioSchedule(
+                    data,
+                    planning,
+                    workforce,
+                    capabilities,
+                    row,
+                    result.report,
+                  ),
+      });
+    }
   const money = (v: string | null) =>
     v === null ? "Unknown" : formatMoney(v, scenario.currency);
   function changeMany(keys: string[], patch: Partial<InvestmentMember>) {
@@ -772,6 +805,7 @@ function ScenarioEditor({
       )}
       {tab === "summary" && report && (
         <>
+          <MaturityResults projection={schedule?.maturity} summaryOnly />
           <SchedulingAssumptions
             value={assumptions.scheduling}
             planning={planning}
@@ -1021,56 +1055,62 @@ function ScenarioEditor({
       )}
       {tab === "outcomes" && report && (
         <>
+          <MaturityResults
+            projection={schedule?.maturity}
+            title="Capability outcomes"
+          />
           <InlineNotice>
             {schedule
               ? "Resource-constrained projected contribution under stated scenario assumptions. Current assessed maturity and verified achievement remain unchanged."
               : "Historical planned contribution; this capture has no frozen resource-constrained schedule."}
           </InlineNotice>
-          <Section
-            title="Capability outcomes"
-            description="Targets are inherited; saved annual overrides remain effective. Existing strongest eligible uplift method, Level 0–6 (Pioneering)."
-          >
-            <DataTable>
-              <thead>
-                <tr>
-                  <Th>Capability</Th>
-                  <Th>Actual</Th>
-                  <Th>Target</Th>
-                  <Th>Three-year planned</Th>
-                  <Th>Five-year planned</Th>
-                  <Th>Remaining gap</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {(schedule?.annual[4].gaps ?? report.annual[4].gaps).map(
-                  (g) => (
-                    <Tr key={g.id}>
-                      <RowHeader>
-                        {g.code} · {g.name}
-                      </RowHeader>
-                      <Td>{g.actual ?? "Not assessed"}</Td>
-                      <Td>{g.target ?? "Unknown"}</Td>
-                      <Td>
-                        {(
-                          schedule?.annual[2].gaps ?? report.annual[2].gaps
-                        ).find((c) => c.id === g.id)?.projected ?? "Unknown"}
-                      </Td>
-                      <Td>
-                        {g.projected === 6
-                          ? "6 · Pioneering"
-                          : (g.projected ?? "Unknown")}
-                      </Td>
-                      <Td>
-                        {g.projected === null || g.target === null
-                          ? "Unknown"
-                          : Math.max(0, g.target - g.projected)}
-                      </Td>
-                    </Tr>
-                  ),
-                )}
-              </tbody>
-            </DataTable>
-          </Section>
+          {!schedule?.maturity && (
+            <Section
+              title="Capability outcomes"
+              description="Targets are inherited; saved annual overrides remain effective. Existing strongest eligible uplift method, Level 0–6 (Pioneering)."
+            >
+              <DataTable>
+                <thead>
+                  <tr>
+                    <Th>Capability</Th>
+                    <Th>Actual</Th>
+                    <Th>Target</Th>
+                    <Th>Three-year planned</Th>
+                    <Th>Five-year planned</Th>
+                    <Th>Remaining gap</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(schedule?.annual[4].gaps ?? report.annual[4].gaps).map(
+                    (g) => (
+                      <Tr key={g.id}>
+                        <RowHeader>
+                          {g.code} · {g.name}
+                        </RowHeader>
+                        <Td>{g.actual ?? "Not assessed"}</Td>
+                        <Td>{g.target ?? "Unknown"}</Td>
+                        <Td>
+                          {(
+                            schedule?.annual[2].gaps ?? report.annual[2].gaps
+                          ).find((c) => c.id === g.id)?.projected ?? "Unknown"}
+                        </Td>
+                        <Td>
+                          {g.projected === 6
+                            ? "6 · Pioneering"
+                            : (g.projected ?? "Unknown")}
+                        </Td>
+                        <Td>
+                          {g.projected === null || g.target === null
+                            ? "Unknown"
+                            : Math.max(0, g.target - g.projected)}
+                        </Td>
+                      </Tr>
+                    ),
+                  )}
+                </tbody>
+              </DataTable>
+            </Section>
+          )}
           <details className="pc-disclosure">
             <summary>Optional annual target overrides</summary>
             <div className="space-y-2 p-4">
@@ -1231,7 +1271,7 @@ function ScenarioEditor({
       {tab === "compare" && (
         <Section
           title="Compare investment strategies"
-          description="Known costs and planned outcomes; currencies and horizons remain explicit."
+          description="Known costs and projected maturity; fiscal start years, currencies and horizons remain explicit."
         >
           <MultiSelect
             label="Scenarios to compare"
@@ -1256,8 +1296,11 @@ function ScenarioEditor({
               {compareIds.map((id) => {
                 const row = data.rows.find((r) => r.id === id);
                 if (!row) return null;
-                const result =
-                  id === selected.id ? { report, error: "" } : calculate(row);
+                const result = comparisons.get(id) ?? {
+                  report: null,
+                  error: "Projection unavailable",
+                  schedule: null,
+                };
                 const r = result.report;
                 if (!r)
                   return (
@@ -1284,19 +1327,7 @@ function ScenarioEditor({
                     p.status === "proposed" &&
                     r.members.some((i) => i.positionId === p.id && i.included),
                 );
-                const comparedSchedule =
-                  id === selected.id
-                    ? schedule
-                    : historical
-                      ? historical.dataset?.scenarioSchedules?.[id]
-                      : scenarioSchedule(
-                          data,
-                          planning,
-                          workforce,
-                          capabilities,
-                          row,
-                          r,
-                        );
+                const comparedSchedule = result.schedule;
                 const gaps =
                   comparedSchedule?.annual[4].gaps ?? r.annual[4].gaps;
                 const work = r.planningRows.filter(
@@ -1371,6 +1402,23 @@ function ScenarioEditor({
                       ))}
                     </Td>
                     <Td>
+                      {comparedSchedule?.maturity && (
+                        <p className="mb-2 text-meta">
+                          Projected program maturity (1 / 3 / 5 years):{" "}
+                          {comparedSchedule.maturity.program
+                            .filter((_, n) => [0, 2, 4].includes(n))
+                            .map((p) => p.projected?.toFixed(2) ?? "Unknown")
+                            .join(" / ")}
+                          <br />
+                          {comparedSchedule.maturity.program[4].atTarget}{" "}
+                          at/above target ·{" "}
+                          {comparedSchedule.maturity.program[4].aboveTarget}{" "}
+                          exceed target ·{" "}
+                          {comparedSchedule.maturity.program[4].insufficient}{" "}
+                          with unavailable/outstanding information. Baselines
+                          included; unknown assessments excluded.
+                        </p>
+                      )}
                       {work.length} included /{" "}
                       {improvements.length - work.length} excluded improvements
                       <br />
@@ -1533,6 +1581,72 @@ function ScenarioEditor({
               })}
             </tbody>
           </DataTable>
+          <details className="pc-disclosure mt-4">
+            <summary>Capability maturity by scenario</summary>
+            <div className="p-3">
+              <DataTable caption="Projected capability maturity comparison">
+                <thead>
+                  <tr>
+                    <Th>Capability</Th>
+                    <Th>Assessed / target</Th>
+                    {compareIds.map((id) => (
+                      <Th key={id}>
+                        {String(
+                          data.rows.find((r) => r.id === id)?.values.title ??
+                            id,
+                        )}
+                      </Th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {capabilities
+                    .filter((c) => c.applicable)
+                    .map((c) => (
+                      <Tr key={c.id}>
+                        <RowHeader>
+                          {c.code} · {c.name}
+                        </RowHeader>
+                        <Td>
+                          {c.currentLevel ?? "Not assessed"} /{" "}
+                          {c.targetLevel ?? "Not set"}
+                        </Td>
+                        {compareIds.map((id) => {
+                          const p = comparisons
+                            .get(id)
+                            ?.schedule?.maturity?.capabilities.find(
+                              (p) => p.id === c.id,
+                            );
+                          return (
+                            <Td key={id}>
+                              {p ? (
+                                <>
+                                  {p.years[2].year}:{" "}
+                                  {p.years[2].projected ?? "Unknown"} ·{" "}
+                                  {p.years[4].year}:{" "}
+                                  {p.years[4].projected ?? "Unknown"}
+                                  <br />
+                                  Target date:{" "}
+                                  {p.targetDate ?? "Not established"}
+                                  <br />
+                                  {p.outcomes.length} mapped outcomes ·{" "}
+                                  {p.unmapped} unmapped improvements
+                                  {p.outcomes.some((o) => !o.date)
+                                    ? " · Outstanding constraints"
+                                    : ""}
+                                </>
+                              ) : (
+                                "Maturity mappings unavailable in this capture"
+                              )}
+                            </Td>
+                          );
+                        })}
+                      </Tr>
+                    ))}
+                </tbody>
+              </DataTable>
+            </div>
+          </details>
         </Section>
       )}
       {targetDraft && (

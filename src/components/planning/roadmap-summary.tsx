@@ -107,7 +107,7 @@ export function RoadmapSummary({
               : "costs not yet entered"}
           </Caption>
         </Tile>
-        <Tile label={`Projected uplift by ${coverage.horizonYear}`}>
+        <Tile label={`Projected gap change by ${coverage.horizonYear}`}>
           <Value className={cn(uplift > 0 && "text-positive")}>
             +{uplift}
             <span className="ml-1 text-dense font-medium text-muted-foreground">
@@ -119,7 +119,7 @@ export function RoadmapSummary({
               ? `+${potential} if all proposed work is approved`
               : potential
                 ? `Across ${coverage.capabilities} capabilities`
-                : "No expected uplift recorded yet"}
+                : "No eligible absolute maturity outcomes"}
           </Caption>
         </Tile>
         <Tile label="Commitment">

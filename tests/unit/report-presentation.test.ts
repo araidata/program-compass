@@ -10,6 +10,7 @@ import { buildReport } from "../../src/lib/domain/reports";
 import { defaultMethods } from "../../src/lib/domain/methods";
 import type { SnapshotDataset } from "../../src/lib/server/snapshots";
 import type { CapabilityView } from "../../src/lib/domain/capabilities";
+import { scenarioSchedule } from "../../src/lib/domain/scenario-schedule";
 
 const capability: CapabilityView = {
   id: "c1",
@@ -53,6 +54,7 @@ function fixture(): SnapshotDataset {
           ],
           values: {
             title: "Priority investment",
+            expectedMaturity: 3,
             priority: 1,
             ownerId: null,
             startDate: "2027-01-01",
@@ -217,6 +219,24 @@ test("projections keep a stable assessed cohort and never turn unknown maturity 
   assert.equal(model.summary.unassessed, 1);
   assert.equal(model.summary.averageCurrent, 2);
   assert.equal(model.priorities.length, 1);
+});
+
+test("reports reuse frozen absolute scenario outcomes without changing financial totals or original data", () => {
+  const data = fixture();
+  const scenario = data.finance!.rows.find((r) => r.kind === "scenario")!;
+  const scheduled = scenarioSchedule(
+    data.finance!,
+    data.planning!,
+    data.workforce!,
+    data.capabilities,
+    scenario,
+  );
+  data.scenarioSchedules = { [scenario.id]: scheduled };
+  const before = JSON.stringify(data),
+    model = buildPresentation(data, options);
+  assert.equal(model.trajectory[0].projected, 2); // Effort/capacity is missing, so the dated absolute level 3 is not feasible.
+  assert.equal(model.summary.averageCurrent, 2);
+  assert.equal(JSON.stringify(data), before);
 });
 test("missing scenario and legacy captures expose unavailable modules rather than live fallbacks", () => {
   const data = fixture();

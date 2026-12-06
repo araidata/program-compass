@@ -558,6 +558,8 @@ model Initiative {
   recurringHoursPerMonth Decimal?                @db.Decimal(10, 2)
   // Optional; null means no priority has been set (sorts after 1).
   priority               Int?
+  expectedMaturity       Int?
+  maturityRationale      String                  @default("")
   startDate              DateTime?               @db.Date
   endDate                DateTime?               @db.Date
   effortHours            Decimal?                @db.Decimal(16, 4)
@@ -573,6 +575,8 @@ model Initiative {
   technologies           Technology[]
   dependencies           Initiative[]            @relation("InitiativeDependencies")
   dependents             Initiative[]            @relation("InitiativeDependencies")
+  maturityPrerequisites  Initiative[]            @relation("MaturityPrerequisites")
+  maturityDependents     Initiative[]            @relation("MaturityPrerequisites")
   teamEfforts            InitiativeTeamEffort[]
 
   @@index([teamId])

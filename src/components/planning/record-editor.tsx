@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/sheet";
 export type { FieldValue } from "@/lib/domain/planning";
 import type { FieldValue } from "@/lib/domain/planning";
+import { levelName } from "@/lib/domain/maturity";
 export type FieldSpec = {
   key: string;
   label: string;
@@ -33,6 +34,12 @@ export type FieldSpec = {
   help?: string;
   numeric?: boolean;
   placeholder?: string;
+  capabilityReference?: {
+    id: string;
+    label: string;
+    current: number | null;
+    target: number | null;
+  }[];
 };
 export type RecordDraft = {
   kind: string;
@@ -249,7 +256,11 @@ export function RecordEditor({
                         <FieldLabel>{f.label}</FieldLabel>
                         <MultiSelect
                           label={f.label}
-                          options={f.options ?? []}
+                          options={(f.options ?? []).filter(
+                            (o) =>
+                              f.key !== "maturityPrerequisiteIds" ||
+                              o.id !== draft.id,
+                          )}
                           value={(values[f.key] as string[]) ?? []}
                           onChange={(next) => set(f.key, next)}
                           disabled={readOnly || busy}
@@ -278,6 +289,22 @@ export function RecordEditor({
                             </span>
                           )}
                         </FieldLabel>
+                        {f.capabilityReference
+                          ?.filter((c) =>
+                            ((values.capabilityIds as string[]) ?? []).includes(
+                              c.id,
+                            ),
+                          )
+                          .map((c) => (
+                            <span
+                              key={c.id}
+                              className="mb-1 block text-meta font-normal text-muted-foreground"
+                            >
+                              {c.label}: assessed {c.current ?? "Not assessed"}{" "}
+                              ({levelName(c.current)}); target{" "}
+                              {c.target ?? "Not set"}.
+                            </span>
+                          ))}
                         {f.type === "textarea" ? (
                           <textarea
                             className="form-input min-h-20 resize-y leading-relaxed [field-sizing:content]"
@@ -296,6 +323,9 @@ export function RecordEditor({
                           />
                         ) : f.type === "select" ? (
                           <select
+                            aria-label={
+                              f.key === "expectedMaturity" ? f.label : undefined
+                            }
                             className="form-input h-9"
                             aria-describedby={helpId(f)}
                             required={f.required}

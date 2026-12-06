@@ -1,4 +1,5 @@
 import { MAX_LEVEL } from "./maturity";
+import { maturityProjection } from "./maturity-projection";
 import { defaultMethodValues, type MethodValues } from "./methods";
 import {
   productOptionsInput,
@@ -115,6 +116,15 @@ export const planningSchemas = {
         .nullable()
         .default(null),
       enhancementCapabilityIds: ids.default([]),
+      expectedMaturity: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_LEVEL)
+        .nullable()
+        .optional(),
+      maturityRationale: optionalText.optional(),
+      maturityPrerequisiteIds: ids.optional(),
       startDate: date,
       endDate: date,
       effortHours: measure,
@@ -311,30 +321,31 @@ export function projectedLevel(
   asOf: string,
   methods: MethodValues = defaultMethodValues,
 ) {
-  if (current === null) return null;
-  const uplift = Math.max(
-    0,
-    ...rows
-      .filter(
-        (r) =>
-          r.kind === "initiative" &&
-          (!(methods.projectionRequiresApproval ?? true) ||
+  return maturityProjection(
+    [
+      {
+        id: capabilityId,
+        code: "",
+        name: "",
+        applicable: true,
+        currentLevel: current,
+        targetLevel: null,
+      },
+    ],
+    rows,
+    rows
+      .filter((r) => r.kind === "initiative")
+      .map((r) => ({
+        id: r.id,
+        end: typeof r.values.endDate === "string" ? r.values.endDate : null,
+        feasible:
+          (!methods.projectionRequiresApproval ||
             r.values.investmentState === "approved") &&
-          (methods.projectionStatuses ?? ["planned", "in-progress"]).some(
-            (s) => s === r.values.status,
-          ) &&
-          typeof r.values.endDate === "string" &&
-          r.values.endDate <= asOf,
-      )
-      .flatMap(
-        (r) =>
-          r.uplifts
-            ?.filter((u) => u.capabilityId === capabilityId)
-            .map((u) => u.uplift) ?? [],
-      ),
-  );
-  return Math.max(
-    current,
-    Math.min(methods.projectionCap ?? MAX_LEVEL, MAX_LEVEL, current + uplift),
-  );
+          ["proposed", "planned", "in-progress", "completed"].includes(
+            String(r.values.status),
+          ),
+        constraints: [],
+      })),
+    [{ year: Number(asOf.slice(0, 4)), end: asOf }],
+  ).capabilities[0].years[0].projected;
 }

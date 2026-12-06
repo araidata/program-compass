@@ -476,6 +476,27 @@ export function buildReport(
         data.capabilities,
         selected,
       );
+    const maturity = data.scenarioSchedules?.[selected.id]?.maturity;
+    if (maturity) {
+      const annual = financial.annual.map((a, index) => ({
+        ...a,
+        gaps: a.gaps.map((g) => ({
+          ...g,
+          projected:
+            maturity.capabilities.find((c) => c.id === g.id)?.years[index]
+              .projected ?? null,
+        })),
+      }));
+      financial = {
+        ...financial,
+        annual,
+        remainingDeficiencies: annual[4].gaps.filter(
+          (g) =>
+            g.target !== null &&
+            (g.projected === null || g.projected < g.target),
+        ),
+      };
+    }
     add(
       "finances",
       "Five-year funding and strategic plan — Enterprise costs",
@@ -537,7 +558,9 @@ export function buildReport(
     add(
       "projected-gaps",
       "Remaining capability deficiencies at five-year horizon",
-      "Unknown actual maturity is not projected as zero. Requirement-specific observations are separate from capability projections.",
+      maturity
+        ? `Absolute outcomes from the saved resource/funding-constrained schedule. ${maturity.program[4].baselineOnly} capabilities retain baseline only; ${maturity.program[4].unassessed} unknown assessments are excluded from means. Projected outcomes remain unverified.`
+        : "Absolute maturity mappings are unavailable in this older capture; saved historical outcomes are retained where present. Unknown assessments are never zero.",
       ["Capability", "Actual", "Projected → target"],
       financial.remainingDeficiencies
         .filter((g) => capIds.has(g.id))

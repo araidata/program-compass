@@ -1,5 +1,6 @@
 "use client";
 import { ProductOptionsEditor } from "@/components/planning/product-options-editor";
+import { maturityLevels } from "@/lib/domain/maturity";
 import { Fragment, useMemo, useState } from "react";
 import { ChevronRight, Plus, X } from "lucide-react";
 import { TeamEffortEditor } from "@/components/planning/team-effort-editor";
@@ -898,6 +899,78 @@ function ImprovementDetail({
           placeholder="Estimate basis, assumptions or constraints"
           onCommit={(justification) => set({ justification })}
         />
+        <Sub title="Expected maturity">
+          <p className="text-meta text-muted-foreground">
+            Current assessed maturity {item.currentLevel ?? "Not assessed"} ·
+            Target maturity {item.targetLevel ?? "Not set"}. This optional
+            absolute outcome applies to every capability linked to the
+            improvement; it is never added to the baseline.
+          </p>
+          <label className="block text-meta">
+            Expected Maturity Upon Completion
+            <select
+              aria-label="Expected Maturity Upon Completion"
+              className="form-input mt-1"
+              disabled={!editable}
+              value={
+                v.expectedMaturity == null ? "" : String(v.expectedMaturity)
+              }
+              onChange={(e) =>
+                set({
+                  expectedMaturity: e.target.value
+                    ? Number(e.target.value)
+                    : null,
+                })
+              }
+            >
+              <option value="">Not specified</option>
+              {maturityLevels
+                .filter((l) => l.level >= 1)
+                .map((l) => (
+                  <option key={l.level} value={l.level}>
+                    {l.level} · {l.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <details className="pc-disclosure mt-2">
+            <summary>
+              Maturity advancement prerequisites and rationale (optional)
+            </summary>
+            <div className="space-y-2 p-2">
+              <p className="text-meta text-muted-foreground">
+                These improvements defer maturity recognition, independently of
+                implementation prerequisites.
+              </p>
+              {others.map((o) => (
+                <label key={o.id} className="flex items-center gap-2 text-meta">
+                  <input
+                    type="checkbox"
+                    disabled={!editable}
+                    checked={ids(v.maturityPrerequisiteIds).includes(o.id)}
+                    onChange={(e) =>
+                      set({
+                        maturityPrerequisiteIds: e.target.checked
+                          ? [...ids(v.maturityPrerequisiteIds), o.id]
+                          : ids(v.maturityPrerequisiteIds).filter(
+                              (id) => id !== o.id,
+                            ),
+                      })
+                    }
+                  />
+                  {String(o.values.title)}
+                </label>
+              ))}
+              <TextBlock
+                label="Maturity advancement rationale (optional)"
+                value={String(v.maturityRationale ?? "")}
+                disabled={!editable}
+                placeholder="Why this absolute maturity level is expected"
+                onCommit={(maturityRationale) => set({ maturityRationale })}
+              />
+            </div>
+          </details>
+        </Sub>
       </div>
 
       <div className="space-y-4">

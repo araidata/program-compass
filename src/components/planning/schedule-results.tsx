@@ -422,6 +422,19 @@ export function ScheduleResults({
           items={items}
           startYear={Number(schedule.start.slice(0, 4))}
           fiscalStartMonth={Number(schedule.start.slice(5, 7))}
+          maturityNotes={Object.fromEntries(
+            schedule.improvements.map((i) => [
+              i.id,
+              (schedule.maturity?.capabilities ?? []).flatMap((c) =>
+                c.outcomes
+                  .filter((o) => o.improvementId === i.id)
+                  .map(
+                    (o) =>
+                      `${c.code}: projected level ${o.level} recognition ${o.date ?? "not established"}${o.issues.length ? `; ${o.issues.join("; ")}` : ""}`,
+                  ),
+              ),
+            ]),
+          )}
           today={schedule.start}
           scope={null}
           scopedCapIds={new Set()}

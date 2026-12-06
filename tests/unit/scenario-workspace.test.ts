@@ -406,6 +406,7 @@ test("scenario financial timing, personnel and strongest maturity outcomes remai
         revision: "r",
         values: {
           title: "Work",
+          expectedMaturity: 6,
           investmentState: "approved",
           status: "planned",
           startDate: "2027-07-01",

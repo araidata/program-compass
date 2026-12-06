@@ -91,6 +91,7 @@ test("Level 6 flows through assessment, shared improvements, scenario targets, p
     const values = {
       ...newPlanningValues("initiative", defaultMethodValues, "2026-12-05"),
       title: "Synthetic pioneering " + run,
+      expectedMaturity: 6,
       status: "planned",
       investmentState: "approved",
       teamId: team.id,
@@ -208,14 +209,17 @@ test("Level 6 flows through assessment, shared improvements, scenario targets, p
     ).toBeVisible();
     await expect(page.locator(`[data-roadmap-id="${id}"]`)).toBeVisible();
     await expect(
-      page.getByText("Entered uplift", { exact: true }),
+      page.getByText("Maturity mappings", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("+6 levels", { exact: true })).toBeVisible();
+    await page.locator(`[data-roadmap-id="${id}"]`).hover();
     await expect(
-      page.getByText(/^Projected uplift by/).locator(".."),
+      page.getByText(/Expected Maturity Upon Completion: 6/),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/^Projected gap change by/).locator(".."),
     ).toContainText(/\+1\s*of 1 levels/);
     await expect(
-      page.getByText(/Entered uplift sums recorded improvement contributions/),
+      page.getByText(/Expected maturity is an absolute level/),
     ).toBeVisible();
     await expect(
       page.getByText(/Capacity uses a rolling current-fiscal-year window:/),

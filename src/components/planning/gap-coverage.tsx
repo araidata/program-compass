@@ -29,7 +29,7 @@ const outcomeLabel: Record<Outcome, string> = {
   closed: "Closed by plan",
   ifApproved: "Closed if approved",
   partial: "Partly covered",
-  uncovered: "No planned uplift",
+  uncovered: "No planned advancement",
   unknown: "Not assessed",
 };
 const outcomeTone: Record<Outcome, string> = {
@@ -121,7 +121,7 @@ export function GapCoverage({
     totals.openLevels === 0
       ? "Every assessed capability is at or above target."
       : totals.potentialLevels === 0
-        ? `${totals.openLevels} maturity levels remain open across ${open.length} capabilities, and no improvement records an expected uplift yet.`
+        ? `${totals.openLevels} maturity levels remain open across ${open.length} capabilities, with no eligible absolute maturity advancement by this date.`
         : `The approved plan closes ${totals.approvedLevels} of ${totals.openLevels} open maturity levels by ${totals.horizonYear}; approving all proposed work would close ${totals.potentialLevels}.`;
 
   return (
@@ -139,8 +139,8 @@ export function GapCoverage({
           </p>
           {totals.potentialLevels === 0 && totals.openLevels > 0 && (
             <p className="mt-1 text-meta text-caution">
-              Record the expected uplift on each improvement (List view →
-              details) to show coverage here.
+              Configure Expected Maturity Upon Completion and its prerequisites
+              in the improvement editor to show eligible coverage here.
             </p>
           )}
         </div>

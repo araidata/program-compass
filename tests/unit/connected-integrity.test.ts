@@ -24,7 +24,7 @@ import {
 import { buildImprovementPlan } from "../../src/lib/domain/improvement-plan";
 import type { WorkforceData } from "../../src/lib/domain/workforce";
 
-test("Pioneering is a scored level, while legacy methods retain their projection ceiling", () => {
+test("Pioneering is an absolute outcome while historical method ceilings remain preserved metadata", () => {
   assert.equal(MAX_LEVEL, 6);
   assert.equal(levelName(6), "Pioneering");
   assert.ok(isLevel(6));
@@ -59,6 +59,8 @@ test("Pioneering is a scored level, while legacy methods retain their projection
       values: {
         investmentState: "approved",
         status: "planned",
+        capabilityIds: ["c"],
+        expectedMaturity: 6,
         endDate: "2027-12-31",
       },
       uplifts: [
@@ -67,9 +69,9 @@ test("Pioneering is a scored level, while legacy methods retain their projection
     },
   ] as PlanningRow[];
   assert.equal(projectedLevel(0, rows, "c", "2027-12-31"), 6);
-  // Entered +6 at actual 5 is an effective +1, constrained by the maturity cap.
+  // Explicit absolute level 6 remains 6 at any known baseline; old method metadata is preserved.
   assert.equal(projectedLevel(5, rows, "c", "2027-12-31"), 6);
-  assert.equal(projectedLevel(0, rows, "c", "2027-12-31", legacy), 5);
+  assert.equal(projectedLevel(0, rows, "c", "2027-12-31", legacy), 6);
   assert.equal(projectedLevel(null, rows, "c", "2027-12-31"), null);
   const counts = distribution([
     { id: "c", applicable: true, currentLevel: 6, targetLevel: 6 },

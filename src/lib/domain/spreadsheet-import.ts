@@ -575,6 +575,7 @@ export function compileSpreadsheet(
           position: ["positionIds", "position"],
           technology: ["technologyIds", "technology"],
           dependency: ["dependencyIds", "initiative"],
+          "maturity prerequisite": ["maturityPrerequisiteIds", "initiative"],
         },
         technology: {
           capability: ["capabilityIds", "capability"],
@@ -664,6 +665,24 @@ export function compileSpreadsheet(
           "Team not found. Use an ID from References.",
         );
       if (record.kind === "initiative") {
+        const graph = [...records.values()]
+          .filter((r) => r.kind === "initiative")
+          .map((r) => ({
+            id: r.id,
+            dependencies: (r.values.maturityPrerequisiteIds as string[]) ?? [],
+          }));
+        if (
+          dependencyCycle(
+            graph,
+            id,
+            (record.values.maturityPrerequisiteIds as string[]) ?? [],
+          )
+        )
+          fail(
+            row,
+            "Maturity advancement prerequisites",
+            "Maturity prerequisites cannot contain a cycle.",
+          );
         teamEffortsInput.parse(record.teamEfforts ?? []);
         for (const e of record.teamEfforts ?? []) {
           if (!snapshot.teams.some((t) => t.id === e.teamId))

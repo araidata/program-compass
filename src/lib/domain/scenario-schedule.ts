@@ -7,7 +7,8 @@ import {
 } from "./finance";
 import { scenarioInputs } from "./scenario-workspace";
 import { resourceSchedule, type FundingGate } from "./resource-schedule";
-import { projectedLevel, type PlanningData } from "./planning";
+import type { PlanningData } from "./planning";
+import { maturityProjection } from "./maturity-projection";
 import type { WorkforceData } from "./workforce";
 import type { CapabilityView } from "./capabilities";
 import { isAuthorized } from "./position-status";
@@ -191,19 +192,12 @@ export function scenarioSchedule(
     funding,
     resourceFunding,
   });
-  const projectedRows = planning.rows
-    .filter(
-      (r) =>
-        r.kind === "initiative" &&
-        schedule.improvements.some((i) => i.id === r.id && i.feasible && i.end),
-    )
-    .map((r) => ({
-      ...r,
-      values: {
-        ...r.values,
-        endDate: schedule.improvements.find((i) => i.id === r.id)!.end,
-      },
-    }));
+  const maturity = maturityProjection(
+    capabilities,
+    planning.rows,
+    schedule.improvements,
+    financial.annual,
+  );
   const annual = financial.annual.map((a, yearIndex) => {
     const buckets = schedule.resources.flatMap((p) =>
       p.months.slice(yearIndex * 12, yearIndex * 12 + 12),
@@ -231,13 +225,9 @@ export function scenarioSchedule(
           name: c.name,
           actual: c.currentLevel,
           target: a.gaps.find((g) => g.id === c.id)?.target ?? c.targetLevel,
-          projected: projectedLevel(
-            c.currentLevel,
-            projectedRows,
-            c.id,
-            a.end,
-            financial.methods.values,
-          ),
+          projected:
+            maturity.capabilities.find((p) => p.id === c.id)?.years[yearIndex]
+              .projected ?? null,
         })),
     };
   });
@@ -271,6 +261,7 @@ export function scenarioSchedule(
     .filter((o) => o.total > 0);
   return {
     ...schedule,
+    maturity,
     annual,
     objectives,
     staffing: {

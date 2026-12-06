@@ -427,6 +427,8 @@ test("scenario timing and budgets are isolated; initiative completion dates do n
     revision: "fixture",
     values: {
       title: "Investment",
+      expectedMaturity: 3,
+      capabilityIds: ["c"],
       investmentState: "approved",
       status: "planned",
       startDate: "2027-01-01",

@@ -86,6 +86,103 @@ const input = (
   kind,
   rows,
 });
+
+test("absolute maturity workbook fields and separate maturity prerequisites round-trip without converting legacy uplift", async () => {
+  const plan = compileSpreadsheet(
+    input([
+      row("Improvements", {
+        key: "a",
+        title: "Absolute outcome",
+        expectedMaturity: 5,
+        maturityRationale: "Professional judgment",
+      }),
+      row("Improvements", { key: "b", title: "Outcome prerequisite" }, 7),
+      row("Record Links", {
+        action: "Add/Update",
+        kind: "Improvement",
+        record: "a",
+        relationship: "maturity prerequisite",
+        target: "b",
+      }),
+    ]),
+    snapshot(),
+  );
+  const a = plan.changes.find(
+      (c) => c.after.values.title === "Absolute outcome",
+    )!,
+    b = plan.changes.find(
+      (c) => c.after.values.title === "Outcome prerequisite",
+    )!;
+  assert.equal(a.after.values.expectedMaturity, 5);
+  assert.deepEqual(a.after.values.maturityPrerequisiteIds, [b.id]);
+  assert.deepEqual(a.after.values.dependencyIds, []);
+  assert.equal(b.after.values.expectedMaturity, null);
+  const exported = await readSpreadsheet(
+    await writeSpreadsheet(
+      "planning",
+      { ...snapshot(), rows: [a.after, b.after] },
+      true,
+    ),
+  );
+  assert.equal(
+    exported.rows.find((r) => r.sheet === "Improvements" && r.cells.id === a.id)
+      ?.cells.expectedMaturity,
+    5,
+  );
+  assert.ok(
+    exported.rows.some(
+      (r) =>
+        r.sheet === "Record Links" &&
+        r.cells.record === a.id &&
+        r.cells.relationship === "maturity prerequisite" &&
+        r.cells.target === b.id,
+    ),
+  );
+
+  assert.throws(
+    () =>
+      compileSpreadsheet(
+        input([
+          row("Improvements", {
+            key: "a",
+            title: "Invalid level",
+            expectedMaturity: 7,
+          }),
+        ]),
+        snapshot(),
+      ),
+    SpreadsheetError,
+  );
+  assert.throws(
+    () =>
+      compileSpreadsheet(
+        input([
+          row("Improvements", { key: "a", title: "A" }),
+          row("Improvements", { key: "b", title: "B" }, 7),
+          row("Record Links", {
+            action: "Add/Update",
+            kind: "Improvement",
+            record: "a",
+            relationship: "maturity prerequisite",
+            target: "b",
+          }),
+          row(
+            "Record Links",
+            {
+              action: "Add/Update",
+              kind: "Improvement",
+              record: "b",
+              relationship: "maturity prerequisite",
+              target: "a",
+            },
+            7,
+          ),
+        ]),
+        snapshot(),
+      ),
+    /Maturity prerequisites cannot contain a cycle/,
+  );
+});
 function saved(
   kind: "issue" | "initiative" | "technology",
   id: string,

@@ -80,6 +80,9 @@ async function createSpreadsheetRecords(
       ids("dependencyIds").forEach((target) =>
         link("_InitiativeDependencies", id, target),
       );
+      ids("maturityPrerequisiteIds").forEach((target) =>
+        link("_MaturityPrerequisites", target, id),
+      );
     } else {
       ids("capabilityIds").forEach((target) =>
         link("_CapabilityToTechnology", target, id),

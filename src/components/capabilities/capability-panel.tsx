@@ -32,6 +32,7 @@ import { AssessmentTab, Disclosure } from "./assessment-tab";
 import { DeficienciesTab } from "./deficiencies-tab";
 import { ImprovementsTab } from "./improvements-tab";
 import { PlanningSummary } from "./planning-summary";
+import { CapabilityMaturityProjection } from "./maturity-projection";
 import {
   rowsOf,
   useCapabilityPlanning,
@@ -584,6 +585,9 @@ function PanelBody({
             setExpanded={setExpanded}
             fiscalStartMonth={methodValues.fiscalStartMonth}
           />
+          {tab === "improvements" && (
+            <CapabilityMaturityProjection item={item} planning={data} />
+          )}
         </div>
       </div>
       <PlanningSummary summary={summary} loading={!data && !planning.error} />

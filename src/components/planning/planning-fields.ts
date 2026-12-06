@@ -1,6 +1,7 @@
 import type { FieldSpec } from "./record-editor";
 import type { PlanningData, PlanningKind } from "@/lib/domain/planning";
 import { improvementStatuses } from "@/lib/domain/improvements";
+import { maturityLevels } from "@/lib/domain/maturity";
 /** "in-progress" → "In progress"; values already in title case stay. */
 const optionLabel = (id: string) => {
   const words = id.replaceAll("-", " ");
@@ -237,6 +238,27 @@ export function planningFields(
     ];
   return [
     ...base,
+    {
+      key: "expectedMaturity",
+      label: "Expected Maturity Upon Completion",
+      type: "select",
+      numeric: true,
+      capabilityReference: data.options.capabilities,
+      options: maturityLevels
+        .filter((l) => l.level >= 1)
+        .map((l) => ({ id: String(l.level), label: `${l.level} · ${l.name}` })),
+      help: "Optional absolute capability level after successful completion and maturity prerequisites, not an additive increase. Applies to every linked capability; blank does not independently advance maturity.",
+    },
+    {
+      key: "maturityPrerequisiteIds",
+      label: "Maturity advancement prerequisites",
+      type: "multi",
+      options: data.rows
+        .filter((r) => r.kind === "initiative")
+        .map((r) => ({ id: r.id, label: String(r.values.title) })),
+      help: "Optional outcome prerequisites. Implementation dependencies remain separate; these defer maturity recognition until all are complete.",
+    },
+    prose("maturityRationale", "Maturity advancement rationale (optional)"),
     prose("justification", "Business justification"),
     prose("outcomes", "Expected outcomes"),
     prose("deferral", "Consequences of deferral"),

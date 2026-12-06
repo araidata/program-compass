@@ -85,6 +85,20 @@ export async function validateRestoredData(
   for (const r of planning.rows) {
     planningSchemas[r.kind].parse(r.values);
     if (r.kind === "initiative") {
+      const peers = planning.rows
+        .filter((p) => p.kind === "initiative")
+        .map((p) => ({
+          id: p.id,
+          dependencies: (p.values.maturityPrerequisiteIds as string[]) ?? [],
+        }));
+      if (
+        dependencyCycle(
+          peers,
+          r.id,
+          (r.values.maturityPrerequisiteIds as string[]) ?? [],
+        )
+      )
+        throw new ExchangeError(400, "Maturity advancement prerequisite cycle");
       teamEffortsInput.parse(r.teamEfforts ?? []);
       for (const effort of r.teamEfforts ?? [])
         if (

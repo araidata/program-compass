@@ -20,6 +20,7 @@ import {
   type RoadmapItem,
 } from "./roadmap-model";
 import type { PlanningRow } from "@/lib/domain/planning";
+import { levelName } from "@/lib/domain/maturity";
 
 export const fillClass: Record<RoadmapFill, string> = {
   funded: "roadmap-funded",
@@ -48,11 +49,13 @@ export function RoadmapHoverCard({
   prerequisites = [],
   dependents = [],
   conflict,
+  maturityNotes = [],
 }: {
   item: RoadmapItem;
   prerequisites?: RoadmapItem[];
   dependents?: RoadmapItem[];
   conflict?: string;
+  maturityNotes?: string[];
 }) {
   const pillar = pillars.find((p) => p.id === item.pillar);
   const cost = [
@@ -78,6 +81,19 @@ export function RoadmapHoverCard({
           {item.title}
         </p>
       </div>
+      {item.row.values.expectedMaturity != null && (
+        <p className="mb-2 text-meta">
+          Expected Maturity Upon Completion:{" "}
+          {Number(item.row.values.expectedMaturity)} ·{" "}
+          {levelName(Number(item.row.values.expectedMaturity))}. Absolute
+          outcome; assessment remains unverified.
+          {maturityNotes.map((note, n) => (
+            <span key={n} className="block">
+              {note}
+            </span>
+          ))}
+        </p>
+      )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-meta">
         <dt className="text-muted-foreground">Timing</dt>
         <dd className="tabular">
@@ -189,6 +205,7 @@ export function RoadmapTimeline({
   items,
   startYear,
   fiscalStartMonth = 1,
+  maturityNotes = {},
   today,
   scope,
   scopedCapIds,
@@ -198,6 +215,7 @@ export function RoadmapTimeline({
   items: RoadmapItem[];
   startYear: number;
   fiscalStartMonth?: number;
+  maturityNotes?: Record<string, string[]>;
   today: string;
   scope: Pillar | null;
   scopedCapIds: Set<string>;
@@ -576,9 +594,9 @@ export function RoadmapTimeline({
       )}
 
       <p className="text-meta text-muted-foreground">
-        Entered uplift sums recorded improvement contributions. Projected
-        maturity uplift uses the strongest eligible contribution per capability,
-        applies the saved maturity cap and counts only the remaining target gap.
+        Expected maturity is an absolute level. Scenario recognition follows
+        feasible completion and maturity prerequisites; assessments remain
+        unchanged.
       </p>
       <div className="relative overflow-clip rounded-xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
         {/* Axis */}
@@ -684,10 +702,9 @@ export function RoadmapTimeline({
             const tracks = Math.max(1, ...packed.map((p) => p.track + 1));
             const isCollapsed = collapsed.has(lane.key);
             const hours = lane.items.reduce((s, i) => s + (i.hours ?? 0), 0);
-            const uplift = lane.items.reduce(
-              (s, i) => s + i.capabilities.reduce((t, c) => t + c.uplift, 0),
-              0,
-            );
+            const uplift = lane.items.filter(
+              (i) => i.row.values.expectedMaturity != null,
+            ).length;
             return (
               <div
                 key={lane.key}
@@ -730,9 +747,9 @@ export function RoadmapTimeline({
                     )}
                     {uplift > 0 && (
                       <>
-                        <dt>Entered uplift</dt>
+                        <dt>Maturity mappings</dt>
                         <dd className="text-right font-medium text-positive tabular">
-                          +{uplift} levels
+                          {uplift} improvements
                         </dd>
                       </>
                     )}
@@ -767,6 +784,7 @@ export function RoadmapTimeline({
                               content={
                                 <RoadmapHoverCard
                                   item={item}
+                                  maturityNotes={maturityNotes[item.row.id]}
                                   prerequisites={prerequisitesOf(item)}
                                   dependents={dependentsOf(item)}
                                   conflict={conflictText(item)}

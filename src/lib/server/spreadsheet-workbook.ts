@@ -342,6 +342,7 @@ export async function writeSpreadsheet(
             ["position", "positionIds"],
             ["technology", "technologyIds"],
             ["dependency", "dependencyIds"],
+            ["maturity prerequisite", "maturityPrerequisiteIds"],
           ])
             recordLinks(record, relationship, ids(field));
           for (const e of record.teamEfforts ?? [])

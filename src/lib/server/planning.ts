@@ -47,6 +47,10 @@ const relations: Record<
     positionIds: { relation: "positions", model: "position" },
     technologyIds: { relation: "technologies", model: "technology" },
     dependencyIds: { relation: "dependencies", model: "initiative" },
+    maturityPrerequisiteIds: {
+      relation: "maturityPrerequisites",
+      model: "initiative",
+    },
   },
   technology: {
     alternativeIds: { relation: "alternativesFor", model: "technology" },
@@ -368,6 +372,25 @@ export async function savePlanningInTransaction(
       )
     )
       throw new HttpError(400, "Dependencies cannot contain a cycle");
+  }
+  if (kind === "initiative" && values.maturityPrerequisiteIds) {
+    const existing = await tx.initiative.findMany({
+      include: { maturityPrerequisites: { select: { id: true } } },
+    });
+    if (
+      dependencyCycle(
+        existing.map((r) => ({
+          id: r.id,
+          dependencies: r.maturityPrerequisites.map((p) => p.id),
+        })),
+        recordId,
+        values.maturityPrerequisiteIds as string[],
+      )
+    )
+      throw new HttpError(
+        400,
+        "Maturity advancement prerequisites cannot contain a self-reference or cycle",
+      );
   }
   const record = id
     ? await target.update({ where: { id }, data })
