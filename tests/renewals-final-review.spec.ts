@@ -155,7 +155,7 @@ test("current renewal metrics, quantity formatting and Dense desktop presentatio
     // A viewer in another time zone must hydrate without a text mismatch.
     const elsewhere = await browser.newContext({
       timezoneId: "Pacific/Kiritimati",
-      viewport: { width: 1440, height: 900 },
+      viewport: { width: 1100, height: 900 },
     });
     try {
       const remote = await elsewhere.newPage();
@@ -169,6 +169,30 @@ test("current renewal metrics, quantity formatting and Dense desktop presentatio
       await expect(remote.getByText("Last Updated").first()).toBeVisible();
       await remote.waitForLoadState("networkidle");
       expect(hydrationErrors).toEqual([]);
+      // Columns narrow well below their defaults and the table honours it.
+      await remote
+        .getByRole("button", { name: "Columns", exact: true })
+        .click();
+      const vendorWidth = remote.getByRole("slider", {
+        name: "Vendor width",
+        exact: true,
+      });
+      await expect(vendorWidth).toHaveAttribute("min", "64");
+      await vendorWidth.fill("64");
+      await remote
+        .getByRole("button", { name: "Columns", exact: true })
+        .click();
+      expect(
+        await remote
+          .getByRole("columnheader", { name: "Vendor", exact: true })
+          .evaluate((e) => Math.round(e.getBoundingClientRect().width)),
+      ).toBe(64);
+      await expect(
+        remote.getByRole("complementary", { name: "Renewal decision" }),
+      ).toHaveCount(0);
+      await remote.screenshot({
+        path: testInfo.outputPath("narrow-vendor-1100.png"),
+      });
     } finally {
       await elsewhere.close();
     }

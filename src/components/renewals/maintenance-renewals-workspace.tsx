@@ -96,20 +96,20 @@ type ColumnDefinition = {
 };
 
 const columns: ColumnDefinition[] = [
-  { id: "vendor", label: "Vendor", defaultWidth: 190, min: 160, max: 220 },
-  { id: "product", label: "Product", defaultWidth: 260, min: 220, max: 320 },
+  { id: "vendor", label: "Vendor", defaultWidth: 190, min: 64, max: 220 },
+  { id: "product", label: "Product", defaultWidth: 260, min: 96, max: 320 },
   {
     id: "renewalDate",
     label: "Renewal Date",
     defaultWidth: 130,
-    min: 120,
+    min: 84,
     max: 140,
   },
   {
     id: "daysRemaining",
     label: "Days Remaining",
     defaultWidth: 105,
-    min: 90,
+    min: 52,
     max: 110,
     align: "right",
   },
@@ -117,14 +117,14 @@ const columns: ColumnDefinition[] = [
     id: "status",
     label: "Renewal Status",
     defaultWidth: 165,
-    min: 140,
+    min: 84,
     max: 180,
   },
   {
     id: "currentCost",
     label: "Current Annual Cost",
     defaultWidth: 145,
-    min: 125,
+    min: 80,
     max: 150,
     align: "right",
   },
@@ -132,7 +132,7 @@ const columns: ColumnDefinition[] = [
     id: "renewalAmount",
     label: "Renewal Amount",
     defaultWidth: 145,
-    min: 125,
+    min: 80,
     max: 150,
     align: "right",
   },
@@ -140,46 +140,46 @@ const columns: ColumnDefinition[] = [
     id: "change",
     label: "Increase / Decrease",
     defaultWidth: 155,
-    min: 135,
+    min: 80,
     max: 170,
     align: "right",
   },
-  { id: "owner", label: "Owner", defaultWidth: 155, min: 130, max: 180 },
-  { id: "reseller", label: "Reseller", defaultWidth: 165, min: 140, max: 190 },
+  { id: "owner", label: "Owner", defaultWidth: 155, min: 72, max: 180 },
+  { id: "reseller", label: "Reseller", defaultWidth: 165, min: 64, max: 190 },
   {
     id: "coOpAgreement",
     label: "Co-Op Agreement",
     defaultWidth: 140,
-    min: 120,
+    min: 64,
     max: 160,
   },
   {
     id: "coOpContractNumber",
     label: "Co-Op Contract Number",
     defaultWidth: 170,
-    min: 145,
+    min: 64,
     max: 190,
   },
   {
     id: "coOpExpiration",
     label: "Co-Op Agreement Exp. Date",
     defaultWidth: 150,
-    min: 130,
+    min: 84,
     max: 165,
   },
-  { id: "comments", label: "Comments", defaultWidth: 280, min: 220, max: 340 },
+  { id: "comments", label: "Comments", defaultWidth: 280, min: 96, max: 340 },
   {
     id: "department",
     label: "Department",
     defaultWidth: 150,
-    min: 120,
+    min: 64,
     max: 190,
   },
   {
     id: "lastUpdated",
     label: "Last Updated",
     defaultWidth: 150,
-    min: 130,
+    min: 84,
     max: 165,
   },
 ];
@@ -328,7 +328,7 @@ function statusTone(status: string) {
 function StatusBadge({ status }: { status: string }) {
   return (
     <Badge
-      className={`${statusTone(status)} rounded-md px-2 py-0.5 text-xs font-medium`}
+      className={`${statusTone(status)} h-auto max-w-full rounded-md px-2 py-0.5 text-left text-xs font-medium whitespace-normal`}
     >
       {titleCaseEnum(status)}
     </Badge>
@@ -612,344 +612,326 @@ export function MaintenanceRenewalsWorkspace({
       <div className="space-y-4 font-sans">
         <SummaryMetrics renewals={registerData.renewals} asOf={raw.asOf} />
 
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-          <section className="min-w-0 overflow-visible rounded-lg border bg-card">
-            <div className="border-b border-border/70 px-4 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <form
-                  className="relative flex w-full items-center gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    navigateWithQuery({ q: query.trim() });
-                  }}
-                >
-                  <Search
-                    className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <input
-                    aria-label="Search maintenance renewals"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Search vendor, product, reseller, agreement, owner, or comments"
-                    className="h-8 min-w-0 flex-1 rounded-md border bg-card pr-3 pl-9 text-dense"
-                  />
-                  <Button type="submit" variant="outline" size="sm">
-                    Search
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={!canEdit}
-                    onClick={() => setCreateOpen(true)}
-                  >
-                    <Plus data-icon="inline-start" /> Add Renewal
-                  </Button>
-                </form>
-                <select
-                  aria-label="Fiscal year filter"
-                  value={fy}
-                  onChange={(e) => navigateWithQuery({ fy: e.target.value })}
-                  className="h-8 rounded-md border bg-card px-2 text-dense"
-                >
-                  <option value="all">All fiscal years</option>
-                  {periods.map((p) => (
-                    <option key={p.periodStart} value={p.periodStart}>
-                      {p.periodLabel} ({p.periodStart}–{p.periodEnd})
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Table view preset"
-                  value={preset}
-                  onChange={(event) =>
-                    applyPreset(event.target.value as Preset)
-                  }
-                  className="h-8 rounded-md border bg-card px-2 text-dense"
-                >
-                  <option value="standard">Standard</option>
-                  <option value="financial">Financial</option>
-                  <option value="tracking">Renewal Tracking</option>
-                </select>
-                <select
-                  aria-label="Renewal date window"
-                  value={windowFilter}
-                  onChange={(event) => {
-                    navigateWithQuery({ window: event.target.value });
-                  }}
-                  className="h-8 rounded-md border bg-card px-2 text-dense"
-                >
-                  <option value="all">All renewal dates</option>
-                  <option value="30">Next 30 days</option>
-                  <option value="60">Next 60 days</option>
-                  <option value="90">Next 90 days</option>
-                </select>
-                <select
-                  aria-label="Renewal status filter"
-                  value={statusFilter}
-                  onChange={(event) => {
-                    navigateWithQuery({ status: event.target.value });
-                  }}
-                  className="h-8 rounded-md border bg-card px-2 text-dense"
-                >
-                  <option value="all">All statuses</option>
-                  {data.optionSets.registerStatuses.map((status) => (
-                    <option key={status} value={status}>
-                      {titleCaseEnum(status)}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="relative">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setFilterMenuOpen((open) => !open)}
-                    aria-expanded={filterMenuOpen}
-                  >
-                    <SlidersHorizontal data-icon="inline-start" /> Filters{" "}
-                    {activeFilterCount ? `(${activeFilterCount})` : ""}
-                  </Button>
-                  {filterMenuOpen ? (
-                    <FilterMenu
-                      ownerFilter={ownerFilter}
-                      setOwnerFilter={(value) => {
-                        navigateWithQuery({ owner: value });
-                      }}
-                      vendorFilter={vendorFilter}
-                      setVendorFilter={(value) => {
-                        navigateWithQuery({ vendor: value });
-                      }}
-                      resellerFilter={resellerFilter}
-                      setResellerFilter={(value) => {
-                        navigateWithQuery({ reseller: value });
-                      }}
-                      coOpFilter={coOpFilter}
-                      setCoOpFilter={(value) => {
-                        navigateWithQuery({ coop: value });
-                      }}
-                      departments={
-                        raw.financialDepartment ? [raw.financialDepartment] : []
-                      }
-                      departmentFilter={departmentFilter}
-                      setDepartmentFilter={(v) =>
-                        navigateWithQuery({ department: v })
-                      }
-                      owners={owners}
-                      vendors={vendors}
-                      resellers={resellers}
-                      coOps={coOps}
-                      onReset={resetFilters}
-                    />
-                  ) : null}
-                </div>
-
-                <select
-                  aria-label="Table density"
-                  value={density}
-                  onChange={(event) =>
-                    setDensity(event.target.value as Density)
-                  }
-                  className="h-8 rounded-md border bg-card px-2 text-dense"
-                >
-                  <option value="dense">Dense</option>
-                  <option value="comfortable">Comfortable</option>
-                </select>
-                <select
-                  aria-label="Renewal sort"
-                  value={data.query.sort}
-                  onChange={(event) =>
-                    navigateWithQuery({ sort: event.target.value })
-                  }
-                  className="h-8 rounded-md border bg-card px-2 text-dense"
-                >
-                  <option value="renewalDateAsc">Renewal date (soonest)</option>
-                  <option value="renewalDateDesc">Renewal date (latest)</option>
-                  <option value="updatedAtDesc">Recently updated</option>
-                </select>
-
-                <div className="relative">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setColumnMenuOpen((open) => !open)}
-                    aria-expanded={columnMenuOpen}
-                  >
-                    <Columns3 data-icon="inline-start" /> Columns
-                  </Button>
-                  {columnMenuOpen ? (
-                    <ColumnMenu
-                      visible={visible}
-                      setVisible={setVisible}
-                      order={order}
-                      setOrder={setOrder}
-                      widths={widths}
-                      setWidths={setWidths}
-                      onReset={resetColumns}
-                    />
-                  ) : null}
-                </div>
-              </div>
-
-              {error ? (
-                <p role="alert" className="mt-2 text-xs text-critical">
-                  {error}
-                </p>
-              ) : null}
-              {activeFilterCount || query ? (
-                <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-                  <span>
-                    {filtered.length} of {registerData.pagination.totalCount}{" "}
-                    renewals shown
-                  </span>
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="rounded px-1.5 py-1 text-primary hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    Reset filters
-                  </button>
-                </div>
-              ) : null}
-            </div>
-
-            <div
-              className="overflow-auto"
-              tabIndex={0}
-              aria-label="Maintenance renewals register"
-            >
-              <table
-                className="border-separate border-spacing-0 text-left text-sm"
-                style={{
-                  width: activeColumns.reduce(
-                    (total, column) => total + widths[column.id],
-                    0,
-                  ),
+        <section className="min-w-0 overflow-visible rounded-lg border bg-card">
+          <div className="border-b border-border/70 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <form
+                className="relative flex w-full items-center gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  navigateWithQuery({ q: query.trim() });
                 }}
               >
-                <colgroup>
-                  {activeColumns.map((column) => (
-                    <col key={column.id} style={{ width: widths[column.id] }} />
-                  ))}
-                </colgroup>
-                <thead className="sticky top-0 z-30">
-                  <tr>
-                    {activeColumns.map((column) => (
-                      <th
-                        key={column.id}
-                        scope="col"
-                        className={`${pinnedClass(column.id)} border-b border-r border-border/70 bg-card px-3 py-2.5 text-xs font-semibold text-muted-foreground ${column.align === "right" ? "text-right" : ""}`}
-                        style={{
-                          minWidth: widths[column.id],
-                          maxWidth: widths[column.id],
-                          left:
-                            column.id === "product" ? widths.vendor : undefined,
-                        }}
-                      >
-                        {column.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((renewal) => (
-                    <RenewalRow
-                      key={renewal.id}
-                      renewal={renewal}
-                      columns={activeColumns}
-                      widths={widths}
-                      density={density}
-                      selected={renewal.id === selectedId}
-                      onSelect={(tab) => selectRenewal(renewal.id, tab)}
-                      rowRef={(node) => {
-                        rowRefs.current[renewal.id] = node;
-                      }}
-                    />
-                  ))}
-                </tbody>
-              </table>
-              {!filtered.length ? (
-                <div className="grid min-h-48 place-items-center px-6 text-center">
-                  <div>
-                    <Search className="mx-auto mb-3 size-6 text-muted-foreground" />
-                    <p className="font-medium">No renewals match this view</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Adjust the search or reset the active filters.
-                    </p>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 py-3 text-sm">
-              <span className="text-muted-foreground">
-                Page {registerData.pagination.page} of{" "}
-                {registerData.pagination.totalPages} ·{" "}
-                {registerData.pagination.totalCount} renewals
-              </span>
-              <div className="flex items-center gap-2">
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  Rows
-                  <select
-                    aria-label="Rows per page"
-                    value={registerData.pagination.pageSize}
-                    onChange={(event) =>
-                      navigateWithQuery({ pageSize: event.target.value })
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <input
+                  aria-label="Search maintenance renewals"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search vendor, product, reseller, agreement, owner, or comments"
+                  className="h-8 min-w-0 flex-1 rounded-md border bg-card pr-3 pl-9 text-dense"
+                />
+                <Button type="submit" variant="outline" size="sm">
+                  Search
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!canEdit}
+                  onClick={() => setCreateOpen(true)}
+                >
+                  <Plus data-icon="inline-start" /> Add Renewal
+                </Button>
+              </form>
+              <select
+                aria-label="Fiscal year filter"
+                value={fy}
+                onChange={(e) => navigateWithQuery({ fy: e.target.value })}
+                className="h-8 rounded-md border bg-card px-2 text-dense"
+              >
+                <option value="all">All fiscal years</option>
+                {periods.map((p) => (
+                  <option key={p.periodStart} value={p.periodStart}>
+                    {p.periodLabel} ({p.periodStart}–{p.periodEnd})
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Table view preset"
+                value={preset}
+                onChange={(event) => applyPreset(event.target.value as Preset)}
+                className="h-8 rounded-md border bg-card px-2 text-dense"
+              >
+                <option value="standard">Standard</option>
+                <option value="financial">Financial</option>
+                <option value="tracking">Renewal Tracking</option>
+              </select>
+              <select
+                aria-label="Renewal date window"
+                value={windowFilter}
+                onChange={(event) => {
+                  navigateWithQuery({ window: event.target.value });
+                }}
+                className="h-8 rounded-md border bg-card px-2 text-dense"
+              >
+                <option value="all">All renewal dates</option>
+                <option value="30">Next 30 days</option>
+                <option value="60">Next 60 days</option>
+                <option value="90">Next 90 days</option>
+              </select>
+              <select
+                aria-label="Renewal status filter"
+                value={statusFilter}
+                onChange={(event) => {
+                  navigateWithQuery({ status: event.target.value });
+                }}
+                className="h-8 rounded-md border bg-card px-2 text-dense"
+              >
+                <option value="all">All statuses</option>
+                {data.optionSets.registerStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {titleCaseEnum(status)}
+                  </option>
+                ))}
+              </select>
+
+              <div className="relative">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setFilterMenuOpen((open) => !open)}
+                  aria-expanded={filterMenuOpen}
+                >
+                  <SlidersHorizontal data-icon="inline-start" /> Filters{" "}
+                  {activeFilterCount ? `(${activeFilterCount})` : ""}
+                </Button>
+                {filterMenuOpen ? (
+                  <FilterMenu
+                    ownerFilter={ownerFilter}
+                    setOwnerFilter={(value) => {
+                      navigateWithQuery({ owner: value });
+                    }}
+                    vendorFilter={vendorFilter}
+                    setVendorFilter={(value) => {
+                      navigateWithQuery({ vendor: value });
+                    }}
+                    resellerFilter={resellerFilter}
+                    setResellerFilter={(value) => {
+                      navigateWithQuery({ reseller: value });
+                    }}
+                    coOpFilter={coOpFilter}
+                    setCoOpFilter={(value) => {
+                      navigateWithQuery({ coop: value });
+                    }}
+                    departments={
+                      raw.financialDepartment ? [raw.financialDepartment] : []
                     }
-                    className="h-8 rounded-md border bg-card px-2 text-sm text-foreground"
-                  >
-                    <option value="50">50</option>
-                    <option value="100">100</option>
-                  </select>
-                </label>
+                    departmentFilter={departmentFilter}
+                    setDepartmentFilter={(v) =>
+                      navigateWithQuery({ department: v })
+                    }
+                    owners={owners}
+                    vendors={vendors}
+                    resellers={resellers}
+                    coOps={coOps}
+                    onReset={resetFilters}
+                  />
+                ) : null}
+              </div>
+
+              <select
+                aria-label="Table density"
+                value={density}
+                onChange={(event) => setDensity(event.target.value as Density)}
+                className="h-8 rounded-md border bg-card px-2 text-dense"
+              >
+                <option value="dense">Dense</option>
+                <option value="comfortable">Comfortable</option>
+              </select>
+              <select
+                aria-label="Renewal sort"
+                value={data.query.sort}
+                onChange={(event) =>
+                  navigateWithQuery({ sort: event.target.value })
+                }
+                className="h-8 rounded-md border bg-card px-2 text-dense"
+              >
+                <option value="renewalDateAsc">Renewal date (soonest)</option>
+                <option value="renewalDateDesc">Renewal date (latest)</option>
+                <option value="updatedAtDesc">Recently updated</option>
+              </select>
+
+              <div className="relative">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={registerData.pagination.page <= 1}
-                  onClick={() =>
-                    navigateWithQuery(
-                      { page: registerData.pagination.page - 1 },
-                      false,
-                    )
-                  }
+                  onClick={() => setColumnMenuOpen((open) => !open)}
+                  aria-expanded={columnMenuOpen}
                 >
-                  Previous
+                  <Columns3 data-icon="inline-start" /> Columns
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={
-                    registerData.pagination.page >=
-                    registerData.pagination.totalPages
-                  }
-                  onClick={() =>
-                    navigateWithQuery(
-                      { page: registerData.pagination.page + 1 },
-                      false,
-                    )
-                  }
-                >
-                  Next
-                </Button>
+                {columnMenuOpen ? (
+                  <ColumnMenu
+                    visible={visible}
+                    setVisible={setVisible}
+                    order={order}
+                    setOrder={setOrder}
+                    widths={widths}
+                    setWidths={setWidths}
+                    onReset={resetColumns}
+                  />
+                ) : null}
               </div>
             </div>
-          </section>
-          <RenewalDecisionPanel
-            renewal={selected}
-            data={data}
-            planning={planning}
-            canEdit={canEdit}
-            onComment={() => selected && selectRenewal(selected.id, "comments")}
-            onUpdate={() => {
-              setActiveTab("overview");
-              setEditing(true);
-              workspaceRef.current?.scrollIntoView({ block: "start" });
-            }}
-          />
-        </div>
+
+            {error ? (
+              <p role="alert" className="mt-2 text-xs text-critical">
+                {error}
+              </p>
+            ) : null}
+            {activeFilterCount || query ? (
+              <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                <span>
+                  {filtered.length} of {registerData.pagination.totalCount}{" "}
+                  renewals shown
+                </span>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="rounded px-1.5 py-1 text-primary hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Reset filters
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          <div
+            className="overflow-auto"
+            tabIndex={0}
+            aria-label="Maintenance renewals register"
+          >
+            <table
+              className="table-fixed border-separate border-spacing-0 text-left text-sm"
+              style={{
+                width: activeColumns.reduce(
+                  (total, column) => total + widths[column.id],
+                  0,
+                ),
+              }}
+            >
+              <colgroup>
+                {activeColumns.map((column) => (
+                  <col key={column.id} style={{ width: widths[column.id] }} />
+                ))}
+              </colgroup>
+              <thead className="sticky top-0 z-30">
+                <tr>
+                  {activeColumns.map((column) => (
+                    <th
+                      key={column.id}
+                      scope="col"
+                      className={`${pinnedClass(column.id)} overflow-hidden border-b border-r border-border/70 bg-card px-2 py-2.5 text-xs font-semibold text-muted-foreground [overflow-wrap:anywhere] ${column.align === "right" ? "text-right" : ""}`}
+                      style={{
+                        minWidth: widths[column.id],
+                        maxWidth: widths[column.id],
+                        left:
+                          column.id === "product" ? widths.vendor : undefined,
+                      }}
+                    >
+                      {column.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((renewal) => (
+                  <RenewalRow
+                    key={renewal.id}
+                    renewal={renewal}
+                    columns={activeColumns}
+                    widths={widths}
+                    density={density}
+                    selected={renewal.id === selectedId}
+                    onSelect={(tab) => selectRenewal(renewal.id, tab)}
+                    rowRef={(node) => {
+                      rowRefs.current[renewal.id] = node;
+                    }}
+                  />
+                ))}
+              </tbody>
+            </table>
+            {!filtered.length ? (
+              <div className="grid min-h-48 place-items-center px-6 text-center">
+                <div>
+                  <Search className="mx-auto mb-3 size-6 text-muted-foreground" />
+                  <p className="font-medium">No renewals match this view</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Adjust the search or reset the active filters.
+                  </p>
+                </div>
+              </div>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 py-3 text-sm">
+            <span className="text-muted-foreground">
+              Page {registerData.pagination.page} of{" "}
+              {registerData.pagination.totalPages} ·{" "}
+              {registerData.pagination.totalCount} renewals
+            </span>
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                Rows
+                <select
+                  aria-label="Rows per page"
+                  value={registerData.pagination.pageSize}
+                  onChange={(event) =>
+                    navigateWithQuery({ pageSize: event.target.value })
+                  }
+                  className="h-8 rounded-md border bg-card px-2 text-sm text-foreground"
+                >
+                  <option value="50">50</option>
+                  <option value="100">100</option>
+                </select>
+              </label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={registerData.pagination.page <= 1}
+                onClick={() =>
+                  navigateWithQuery(
+                    { page: registerData.pagination.page - 1 },
+                    false,
+                  )
+                }
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={
+                  registerData.pagination.page >=
+                  registerData.pagination.totalPages
+                }
+                onClick={() =>
+                  navigateWithQuery(
+                    { page: registerData.pagination.page + 1 },
+                    false,
+                  )
+                }
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        </section>
 
         <div ref={workspaceRef} className="scroll-mt-16">
           <SelectedWorkspace
@@ -1072,7 +1054,7 @@ function RenewalRow({
       {activeColumns.map((column) => (
         <td
           key={column.id}
-          className={`${pinnedClass(column.id)} border-b border-r border-border/55 px-3 ${density === "dense" ? "py-2" : "py-3.5"} ${selected ? "bg-selected" : column.id === "vendor" || column.id === "product" ? "bg-card group-hover:bg-hover" : ""} ${column.align === "right" ? "text-right" : ""}`}
+          className={`${pinnedClass(column.id)} overflow-hidden border-b border-r border-border/55 px-2 [overflow-wrap:anywhere] ${density === "dense" ? "py-2" : "py-3.5"} ${selected ? "bg-selected" : column.id === "vendor" || column.id === "product" ? "bg-card group-hover:bg-hover" : ""} ${column.align === "right" ? "text-right" : ""}`}
           style={{
             minWidth: widths[column.id],
             maxWidth: widths[column.id],
@@ -1304,7 +1286,7 @@ function FilterMenu(props: {
   onReset: () => void;
 }) {
   return (
-    <div className="absolute right-0 top-11 z-50 grid w-80 gap-3 rounded-lg border bg-popover p-4 shadow-float">
+    <div className="absolute left-0 top-11 z-50 grid w-80 gap-3 rounded-lg border bg-popover p-4 shadow-float">
       <p className="text-sm font-semibold">Additional filters</p>
       <Select
         allowAll={false}
@@ -1366,7 +1348,7 @@ function ColumnMenu({
     setOrder(moveMaintenanceRenewalColumn(normalizedOrder, id, direction));
   }
   return (
-    <div className="absolute right-0 top-11 z-50 max-h-[70vh] w-[420px] overflow-auto rounded-lg border bg-popover p-3 shadow-float">
+    <div className="absolute left-0 top-11 z-50 max-h-[70vh] w-[420px] overflow-auto rounded-lg border bg-popover p-3 shadow-float">
       <div className="mb-2 flex items-center justify-between">
         <div>
           <p className="text-sm font-semibold">Table columns</p>
@@ -1753,195 +1735,6 @@ function RenewalCalendar({
  * position title, linked technology and recent comments. Edits open the full
  * workspace below; no decision is recorded here that the form would not record.
  */
-function RenewalDecisionPanel({
-  renewal,
-  data,
-  planning,
-  canEdit,
-  onComment,
-  onUpdate,
-}: {
-  renewal: Renewal | null;
-  data: RenewalsData;
-  planning: PlanningData;
-  canEdit: boolean;
-  onComment: () => void;
-  onUpdate: () => void;
-}) {
-  if (!renewal)
-    return (
-      <aside
-        aria-label="Renewal decision"
-        className="grid min-h-64 place-items-center rounded-lg border border-dashed p-6 text-center xl:sticky xl:top-16"
-      >
-        <div>
-          <Settings2 className="mx-auto mb-3 size-6 text-primary" />
-          <p className="font-semibold">Select a renewal</p>
-          <p className="mt-1 text-meta text-muted-foreground">
-            Choose a row to see dates, amounts and ownership here, then review
-            details, update financials or add a comment.
-          </p>
-        </div>
-      </aside>
-    );
-  const obligation = data.obligations.find(
-    (o) => o.id === renewal.obligationId,
-  );
-  const tech = planning.rows.find(
-    (t) => t.kind === "technology" && t.id === obligation?.technologyId,
-  );
-  const supports = tech ? (tech.values.capabilityIds as string[]).length : 0;
-  const days = daysRemaining(renewal.renewalDate, renewal.asOf);
-  const noticeDays = daysRemaining(renewal.noticeDate, renewal.asOf);
-  const change = renewalAmountChange(
-    renewal.currentAnnualCost,
-    renewal.approvedAmount,
-  );
-  const historical = data.cycles.some((c) => c.priorCycleId === renewal.id);
-  const products = (data.products ?? []).filter(
-    (p) => p.cycleId === renewal.id,
-  ).length;
-  const coopState = coOpExpirationState({
-    expirationDate: renewal.coOpAgreementExpirationDate,
-    renewalDate: renewal.renewalDate,
-    today: renewal.asOf,
-  });
-  const recent = renewal.notes.slice(0, 2) as unknown as {
-    id: string;
-    body: string;
-    createdAt?: string;
-  }[];
-  return (
-    <aside
-      aria-label="Renewal decision"
-      className="flex flex-col rounded-lg border bg-card xl:sticky xl:top-16"
-    >
-      <div className="space-y-4 p-4">
-        <div>
-          <p className="text-meta text-muted-foreground">
-            Renewal · due {shortDate(renewal.renewalDate)}
-            {days == null
-              ? ""
-              : ` · ${days < 0 ? `${-days} days overdue` : `${days} days`}`}
-          </p>
-          <p className="mt-0.5 text-section font-semibold leading-snug">
-            {productLabel(renewal)}
-          </p>
-          <p className="text-meta text-muted-foreground">
-            {renewal.vendor || "Vendor not assigned"} ·{" "}
-            {renewal.reseller || "Direct"}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <StatusBadge status={renewal.renewalStatus} />
-            <Badge tone="neutral" className="rounded-md px-2 py-0.5 text-xs">
-              {renewal.ownerTeamMember?.fullName ?? "Owner unassigned"}
-            </Badge>
-          </div>
-        </div>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-          <div>
-            <dt className="text-meta text-muted-foreground">Current term</dt>
-            <dd className="text-lg font-semibold tabular-nums">
-              {money(renewal.currentAnnualCost, renewal.currency)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-meta text-muted-foreground">Renewal amount</dt>
-            <dd
-              className={cn(
-                "text-lg font-semibold tabular-nums",
-                (change.amount ?? 0) > 0 && "text-caution",
-              )}
-            >
-              {money(renewal.approvedAmount, renewal.currency)}
-            </dd>
-            <dd className="text-meta text-muted-foreground">{renewal.basis}</dd>
-          </div>
-          <div>
-            <dt className="text-meta text-muted-foreground">Change</dt>
-            <dd>
-              <ChangeValue change={change} currency={renewal.currency} />
-            </dd>
-          </div>
-          <div>
-            <dt className="text-meta text-muted-foreground">Notice deadline</dt>
-            <dd
-              className={cn(
-                "tabular-nums",
-                noticeDays != null &&
-                  noticeDays >= 0 &&
-                  noticeDays <= 30 &&
-                  "text-caution",
-                noticeDays != null && noticeDays < 0 && "text-muted-foreground",
-              )}
-            >
-              {shortDate(renewal.noticeDate)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-meta text-muted-foreground">Technology</dt>
-            <dd className="break-words">
-              {tech ? String(tech.values.title) : "Standalone obligation"}
-            </dd>
-            {tech ? (
-              <dd className="text-meta text-muted-foreground">
-                Supports {supports}{" "}
-                {supports === 1 ? "capability" : "capabilities"}
-              </dd>
-            ) : null}
-          </div>
-          <div>
-            <dt className="text-meta text-muted-foreground">Co-op agreement</dt>
-            <dd>{renewal.coOpAgreement || "None"}</dd>
-            {renewal.coOpAgreement && renewal.coOpAgreementExpirationDate ? (
-              <dd>
-                <CoOpWarning
-                  state={coopState}
-                  date={renewal.coOpAgreementExpirationDate}
-                />
-              </dd>
-            ) : null}
-          </div>
-        </dl>
-        <p className="text-meta text-muted-foreground">
-          {products} product{products === 1 ? "" : "s"} or components recorded
-          {historical ? " · superseded by a newer cycle" : ""}
-        </p>
-        <div>
-          <p className="text-dense font-semibold">Recent comments</p>
-          {recent.length ? (
-            <ul className="mt-1.5 space-y-2">
-              {recent.map((n) => (
-                <li key={n.id} className="text-dense">
-                  <span className="line-clamp-2">{n.body}</span>
-                  {n.createdAt ? (
-                    <span className="text-meta text-muted-foreground">
-                      {shortDate(n.createdAt)}
-                    </span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-1 text-meta text-muted-foreground">
-              No comments yet.
-            </p>
-          )}
-        </div>
-      </div>
-      <div className="mt-auto grid grid-cols-2 gap-2 border-t p-3">
-        <Button variant="outline" onClick={onComment}>
-          <MessageSquare data-icon="inline-start" />
-          Comment
-        </Button>
-        <Button disabled={!canEdit || historical} onClick={onUpdate}>
-          <Pencil data-icon="inline-start" />
-          Update renewal
-        </Button>
-      </div>
-    </aside>
-  );
-}
 function FactGrid({ facts }: { facts: string[][] }) {
   return (
     <dl className="grid grid-cols-4 gap-x-8 gap-y-5">
@@ -1982,7 +1775,19 @@ function SelectedWorkspace({
   const methods = useMethods();
   const [nextCycle, setNextCycle] = useState(false);
   const hydrated = useHydrated();
-  if (!renewal) return null;
+  if (!renewal)
+    return (
+      <section className="grid min-h-48 place-items-center rounded-lg border border-dashed p-8 text-center">
+        <div>
+          <Settings2 className="mx-auto mb-3 size-6 text-primary" />
+          <h2 className="text-section font-semibold">Select a renewal</h2>
+          <p className="mt-1 text-dense text-muted-foreground">
+            Choose a row in the register to review details, update financials
+            and co-op information, or add a comment.
+          </p>
+        </div>
+      </section>
+    );
   const original = data.cycles.find((c) => c.id === renewal.id)!,
     obligation = data.obligations.find((o) => o.id === renewal.obligationId)!;
   const exposure = renewalPeriodSummary(
