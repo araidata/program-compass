@@ -17,8 +17,11 @@ test("captured cycles preserve scores and KPI values and remain read only", asyn
   });
   try {
     await page.goto("/capabilities");
-    await page.getByRole("button", { name: "Capture cycle" }).click();
-    await page.getByLabel("Cycle name", { exact: true }).fill(name);
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Save planning snapshot", exact: true })
+      .click();
+    await page.getByLabel("Snapshot name", { exact: true }).fill(name);
     const saved = page.waitForResponse(
       (r) => r.url().endsWith("/api/cycles") && r.request().method() === "POST",
     );
@@ -27,7 +30,7 @@ test("captured cycles preserve scores and KPI values and remain read only", asyn
     expect(response.status(), await response.text()).toBe(201);
     cycleId = (await response.json()).data.id;
     await expect(
-      page.getByLabel("Cycle name", { exact: true }),
+      page.getByLabel("Snapshot name", { exact: true }),
     ).not.toBeVisible();
     const cycle = await client.planningCycle.findFirstOrThrow({
       where: { name },
@@ -46,9 +49,8 @@ test("captured cycles preserve scores and KPI values and remain read only", asyn
       where: { id: before.id },
       data: { currentLevel: before.currentLevel === 5 ? 1 : 5 },
     });
-    await page
-      .getByRole("combobox", { name: "Planning cycle", exact: true })
-      .selectOption(cycle.id);
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await page.getByRole("button", { name: new RegExp(name) }).click();
     await expect(page).toHaveURL(new RegExp(`cycle=${cycle.id}`));
     await expect(page.getByText(/Historical snapshot/)).toBeVisible();
     await page.goto(`/capabilities?cycle=${cycle.id}&topic=${before.id}`);

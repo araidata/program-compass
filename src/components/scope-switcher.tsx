@@ -1,69 +1,52 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { Tooltip } from "@/components/ui/tooltip";
 import { Suspense } from "react";
-import { cn } from "@/lib/utils";
-import { pillars, withScope, type Pillar } from "@/lib/pillars";
-import { useScope } from "@/components/use-scope";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown } from "lucide-react";
+import { PILLAR_PARAM } from "@/lib/pillars";
+import { useScope, useScopeOptions } from "@/components/use-scope";
 
-const options: ReadonlyArray<{
-  id: string;
-  short: string;
-  name: string;
-  pillar: Pillar | null;
-}> = [
-  { id: "enterprise", short: "Enterprise", name: "Enterprise", pillar: null },
-  ...pillars.map((pillar) => ({
-    id: pillar.id,
-    short: pillar.short,
-    name: pillar.name,
-    pillar,
-  })),
-];
-
-function Switcher({ current }: { current: Pillar | null }) {
+function Switcher() {
   const pathname = usePathname();
   const params = useSearchParams();
-  const href = params.size ? `${pathname}?${params}` : pathname;
-  const currentId = current?.id ?? "enterprise";
+  const router = useRouter();
+  const current = useScope();
+  const options = useScopeOptions();
   return (
-    <nav
-      aria-label="Scope"
-      className="flex h-8 items-center gap-0.5 rounded-md bg-muted p-0.5"
-    >
-      {options.map((option) => {
-        const active = option.id === currentId;
-        return (
-          <Tooltip key={option.id} content={option.name} side="bottom">
-            <Link
-              href={withScope(href, option.pillar)}
-              aria-current={active ? "true" : undefined}
-              className={cn(
-                "flex h-full items-center rounded-[5px] px-2.5 text-dense font-medium text-muted-foreground transition-colors hover:text-foreground",
-                active &&
-                  "bg-card text-foreground shadow-[0_0_0_1px_var(--border),0_1px_2px_rgb(0_0_0/0.04)]",
-              )}
-            >
-              {option.short}
-            </Link>
-          </Tooltip>
-        );
-      })}
-    </nav>
+    <label className="relative flex h-8 items-center gap-1.5 rounded-md border border-input pl-2.5 text-dense">
+      <span className="text-muted-foreground">Scope:</span>
+      <select
+        aria-label="Scope"
+        className="h-full max-w-48 min-w-0 appearance-none rounded-md bg-transparent pr-7 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring 2xl:max-w-64"
+        value={current?.id ?? ""}
+        title={current?.name ?? "Enterprise — all pillars"}
+        onChange={(event) => {
+          const next = new URLSearchParams(params);
+          if (event.target.value) next.set(PILLAR_PARAM, event.target.value);
+          else next.delete(PILLAR_PARAM);
+          router.replace(`${pathname}${next.size ? `?${next}` : ""}`);
+        }}
+      >
+        <option value="">Enterprise</option>
+        {options.map((pillar) => (
+          <option key={pillar.id} value={pillar.id}>
+            {pillar.name}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute right-2 size-3.5 text-muted-foreground"
+      />
+    </label>
   );
 }
 
-function ScopedSwitcher() {
-  return <Switcher current={useScope()} />;
-}
-
-/** Global pillar scope control, held in the URL (?pillar=…). */
+/** Global scope uses configured pillar names and keeps existing URL filters. */
 export function ScopeSwitcher() {
   return (
-    <Suspense fallback={<Switcher current={null} />}>
-      <ScopedSwitcher />
+    <Suspense>
+      <Switcher />
     </Suspense>
   );
 }

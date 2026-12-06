@@ -189,3 +189,7 @@ The shared TeamEffortEditor in Capabilities and Roadmap offers Labor level → T
 ## Objective outlook dates and scenario Roadmap (2026-12-06)
 
 `enterpriseImprovementDates` (domain/maturity-projection) is the single enterprise date adapter used by `plannedMaturity` and frozen into new captures as `SnapshotDataset.plannedDates`; `executiveReport` falls back to it when no scenario is selected (older captures without it report "No delivery dates in this capture"). Planning objective options now carry optional `targetPeriod`/`active`. Roadmap computes the scenario schedule in `planning-workspace` and maps items with `scenarioRoadmapItems` (roadmap-model); `ScheduleResults` no longer renders a timeline. `objectiveLanes` builds objective lanes for `RoadmapTimeline` (`groupBy`, URL `lanes=objective`). `summarizeConstraints` (domain/resource-schedule) groups repeated constraint messages for the schedule table and timeline flags.
+
+## Planning header
+
+The protected layout supplies configured pillar names to the shell scope context, retaining the supported catalogue keys and existing URL filters. Scope is a labelled dropdown; capability-based filtering is unchanged. Current plan describes live data, while History opens saved read-only captures and the Save planning snapshot form. The cycle API, frozen datasets and saved currentAssessmentName setting are preserved; this presentation change does not rename or delete stored records.

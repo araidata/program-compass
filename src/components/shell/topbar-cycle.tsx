@@ -1,28 +1,27 @@
 "use client";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Camera, History } from "lucide-react";
+import { Camera, Check, ChevronDown, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Tooltip } from "@/components/ui/tooltip";
 import { notify } from "@/components/ui/toast";
 
 type Cycle = { id: string; name: string; asOf: string };
 
 const LIVE_ONLY = ["/settings", "/reports/data", "/guide"];
 
-/** Global planning-cycle selector and capture action, always in the top bar. */
+/** Current plan status and secondary planning history controls. */
 export function TopbarCycle({ canWrite }: { canWrite: boolean }) {
   const path = usePathname();
   const params = useSearchParams();
   const router = useRouter();
   const current = params.get("cycle") ?? "";
   const [cycles, setCycles] = useState<Cycle[]>([]);
-  const [currentName, setCurrentName] = useState<string | null>(null);
+  const [showCapture, setShowCapture] = useState(false);
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const [open, setOpen] = useState(false);
@@ -39,7 +38,6 @@ export function TopbarCycle({ canWrite }: { canWrite: boolean }) {
       })
       .then((p) => {
         setFailed(false);
-        setCurrentName(p.currentName ?? null);
         setCycles(
           p.data.map((c: Cycle) => ({
             id: c.id,
@@ -69,9 +67,14 @@ export function TopbarCycle({ canWrite }: { canWrite: boolean }) {
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.error?.message ?? "Capture failed");
-      notify({ type: "success", title: "Cycle captured", description: name });
+      notify({
+        type: "success",
+        title: "Planning snapshot saved",
+        description: name,
+      });
       setName("");
       setOpen(false);
+      setShowCapture(false);
       setVersion((v) => v + 1);
       router.refresh();
     } catch (e) {
@@ -81,88 +84,70 @@ export function TopbarCycle({ canWrite }: { canWrite: boolean }) {
     }
   }
 
+  function selectCycle(id: string) {
+    const next = new URLSearchParams(params);
+    if (id) next.set("cycle", id);
+    else next.delete("cycle");
+    router.replace(`${path}${next.size ? `?${next}` : ""}`);
+    setOpen(false);
+  }
+
+  const selected = cycles.find((cycle) => cycle.id === current);
   return (
-    <div className="flex items-center gap-1">
-      <label className="relative flex items-center">
-        <span className="sr-only">Planning cycle</span>
-        <History
-          aria-hidden="true"
-          className="pointer-events-none absolute left-2 size-3.5 text-muted-foreground"
-        />
-        <select
-          aria-label="Planning cycle"
-          disabled={failed}
-          title={
-            failed ? "Cycle list unavailable. Reload to retry." : undefined
-          }
-          className="h-8 max-w-44 appearance-none 2xl:max-w-64 truncate rounded-md border border-transparent bg-transparent pr-6 pl-7 text-dense font-medium text-foreground hover:bg-hover focus-visible:border-ring focus-visible:outline-none"
-          value={current}
-          onChange={(e) => {
-            const next = new URLSearchParams(params);
-            if (e.target.value) next.set("cycle", e.target.value);
-            else next.delete("cycle");
-            const query = next.toString();
-            router.replace(query ? `${path}?${query}` : path);
-          }}
+    <div className="flex min-w-0 items-center gap-2">
+      <span
+        className="max-w-40 truncate text-dense font-medium text-foreground 2xl:max-w-56"
+        title={
+          current
+            ? `${selected?.name ?? "Historical snapshot"} - read only`
+            : "Live working plan"
+        }
+      >
+        {current ? (selected?.name ?? "Historical snapshot") : "Current plan"}
+      </span>
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setShowCapture(false);
+        }}
+      >
+        <PopoverTrigger
+          render={<Button variant="ghost" size="sm" className="gap-1.5" />}
         >
-          <option value="">
-            {currentName
-              ? `${currentName} · current assessment`
-              : "Current assessment"}
-          </option>
-          {cycles.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name} · {c.asOf}
-            </option>
-          ))}
-        </select>
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 10 6"
-          className="pointer-events-none absolute right-2 size-2.5 text-muted-foreground"
+          <History aria-hidden="true" />
+          History
+          <ChevronDown aria-hidden="true" className="size-3" />
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          className="w-80"
+          aria-label="Planning history"
         >
-          <path
-            d="M1 1l4 4 4-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-          />
-        </svg>
-      </label>
-      {canWrite && !current ? (
-        <Popover open={open} onOpenChange={setOpen}>
-          <Tooltip content="Capture an immutable snapshot of the current assessment">
-            <PopoverTrigger
-              render={<Button variant="ghost" size="sm" className="gap-1.5" />}
-            >
-              <Camera aria-hidden="true" />
-              <span className="sr-only 2xl:not-sr-only">Capture cycle</span>
-            </PopoverTrigger>
-          </Tooltip>
-          <PopoverContent align="end" className="w-80">
+          {showCapture ? (
             <form
               className="space-y-3"
-              onSubmit={(e) => {
-                e.preventDefault();
+              onSubmit={(event) => {
+                event.preventDefault();
                 void capture();
               }}
             >
               <div>
-                <p className="text-body font-medium">Capture planning cycle</p>
-                <p className="mt-0.5 text-dense text-muted-foreground">
-                  Freezes every module as a read-only baseline for later
-                  comparison.
+                <p className="text-body font-medium">Save planning snapshot</p>
+                <p className="mt-1 text-dense text-muted-foreground">
+                  Freeze the current plan across all modules for later review
+                  and comparison. Your live plan stays editable.
                 </p>
               </div>
               <label className="block space-y-1 text-dense font-medium">
-                <span>Cycle name</span>
+                <span>Snapshot name</span>
                 <input
                   required
                   maxLength={150}
                   autoFocus
                   className="form-input"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(event) => setName(event.target.value)}
                 />
               </label>
               {error ? (
@@ -175,18 +160,95 @@ export function TopbarCycle({ canWrite }: { canWrite: boolean }) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setOpen(false)}
+                  disabled={busy}
+                  onClick={() => setShowCapture(false)}
                 >
-                  Cancel
+                  Back
                 </Button>
                 <Button type="submit" size="sm" disabled={busy}>
-                  {busy ? "Capturing…" : "Save snapshot"}
+                  {busy ? "Saving..." : "Save snapshot"}
                 </Button>
               </div>
             </form>
-          </PopoverContent>
-        </Popover>
-      ) : null}
+          ) : (
+            <div className="space-y-2">
+              <p className="text-body font-medium">Planning history</p>
+              <button
+                type="button"
+                aria-pressed={!current}
+                className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-dense font-medium hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+                onClick={() => selectCycle("")}
+              >
+                <span className="flex size-4 items-center">
+                  {!current && <Check aria-hidden="true" className="size-4" />}
+                </span>
+                Current plan
+                <span className="ml-auto text-meta font-normal text-muted-foreground">
+                  Live
+                </span>
+              </button>
+              <div className="border-t pt-2">
+                <p className="px-2 pb-1 text-meta text-muted-foreground">
+                  Saved snapshots - read only
+                </p>
+                {failed ? (
+                  <div className="px-2 py-2 text-dense">
+                    <p role="alert">History is unavailable.</p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => setVersion((value) => value + 1)}
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                ) : cycles.length ? (
+                  <div className="max-h-64 overflow-y-auto">
+                    {cycles.map((cycle) => (
+                      <button
+                        key={cycle.id}
+                        type="button"
+                        aria-pressed={current === cycle.id}
+                        className="flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-dense hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+                        onClick={() => selectCycle(cycle.id)}
+                      >
+                        <span className="flex size-4 shrink-0 items-center">
+                          {current === cycle.id && (
+                            <Check aria-hidden="true" className="size-4" />
+                          )}
+                        </span>
+                        <span className="min-w-0 break-words">
+                          {cycle.name}
+                          <span className="block text-meta text-muted-foreground">
+                            {cycle.asOf}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="px-2 py-2 text-dense text-muted-foreground">
+                    No snapshots saved yet.
+                  </p>
+                )}
+              </div>
+              {canWrite && !current ? (
+                <div className="border-t pt-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full justify-start gap-2"
+                    onClick={() => setShowCapture(true)}
+                  >
+                    <Camera aria-hidden="true" /> Save planning snapshot
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
@@ -220,7 +282,7 @@ export function HistoricalBar() {
           router.replace(query ? `${path}?${query}` : path);
         }}
       >
-        Return to current assessment
+        Return to current plan
       </button>
     </div>
   );

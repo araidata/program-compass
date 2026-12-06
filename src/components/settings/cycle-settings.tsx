@@ -48,7 +48,7 @@ export function CycleSettings({ initial }: { initial: Cycle[] }) {
       <div>
         <h2 className="text-body font-semibold">Captured planning cycles</h2>
         <p className="text-dense text-muted-foreground">
-          Rename or delete snapshots taken with Capture cycle in the top bar.
+          Rename or delete snapshots saved through History in the top bar.
           Deleting a cycle removes only that snapshot; current records are not
           changed.
         </p>
@@ -156,7 +156,7 @@ export function CycleSettings({ initial }: { initial: Cycle[] }) {
             <EmptyRow
               colSpan={4}
               title="No captured cycles"
-              description="Use Capture cycle in the top bar to freeze the current assessment."
+              description="Use Save planning snapshot in History to freeze the current plan."
             />
           )}
         </tbody>

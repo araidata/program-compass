@@ -5,7 +5,8 @@ import { CornerDownLeft, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { navigation, findNavGroupLabel } from "@/lib/navigation";
-import { parsePillar, withCycle, withScope } from "@/lib/pillars";
+import { withCycle, withScope } from "@/lib/pillars";
+import { useScope } from "@/components/use-scope";
 import { Kbd } from "@/components/ui/kbd";
 
 type Entry = {
@@ -32,7 +33,7 @@ export function openCommandPalette() {
 export function CommandPalette() {
   const router = useRouter();
   const params = useSearchParams();
-  const pillar = parsePillar(params.get("pillar"));
+  const pillar = useScope();
   const cycle = params.get("cycle");
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

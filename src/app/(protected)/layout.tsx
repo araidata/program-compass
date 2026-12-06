@@ -3,6 +3,8 @@ import { loadMethods } from "@/lib/server/methods";
 import { AppShell } from "@/components/app-shell";
 import { requirePage } from "@/lib/server/access";
 import { permits } from "@/lib/permissions";
+import { db } from "@/lib/server/db";
+import { configuredPillars } from "@/lib/pillars";
 
 export const dynamic = "force-dynamic";
 
@@ -12,9 +14,18 @@ export default async function ProtectedLayout({
   children: React.ReactNode;
 }) {
   const user = await requirePage();
+  const pillars = await db().pillar.findMany({
+    select: { key: true, name: true },
+    orderBy: { sortOrder: "asc" },
+  });
   return (
     <MethodProvider methods={await loadMethods()}>
-      <AppShell canWrite={permits(user.role, "write")}>{children}</AppShell>
+      <AppShell
+        scopeOptions={configuredPillars(pillars)}
+        canWrite={permits(user.role, "write")}
+      >
+        {children}
+      </AppShell>
     </MethodProvider>
   );
 }

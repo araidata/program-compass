@@ -17,13 +17,28 @@ export const pillars = [
 ] as const;
 
 export type PillarId = (typeof pillars)[number]["id"];
-export type Pillar = (typeof pillars)[number];
+export type Pillar = { id: PillarId; name: string; short: string };
+
+/** Use editable organizational names while preserving the catalogue's stable keys. */
+export function configuredPillars(
+  records: { key: string; name: string }[],
+): Pillar[] {
+  return records.flatMap((record) => {
+    const definition = pillars.find((pillar) => pillar.id === record.key);
+    return definition
+      ? [{ id: definition.id, name: record.name, short: record.name }]
+      : [];
+  });
+}
 
 /** URL search parameter that holds the global pillar scope. */
 export const PILLAR_PARAM = "pillar";
 
-export function parsePillar(value: string | null | undefined): Pillar | null {
-  return pillars.find((pillar) => pillar.id === value) ?? null;
+export function parsePillar(
+  value: string | null | undefined,
+  options: readonly Pillar[] = pillars,
+): Pillar | null {
+  return options.find((pillar) => pillar.id === value) ?? null;
 }
 
 /** Appends the current pillar scope to an internal href. */

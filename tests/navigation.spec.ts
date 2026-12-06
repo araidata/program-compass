@@ -78,9 +78,8 @@ test("pillar scope is held in the URL and kept across modules", async ({
 }) => {
   await page.goto("/capabilities");
   await page
-    .getByRole("navigation", { name: "Scope" })
-    .getByRole("link", { name: "GRC" })
-    .click();
+    .getByRole("combobox", { name: "Scope", exact: true })
+    .selectOption("grc");
   await expect(page).toHaveURL("/capabilities?pillar=grc");
   await expect(
     page.getByRole("main").getByText("Governance, Risk & Compliance"),
