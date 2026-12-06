@@ -1,5 +1,11 @@
 # Project status
 
+## Dual Workforce leadership — 2026-12-06
+
+Delivered locally: a position within a team can lead both that team and its containing pillar through existing unit leader references. Leadership labels appear beside position titles; reporting remains independently editable through Reports to position. The shared eligibility rule governs API writes, move/elimination protection and relational restore. Direct-position lists still follow placement; unique position headcount, Decimal costs and productive hours retain their existing calculation paths. No schema migration, dependency, new page or duplicate position record.
+
+Validation: failing dual-leadership tests observed before the fix; credential-free npm run verify passed (lint, types, format, Prisma validation, 214 units, build). Full isolated loopback desktop suite: 51 passed, six intentional authentication-suspension skips. Dual lead assignment/reload, reporting edit/reload, cycle rejection, FTE/hour rollups, direct placement and navigation passed; 1280 px Organization/Positions screenshots inspected. Mechanical UI detector returned no findings; code review found no material issues. Existing pg concurrent-query deprecation and NO_COLOR/FORCE_COLOR test warnings remain. Evidence: C:/Users/Aaron/.codex/visualizations/2026/12/06/workforce-leadership-tests and outputs/stabilization/verification-1796589043774. No live writes, migration or manual deployment. Owner authorized commit/push to main after validation. Existing workbook/prototype/continuation edits preserved.
+
 ## Phase 4 narrowly scoped final review — 2026-12-05
 
 Fixed the register's future-cycle current-cost selection and historical/future workload inflation using exact as-of service dates. Current costs retain the existing entered-current perspective; completed current service still contributes cost, retired service does not. Upcoming obligations remain separate and unique. Removed redundant ISO currency/zero-unknown detail and unnecessary product quantity zeros. Realistic names exposed 97 px Dense rows; two-line long-text bounds with full tooltips/details reduced them to 57 px without changing columns, widths, source padding, tabs or editors.

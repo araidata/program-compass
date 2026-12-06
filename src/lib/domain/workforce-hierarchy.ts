@@ -88,8 +88,7 @@ export function leaderEligible(
   if (p.status === "eliminated") return false;
   if (level === "department")
     return p.departmentId === id && !p.pillarId && !p.teamId;
-  if (level === "pillar")
-    return p.pillarId === id && !p.teamId && !p.departmentId;
+  if (level === "pillar") return p.pillarId === id && !p.departmentId;
   return p.teamId === id;
 }
 

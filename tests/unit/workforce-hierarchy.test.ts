@@ -163,10 +163,22 @@ test("positions sit directly at one level and team ancestry stays consistent", (
     /Department/,
   );
 });
-test("leaders must sit directly at their department or pillar and cannot be eliminated", () => {
+test("pillar leaders can also lead a team without changing placement", () => {
+  const dualLead = data.positions[2];
+  assert.equal(leaderEligible(dualLead, "pillar", "security"), true);
+  assert.equal(leaderEligible(dualLead, "team", "soc"), true);
+  assert.equal(leaderEligible(dualLead, "pillar", "other"), false);
+  assert.equal(leaderEligible(dualLead, "team", "other"), false);
+  assert.equal(
+    leaderEligible({ ...dualLead, status: "eliminated" }, "pillar", "security"),
+    false,
+  );
+});
+
+test("department leaders sit directly at their department and leaders cannot be eliminated", () => {
   assert.equal(leaderEligible(data.positions[0], "department", "it"), true);
   assert.equal(leaderEligible(data.positions[1], "pillar", "security"), true);
-  assert.equal(leaderEligible(data.positions[2], "pillar", "security"), false);
+  assert.equal(leaderEligible(data.positions[2], "pillar", "security"), true);
   assert.equal(leaderEligible(data.positions[1], "department", "it"), false);
   assert.equal(
     leaderEligible(
@@ -178,6 +190,19 @@ test("leaders must sit directly at their department or pillar and cannot be elim
   );
 });
 test("department and pillar rollups count direct and descendant positions once", () => {
+  const ledData = {
+    ...data,
+    pillars: data.pillars.map((p) => ({ ...p, leadPositionId: "analyst" })),
+    teams: data.teams!.map((t) => ({ ...t, leadPositionId: "analyst" })),
+  };
+  assert.equal(
+    organizationCosts(
+      organizationPositions(ledData, "pillar", "security"),
+      "2026-12-06",
+    )[0].costs.authorized,
+    200,
+  );
+  assert.equal(organizationPositions(ledData, "pillar", "security").length, 2);
   assert.deepEqual(
     organizationPositions(data, "department", "it").map((p) => p.id),
     ["cio", "head", "analyst"],

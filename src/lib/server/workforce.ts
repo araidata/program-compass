@@ -245,7 +245,9 @@ export async function saveWorkforce(
         if (!id || !lead || !leaderEligible(lead, level, id))
           throw new HttpError(
             400,
-            "The leader must be a non-eliminated position assigned directly at this level",
+            level === "pillar"
+              ? "The pillar leader must be a non-eliminated position within this pillar"
+              : "The department leader must be a non-eliminated position assigned directly to this department",
           );
       }
       if (input.kind === "department") {

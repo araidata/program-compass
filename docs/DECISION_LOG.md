@@ -1,5 +1,9 @@
 # Decision log
 
+## Dual Workforce leadership (2026-12-06)
+
+Objective: make organizational accountability and reporting clear while preserving sustainable staffing and budgets. Planning decision: identify which existing position leads a pillar/team and which position it reports to. Extend the existing unit-to-position leadership references to allow a team position to lead its containing pillar too. Keep placement, leadership and reporting independent; retain cycle checks and unique position-based headcount, costs and hours. Show assignments beside position titles and reuse Organization/Teams editors. No duplicated roles, people, tables, pages or approval workflows. Owner instructed “just implement” after reviewing this approach.
+
 ## 2026-12-05 — Connected planning integrity (Phase 2)
 
 Strategic objective: plan capability improvement and capacity investment from consistent maturity, labor and cost identities. Planning decision: preserve accountable shared resources while preparing Budget and Maintenance integration. Extend current capability maturity to 6 Pioneering (innovative practices validated through sustained leading outcomes and shared advances); preserve exact 0–5 wording, saved methods/captures and existing scenario references. Widen database checks additively and create a new method version, copying organizational estimates and retaining custom lower caps. Workforce skills/priority remain separate five-point scales. Existing strongest-eligible-uplift methodology is unchanged (maximum, not summed contributions; configured approval/status/date rules; no actual score mutation or invented null score). Completed work remains excluded unless the established versioned method permits its status; observed reassessment stays explicit.

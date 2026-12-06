@@ -128,7 +128,11 @@ export function OrganizationView({
         ? all.filter((p) => pillars.some((x) => x.id === p.pillarId))
         : all;
     const direct = positions.filter((p) =>
-      leaderEligible({ ...p, status: "filled" }, level, node.id),
+      level === "department"
+        ? p.departmentId === node.id
+        : level === "pillar"
+          ? p.pillarId === node.id && !p.teamId
+          : p.teamId === node.id,
     );
     const leader = data.positions.find((p) => p.id === node.leadPositionId);
     const counts = headcount(positions, today());
@@ -297,9 +301,9 @@ export function OrganizationView({
     <div className="space-y-3">
       <div className="flex items-start justify-between gap-4">
         <p className="max-w-3xl text-dense text-muted-foreground">
-          Department → Pillar → Team. Leaders sit directly at the level they
-          lead. Parent totals include descendant positions once; each row is a
-          rollup, so do not add parent and child totals together.
+          Department → Pillar → Team. A position can lead both its pillar and
+          its team. Parent totals include descendant positions once; each row is
+          a rollup, so do not add parent and child totals together.
           {scopeKey ? " Department totals show the selected pillar only." : ""}
         </p>
         {canEdit && !scopeKey && (
@@ -444,9 +448,9 @@ export function OrganizationView({
                   </select>
                 </label>
                 <p className="text-meta text-muted-foreground">
-                  Save the unit, add its leader using “Position” on that row,
-                  then edit the unit to select the leader. Only positions
-                  sitting directly at this level are eligible.
+                  {draft.kind === "pillar"
+                    ? "Choose an existing position within this pillar, including a team lead. Leadership does not move the position or add headcount, cost or hours."
+                    : "Choose a position sitting directly in this department. For a new department, save it first, then add or assign a position."}
                 </p>
                 {error && (
                   <p role="alert" className="text-dense text-critical">

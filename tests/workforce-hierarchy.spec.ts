@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 import type { PositionView, WorkforceData } from "../src/lib/domain/workforce";
 
-test("department and pillar leaders sit directly at their levels and persist without placeholder teams", async ({
+test("one position can lead its pillar and team with independent reporting and unique rollups", async ({
   page,
   request,
 }, testInfo) => {
@@ -134,8 +134,8 @@ test("department and pillar leaders sit directly at their levels and persist wit
     });
     await expect(
       pillarLeader.locator(`option[value="${positionIds[2]}"]`),
-    ).toHaveCount(0);
-    await pillarLeader.selectOption(positionIds[1]);
+    ).toHaveCount(1);
+    await pillarLeader.selectOption(positionIds[2]);
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog).not.toBeVisible();
     let data = await load();
@@ -159,6 +159,31 @@ test("department and pillar leaders sit directly at their levels and persist wit
       name: "Workforce organization",
       exact: true,
     });
+    for (const name of [`Pillar ${run}`, `Team ${run}`]) {
+      await expect(
+        org.getByRole("row").filter({
+          has: page.getByText(name, { exact: true }),
+        }),
+      ).toContainText(`Team leader ${run}`);
+    }
+    const pillarRow = org.getByRole("row").filter({
+      has: page.getByText(`Pillar ${run}`, { exact: true }),
+    });
+    await expect(pillarRow.getByRole("cell").nth(3)).toHaveText("2.00");
+    await expect(pillarRow.getByRole("cell").nth(4)).toHaveText("2,000");
+    await expect(
+      org
+        .getByRole("row")
+        .filter({
+          has: page.getByText(`Team ${run}`, { exact: true }),
+        })
+        .getByRole("cell")
+        .nth(2),
+    ).toHaveText("1");
+    // Team membership is not displayed as an additional direct pillar position.
+    await expect(
+      pillarRow.locator("xpath=following-sibling::tr[1]"),
+    ).toContainText("1 direct position");
     const row = org
       .getByRole("row")
       .filter({ has: page.getByText(`Hierarchy ${run}`, { exact: true }) });
@@ -245,6 +270,50 @@ test("department and pillar leaders sit directly at their levels and persist wit
     await expect(
       page.getByRole("table", { name: "Positions", exact: true }),
     ).toContainText(`Hierarchy ${run}`);
+    const positions = page.getByRole("table", {
+      name: "Positions",
+      exact: true,
+    });
+    const dualRow = positions.getByRole("row").filter({
+      has: page.getByRole("button", {
+        name: `Team leader ${run}`,
+        exact: true,
+      }),
+    });
+    await expect(dualRow).toContainText(`Pillar lead · Pillar ${run}`);
+    await expect(dualRow).toContainText(`Team lead · Team ${run}`);
+    await expect(dualRow).toContainText(`Reports to Pillar leader ${run}`);
+    await dualRow
+      .getByRole("button", { name: `Team leader ${run}`, exact: true })
+      .click();
+    await dialog
+      .getByRole("combobox", { name: "Reports to position", exact: true })
+      .selectOption(cio.id);
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await page.reload();
+    await expect(dualRow).toContainText(`Reports to ${title}`);
+    await expect(dualRow).toContainText(`Pillar lead · Pillar ${run}`);
+    data = await load();
+    expect(data.positions.filter((p) => p.id === positionIds[2])).toHaveLength(
+      1,
+    );
+    const currentCio = data.positions.find((p) => p.id === cio.id)!;
+    const cycle = await request.patch(`/api/workforce/${cio.id}`, {
+      data: {
+        kind: "position",
+        revision: currentCio.revision,
+        values: {
+          ...positionValues(currentCio),
+          managerPositionId: positionIds[2],
+        },
+      },
+    });
+    expect(cycle.status()).toBe(400);
+    await page.screenshot({
+      path: testInfo.outputPath("leadership-positions-1280.png"),
+      fullPage: true,
+    });
     expect(errors).toEqual([]);
   } finally {
     if (departmentId)

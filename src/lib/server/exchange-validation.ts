@@ -73,7 +73,7 @@ export async function validateRestoredData(
         if (!p || !leaderEligible(p, level, node.id))
           throw new ExchangeError(
             400,
-            "Leader must be assigned directly at its organizational level",
+            "Leader must be a non-eliminated position within its pillar or directly within its department",
           );
       }
   }

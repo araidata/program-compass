@@ -220,6 +220,29 @@ export function PositionsView({
                     >
                       {p.title}
                     </button>
+                    {[
+                      ...(data.departments ?? []).map((d) => ({
+                        ...d,
+                        role: "Department lead",
+                      })),
+                      ...data.pillars.map((pillar) => ({
+                        ...pillar,
+                        role: "Pillar lead",
+                      })),
+                      ...(data.teams ?? []).map((team) => ({
+                        ...team,
+                        role: "Team lead",
+                      })),
+                    ]
+                      .filter((unit) => unit.leadPositionId === p.id)
+                      .map((unit) => (
+                        <p
+                          key={`${unit.role}:${unit.id}`}
+                          className="mt-0.5 text-meta text-muted-foreground"
+                        >
+                          {unit.role} · {unit.name}
+                        </p>
+                      ))}
                     {p.managerPositionId && (
                       <p className="mt-0.5 text-meta text-muted-foreground">
                         Reports to{" "}
