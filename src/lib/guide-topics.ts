@@ -281,6 +281,27 @@ export const guideTopics: GuideTopic[] = [
         ],
       },
       {
+        heading: "Team capacity under the timeline",
+        items: [
+          [
+            "Capacity cells",
+            "One row per team and one cell per timeline column: planned improvement hours as a share of the hours the team has free for improvements. The percentage is always shown; colour only reinforces it. A question mark means capacity is unknown, for example a position with no productive hours.",
+          ],
+          [
+            "Where the hours come from",
+            "On Enterprise planned dates, planned hours follow each bar's dates and free hours are filled positions × productive hours, less operational work and the upkeep of finished improvements. On a scenario, both come from that scenario's calculated schedule.",
+          ],
+          [
+            "Teams",
+            "Choose which teams to show. Teams with planned work are shown until you choose; your choice is remembered on this device, separately for Enterprise and scenarios.",
+          ],
+          [
+            "Details",
+            "Open a team, or choose Show details, to see free, planned and shortfall hours (with FTE where productive hours are set), the positions supplying the hours and each improvement's hours by column. Hover a team to pick out its bars.",
+          ],
+        ],
+      },
+      {
         heading: "Fixing prerequisite conflicts",
         items: [
           [

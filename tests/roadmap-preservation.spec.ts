@@ -224,6 +224,17 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
       }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /^Move to/ })).toHaveCount(0);
+    // The scenario's capacity strip uses the schedule's own allocations,
+    // down to positions.
+    const scenarioStrip = page.getByRole("region", { name: "Team capacity" });
+    await expect(scenarioStrip).toBeVisible();
+    await scenarioStrip.getByRole("button", { name: "Show details" }).click();
+    await expect(
+      scenarioStrip.getByText("Positions · planned / free (h)").first(),
+    ).toBeVisible();
+    await expect(
+      scenarioStrip.getByText(`Synthetic timeline resource ${run}`),
+    ).toBeVisible();
     await spans.getByRole("radio", { name: "3 years", exact: true }).click();
     await spans.getByRole("radio", { name: "5 years", exact: true }).click();
     for (const theme of ["light", "dark"]) {

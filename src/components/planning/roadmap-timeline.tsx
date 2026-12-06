@@ -21,6 +21,8 @@ import {
 } from "./roadmap-model";
 import type { PlanningRow } from "@/lib/domain/planning";
 import { levelName } from "@/lib/domain/maturity";
+import type { CapacityView } from "@/lib/domain/capacity-strip";
+import { CapacityStrip } from "./capacity-strip";
 
 export const fillClass: Record<RoadmapFill, string> = {
   funded: "roadmap-funded",
@@ -211,6 +213,8 @@ export function RoadmapTimeline({
   scopedCapIds,
   onOpen,
   onShift,
+  capacity,
+  capacityStorageId = "roadmap",
 }: {
   items: RoadmapItem[];
   startYear: number;
@@ -222,6 +226,10 @@ export function RoadmapTimeline({
   onOpen: (row: PlanningRow) => void;
   /** Saves new committed dates; omitted for read-only users. */
   onShift?: (row: PlanningRow, start: string, end: string) => Promise<void>;
+  /** Team capacity aligned to the timeline columns; omitted hides the strip. */
+  capacity?: CapacityView;
+  /** Separates remembered team choices between views. */
+  capacityStorageId?: string;
 }) {
   const [span, setSpan] = useState<"5" | "3" | "1">("5");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -250,12 +258,16 @@ export function RoadmapTimeline({
           label: `Q${q}`,
           sub: String(startYear + (fiscalStartMonth === 1 ? 0 : 1)),
           directional: false,
+          from: Date.UTC(startYear, fiscalStartMonth - 1 + (q - 1) * 3, 1),
+          to: Date.UTC(startYear, fiscalStartMonth - 1 + q * 3, 1),
         }))
       : Array.from({ length: years }, (_, i) => ({
           key: String(startYear + i),
           label: String(startYear + i + (fiscalStartMonth === 1 ? 0 : 1)),
           sub: i === DIRECTIONAL_FROM ? "Directional" : "",
           directional: i >= DIRECTIONAL_FROM,
+          from: Date.UTC(startYear + i, fiscalStartMonth - 1, 1),
+          to: Date.UTC(startYear + i + 1, fiscalStartMonth - 1, 1),
         }));
   const todayPct = pct(today);
   const showToday = time(today) > from && time(today) < to;
@@ -365,6 +377,9 @@ export function RoadmapTimeline({
 
   const canvasRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<string | null>(null);
+  /** Bars belonging to the capacity row under the pointer. */
+  const [teamFocus, setTeamFocus] = useState<Set<string> | null>(null);
+  const dimmed = (id: string) => !!teamFocus && !teamFocus.has(id);
   const [paths, setPaths] = useState<
     { key: string; d: string; from: string; to: string; conflict: boolean }[]
   >([]);
@@ -593,11 +608,6 @@ export function RoadmapTimeline({
         </div>
       )}
 
-      <p className="text-meta text-muted-foreground">
-        Expected maturity is an absolute level. Scenario recognition follows
-        feasible completion and maturity prerequisites; assessments remain
-        unchanged.
-      </p>
       <div className="relative overflow-clip rounded-xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
         {/* Axis */}
         <div
@@ -667,8 +677,9 @@ export function RoadmapTimeline({
                 ))}
               </defs>
               {paths.map((p) => {
-                const active =
-                  !hovered || hovered === p.from || hovered === p.to;
+                const active = teamFocus
+                  ? teamFocus.has(p.from) || teamFocus.has(p.to)
+                  : !hovered || hovered === p.from || hovered === p.to;
                 return (
                   <path
                     key={p.key}
@@ -803,10 +814,11 @@ export function RoadmapTimeline({
                                 onBlur={() => setHovered(null)}
                                 aria-label={`${item.title}. ${dateRange(item)}, ${item.basis.toLowerCase()} timing. ${fillLabels[item.fill]}.${conflictText(item) ? ` ${conflictText(item)}.` : ""}`}
                                 className={cn(
-                                  "group absolute z-[5] flex items-center gap-1.5 overflow-hidden rounded-[7px] px-2.5 text-left text-[12.5px] leading-none font-medium whitespace-nowrap transition-[transform,box-shadow,filter] duration-150 hover:z-[15] hover:-translate-y-px hover:shadow-md hover:brightness-[1.03] focus-visible:z-[15] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                                  "group absolute z-[5] flex items-center gap-1.5 overflow-hidden rounded-[7px] px-2.5 text-left text-[12.5px] leading-none font-medium whitespace-nowrap transition-[transform,box-shadow,filter,opacity] duration-150 hover:z-[15] hover:-translate-y-px hover:shadow-md hover:brightness-[1.03] focus-visible:z-[15] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                                   fillClass[item.fill],
                                   conflictById.has(item.row.id) &&
                                     "ring-2 ring-critical ring-offset-1 ring-offset-card",
+                                  dimmed(item.row.id) && "opacity-25",
                                 )}
                                 style={{
                                   top,
@@ -844,7 +856,10 @@ export function RoadmapTimeline({
                             {!inside && (
                               <span
                                 aria-hidden="true"
-                                className="pointer-events-none absolute z-[4] truncate text-[12.5px] leading-none font-medium text-foreground/85"
+                                className={cn(
+                                  "pointer-events-none absolute z-[4] truncate text-[12.5px] leading-none font-medium text-foreground/85",
+                                  dimmed(item.row.id) && "opacity-25",
+                                )}
                                 style={{
                                   top: top + (BAR_H - 12) / 2,
                                   left: `calc(${right}% + 8px)`,
@@ -869,7 +884,22 @@ export function RoadmapTimeline({
             </p>
           )}
         </div>
+        {capacity && capacity.lanes.length > 0 && (
+          <CapacityStrip
+            view={capacity}
+            columns={columns}
+            rail={RAIL}
+            storageId={capacityStorageId}
+            focusIds={new Set(hovered ? [hovered] : [])}
+            onFocusTeam={setTeamFocus}
+          />
+        )}
       </div>
+      <p className="mt-2 text-meta text-muted-foreground">
+        Expected maturity is an absolute level. Scenario recognition follows
+        feasible completion and maturity prerequisites; assessments remain
+        unchanged.
+      </p>
 
       {tray.length > 0 && (
         <details className="mt-3 rounded-lg border bg-card px-4 py-3">

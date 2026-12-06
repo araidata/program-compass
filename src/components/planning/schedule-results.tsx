@@ -7,6 +7,7 @@ import type { WorkforceData } from "@/lib/domain/workforce";
 import { quarterOf } from "@/lib/domain/improvements";
 import { buildRoadmapItems } from "./roadmap-model";
 import { RoadmapTimeline } from "./roadmap-timeline";
+import { scheduleCapacity } from "@/lib/domain/capacity-strip";
 import { Section } from "@/components/ui/section";
 import { Metric, MetricStrip } from "@/components/ui/metric";
 import {
@@ -449,6 +450,15 @@ export function ScheduleResults({
             ]),
           )}
           today={schedule.start}
+          capacity={scheduleCapacity(
+            schedule,
+            (teamId) =>
+              workforce.teams?.find((t) => t.id === teamId)?.name ??
+              workforce.pillars.find((x) => `pillar:${x.id}` === teamId)
+                ?.name ??
+              "Positions without a team",
+          )}
+          capacityStorageId="scenario-schedule"
           scope={null}
           scopedCapIds={new Set()}
           onOpen={(row) => {

@@ -13,6 +13,7 @@ import {
 } from "@/lib/domain/improvements";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import { ImprovementForecast } from "./improvement-forecast";
+import { enterpriseCapacity } from "@/lib/domain/capacity-strip";
 import { RoadmapSummary } from "./roadmap-summary";
 import { GapCoverage } from "./gap-coverage";
 import {
@@ -277,6 +278,30 @@ export function PlanningWorkspace({
     kind === "initiative" && improvementPlan
       ? buildRoadmapItems(rows, improvementPlan, data, flagList)
       : [];
+  const roadmapCapacity =
+    kind === "initiative" && mode === "timeline" && improvementPlan
+      ? enterpriseCapacity({
+          items: buildRoadmapItems(
+            data.rows.filter((r) => r.kind === "initiative"),
+            improvementPlan,
+            data,
+            flagList,
+          ).map((i) => ({
+            id: i.row.id,
+            title: i.short,
+            start: i.start,
+            end: i.end,
+            improvement: improvementFromRow(i.row),
+          })),
+          improvements: data.rows
+            .filter((r) => r.kind === "initiative")
+            .map(improvementFromRow),
+          plan: improvementPlan,
+          workforce,
+          startYear: methods.values.planStartYear,
+          timelineStartMonth: 1,
+        })
+      : undefined;
   const horizonEnd = fiscalYearPeriod(
     methods.values.planStartYear + 4,
     methods.values.fiscalStartMonth,
@@ -679,6 +704,8 @@ export function PlanningWorkspace({
           scopedCapIds={scopedCapIds}
           onOpen={edit}
           onShift={canEdit ? shiftDates : undefined}
+          capacity={roadmapCapacity}
+          capacityStorageId="roadmap-enterprise"
         />
       ) : isTechCoverage ? (
         <TechnologyCoverage
