@@ -38,7 +38,11 @@ function fixture(): SnapshotDataset {
   return {
     version: 2,
     capturedAt: "2026-12-02T18:00:00Z",
-    methods: defaultMethods,
+    // This historical fixture predates the switch to the federal calendar.
+    methods: {
+      ...defaultMethods,
+      values: { ...defaultMethods.values, fiscalStartMonth: 1 },
+    },
     capabilities: [
       capability,
       { ...capability, id: "c2", code: "GV.02", currentLevel: null },

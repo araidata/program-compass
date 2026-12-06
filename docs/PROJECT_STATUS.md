@@ -1,5 +1,11 @@
 # Project status
 
+## Federal fiscal calendar — 2026-12-06
+
+Updated the default method and saved current Development planning settings to fiscal start month 10 / first planning year 2027. FY2027 covers October 1, 2026–September 30, 2027. The existing audited settings API appended method 4f539ef0-194d-4bfc-9e2d-19b5dfae5a36; readback confirmed the new values and both previous method versions remained unchanged. Historical captures, saved scenarios and dated Annual Budgets were not rewritten. No schema, migration, dependency, authentication or manual Production change. Owner subsequently authorized commit/push to main; unrelated working edits remain excluded.
+
+Verification: new real planning regression failed against January defaults, then passed for September 30, October 1, December 6, January 1 and the following year rollover. Initial full verification exposed one historical report fixture's implicit January default; made that captured calendar explicit and all 19 report-presentation tests passed. Final credential-free npm run verify passed lint, typecheck, formatting, schema validation, 215 units and build (outputs/stabilization/verification-1796591181763). Development read-only Settings, Roadmap, Capabilities and Annual Budget HTTP checks returned 200 after the save. No UI layout change; full desktop suite was not rerun. Existing pg SSL-mode deprecation warning remains. Preserved unrelated workforce/prototype/workbook edits.
+
 ## Dual Workforce leadership — 2026-12-06
 
 Delivered locally: a position within a team can lead both that team and its containing pillar through existing unit leader references. Leadership labels appear beside position titles; reporting remains independently editable through Reports to position. The shared eligibility rule governs API writes, move/elimination protection and relational restore. Direct-position lists still follow placement; unique position headcount, Decimal costs and productive hours retain their existing calculation paths. No schema migration, dependency, new page or duplicate position record.

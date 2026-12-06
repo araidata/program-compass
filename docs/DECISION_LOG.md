@@ -1,5 +1,9 @@
 # Decision log
 
+## Federal fiscal calendar (2026-12-06)
+
+Owner confirmed October 1–September 30, labelled by the ending year: the current fiscal year is FY2027. Use the existing versioned planning method setting with fiscal start month 10 and first planning year 2027. Append the current Development method through the audited settings API; preserve historical versions, captures, saved scenarios and explicitly dated budgets. No schema change or Production deployment.
+
 ## Dual Workforce leadership (2026-12-06)
 
 Objective: make organizational accountability and reporting clear while preserving sustainable staffing and budgets. Planning decision: identify which existing position leads a pillar/team and which position it reports to. Extend the existing unit-to-position leadership references to allow a team position to lead its containing pillar too. Keep placement, leadership and reporting independent; retain cycle checks and unique position-based headcount, costs and hours. Show assignments beside position titles and reuse Organization/Teams editors. No duplicated roles, people, tables, pages or approval workflows. Owner instructed “just implement” after reviewing this approach.

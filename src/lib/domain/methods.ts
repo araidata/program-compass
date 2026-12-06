@@ -73,7 +73,7 @@ export const defaultMethodValues: MethodValues = {
   projectionStatuses: ["planned", "in-progress"],
   planStartYear: 2027,
   currency: "USD",
-  fiscalStartMonth: 1,
+  fiscalStartMonth: 10,
   salaryEscalation: 0,
   licensingEscalation: 0,
 };
