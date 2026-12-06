@@ -178,6 +178,22 @@ test("current renewal metrics, quantity formatting and Dense desktop presentatio
         exact: true,
       });
       await expect(vendorWidth).toHaveAttribute("min", "64");
+      const columnsButton = remote.getByRole("button", {
+        name: "Columns",
+        exact: true,
+      });
+      // The menu stays on-screen whether Columns wraps left or sits far right.
+      for (const width of [1600, 1100]) {
+        await remote.setViewportSize({ width, height: 900 });
+        await columnsButton.click();
+        await columnsButton.click();
+        const menu = await vendorWidth.evaluate((e) => {
+          const r = e.closest("div.absolute")!.getBoundingClientRect();
+          return { left: r.left, right: r.right, inner: window.innerWidth };
+        });
+        expect(menu.left).toBeGreaterThanOrEqual(0);
+        expect(menu.right).toBeLessThanOrEqual(menu.inner);
+      }
       await vendorWidth.fill("64");
       await remote
         .getByRole("button", { name: "Columns", exact: true })

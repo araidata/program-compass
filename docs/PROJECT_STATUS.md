@@ -339,3 +339,5 @@ Live acceptance found a preexisting Renewals hydration mismatch (React #418): La
 ## Renewals: docked panel removed, narrower columns (2026-12-06)
 
 Removed the docked decision panel at the owner's request; the register is full width with the selected-renewal workspace below. Column minimums lowered (Vendor 64 px) with fixed table layout, wrapping cells and px-2 padding. Fixed a regression from the compact toolbar: the Columns and Filters menus opened leftward off-screen from left-edge buttons, which hid the column checkboxes. The final-review spec now narrows Vendor to 64 px at 1100 px width and confirms no docked panel. Isolated PGlite run: Renewals, final review, guide and navigation specs 7 passed; typecheck, lint and build pass.
+
+Released as `9ff38ca` (Vercel Production success). Live check found the rightward Columns menu overflowing the right edge at wide widths, where the toolbar fits on one row and Columns sits far right. Both menus now open rightward and shift left only as far as needed to stay in the viewport; the final-review spec checks the menu bounds at 1600 and 1100 px. Isolated PGlite Renewals specs: 2 passed.

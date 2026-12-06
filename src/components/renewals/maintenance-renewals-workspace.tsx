@@ -19,7 +19,7 @@ import { RenewalProductsSection } from "./renewal-products-section";
 import { renewalPeriodSummary } from "@/lib/domain/finance";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMethods } from "@/components/planning/method-provider";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useHydrated } from "@/components/use-url-filters";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
@@ -323,6 +323,22 @@ function statusTone(status: string) {
   )
     return "border-primary/35 bg-accent text-primary";
   return "border-border bg-neutral-subtle text-muted-foreground";
+}
+
+/** Keep a dropdown anchored to its button inside the viewport: it opens
+ * rightward and shifts left only as far as needed near the right edge. */
+function useViewportShift<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.transform = "";
+    const { left, right } = el.getBoundingClientRect();
+    const overflow = right - (window.innerWidth - 8);
+    if (overflow > 0)
+      el.style.transform = `translateX(${-Math.min(overflow, left - 8)}px)`;
+  }, []);
+  return ref;
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -1285,8 +1301,12 @@ function FilterMenu(props: {
   coOps: string[];
   onReset: () => void;
 }) {
+  const ref = useViewportShift<HTMLDivElement>();
   return (
-    <div className="absolute left-0 top-11 z-50 grid w-80 gap-3 rounded-lg border bg-popover p-4 shadow-float">
+    <div
+      ref={ref}
+      className="absolute left-0 top-11 z-50 grid w-80 gap-3 rounded-lg border bg-popover p-4 shadow-float"
+    >
       <p className="text-sm font-semibold">Additional filters</p>
       <Select
         allowAll={false}
@@ -1347,8 +1367,12 @@ function ColumnMenu({
   function move(id: ColumnId, direction: -1 | 1) {
     setOrder(moveMaintenanceRenewalColumn(normalizedOrder, id, direction));
   }
+  const ref = useViewportShift<HTMLDivElement>();
   return (
-    <div className="absolute left-0 top-11 z-50 max-h-[70vh] w-[420px] overflow-auto rounded-lg border bg-popover p-3 shadow-float">
+    <div
+      ref={ref}
+      className="absolute left-0 top-11 z-50 max-h-[70vh] w-[420px] overflow-auto rounded-lg border bg-popover p-3 shadow-float"
+    >
       <div className="mb-2 flex items-center justify-between">
         <div>
           <p className="text-sm font-semibold">Table columns</p>
