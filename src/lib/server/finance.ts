@@ -3,7 +3,7 @@ import { loadBudgets } from "./budgets";
 import { loadRenewals } from "./renewals";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
-import { db } from "./db";
+import { db, nativeTransaction } from "./db";
 import { HttpError } from "./errors";
 import {
   financeKinds,
@@ -89,10 +89,13 @@ export async function saveFinance(
   id: string | null,
   input: unknown,
   revision?: string,
+  transaction?: Prisma.TransactionClient,
+  createId?: string,
 ) {
   const values = financeSchemas[kind].parse(input) as FinanceRow["values"];
   try {
-    return await db().$transaction(
+    return await nativeTransaction(
+      transaction,
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
         const target = store(tx, models[kind]);
@@ -231,7 +234,9 @@ export async function saveFinance(
           });
         const record = id
           ? await target.update({ where: { id }, data })
-          : await target.create({ data: { id: randomUUID(), ...data } });
+          : await target.create({
+              data: { ...data, id: createId ?? randomUUID() },
+            });
         if (kind !== "scenario" && kind !== "cost" && values.scenarioId)
           await tx.planningScenario.update({
             where: { id: String(values.scenarioId) },
@@ -438,8 +443,10 @@ export async function saveScenarioDecisions(
       source: string;
     }[];
   },
+  transaction?: Prisma.TransactionClient,
 ) {
-  return db().$transaction(
+  return nativeTransaction(
+    transaction,
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
       const before = await tx.planningScenario.findUnique({ where: { id } });

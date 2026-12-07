@@ -1,3 +1,4 @@
+import { validateAssistantArchive } from "./assistant-archive";
 import { laborPositionMatches } from "@/lib/domain/labor";
 import { validateBudgetDataset } from "@/lib/domain/budgets";
 import {
@@ -50,6 +51,7 @@ export async function validateRestoredData(
   tx: Prisma.TransactionClient,
   bundle: RelationalBundle,
 ) {
+  validateAssistantArchive(bundle.tables);
   const workforce = await loadWorkforce(tx);
   if (!workforce) throw new ExchangeError(409, "Workforce schema unavailable");
   for (const grade of workforce.jobGrades ?? [])

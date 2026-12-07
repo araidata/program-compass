@@ -1,4 +1,5 @@
 import "server-only";
+import { laborBasis } from "@/lib/domain/assistant-proposals";
 import { laborPositionMatches } from "@/lib/domain/labor";
 import { randomUUID } from "node:crypto";
 import { db } from "./db";
@@ -96,7 +97,7 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
   const joins = new Set(Object.values(relations[kind]).map((r) => r.relation));
   for (const [key, v] of Object.entries(raw)) {
     if (
-      ["id", "createdAt", "updatedAt"].includes(key) ||
+      ["id", "createdAt", "updatedAt", "estimationEvidence"].includes(key) ||
       joins.has(key) ||
       (["capabilities", "teamEfforts"].includes(key) && kind === "initiative")
     )
@@ -141,7 +142,7 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
           notes: string;
         }[])
       : undefined;
-  return {
+  const row: PlanningRow = {
     id: raw.id,
     kind,
     revision: raw.updatedAt.toISOString(),
@@ -170,6 +171,18 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
         }
       : {}),
   };
+  const evidence = raw.estimationEvidence as {
+    basis: string;
+    workBreakdown: NonNullable<
+      PlanningRow["estimationEvidence"]
+    >["workBreakdown"];
+  } | null;
+  if (evidence)
+    row.estimationEvidence = {
+      workBreakdown: evidence.workBreakdown,
+      stale: evidence.basis !== laborBasis(values, row.teamEfforts),
+    };
+  return row;
 }
 export async function loadPlanning(
   tx: Prisma.TransactionClient = db(),

@@ -27,6 +27,9 @@ export type IndicatorView = {
 };
 
 export type CapabilityView = {
+  revision?: string;
+  recordedTargetPeriod?: string | null;
+  recordedTargetDate?: string | null;
   coverage?: string | null;
   /** Effective exposure: from unresolved deficiencies, else the assessed value. */
   riskExposure?: string;

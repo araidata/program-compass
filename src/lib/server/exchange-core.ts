@@ -56,8 +56,20 @@ export const businessTables = [
   "PlanningCycle",
   "CapabilitySnapshot",
   "ChangeEvent",
+  "AssistantConversation",
+  "AssistantRun",
+  "AssistantMessage",
+  "AssistantCheckpoint",
+  "AssistantProposal",
+  "AssistantReceipt",
+  "AssistantReference",
 ] as const;
 const immutable = new Set([
+  "AssistantMessage",
+  "AssistantCheckpoint",
+  "AssistantProposal",
+  "AssistantReceipt",
+  "AssistantReference",
   "AnnualBudgetRelease",
   "RenewalObligation",
   "RenewalComment",
@@ -393,6 +405,15 @@ export function previewChanges(
       const identity = key(row, m);
       const before = existing.get(identity);
       if (before && canonical(before) === canonical(row)) continue;
+      if (
+        before &&
+        m.name === "AssistantConversation" &&
+        Number(before.revision) > Number(row.revision)
+      )
+        throw new ExchangeError(
+          409,
+          "The imported conversation revision precedes an existing proposal version.",
+        );
       if (
         before &&
         m.name === "Capability" &&

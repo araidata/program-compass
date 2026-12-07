@@ -13,6 +13,7 @@ import { DataTable, Th, Td, Tr, EmptyRow } from "@/components/ui/table";
 import { useMethods } from "@/components/planning/method-provider";
 import { useScope } from "@/components/use-scope";
 import { useHistorical } from "@/components/planning/historical-provider";
+import { AssistantLink } from "@/components/assistant/assistant-link";
 import { withCycle, withScope } from "@/lib/pillars";
 import {
   objectiveDelivery,
@@ -85,7 +86,7 @@ export function ObjectivesTable({
               o.capabilityIds.includes(c.id),
             ).length;
             return (
-              <Tr key={o.id}>
+              <Tr key={o.id} id={`objective-${o.id}`}>
                 <Td>
                   <button
                     className="text-left font-medium text-link hover:underline"
@@ -189,7 +190,7 @@ export function ObjectivesTable({
               <div className="min-h-0 flex-1 overflow-y-auto p-6">
                 {details}
               </div>
-              <footer className="shrink-0 border-t border-hairline px-6 py-3">
+              <footer className="flex shrink-0 items-center gap-2 border-t border-hairline px-6 py-3">
                 {canEdit && (
                   <Button
                     size="sm"
@@ -200,6 +201,13 @@ export function ObjectivesTable({
                   >
                     Edit objective
                   </Button>
+                )}
+                {!historical && (
+                  <AssistantLink
+                    kind="objective"
+                    recordId={objective.id}
+                    title={objective.title}
+                  />
                 )}
               </footer>
             </>

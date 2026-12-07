@@ -269,6 +269,10 @@ export const planningEnvelope = z
   })
   .strict();
 export type PlanningRow = {
+  estimationEvidence?: {
+    workBreakdown: import("./assistant").WorkPackage[];
+    stale: boolean;
+  };
   id: string;
   kind: PlanningKind;
   revision: string;

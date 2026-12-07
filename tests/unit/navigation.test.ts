@@ -4,6 +4,7 @@ import { findNavItem, navigation } from "../../src/lib/navigation";
 
 test("every business workspace is directly reachable and nested routes select the correct destination", () => {
   for (const path of [
+    "/assistant",
     "/capabilities/planning",
     "/workforce/planning",
     "/roadmap/plan",

@@ -14,7 +14,7 @@ import { effectiveEffortDates } from "@/lib/domain/team-capacity";
 import type { Prisma } from "@/generated/prisma/client";
 import { improvementLabor, parsePeriod } from "@/lib/domain/improvements";
 import { loadMethods } from "./methods";
-import { db } from "./db";
+import { db, nativeTransaction } from "./db";
 import { HttpError } from "./errors";
 import {
   reportingCycle,
@@ -217,8 +217,10 @@ export async function saveWorkforce(
   actorId: string | null,
   id: string | null,
   input: z.infer<typeof workforceInput>,
+  transaction?: Prisma.TransactionClient,
+  createId?: string,
 ) {
-  return db().$transaction(async (tx) => {
+  return nativeTransaction(transaction, async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 1)`;
     const before = id ? await findRecord(tx, input.kind, id) : null;
     if (id && !before) throw new HttpError(404, "Record not found");
@@ -363,7 +365,7 @@ export async function saveWorkforce(
         throw new HttpError(400, "Position not found");
       record = id
         ? await tx.bauWork.update({ where: { id }, data: values })
-        : await tx.bauWork.create({ data: values });
+        : await tx.bauWork.create({ data: { ...values, id: createId } });
     } else {
       const values = input.values;
       const oldPosition = id
@@ -516,7 +518,7 @@ export async function saveWorkforce(
       };
       record = id
         ? await tx.position.update({ where: { id }, data })
-        : await tx.position.create({ data });
+        : await tx.position.create({ data: { ...data, id: createId } });
     }
     await tx.changeEvent.create({
       data: {

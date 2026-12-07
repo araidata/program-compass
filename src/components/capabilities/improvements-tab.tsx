@@ -6,6 +6,8 @@ import { ChevronRight, Plus, X } from "lucide-react";
 import { TeamEffortEditor } from "@/components/planning/team-effort-editor";
 import { ScopedLink } from "@/components/scoped-link";
 import { Button } from "@/components/ui/button";
+import { AssistantLink } from "@/components/assistant/assistant-link";
+import { useHistorical } from "@/components/planning/historical-provider";
 import { cn } from "@/lib/utils";
 import {
   forecastLabels,
@@ -660,6 +662,7 @@ function ImprovementDetail({
   periods: { value: string; label: string }[];
 }) {
   const { data, plan } = planning;
+  const historical = useHistorical();
   const imp = improvementFromRow(row);
   const v = row.values;
   const efforts: TeamEffort[] =
@@ -735,6 +738,43 @@ function ImprovementDetail({
 
   return (
     <div className="min-w-0 space-y-5 pt-2">
+      {!historical && (
+        <AssistantLink kind="initiative" recordId={row.id} title={imp.title} />
+      )}
+      {row.estimationEvidence && (
+        <details className="pc-disclosure text-dense">
+          <summary>
+            {row.estimationEvidence.stale
+              ? "Estimate evidence is out of date"
+              : "Retained estimate evidence"}
+          </summary>
+          <div className="space-y-2 px-3 pb-3">
+            {row.estimationEvidence.stale && (
+              <p className="text-muted-foreground">
+                The saved labor values changed after this breakdown was
+                accepted.
+              </p>
+            )}
+            <ul className="divide-y">
+              {row.estimationEvidence.workBreakdown.map((entry, index) => (
+                <li key={index} className="space-y-0.5 py-2">
+                  <p className="font-medium">{entry.deliverable}</p>
+                  <p>
+                    {entry.quantity} × {entry.hoursPerUnit} hours per unit
+                    {entry.frequency === "monthly" ? " · Monthly" : ""}
+                  </p>
+                  {entry.assumptions && (
+                    <p className="text-muted-foreground">{entry.assumptions}</p>
+                  )}
+                  {entry.uncertainty && (
+                    <p className="text-muted-foreground">{entry.uncertainty}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
+      )}
       <div className="space-y-4">
         <TextBlock
           label="Description and expected outcome"

@@ -18,6 +18,7 @@ export const profileInput = z
     publicSafetyImpact: text.nullable(),
     regulatoryDrivers: text.nullable(),
     complexityNotes: text.nullable(),
+    assistantContext: text.nullable().optional(),
   })
   .strict();
 export const objectiveStatuses = {

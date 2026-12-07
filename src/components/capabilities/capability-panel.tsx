@@ -16,6 +16,7 @@ import { InlineRename } from "@/components/ui/inline-rename";
 import { groupName } from "@/lib/domain/catalogue";
 import { levelName as defaultLevelName } from "@/lib/domain/maturity";
 import { useHistorical } from "@/components/planning/historical-provider";
+import { AssistantLink } from "@/components/assistant/assistant-link";
 import { useMethods } from "@/components/planning/method-provider";
 import { gap, type CapabilityView } from "@/lib/domain/capabilities";
 import { PlanningLinks } from "./planning-links";
@@ -473,6 +474,15 @@ function PanelBody({
             team={team?.name ?? null}
           />
         </SheetDescription>
+        {!historical && (
+          <div className="mt-2">
+            <AssistantLink
+              kind="capability"
+              recordId={item.id}
+              title={item.name}
+            />
+          </div>
+        )}
       </header>
       <div
         role="tablist"

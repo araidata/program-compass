@@ -170,3 +170,35 @@ test("decimal import inputs reject excess scale and canonical fingerprints prese
   assert.equal(canonical({ b: null, a: 0 }), canonical({ a: 0, b: null }));
   assert.notEqual(sha256(canonical({ a: null })), sha256(canonical({ a: 0 })));
 });
+test("a later changed timestamp cannot roll a conversation back below its stored proposal version", () => {
+  const table: TableMeta = {
+    name: "AssistantConversation",
+    columns: [
+      column("id"),
+      column("revision", "int4"),
+      column("updatedAt", "timestamp"),
+    ],
+    keys: ["id"],
+    references: [],
+  };
+  const current = {
+    ...bundle(),
+    tables: {
+      AssistantConversation: [
+        { id: "chat", revision: 4, updatedAt: "2026-12-01T09:00:00Z" },
+      ],
+    },
+  };
+  const older = {
+    ...current,
+    tables: {
+      AssistantConversation: [
+        { id: "chat", revision: 3, updatedAt: "2026-12-02T09:00:00Z" },
+      ],
+    },
+  };
+  assert.throws(
+    () => previewChanges(current, older, [table]),
+    /proposal version|conversation revision/i,
+  );
+});

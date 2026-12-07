@@ -14,6 +14,7 @@ import {
   DatabaseBackup,
   Compass,
   Wallet,
+  MessageSquare,
   type LucideIcon,
 } from "lucide-react";
 
@@ -170,6 +171,20 @@ export const navigationGroups: readonly NavGroup[] = [
     ],
   },
   {
+    label: "Planning assistant",
+    items: [
+      {
+        title: "Assistant",
+        href: "/assistant",
+        icon: MessageSquare,
+        description:
+          "Review program records, research options, and evaluate draft plans.",
+        phase: 5,
+        views: ["Conversation", "Proposals", "Results", "Sources", "Knowledge"],
+      },
+    ],
+  },
+  {
     label: "Reporting",
     items: [
       {
@@ -295,6 +310,12 @@ export const workspaces: readonly Workspace[] = [
     title: "Finance",
     icon: Wallet,
     items: [byHref("/budgets"), byHref("/renewals")],
+  },
+  {
+    id: "assistant",
+    title: "Assistant",
+    icon: MessageSquare,
+    items: [byHref("/assistant")],
   },
   {
     id: "reports",

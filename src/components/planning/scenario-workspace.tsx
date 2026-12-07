@@ -1,4 +1,5 @@
 "use client";
+import { AssistantLink } from "@/components/assistant/assistant-link";
 import { useState } from "react";
 import { ScopedLink } from "@/components/scoped-link";
 import { useRouter } from "next/navigation";
@@ -163,6 +164,11 @@ export function ScenarioWorkspace(props: Props) {
               </Button>
               {selected && (
                 <>
+                  <AssistantLink
+                    kind="scenario"
+                    recordId={selected.id}
+                    title={String(selected.values.title)}
+                  />
                   <Button
                     variant="outline"
                     disabled={busy || dirty}

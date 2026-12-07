@@ -189,20 +189,25 @@ export function CapabilityWorkspace({
   const pending = useRef(0);
   const versions = useRef(new Map<string, number>());
   const confirmed = useRef(new Map(initial.map((item) => [item.id, item])));
-  const enqueueRequest = useCallback(
-    <T,>(url: string, method: string, body?: unknown) => {
-      pending.current += 1;
-      const next = queue.current.then(() => request<T>(url, method, body));
-      queue.current = next.then(
-        () => undefined,
-        () => undefined,
+  const enqueuePatch = useCallback((id: string, patch: CapabilityPatch) => {
+    pending.current += 1;
+    const next = queue.current.then(async () => {
+      const result = await request<CapabilityView>(
+        `/api/capabilities/${id}`,
+        "PATCH",
+        { ...patch, revision: confirmed.current.get(id)?.revision },
       );
-      return next.finally(() => {
-        pending.current -= 1;
-      });
-    },
-    [],
-  );
+      if (result.ok) confirmed.current.set(id, result.data);
+      return result;
+    });
+    queue.current = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next.finally(() => {
+      pending.current -= 1;
+    });
+  }, []);
   const saved = useCallback(() => {
     setSave((state) =>
       state.state === "error"
@@ -307,13 +312,8 @@ export function CapabilityWorkspace({
         list.map((item) => (item.id === id ? { ...item, ...patch } : item)),
       );
       setSave({ state: "saving" });
-      const result = await enqueueRequest<CapabilityView>(
-        `/api/capabilities/${id}`,
-        "PATCH",
-        patch,
-      );
+      const result = await enqueuePatch(id, patch);
       if (result.ok) {
-        confirmed.current.set(id, result.data);
         if (versions.current.get(id) !== version) return;
         setItems((list) =>
           list.map((item) => (item.id === id ? result.data : item)),
@@ -331,7 +331,7 @@ export function CapabilityWorkspace({
         handleFailure(result);
       }
     },
-    [items, handleFailure, enqueueRequest, saved],
+    [items, handleFailure, enqueuePatch, saved],
   );
 
   function exportCsv() {

@@ -53,6 +53,7 @@ export function withScope(href: string, pillar: Pillar | null): string {
 export function withCycle(href: string, cycle: string | null) {
   if (
     !cycle ||
+    href.startsWith("/assistant") ||
     href.startsWith("/settings") ||
     href.startsWith("/reports/data")
   )

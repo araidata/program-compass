@@ -5,7 +5,7 @@ import {
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
-import { db } from "./db";
+import { db, nativeTransaction } from "./db";
 import { HttpError } from "./errors";
 import {
   budgetLineInput,
@@ -135,9 +135,15 @@ export async function createBudgetPlan(
     return plan.id;
   });
 }
-export async function saveBudgetLine(actorId: string | null, input: unknown) {
+export async function saveBudgetLine(
+  actorId: string | null,
+  input: unknown,
+  transaction?: Prisma.TransactionClient,
+  createId?: string,
+) {
   const body = budgetLineInput.parse(input);
-  return db().$transaction(
+  return nativeTransaction(
+    transaction,
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
       const plan = await tx.annualBudgetPlan.findUnique({
@@ -254,7 +260,7 @@ export async function saveBudgetLine(actorId: string | null, input: unknown) {
         body.financialDepartmentId,
         await loadFinancialDepartment(tx),
       );
-      const id = before?.id ?? randomUUID();
+      const id = before?.id ?? createId ?? randomUUID();
       const expenditureId = body.additionalExpense
         ? `budget:${id}`
         : body.technologyId

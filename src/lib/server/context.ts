@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import { db } from "./db";
+import { db, nativeTransaction } from "./db";
 import { HttpError } from "./errors";
 import type { contextInput, ContextData } from "@/lib/domain/context";
 import type { z } from "zod";
@@ -39,6 +39,7 @@ export async function loadContext(
             publicSafetyImpact: profile.publicSafetyImpact,
             regulatoryDrivers: profile.regulatoryDrivers,
             complexityNotes: profile.complexityNotes,
+            assistantContext: profile.assistantContext,
           }
         : null,
       objectives: objectives.map((o) => ({
@@ -82,8 +83,10 @@ export async function saveContext(
   actorId: string | null,
   id: string | null,
   input: z.infer<typeof contextInput>,
+  transaction?: Prisma.TransactionClient,
+  createId?: string,
 ) {
-  return db().$transaction(async (tx) => {
+  return nativeTransaction(transaction, async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 2)`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
     const kind = input.kind;
@@ -172,6 +175,7 @@ export async function saveContext(
           : await tx.businessObjective.create({
               data: {
                 ...fields,
+                id: createId,
                 deficiencies: { connect: deficiencies },
                 ...(initiatives
                   ? { initiatives: { connect: initiatives } }
