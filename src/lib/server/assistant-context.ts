@@ -10,6 +10,8 @@ import { objectiveInput, profileInput } from "@/lib/domain/context";
 import { jobGradeInput } from "@/lib/domain/compensation";
 import { obligationInput } from "@/lib/domain/renewals";
 import { methodValuesSchema } from "@/lib/domain/methods";
+import { scenarioAssumptions } from "@/lib/domain/scenario-assumptions";
+import { defaultPlanningBoundary } from "@/lib/domain/planning-boundary";
 import {
   positionInput,
   bauInput,
@@ -153,6 +155,7 @@ export function programIndex(s: AssistantSnapshot) {
       };
     }),
     workforceConfiguration: {
+      defaultPlanningBoundary: defaultPlanningBoundary(s.workforce),
       capacity: s.workforce.configuration?.capacity ?? null,
       defaultProductiveHours: s.workforce.defaultProductiveHours ?? null,
     },
@@ -190,7 +193,18 @@ export function nativeSchema(kind: string) {
   };
   const schema = schemas[kind];
   if (!Object.hasOwn(schemas, kind)) throw new Error("Unknown native schema");
-  return z.toJSONSchema(schema, { io: "input", unrepresentable: "any" });
+  const json = z.toJSONSchema(schema, { io: "input", unrepresentable: "any" });
+  return kind === "scenario" || kind === "scenarioDecisions"
+    ? {
+        ...json,
+        "x-assumptions-schema": z.toJSONSchema(scenarioAssumptions, {
+          io: "input",
+          unrepresentable: "any",
+        }),
+        "x-planning-guidance":
+          "Serialize assumptions as JSON. Set horizonYears to the requested duration (three-year strategy = 3). New scenarios inherit the configured workforce planning boundary. Use planningBoundary for an explicit enterprise/department/pillar/team boundary and fractional shared positions, independently of reporting or financial rollups. Missing horizonYears retains five years for legacy scenarios. Existing draft scenarios can be deliberately refreshed using the native Refresh draft planning settings action without replacing the graph.",
+      }
+    : json;
 }
 export function privateResearchPhrases(s: AssistantSnapshot): string[] {
   const privateText = new Set<string>();

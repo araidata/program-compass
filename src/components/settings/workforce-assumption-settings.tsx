@@ -1,4 +1,6 @@
 "use client";
+import type { WorkforceData } from "@/lib/domain/workforce";
+import type { PlanningBoundary } from "@/lib/domain/planning-boundary";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -10,9 +12,11 @@ import {
 } from "@/lib/domain/workforce-configuration";
 export function WorkforceAssumptionSettings({
   initial,
+  workforce,
   revision: initialRevision,
 }: {
   initial?: WorkforceConfiguration;
+  workforce: WorkforceData;
   revision: string;
 }) {
   const [values, setValues] = useState(initial ?? emptyWorkforceConfiguration);
@@ -23,6 +27,19 @@ export function WorkforceAssumptionSettings({
   const router = useRouter();
   const label = (key: string) =>
     key.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+  const boundary = values.defaultPlanningBoundary ?? {
+    kind: "enterprise" as const,
+  };
+  const units = [
+    ...(workforce.departments ?? []).map((p) => ({
+      ...p,
+      kind: "department" as const,
+    })),
+    ...workforce.pillars.map((p) => ({ ...p, kind: "pillar" as const })),
+    ...(workforce.teams ?? []).map((p) => ({ ...p, kind: "team" as const })),
+  ];
+  const setBoundary = (next: PlanningBoundary) =>
+    setValues({ ...values, defaultPlanningBoundary: next });
   async function save() {
     setError("");
     setStatus("");
@@ -58,6 +75,93 @@ export function WorkforceAssumptionSettings({
         unknown values blank.
       </p>
       <fieldset disabled={busy} className="space-y-4">
+        <div className="space-y-3">
+          <label className="text-dense block">
+            Default planning boundary
+            <select
+              className="form-input mt-1"
+              value={
+                boundary.kind === "enterprise"
+                  ? "enterprise"
+                  : `${boundary.kind}:${boundary.id}`
+              }
+              onChange={(e) => {
+                const unit = units.find(
+                  (p) => `${p.kind}:${p.id}` === e.target.value,
+                );
+                setBoundary(
+                  unit
+                    ? {
+                        kind: unit.kind,
+                        id: unit.id,
+                        sharedPositions: boundary.sharedPositions,
+                      }
+                    : {
+                        kind: "enterprise",
+                        sharedPositions: boundary.sharedPositions,
+                      },
+                );
+              }}
+            >
+              <option value="enterprise">Enterprise</option>
+              {units.map((p) => (
+                <option key={`${p.kind}:${p.id}`} value={`${p.kind}:${p.id}`}>
+                  {p.name} ({p.kind})
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-dense text-muted-foreground">
+            Used for current forecasts and new scenarios. Existing scenarios
+            retain their recorded calculation boundary.
+          </p>
+          <details className="pc-disclosure">
+            <summary>Shared position allocations</summary>
+            <p className="text-dense text-muted-foreground mt-3">
+              Include positions outside the selected boundary at the entered
+              fraction. Positions already inside the boundary count once at
+              their full allocation.
+            </p>
+            <div className="mt-3 grid grid-cols-3 gap-4">
+              {workforce.positions.map((p) => (
+                <label className="text-dense" key={p.id}>
+                  {p.title} � shared allocation
+                  <input
+                    className="form-input mt-1"
+                    type="number"
+                    min={0.0001}
+                    max={1}
+                    step={0.0001}
+                    placeholder="Excluded"
+                    value={
+                      boundary.sharedPositions?.find(
+                        (x) => x.positionId === p.id,
+                      )?.allocation ?? ""
+                    }
+                    onChange={(e) =>
+                      setBoundary({
+                        ...boundary,
+                        sharedPositions: [
+                          ...(boundary.sharedPositions ?? []).filter(
+                            (x) => x.positionId !== p.id,
+                          ),
+                          ...(e.target.value === ""
+                            ? []
+                            : [
+                                {
+                                  positionId: p.id,
+                                  allocation: Number(e.target.value),
+                                },
+                              ]),
+                        ],
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+          </details>
+        </div>
         <div className="grid grid-cols-3 gap-4">
           {Object.entries(values.capacity).map(([key, value]) => (
             <label key={key} className="text-dense">

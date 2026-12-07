@@ -225,3 +225,41 @@ test("minimum coverage, expertise and separation remain independent of workload 
     activityDemand(activity).fte,
   );
 });
+test("responsibility capacity respects configured personnel boundary and shared fraction", () => {
+  const input: WorkforceData = {
+    ...workforce,
+    pillars: [{ id: "security", key: "sec", name: "Security" }],
+    positions: [
+      ...workforce.positions,
+      { ...workforce.positions[0], id: "outside" },
+    ],
+    configuration: {
+      capacity: {
+        gross_hours: null,
+        holidays: null,
+        vacation: null,
+        sick: null,
+        training: null,
+        administration: null,
+      },
+      budget: {},
+      context: {},
+      defaultPlanningBoundary: {
+        kind: "pillar",
+        id: "security",
+        sharedPositions: [{ positionId: "p", allocation: 0.25 }],
+      },
+    },
+  };
+  const records = data();
+  records.rows.push({
+    id: "outside-assignment",
+    kind: "assignment",
+    revision: "r",
+    values: { ...assignment, positionId: "outside" },
+  });
+  const result = capacityReport(records, input, 2027);
+  assert.equal(result.availableFte, 0.125);
+  assert.equal(result.knownCapacity, 125);
+  assert.equal(input.positions.length, 2);
+});

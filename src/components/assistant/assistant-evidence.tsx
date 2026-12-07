@@ -490,7 +490,7 @@ function ComparisonTable({ rows }: { rows: Record<string, unknown>[] }) {
   return (
     <section className="space-y-2">
       <h3 className="text-dense font-semibold">Compare alternatives</h3>
-      <DataTable caption="Five-year scenario comparison">
+      <DataTable caption="Scenario comparison over each recorded planning period">
         <thead>
           <Tr>
             <Th>Scenario</Th>
@@ -504,6 +504,16 @@ function ComparisonTable({ rows }: { rows: Record<string, unknown>[] }) {
             <Tr key={text(row.id) ?? index}>
               <RowHeader className="wrap-anywhere">
                 {text(row.title) ?? "Scenario"}
+                {typeof row.startYear === "number" &&
+                  typeof row.horizonYears === "number" && (
+                    <p className="text-meta text-muted-foreground">
+                      FY{row.startYear}–{row.startYear + row.horizonYears - 1} ·{" "}
+                      {row.horizonYears} years
+                      {typeof row.planningBoundaryName === "string"
+                        ? ` · ${row.planningBoundaryName}`
+                        : ""}
+                    </p>
+                  )}
                 {row.complete === false && (
                   <p className="text-meta text-muted-foreground">
                     Incomplete costs
@@ -565,13 +575,20 @@ function ScenarioResults({ value }: { value: unknown }) {
     report.cumulative ??
     item.total;
   const fiscalStart = item.fiscalStartMonth ?? scenario.fiscalStartMonth;
+  const horizonYears =
+    typeof item.horizonYears === "number"
+      ? item.horizonYears
+      : annual.length || 5;
+  const boundary = asObject(item.planningBoundary);
   return (
     <section className="space-y-2 border-t pt-3 text-dense">
       <h3 className="font-semibold wrap-anywhere">{title}</h3>
       <p className="text-meta text-muted-foreground">
         {totals != null
-          ? `${formatMoney(totals, currency)} known cost over five years`
-          : "Five-year plan"}
+          ? `${formatMoney(totals, currency)} known cost over ${horizonYears} years`
+          : `${horizonYears}-year plan`}
+        {typeof boundary.kind === "string" &&
+          ` · Workforce boundary: ${text(item.planningBoundaryName) ?? boundary.kind}`}
         {methodName && ` · ${methodName}`}
         {typeof fiscalStart === "number" &&
           ` · Fiscal year starts in ${new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, fiscalStart - 1)))}`}

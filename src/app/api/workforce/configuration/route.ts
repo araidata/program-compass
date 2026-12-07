@@ -1,3 +1,5 @@
+import { validatePlanningBoundary } from "@/lib/domain/planning-boundary";
+import { loadWorkforce } from "@/lib/server/workforce";
 import { z } from "zod";
 import { api, input, json } from "@/lib/server/api";
 import { db } from "@/lib/server/db";
@@ -20,6 +22,16 @@ export async function PATCH(request: Request) {
             409,
             "Settings changed. Reload before saving; entered values are retained.",
           );
+        if (values.defaultPlanningBoundary) {
+          const workforce = await loadWorkforce(tx);
+          if (!workforce)
+            throw new HttpError(409, "Workforce records unavailable");
+          const error = validatePlanningBoundary(
+            workforce,
+            values.defaultPlanningBoundary,
+          );
+          if (error) throw new HttpError(400, error);
+        }
         const saved = await tx.applicationSettings.update({
           where: { id: "application" },
           data: { workforceConfiguration: JSON.parse(JSON.stringify(values)) },

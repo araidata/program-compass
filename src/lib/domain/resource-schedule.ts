@@ -147,6 +147,7 @@ export function summarizeConstraints(constraints: ScheduleConstraint[]) {
 
 export function resourceSchedule(input: {
   startYear: number;
+  horizonYears?: number;
   fiscalStartMonth: number;
   workforce: WorkforceData;
   rows: PlanningRow[];
@@ -163,15 +164,16 @@ export function resourceSchedule(input: {
   resourceFunding?: Record<string, FundingGate>;
 }): ResourceSchedule {
   const { workforce, assumptions } = input;
-  const starts = Array.from({ length: 61 }, (_, m) =>
+  const monthCount = (input.horizonYears ?? 5) * 12;
+  const starts = Array.from({ length: monthCount + 1 }, (_, m) =>
     Date.UTC(
       fiscalCalendarYear(input.startYear, input.fiscalStartMonth),
       input.fiscalStartMonth - 1 + m,
       1,
     ),
   );
-  const months = starts.slice(0, 60).map(iso),
-    horizonEnd = iso(starts[60] - day);
+  const months = starts.slice(0, monthCount).map(iso),
+    horizonEnd = iso(starts[monthCount] - day);
   const defaultProductiveHours =
     assumptions.productiveHours ?? workforce.defaultProductiveHours ?? 1500;
   const resources: ScheduleResource[] = workforce.positions
@@ -233,7 +235,7 @@ export function resourceSchedule(input: {
               starts[m + 1],
               member?.endDate
                 ? Date.parse(nextDay(member.endDate))
-                : starts[60],
+                : starts[monthCount],
             );
           const fraction = available
             ? Math.max(0, hi - lo) / (starts[m + 1] - starts[m])
@@ -648,7 +650,7 @@ export function resourceSchedule(input: {
     if (!r.end)
       add(
         "horizon",
-        "Improvement cannot be completed within the five-year horizon or verified funding coverage.",
+        "Improvement cannot be completed within the planning horizon or verified funding coverage.",
       );
     r.state = r.end ? "scheduled" : "unscheduled";
     r.feasible =
@@ -671,7 +673,7 @@ export function resourceSchedule(input: {
       r.state = "unscheduled";
       add(
         "horizon",
-        "Earliest eligible start is outside the five-year horizon.",
+        "Earliest eligible start is outside the planning horizon.",
       );
     }
     if (r.end && imp.teamId && imp.recurringHoursPerMonth) {
@@ -702,7 +704,7 @@ export function resourceSchedule(input: {
         results.set(id, r);
         return r;
       }
-      for (let m = 0; m < 60; m++)
+      for (let m = 0; m < monthCount; m++)
         if (months[m] > r.end) {
           applyOperations(pool, m, needed);
         }
@@ -718,7 +720,7 @@ export function resourceSchedule(input: {
       Number(row.values.recurringHoursPerMonth) !== 0
     ) {
       const pool = resources.filter((p) => p.teamId === row.values.teamId);
-      for (let m = 0; m < 60; m++) {
+      for (let m = 0; m < monthCount; m++) {
         const hours =
           Number(row.values.recurringHoursPerMonth) *
           assumptions.operationalMultiplier;

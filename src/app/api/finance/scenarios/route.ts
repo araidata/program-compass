@@ -8,6 +8,7 @@ const schema = z
     startingPoint: z.enum(startingPoints),
     startYear: z.number().int().min(2000).max(2196),
     sourceId: z.string().nullable(),
+    horizonYears: z.number().int().min(1).max(5).default(5),
   })
   .strict();
 export async function POST(request: Request) {

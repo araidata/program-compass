@@ -161,7 +161,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     await page.getByLabel("Funding limit FY 2028").fill("1000.10");
     await page
       .getByRole("button", {
-        name: "Apply first-year funding to all five years",
+        name: "Apply first-year funding to all plan years",
         exact: true,
       })
       .click();

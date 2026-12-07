@@ -32,7 +32,10 @@ import {
   type FinanceRow,
   type Scenario,
 } from "@/lib/domain/finance";
-import { readScenarioAssumptions } from "@/lib/domain/scenario-assumptions";
+import {
+  readScenarioAssumptions,
+  scenarioHorizon,
+} from "@/lib/domain/scenario-assumptions";
 import { staffingNeed, type YearNeed } from "@/lib/domain/plan-need";
 import { useScope } from "@/components/use-scope";
 import { startingPoints, sumMoney } from "@/lib/domain/scenario-workspace";
@@ -97,6 +100,7 @@ export function ScenarioWorkspace(props: Props) {
   const [start, setStart] =
     useState<(typeof startingPoints)[number]>("Custom Selection");
   const [sourceId, setSourceId] = useState("");
+  const [horizonYears, setHorizonYears] = useState(5);
   const [year, setYear] = useState(
     props.initial.methods[0]?.values.planStartYear ??
       new Date().getUTCFullYear(),
@@ -315,6 +319,7 @@ export function ScenarioWorkspace(props: Props) {
                   title: name,
                   startingPoint: start,
                   startYear: year,
+                  horizonYears,
                   sourceId: sourceId || null,
                 });
                 await refresh();
@@ -373,10 +378,26 @@ export function ScenarioWorkspace(props: Props) {
                     />
                   </label>
                 )}
+                {start !== "Duplicate Existing Scenario" && (
+                  <label className="block text-dense">
+                    Planning horizon (years)
+                    <select
+                      className="form-input mt-1 w-full"
+                      value={horizonYears}
+                      onChange={(e) => setHorizonYears(Number(e.target.value))}
+                    >
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <p className="text-meta text-muted-foreground">
                   Inherits fiscal month {methods.values.fiscalStartMonth},{" "}
                   {methods.values.currency}, compensation and workforce
-                  assumptions. Five-year horizon.
+                  assumptions. Duplicates preserve their recorded duration.
                 </p>
                 <p className="text-meta text-muted-foreground">
                   Current Staffing and Funding includes baseline obligations and
@@ -810,9 +831,9 @@ function ScenarioEditor({
             }
           />
           <Metric
-            label="Five-year plan cost"
+            label="Plan cost"
             value={money(report.cumulative)}
-            detail={`${scenario.startYear}–${scenario.startYear + 4} · ${scenario.currency}`}
+            detail={`${scenario.startYear}–${scenario.startYear + scenarioHorizon(scenario) - 1} · ${scenario.currency}`}
           />
           <Metric
             label="Additional funding required"
@@ -825,7 +846,7 @@ function ScenarioEditor({
                     ),
                   )
             }
-            detail="Five years · not yet requested in Annual Budget"
+            detail={`${scenarioHorizon(selected.values)} years · not yet requested in Annual Budget`}
           />
           <Metric
             label="New positions"
@@ -856,8 +877,8 @@ function ScenarioEditor({
         <>
           {scope && (
             <p className="text-meta text-muted-foreground">
-              Showing {scope.name} improvements · plan totals are
-              enterprise-wide
+              Showing {scope.name} improvements · personnel totals use the
+              scenario’s recorded workforce planning boundary
             </p>
           )}
           <NeedByYear
@@ -983,7 +1004,7 @@ function ScenarioEditor({
                   setDirty(true);
                 }}
               >
-                Apply first-year funding to all five years
+                Apply first-year funding to all plan years
               </Button>
             )}
           </Section>
@@ -1103,37 +1124,39 @@ function ScenarioEditor({
                     <Th>Actual</Th>
                     <Th>Target</Th>
                     <Th>Three-year planned</Th>
-                    <Th>Five-year planned</Th>
+                    <Th>Final-year planned</Th>
                     <Th>Remaining gap</Th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(schedule?.annual[4].gaps ?? report.annual[4].gaps).map(
-                    (g) => (
-                      <Tr key={g.id}>
-                        <RowHeader>
-                          {g.code} · {g.name}
-                        </RowHeader>
-                        <Td>{g.actual ?? "Not assessed"}</Td>
-                        <Td>{g.target ?? "Unknown"}</Td>
-                        <Td>
-                          {(
-                            schedule?.annual[2].gaps ?? report.annual[2].gaps
-                          ).find((c) => c.id === g.id)?.projected ?? "Unknown"}
-                        </Td>
-                        <Td>
-                          {g.projected === 6
-                            ? "6 · Pioneering"
-                            : (g.projected ?? "Unknown")}
-                        </Td>
-                        <Td>
-                          {g.projected === null || g.target === null
-                            ? "Unknown"
-                            : Math.max(0, g.target - g.projected)}
-                        </Td>
-                      </Tr>
-                    ),
-                  )}
+                  {(
+                    schedule?.annual.at(-1)?.gaps ?? report.annual.at(-1)!.gaps
+                  ).map((g) => (
+                    <Tr key={g.id}>
+                      <RowHeader>
+                        {g.code} · {g.name}
+                      </RowHeader>
+                      <Td>{g.actual ?? "Not assessed"}</Td>
+                      <Td>{g.target ?? "Unknown"}</Td>
+                      <Td>
+                        {(
+                          schedule?.annual[2]?.gaps ??
+                          report.annual[2]?.gaps ??
+                          []
+                        ).find((c) => c.id === g.id)?.projected ?? "Unknown"}
+                      </Td>
+                      <Td>
+                        {g.projected === 6
+                          ? "6 · Pioneering"
+                          : (g.projected ?? "Unknown")}
+                      </Td>
+                      <Td>
+                        {g.projected === null || g.target === null
+                          ? "Unknown"
+                          : Math.max(0, g.target - g.projected)}
+                      </Td>
+                    </Tr>
+                  ))}
                 </tbody>
               </DataTable>
             </Section>
@@ -1319,7 +1342,7 @@ function ScenarioEditor({
             <thead>
               <tr>
                 <Th>Scenario</Th>
-                <Th>Three / five-year cost</Th>
+                <Th>Three-year / total plan cost</Th>
                 <Th>Investment / expense mix</Th>
                 <Th>Known funding shortfall</Th>
                 <Th>Investments / workforce</Th>
@@ -1362,7 +1385,8 @@ function ScenarioEditor({
                 );
                 const comparedSchedule = result.schedule;
                 const gaps =
-                  comparedSchedule?.annual[4].gaps ?? r.annual[4].gaps;
+                  comparedSchedule?.annual.at(-1)?.gaps ??
+                  r.annual.at(-1)!.gaps;
                 const work = r.planningRows.filter(
                   (i) => i.kind === "initiative",
                 );
@@ -1371,8 +1395,9 @@ function ScenarioEditor({
                     <RowHeader>
                       {r.scenario.title}
                       <p className="text-meta font-normal">
-                        {r.scenario.startYear}–{r.scenario.startYear + 4} ·{" "}
-                        {r.scenario.currency}
+                        {r.scenario.startYear}–
+                        {r.scenario.startYear + scenarioHorizon(r.scenario) - 1}{" "}
+                        · {r.scenario.currency}
                         <br />
                         {r.complete
                           ? "Complete known costs"
@@ -1443,11 +1468,19 @@ function ScenarioEditor({
                             .map((p) => p.projected?.toFixed(2) ?? "Unknown")
                             .join(" / ")}
                           <br />
-                          {comparedSchedule.maturity.program[4].atTarget}{" "}
+                          {
+                            comparedSchedule.maturity.program.at(-1)!.atTarget
+                          }{" "}
                           at/above target ·{" "}
-                          {comparedSchedule.maturity.program[4].aboveTarget}{" "}
+                          {
+                            comparedSchedule.maturity.program.at(-1)!
+                              .aboveTarget
+                          }{" "}
                           exceed target ·{" "}
-                          {comparedSchedule.maturity.program[4].insufficient}{" "}
+                          {
+                            comparedSchedule.maturity.program.at(-1)!
+                              .insufficient
+                          }{" "}
                           with unavailable/outstanding information. Baselines
                           included; unknown assessments excluded.
                         </p>
@@ -1515,8 +1548,9 @@ function ScenarioEditor({
                           strategic h.
                           <br />
                           Year 3 / 5 completions:{" "}
-                          {comparedSchedule.annual[2].completed} /{" "}
-                          {comparedSchedule.annual[4].completed}.<br />
+                          {comparedSchedule.annual[2]?.completed ??
+                            "Unavailable"}{" "}
+                          / {comparedSchedule.annual.at(-1)!.completed}.<br />
                           {
                             comparedSchedule.improvements.filter(
                               (i) =>
@@ -1652,10 +1686,10 @@ function ScenarioEditor({
                             <Td key={id}>
                               {p ? (
                                 <>
-                                  {p.years[2].year}:{" "}
-                                  {p.years[2].projected ?? "Unknown"} ·{" "}
-                                  {p.years[4].year}:{" "}
-                                  {p.years[4].projected ?? "Unknown"}
+                                  {p.years[2]?.year}:{" "}
+                                  {p.years[2]?.projected ?? "Unknown"} ·{" "}
+                                  {p.years.at(-1)!.year}:{" "}
+                                  {p.years.at(-1)!.projected ?? "Unknown"}
                                   <br />
                                   Target date:{" "}
                                   {p.targetDate ?? "Not established"}

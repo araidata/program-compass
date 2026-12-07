@@ -4,6 +4,10 @@ Assistant reads the current program, researches public sources, prepares connect
 
 ## Start a planning session
 
+Scenarios can calculate one through five fiscal years. Ask for the actual duration, for example a three-year FY2027–FY2029 strategy. New scenarios inherit the latest configured methodology and the default workforce planning boundary in Settings. The boundary selects actual department, pillar or team membership and explicitly allocated shared positions; reporting relationships and financial rollups do not allocate staff.
+
+For an existing unsaved strategy, open **Draft changes**, choose **Planning years**, then **Refresh draft planning settings**. This explicitly recalculates draft scenarios with the current methodology, fiscal calendar, boundary and selected duration. Draft IDs, links, estimates, narratives, conversation messages and previous proposal versions are retained. Nothing is accepted into business records. Review preserved narrative calendar caveats against the new calculated results, then continue the same conversation. Saved scenarios keep their recorded method/calendar and legacy enterprise/five-year behavior until separately edited.
+
 Open **Assistant**, start a conversation and describe the outcome or planning decision. **Ask Assistant** on a capability, improvement, objective or scenario brings that record into the same workspace. Conversations, completed tool steps, research sources and drafts survive reloads. Historical captures remain read-only and do not become live assistant inputs.
 
 Useful requests include:

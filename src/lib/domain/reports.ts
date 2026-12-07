@@ -1,3 +1,4 @@
+import { readScenarioAssumptions } from "./scenario-assumptions";
 import { humanize } from "../presentation/labels";
 import { buildImprovementPlan } from "./improvement-plan";
 import { planningAccountability } from "./planning";
@@ -48,6 +49,13 @@ export function buildReport(
     showCompensation?: boolean;
   },
 ) {
+  const selectedBoundary = options.scenarioId
+    ? (readScenarioAssumptions(
+        data.finance?.rows.find(
+          (r) => r.kind === "scenario" && r.id === options.scenarioId,
+        )?.values.assumptions,
+      ).planningBoundary ?? { kind: "enterprise" as const })
+    : undefined;
   const maturity = options.scenarioId
     ? data.scenarioSchedules?.[options.scenarioId]?.maturity
     : data.plannedMaturity;
@@ -344,7 +352,13 @@ export function buildReport(
     const capacity = data.capacity,
       workforce = data.workforce;
     const ids = responsibilities.map((r) => r.id);
-    const r = capacityReport(capacity, workforce, options.year, ids);
+    const r = capacityReport(
+      capacity,
+      workforce,
+      options.year,
+      ids,
+      selectedBoundary,
+    );
     add(
       "capacity",
       "Workforce capacity and position justification",
@@ -431,6 +445,7 @@ export function buildReport(
             workforce,
             options.year,
             linked.map((r) => r.id),
+            selectedBoundary,
           );
           const constraints = capacity.rows.filter(
             (c) =>
@@ -502,16 +517,18 @@ export function buildReport(
       financial = {
         ...financial,
         annual,
-        remainingDeficiencies: annual[4].gaps.filter(
-          (g) =>
-            g.target !== null &&
-            (g.projected === null || g.projected < g.target),
-        ),
+        remainingDeficiencies: annual
+          .at(-1)!
+          .gaps.filter(
+            (g) =>
+              g.target !== null &&
+              (g.projected === null || g.projected < g.target),
+          ),
       };
     }
     add(
       "finances",
-      "Five-year funding and strategic plan — Enterprise costs",
+      "Funding and strategic plan — Enterprise costs",
       "Financial totals cover the Enterprise. Shared costs are not arbitrarily prorated to a pillar. Exact Decimal arithmetic, monthly proration, line-year cent rounding; incomplete subtotals are identified. Cost scope and evidence: " +
         financial.scenario.source,
       [
@@ -569,9 +586,9 @@ export function buildReport(
       );
     add(
       "projected-gaps",
-      "Remaining capability deficiencies at five-year horizon",
+      "Remaining capability deficiencies at plan horizon",
       maturity
-        ? `Absolute outcomes from the saved resource/funding-constrained schedule. ${maturity.program[4].baselineOnly} capabilities retain baseline only; ${maturity.program[4].unassessed} unknown assessments are excluded from means. Projected outcomes remain unverified.`
+        ? `Absolute outcomes from the saved resource/funding-constrained schedule. ${maturity.program.at(-1)!.baselineOnly} capabilities retain baseline only; ${maturity.program.at(-1)!.unassessed} unknown assessments are excluded from means. Projected outcomes remain unverified.`
         : "Absolute maturity mappings are unavailable in this older capture; saved historical outcomes are retained where present. Unknown assessments are never zero.",
       ["Capability", "Actual", "Projected → target"],
       financial.remainingDeficiencies

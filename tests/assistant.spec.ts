@@ -709,7 +709,7 @@ test("compares calculated alternatives and adds reference notes", async ({
   await page.goto("/assistant?conversation=alternatives");
   await page.getByRole("button", { name: "Results" }).click();
   const comparison = page.getByRole("table", {
-    name: "Five-year scenario comparison",
+    name: "Scenario comparison over each recorded planning period",
   });
   await expect(
     comparison.getByRole("row", { name: /Current staffing.*450,000.*0.6/ }),

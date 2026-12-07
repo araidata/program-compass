@@ -52,6 +52,7 @@ export function ProposalReview({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [refreshYears, setRefreshYears] = useState(3);
   const editor = useRef<HTMLDivElement>(null);
   const acceptance = useRef<{ signature: string; token: string } | null>(null);
   const { proposal, evaluation, receipts, revision, beforeByOperation } =
@@ -197,6 +198,35 @@ export function ProposalReview({
     }
   }
 
+  async function refreshPlanning() {
+    if (!proposal || disabled || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setAccepting(false);
+    try {
+      const data = await assistantRequest<AssistantConversation>(
+        `${path}/refresh`,
+        jsonRequest("POST", {
+          version: proposal.version,
+          horizonYears: refreshYears,
+        }),
+      );
+      setSelection(null);
+      setDraftEdit(null);
+      setRejection(null);
+      onChange(data);
+      onPreview();
+      setNotice(
+        "Draft scenarios recalculated using the current methodology and workforce planning boundary. Prior versions and all other proposals are retained; no business records were accepted. Existing narrative text is unchanged—review any old calendar caveats against the new results.",
+      );
+    } catch (cause) {
+      setError(errorMessage(cause, "Draft scenarios could not be refreshed."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function accept() {
     if (
       !proposal ||
@@ -281,6 +311,40 @@ export function ProposalReview({
           The draft changed while you were editing. Review the current version
           before editing or accepting.
         </InlineNotice>
+      )}
+      {operations.some((o) => o.kind === "scenario" && o.recordId === null) && (
+        <div className="space-y-2 border-b pb-3">
+          <p className="text-dense text-muted-foreground">
+            Deliberately refresh unsaved draft scenarios to the current
+            methodology and configured workforce planning boundary. Saved
+            scenarios and proposal content stay intact.
+          </p>
+          <div className="flex items-end gap-2">
+            <label className="text-meta">
+              Planning years
+              <select
+                className="form-input ml-2"
+                value={refreshYears}
+                disabled={disabled || busy}
+                onChange={(e) => setRefreshYears(Number(e.target.value))}
+              >
+                {[1, 2, 3, 4, 5].map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled || busy || Boolean(editing)}
+              onClick={() => void refreshPlanning()}
+            >
+              Refresh draft planning settings
+            </Button>
+          </div>
+        </div>
       )}
       {missing.length > 0 && (
         <InlineNotice tone="caution">

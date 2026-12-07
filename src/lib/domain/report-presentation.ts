@@ -1,3 +1,4 @@
+import { readScenarioAssumptions } from "./scenario-assumptions";
 import { planningAccountability } from "./planning";
 import { humanize } from "../presentation/labels";
 import { improvementTiming } from "./improvement-plan";
@@ -201,6 +202,10 @@ export function buildPresentation(
           data.workforce,
           options.year,
           responsibilityIds,
+          options.scenarioId
+            ? (readScenarioAssumptions(finance?.scenario.assumptions)
+                .planningBoundary ?? { kind: "enterprise" })
+            : undefined,
         )
       : null;
   return {

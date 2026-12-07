@@ -51,7 +51,15 @@ import { newPlanningValues } from "./planning-defaults";
 import { effectiveEffortDates } from "./team-capacity";
 import { positionOptions } from "./position-options";
 import { scenarioSchedule } from "./scenario-schedule";
-import { readScenarioAssumptions } from "./scenario-assumptions";
+import {
+  readScenarioAssumptions,
+  scenarioAssumptions,
+  scenarioHorizon,
+} from "./scenario-assumptions";
+import {
+  planningBoundarySchema,
+  validatePlanningBoundary,
+} from "./planning-boundary";
 import {
   bauInput,
   positionInput,
@@ -697,6 +705,8 @@ function applyCapability(
 
 const decisionOverrides = z
   .object({
+    horizonYears: z.number().int().min(1).max(5).optional(),
+    planningBoundary: planningBoundarySchema.optional(),
     scheduling: z
       .object({
         improvements: z
@@ -725,14 +735,91 @@ function mergeAssumptions(
     throw new Error(
       "Scenario assumptions must use native serialized decisions",
     );
-  const input = decisionOverrides.safeParse(JSON.parse(requested));
+  const raw = JSON.parse(requested);
+  const data = readScenarioAssumptions(
+    typeof current === "string" ? current : undefined,
+  );
+  // Full serialized native assumptions may be replayed by a saved draft. Only
+  // calculation boundary/duration and improvement priority/deferral are editable.
+  const complete = scenarioAssumptions.parse(raw);
+  for (const key of [
+    "budgetYears",
+    "perspective",
+    "budgetIds",
+    "excludedRenewalIds",
+  ] as const)
+    if (
+      Object.hasOwn(raw, key) &&
+      JSON.stringify(complete[key]) !== JSON.stringify(data[key])
+    )
+      throw new Error(
+        "Scenario funding selection is inherited from native records",
+      );
+  const scheduling = raw.scheduling ?? {};
+  for (const key of [
+    "productiveHours",
+    "operationalMultiplier",
+    "positionHours",
+    "teamKinds",
+  ] as const)
+    if (
+      Object.hasOwn(scheduling, key) &&
+      JSON.stringify(complete.scheduling[key]) !==
+        JSON.stringify(data.scheduling[key])
+    )
+      throw new Error("Scenarios inherit staffing, capacity and effort");
+  const decisions = Object.fromEntries(
+    Object.entries(scheduling.improvements ?? {}).map(([id, patch]) => {
+      const value = patch as Record<string, unknown>;
+      for (const key of [
+        "earliestStart",
+        "fixed",
+        "effortMultiplier",
+      ] as const) {
+        const previous = data.scheduling.improvements[id] ?? {
+          earliestStart: null,
+          fixed: false,
+          effortMultiplier: 1,
+        };
+        if (Object.hasOwn(value, key) && value[key] !== previous[key])
+          throw new Error("Scenarios inherit staffing, capacity and effort");
+      }
+      return [
+        id,
+        {
+          ...(Object.hasOwn(value, "priority")
+            ? { priority: value.priority }
+            : {}),
+          ...(Object.hasOwn(value, "deferred")
+            ? { deferred: value.deferred }
+            : {}),
+        },
+      ];
+    }),
+  );
+  const input = decisionOverrides.safeParse({
+    ...(raw.horizonYears !== undefined
+      ? { horizonYears: raw.horizonYears }
+      : {}),
+    ...(raw.planningBoundary !== undefined
+      ? { planningBoundary: raw.planningBoundary }
+      : {}),
+    scheduling: { improvements: decisions },
+  });
   if (!input.success)
     throw new Error(
       "Scenarios inherit staffing, capacity and effort. Only improvement priority and deferral may change.",
     );
-  const data = readScenarioAssumptions(
-    typeof current === "string" ? current : undefined,
-  );
+  if (input.data.horizonYears !== undefined)
+    data.horizonYears = input.data.horizonYears;
+  if (input.data.planningBoundary !== undefined) {
+    const error = validatePlanningBoundary(
+      s.workforce,
+      input.data.planningBoundary,
+    );
+    if (error) throw new Error(error);
+    data.planningBoundary = input.data.planningBoundary;
+  }
   const changes = input.data.scheduling?.improvements ?? {};
   requireRef(
     s.planning.rows.filter((r) => r.kind === "initiative"),
@@ -776,8 +863,17 @@ function applyScenario(s: AssistantSnapshot, o: ProposalOperation, id: string) {
     ...old?.values,
     ...o.values,
     assumptions:
-      mergeAssumptions(s, old?.values.assumptions, o.values.assumptions) ??
-      "{}",
+      mergeAssumptions(
+        s,
+        old?.values.assumptions ??
+          (s.workforce.configuration?.defaultPlanningBoundary
+            ? JSON.stringify({
+                planningBoundary:
+                  s.workforce.configuration.defaultPlanningBoundary,
+              })
+            : undefined),
+        o.values.assumptions,
+      ) ?? "{}",
   });
   if (
     values.methodVersionId !== method.id ||
@@ -805,7 +901,7 @@ function applyScenario(s: AssistantSnapshot, o: ProposalOperation, id: string) {
         (r.kind === "target" || r.kind === "budget") &&
         r.values.scenarioId === id &&
         (Number(r.values.year) < values.startYear ||
-          Number(r.values.year) > values.startYear + 4),
+          Number(r.values.year) >= values.startYear + scenarioHorizon(values)),
     )
   )
     throw new Error(
@@ -848,6 +944,19 @@ function applyDecisions(
     parent.values.assumptions = merged;
   }
   const seen = new Set<string>();
+  const firstYear = Number(parent.values.startYear);
+  const lastYear = firstYear + scenarioHorizon(parent.values) - 1;
+  if (
+    s.finance.rows.some(
+      (r) =>
+        (r.kind === "target" || r.kind === "budget") &&
+        r.values.scenarioId === parent.id &&
+        (Number(r.values.year) < firstYear || Number(r.values.year) > lastYear),
+    )
+  )
+    throw new Error(
+      "Existing targets and budgets must fit the scenario horizon",
+    );
   for (const item of values.items) {
     if (item.scenarioId !== parent.id)
       throw new Error("Scenario decision refers to a different scenario");
@@ -882,7 +991,7 @@ function applyDecisions(
     if (
       budget.scenarioId !== parent.id ||
       budget.year < first ||
-      budget.year > first + 4 ||
+      budget.year >= first + scenarioHorizon(parent.values) ||
       seen.has("year:" + budget.year)
     )
       throw new Error("Invalid or duplicate scenario funding year");
@@ -1257,7 +1366,11 @@ function calculateScenario(s: AssistantSnapshot, row: FinanceRow) {
     row,
     financial,
   );
-  const staffing = staffingNeed(schedule, financial.scenario.startYear);
+  const staffing = staffingNeed(
+    schedule,
+    financial.scenario.startYear,
+    scenarioHorizon(financial.scenario),
+  );
   const annual = financial.annual.map((year, i) => ({
     year: year.year,
     end: year.end,
@@ -1323,6 +1436,25 @@ function calculateScenario(s: AssistantSnapshot, row: FinanceRow) {
     methodVersionId: financial.methods.id,
     startYear: financial.scenario.startYear,
     fiscalStartMonth: financial.scenario.fiscalStartMonth,
+    horizonYears: scenarioHorizon(financial.scenario),
+    planningBoundary: readScenarioAssumptions(financial.scenario.assumptions)
+      .planningBoundary ?? { kind: "enterprise" },
+    planningBoundaryName: (() => {
+      const boundary = readScenarioAssumptions(
+        financial.scenario.assumptions,
+      ).planningBoundary;
+      if (!boundary || boundary.kind === "enterprise") return "Enterprise";
+      const units =
+        boundary.kind === "department"
+          ? s.workforce.departments
+          : boundary.kind === "pillar"
+            ? s.workforce.pillars
+            : s.workforce.teams;
+      return (
+        units?.find((unit) => unit.id === boundary.id)?.name ??
+        "Unknown planning boundary"
+      );
+    })(),
     currency: financial.scenario.currency,
     start: schedule.start,
     end: schedule.end,
@@ -1389,7 +1521,8 @@ function savedComparison(
     !old ||
     old.values.currency !== after.currency ||
     old.values.startYear !== after.startYear ||
-    old.values.fiscalStartMonth !== after.fiscalStartMonth
+    old.values.fiscalStartMonth !== after.fiscalStartMonth ||
+    scenarioHorizon(old.values) !== after.horizonYears
   )
     return null;
   const before = calculateScenario(source, old);
@@ -1464,6 +1597,9 @@ export function evaluateProposal(
       currency: s.currency,
       startYear: s.startYear,
       fiscalStartMonth: s.fiscalStartMonth,
+      horizonYears: s.horizonYears,
+      planningBoundary: s.planningBoundary,
+      planningBoundaryName: s.planningBoundaryName,
       knownCumulativeCost: s.knownCumulativeCost,
       complete: s.complete,
       unknownCount: s.unknowns.length,

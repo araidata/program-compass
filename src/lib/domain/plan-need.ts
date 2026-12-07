@@ -17,7 +17,7 @@ export type YearNeed = {
 export function staffingNeed(
   schedule: ResourceSchedule,
   startYear: number,
-  years = 5,
+  years = Math.ceil(schedule.months.length / 12),
 ): YearNeed[] {
   const productive = schedule.defaultProductiveHours || 1;
   const yearOf = (monthIndex: number) => Math.floor(monthIndex / 12);

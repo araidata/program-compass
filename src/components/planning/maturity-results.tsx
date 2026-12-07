@@ -47,10 +47,10 @@ export function MaturityResults({
           <p className="mb-3 text-meta text-muted-foreground">
             Unknown baselines are excluded from the mean. Assessed baselines
             without eligible mappings remain included, not confident forecasts
-            of no advancement. {projection.program[4]?.baselineOnly}{" "}
+            of no advancement. {projection.program.at(-1)?.baselineOnly}{" "}
             capabilities use baseline only at year 5;{" "}
-            {projection.program[4]?.unassessed} are unassessed;{" "}
-            {projection.program[4]?.insufficient} have unavailable or
+            {projection.program.at(-1)?.unassessed} are unassessed;{" "}
+            {projection.program.at(-1)?.insufficient} have unavailable or
             outstanding projection information. A mapping is not required for
             every improvement.
           </p>

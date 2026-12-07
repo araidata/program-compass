@@ -1,3 +1,5 @@
+import { validatePlanningArchive } from "@/lib/domain/planning-archive";
+import type { SnapshotDataset } from "./snapshots";
 import { validateAssistantArchive } from "./assistant-archive";
 import { laborPositionMatches } from "@/lib/domain/labor";
 import { validateBudgetDataset } from "@/lib/domain/budgets";
@@ -185,6 +187,8 @@ export async function validateRestoredData(
     )
       throw new ExchangeError(400, "Dated assignments exceed position FTE");
   const finance = await loadFinance(tx);
+  const planningArchiveError = validatePlanningArchive(workforce, finance);
+  if (planningArchiveError) throw new ExchangeError(400, planningArchiveError);
   if (finance.annualBudgets) {
     validateBudgetDataset(finance.annualBudgets);
     for (const release of await tx.annualBudgetRelease.findMany())
@@ -230,20 +234,6 @@ export async function validateRestoredData(
       costIdentity(r.values as Cost) !== r.values.identity
     )
       throw new ExchangeError(400, "Financial resource identity mismatch");
-    if (["target", "budget"].includes(r.kind)) {
-      const scenario = finance.rows.find(
-        (s) => s.kind === "scenario" && s.id === r.values.scenarioId,
-      );
-      if (
-        !scenario ||
-        Number(r.values.year) < Number(scenario.values.startYear) ||
-        Number(r.values.year) > Number(scenario.values.startYear) + 4
-      )
-        throw new ExchangeError(
-          400,
-          "Annual target/budget is outside its five-year horizon",
-        );
-    }
   }
   for (const m of finance.methods) methodValuesSchema.parse(m.values);
   for (const c of await tx.capability.findMany({
@@ -280,6 +270,13 @@ export async function validateRestoredData(
       if (d.version !== 2 || !d.methods || !Array.isArray(d.capabilities))
         throw new ExchangeError(409, "Unsupported captured dataset version");
       methodValuesSchema.parse(d.methods.values);
+      const captured = c.dataset as SnapshotDataset;
+      const error = validatePlanningArchive(
+        captured.workforce ?? null,
+        captured.finance ?? null,
+      );
+      if (error)
+        throw new ExchangeError(400, `Captured planning records: ${error}`);
     }
   }
 }

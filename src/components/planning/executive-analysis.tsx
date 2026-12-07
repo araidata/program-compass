@@ -1,4 +1,5 @@
 "use client";
+import { scenarioHorizon } from "@/lib/domain/scenario-assumptions";
 import { useMemo, useState } from "react";
 import type { SnapshotDataset } from "@/lib/server/snapshots";
 import {
@@ -115,14 +116,19 @@ export function ExecutiveAnalysis({
       : "summary"
   ) as StrategicPreset;
   const rawHorizon = Number(params.get("horizon"));
-  const horizon: 1 | 3 | 5 =
+  const requestedHorizon =
     preset === "three"
       ? 3
       : preset === "five"
         ? 5
-        : rawHorizon === 1 || rawHorizon === 5
+        : Number.isInteger(rawHorizon) && rawHorizon >= 1 && rawHorizon <= 5
           ? rawHorizon
           : 3;
+  const selectedScenario = scenarios.find((s) => s.id === scenarioId);
+  const duration = selectedScenario
+    ? scenarioHorizon(selectedScenario.values)
+    : 5;
+  const horizon = Math.min(requestedHorizon, duration);
   const rawYear = Number(
     params.get("year") ?? data.methods.values.planStartYear,
   );
@@ -174,7 +180,7 @@ export function ExecutiveAnalysis({
       value: projection
         ? mean(
             result.capabilities
-              .map((c) => c.years[i].projected)
+              .map((c) => c.years[i]?.projected ?? null)
               .filter((n): n is number => n !== null),
           )
         : null,
@@ -195,7 +201,7 @@ export function ExecutiveAnalysis({
         "Unassigned",
     }))
     .filter(({ c, owner: responsible }) => {
-      const value = c.years[horizon - 1].projected;
+      const value = c.years[horizon - 1]?.projected;
       const incomplete =
         c.actual === null ||
         !c.outcomes.length ||
@@ -221,8 +227,8 @@ export function ExecutiveAnalysis({
           : sort === "target"
             ? v.c.target
             : sort === "projected"
-              ? v.c.years[horizon - 1].projected
-              : v.c.years[horizon - 1].gap;
+              ? v.c.years[horizon - 1]?.projected
+              : v.c.years[horizon - 1]?.gap;
       return sort === "capability"
         ? a.c.name.localeCompare(b.c.name)
         : (key(b) ?? -1) - (key(a) ?? -1) || a.c.name.localeCompare(b.c.name);
@@ -346,7 +352,7 @@ export function ExecutiveAnalysis({
             disabled={preset === "three" || preset === "five"}
             onChange={(e) => setFilters({ horizon: e.target.value })}
           >
-            {[1, 3, 5].map((y) => (
+            {Array.from({ length: duration }, (_, i) => i + 1).map((y) => (
               <option key={y} value={y}>
                 {y} year{y > 1 ? "s" : ""}
               </option>

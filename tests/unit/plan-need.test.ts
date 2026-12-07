@@ -95,3 +95,19 @@ test("staffing need counts hours after the target date, unplaced work and overlo
     0,
   );
 });
+
+test("staffing need defaults to the schedule's actual two-year horizon", () => {
+  const schedule: ResourceSchedule = {
+    version: 1,
+    start: months[0],
+    end: "2028-09-30",
+    months,
+    defaultProductiveHours: 1500,
+    resources: [],
+    improvements: [],
+  };
+  assert.deepEqual(
+    staffingNeed(schedule, 2027).map((y) => y.year),
+    [2027, 2028],
+  );
+});

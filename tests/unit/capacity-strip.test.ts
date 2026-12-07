@@ -249,3 +249,62 @@ test("enterprise detail lists the filled positions behind free hours", () => {
     1500,
   );
 });
+test("enterprise capacity detail keeps configured shared allocations", () => {
+  const view = enterpriseCapacity({
+    items: [],
+    improvements: [],
+    plan: {
+      fiscalStartMonth: 1,
+      firstFy: 2027,
+      defaultHoursPerFte: 1200,
+      forecasts: {},
+      teams: [{ id: "soc", name: "SOC", availableHours: 300 }] as never,
+    },
+    workforce: {
+      pillars: [{ id: "security", key: "sec", name: "Security" }],
+      configuration: {
+        capacity: {
+          gross_hours: null,
+          holidays: null,
+          vacation: null,
+          sick: null,
+          training: null,
+          administration: null,
+        },
+        budget: {},
+        context: {},
+        defaultPlanningBoundary: {
+          kind: "pillar",
+          id: "security",
+          sharedPositions: [{ positionId: "shared", allocation: 0.25 }],
+        },
+      },
+      positions: [
+        {
+          id: "shared",
+          title: "Shared",
+          status: "filled",
+          fte: 1,
+          teamId: "soc",
+          pillarId: null,
+          productiveHours: 1200,
+        },
+        {
+          id: "outside",
+          title: "Outside",
+          status: "filled",
+          fte: 1,
+          teamId: "soc",
+          pillarId: null,
+          productiveHours: 1200,
+        },
+      ] as never,
+    },
+    startYear: 2027,
+  });
+  assert.deepEqual(
+    view.lanes[0].positions.map((p) => p.id),
+    ["shared"],
+  );
+  assert.equal(view.lanes[0].positions[0].available[0], 25);
+});

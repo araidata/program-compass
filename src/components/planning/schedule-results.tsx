@@ -132,8 +132,8 @@ export function ScheduleResults({
           detail="Annual average, including dated scenario hires"
         />
         <Metric
-          label="Completed by year 3 / 5"
-          value={`${schedule.annual[2].completed} / ${schedule.annual[4].completed}`}
+          label="Completed by year 3 / final year"
+          value={`${schedule.annual[2]?.completed ?? "Unavailable"} / ${schedule.annual.at(-1)?.completed ?? "Unavailable"}`}
         />
         <Metric
           label="Unscheduled / deferred"

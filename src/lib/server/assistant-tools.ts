@@ -399,6 +399,9 @@ function compactEvaluation(evaluation: ReturnType<typeof evaluateProposal>) {
       currency: s.currency,
       startYear: s.startYear,
       fiscalStartMonth: s.fiscalStartMonth,
+      horizonYears: s.horizonYears,
+      planningBoundary: s.planningBoundary,
+      planningBoundaryName: s.planningBoundaryName,
       annual: s.annual.map((a) => ({
         year: a.year,
         end: a.end,

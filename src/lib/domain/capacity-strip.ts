@@ -1,3 +1,7 @@
+import {
+  planningWorkforce,
+  defaultPlanningBoundary,
+} from "./planning-boundary";
 import { laborResourceId } from "./labor";
 import {
   improvementLabor,
@@ -118,18 +122,38 @@ export function enterpriseCapacity(input: {
     | "firstFy"
   >;
   /** Supplies the positions behind each team's free hours. */
-  workforce?: Pick<
-    WorkforceData,
-    "positions" | "bauWork" | "defaultProductiveHours"
-  > | null;
+  workforce?:
+    | (Pick<WorkforceData, "positions" | "bauWork" | "defaultProductiveHours"> &
+        Partial<
+          Pick<
+            WorkforceData,
+            "pillars" | "teams" | "departments" | "configuration"
+          >
+        >)
+    | null;
   startYear: number;
   /** Month the timeline's first column starts; fiscal years still follow the plan. */
   timelineStartMonth?: number;
+  horizonYears?: number;
 }): CapacityView {
+  const sourceWorkforce = input.workforce
+    ? {
+        ...input.workforce,
+        pillars: input.workforce.pillars ?? [],
+        ownership: [],
+      }
+    : null;
+  const workforce = sourceWorkforce
+    ? planningWorkforce(
+        sourceWorkforce,
+        defaultPlanningBoundary(sourceWorkforce),
+      )
+    : null;
   const fsm = input.plan.fiscalStartMonth;
   const months = horizonMonths(
     input.startYear,
     input.timelineStartMonth ?? fsm,
+    (input.horizonYears ?? 5) * 12,
   );
   const firstFy = Math.floor(quarterOf(months[0], fsm) / 4);
   const yearly = teamPlans({
@@ -137,7 +161,7 @@ export function enterpriseCapacity(input: {
     teams: input.plan.teams,
     forecasts: input.plan.forecasts,
     firstFy,
-    years: 5,
+    years: input.horizonYears ?? 5,
     fiscalStartMonth: fsm,
     defaultHoursPerFte: input.plan.defaultHoursPerFte,
   });
@@ -151,18 +175,17 @@ export function enterpriseCapacity(input: {
     });
     const recurring = months.map((m) => (yearOf(m)?.recurring ?? 0) / 12);
     // Same base year and rule as the team figure: filled positions only.
-    const positions: CapacityPosition[] = input.workforce
+    const positions: CapacityPosition[] = workforce
       ? teamCapacity(
           team,
           {
-            positions: input.workforce.positions.map((p) => ({
+            positions: workforce.positions.map((p) => ({
               ...p,
               teamId: laborResourceId(p),
             })),
-            bauWork: input.workforce.bauWork ?? [],
+            bauWork: workforce.bauWork ?? [],
             efforts: [],
-            defaultProductiveHours:
-              input.workforce.defaultProductiveHours ?? null,
+            defaultProductiveHours: workforce.defaultProductiveHours ?? null,
           },
           input.plan.firstFy,
         )

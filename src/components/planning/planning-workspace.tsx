@@ -380,7 +380,8 @@ export function PlanningWorkspace({
     });
   const coverage = {
     capabilities: coverageRows.length,
-    horizonYear: methods.values.planStartYear + 4,
+    horizonYear:
+      selectedSchedule?.annual.at(-1)?.year ?? methods.values.planStartYear + 4,
     openLevels: coverageRows.reduce(
       (s, r) =>
         s +

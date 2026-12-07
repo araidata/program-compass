@@ -55,6 +55,24 @@ function snapshot(): AssistantSnapshot {
     finance: { rows: [], methods: [defaultMethods] },
   };
 }
+
+test("AI scenarios honor an explicit three-year October planning period", () => {
+  const input = snapshot();
+  const result = evaluateProposal(input, {
+    version: 1,
+    operations: [
+      op("three", "scenario", {
+        title: "Three-year strategy",
+        startYear: 2027,
+        assumptions: JSON.stringify({ horizonYears: 3 }),
+      }),
+    ],
+  }).scenarios[0];
+  assert.equal(result.start, "2026-10-01");
+  assert.equal(result.end, "2029-09-30");
+  assert.equal(result.annual.length, 3);
+  assert.equal(result.staffing.length, 3);
+});
 function op(
   id: string,
   kind: ProposalOperation["kind"],

@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resourceSchedule } from "../../src/lib/domain/resource-schedule";
 import { scenarioSchedule } from "../../src/lib/domain/scenario-schedule";
-import { schedulingAssumptions } from "../../src/lib/domain/scenario-assumptions";
+import {
+  schedulingAssumptions,
+  scenarioHorizon,
+  scenarioAssumptions,
+} from "../../src/lib/domain/scenario-assumptions";
 import { defaultMethods } from "../../src/lib/domain/methods";
 import { operationalHoursInYear } from "../../src/lib/domain/team-capacity";
 import type {
@@ -647,4 +651,41 @@ test("equal priority goes to the earlier intended or desired completion, not the
   const b = s.improvements.find((i) => i.id === "b")!;
   assert.equal(b.fixed, false);
   assert.equal(b.targetEnd, "2027-02-28");
+});
+
+test("three-year resource allocation stops at month 36 and keeps legacy five-year default", () => {
+  const input = {
+    ...setup(),
+    startYear: 2027,
+    fiscalStartMonth: 10,
+    horizonYears: 3,
+  };
+  const result = resourceSchedule(input);
+  assert.equal(result.months.length, 36);
+  assert.equal(result.start, "2026-10-01");
+  assert.equal(result.end, "2029-09-30");
+  assert.ok(result.resources.every((r) => r.months.length === 36));
+  assert.ok(
+    result.improvements.every((r) => r.allocations.every((a) => a.month < 36)),
+  );
+  assert.equal(resourceSchedule(setup()).months.length, 60);
+});
+
+test("scenario duration validates one through five years and legacy defaults stay five", () => {
+  assert.equal(scenarioHorizon({}), 5);
+  for (let horizonYears = 1; horizonYears <= 5; horizonYears++) {
+    assert.equal(
+      scenarioHorizon({ assumptions: JSON.stringify({ horizonYears }) }),
+      horizonYears,
+    );
+    assert.equal(
+      resourceSchedule({ ...setup(), horizonYears }).months.length,
+      horizonYears * 12,
+    );
+  }
+  for (const horizonYears of [0, 6, 2.5])
+    assert.equal(
+      scenarioAssumptions.safeParse({ horizonYears }).success,
+      false,
+    );
 });

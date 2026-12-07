@@ -715,3 +715,170 @@ test("financial year keys are labelled by the ending year at fiscal boundaries a
     captured,
   );
 });
+
+test("three-year scenario allocates only three fiscal cost periods", () => {
+  const s = row("short", "scenario", {
+    ...scenario,
+    startYear: 2027,
+    fiscalStartMonth: 10,
+    assumptions: JSON.stringify({ horizonYears: 3 }),
+  });
+  const report = scenarioReport(
+    { methods: [defaultMethods], rows: [s] },
+    planning,
+    workforce,
+    [],
+    s,
+  );
+  assert.equal(report.annual.length, 3);
+  assert.equal(report.annual[0].year, 2027);
+  assert.equal(report.annual.at(-1)?.end, "2029-09-30");
+});
+test("scenario personnel boundary applies to explicit override and additional lines", () => {
+  const staff: WorkforceData = {
+    ...workforce,
+    pillars: [{ id: "security", key: "sec", name: "Security" }],
+    positions: ["inside", "shared", "cio"].map((id) => ({
+      id,
+      revision: "r",
+      title: id,
+      status: "filled" as const,
+      pillarId: id === "inside" ? "security" : null,
+      fte: 1,
+      annualCost: 100,
+      currency: "USD",
+      startYear: null,
+      justification: null,
+    })),
+  };
+  const scoped = {
+    ...scenario,
+    assumptions: JSON.stringify({
+      planningBoundary: {
+        kind: "pillar",
+        id: "security",
+        sharedPositions: [{ positionId: "shared", allocation: 0.25 }],
+      },
+    }),
+  };
+  const rows = [
+    row("override", "cost", {
+      ...line,
+      initiativeId: null,
+      positionId: "shared",
+      component: "resource-recurring",
+      amount: "200",
+      baseline: true,
+    }),
+    row("additional", "cost", {
+      ...line,
+      initiativeId: null,
+      positionId: "shared",
+      component: "additional",
+      amount: "40",
+      baseline: true,
+    }),
+    row("excluded", "cost", {
+      ...line,
+      initiativeId: null,
+      positionId: "cio",
+      component: "additional",
+      amount: "900",
+      baseline: true,
+    }),
+  ];
+  const result = costLines(
+    { methods: [defaultMethods], rows },
+    planning,
+    staff,
+    scoped,
+  );
+  assert.equal(
+    result.some((l) => l.positionId === "cio"),
+    false,
+  );
+  assert.equal(
+    result.find(
+      (l) => l.positionId === "shared" && l.component === "resource-recurring",
+    )?.amount,
+    "50.00",
+  );
+  assert.equal(
+    result.find(
+      (l) => l.positionId === "shared" && l.component === "additional",
+    )?.amount,
+    "10.00",
+  );
+  const report = scenarioReport(
+    { methods: [defaultMethods], rows },
+    planning,
+    staff,
+    [],
+    row("scope", "scenario", scoped),
+  );
+  assert.equal(report.annual[0].total, "130.00");
+  assert.equal(
+    costLines(
+      { methods: [defaultMethods], rows: [] },
+      planning,
+      staff,
+      scenario,
+    ).length,
+    3,
+  );
+});
+test("shared personnel overrides round cents from the exact requested allocation", () => {
+  for (const fte of [0.3, 0.17]) {
+    const staff: WorkforceData = {
+      ...workforce,
+      pillars: [{ id: "security", key: "sec", name: "Security" }],
+      positions: ["inside", "shared"].map((id) => ({
+        id,
+        revision: "r",
+        title: id,
+        status: "filled" as const,
+        pillarId: id === "inside" ? "security" : null,
+        fte,
+        annualCost: 0.05,
+        currency: "USD",
+        startYear: null,
+        justification: null,
+      })),
+    };
+    const scoped = {
+      ...scenario,
+      assumptions: JSON.stringify({
+        planningBoundary: {
+          kind: "pillar",
+          id: "security",
+          sharedPositions: [
+            { positionId: "shared", allocation: 0.3 },
+            { positionId: "inside", allocation: 0.3 },
+          ],
+        },
+      }),
+    };
+    const rows = ["inside", "shared"].map((positionId) =>
+      row(`override:${positionId}`, "cost", {
+        ...line,
+        initiativeId: null,
+        positionId,
+        component: "resource-recurring",
+        amount: "0.05",
+        baseline: true,
+      }),
+    );
+    const result = costLines(
+      { methods: [defaultMethods], rows },
+      planning,
+      staff,
+      scoped,
+    );
+    assert.equal(
+      result.find((l) => l.positionId === "shared")?.amount,
+      "0.02",
+      `source FTE ${fte}`,
+    );
+    assert.equal(result.find((l) => l.positionId === "inside")?.amount, "0.05");
+  }
+});

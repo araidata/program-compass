@@ -1,5 +1,8 @@
 import { plannedMaturity } from "../../src/lib/domain/maturity-projection";
-import { executiveReport } from "../../src/lib/domain/executive-report";
+import {
+  executiveReport,
+  executiveComparison,
+} from "../../src/lib/domain/executive-report";
 import { improvementTiming } from "../../src/lib/domain/improvement-plan";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -462,7 +465,7 @@ test("executive reporting reconciles ledger totals, selected periods and absolut
   data.scenarioResults = { s1: financial };
   data.scenarioSchedules = { s1: schedule };
   const before = JSON.stringify(data);
-  for (const horizon of [1, 3, 5] as const) {
+  for (const horizon of [1, 2, 3, 4, 5] as const) {
     const result = executiveReport(data, { ...options, horizon });
     assert.equal(result.knownTotal, (horizon * 0.1).toFixed(2));
     assert.equal(
@@ -711,4 +714,137 @@ test("enterprise presentation and both report packs share planned maturity witho
     executiveReport(data, { ...opts, horizon: 5 }).projection,
     undefined,
   );
+});
+
+test("executive report limits a requested five-year view to a saved three-year calculation", () => {
+  const data = fixture();
+  data.finance!.rows[0].values.assumptions = JSON.stringify({
+    horizonYears: 3,
+  });
+  const result = executiveReport(data, { ...options, horizon: 5 });
+  assert.equal(
+    result.sections.find((s) => s.id === "financial-outlook")!.rows.length,
+    3,
+  );
+  assert.equal(
+    result.sections.find((s) => s.id === "forecast")!.columns.length,
+    7,
+  );
+});
+
+test("executive comparison declines numeric differences across different scenario durations", () => {
+  const data = fixture();
+  const baseline = executiveReport(data, { ...options, horizon: 3 });
+  data.finance!.rows[0].values.assumptions = JSON.stringify({
+    horizonYears: 3,
+  });
+  const alternative = executiveReport(data, { ...options, horizon: 3 });
+  assert.equal(
+    executiveComparison(baseline, alternative, 3).rows[0][3],
+    "Not comparable",
+  );
+});
+test("presentation responsibility capacity follows saved scenario boundary instead of configured default", () => {
+  const d = fixture();
+  d.workforce = {
+    ...d.workforce!,
+    pillars: [{ id: "security", key: "sec", name: "Security" }],
+    positions: ["internal", "external"].map((id) => ({
+      id,
+      title: id,
+      revision: "r",
+      status: "filled" as const,
+      fte: 1,
+      pillarId: id === "internal" ? "security" : null,
+      annualCost: 100,
+      currency: "USD",
+      startYear: null,
+      justification: null,
+    })),
+    configuration: {
+      capacity: {
+        gross_hours: null,
+        holidays: null,
+        vacation: null,
+        sick: null,
+        training: null,
+        administration: null,
+      },
+      budget: {},
+      context: {},
+      defaultPlanningBoundary: {
+        kind: "pillar",
+        id: "security",
+        sharedPositions: [{ positionId: "external", allocation: 0.25 }],
+      },
+    },
+  };
+  d.planning!.rows.push({
+    id: "responsibility",
+    kind: "responsibility",
+    revision: "r",
+    values: {
+      title: "Service",
+      active: true,
+      capabilityIds: ["c1"],
+      positionIds: [],
+      source: "",
+    },
+  });
+  d.capacity = {
+    nice: [],
+    niceRelations: [],
+    rows: ["internal", "external"].map((positionId) => ({
+      id: `assignment:${positionId}`,
+      kind: "assignment" as const,
+      revision: "r",
+      values: {
+        title: positionId,
+        source: "",
+        active: true,
+        positionId,
+        responsibilityId: "responsibility",
+        startDate: "2027-01-01",
+        endDate: null,
+        allocatedFte: 1,
+        paidHours: 2000,
+        productiveHours: 1000,
+        runShare: 1,
+      },
+    })),
+  };
+  const opts = {
+    scope: null,
+    year: 2027,
+    scenarioId: "s1",
+    pack: "executive" as const,
+  };
+  const legacy = buildPresentation(d, opts);
+  assert.equal(legacy.capacity?.availableFte, 2);
+  assert.deepEqual(
+    legacy.report.sections
+      .find((s) => s.id === "capacity")
+      ?.rows.find((r) => r[0] === "Known productive capacity hours"),
+    ["Known productive capacity hours", 2000],
+  );
+  assert.equal(
+    buildPresentation(d, { ...opts, scenarioId: null }).capacity?.availableFte,
+    1.25,
+  );
+  const saved = d.finance!.rows.find((r) => r.id === "s1")!;
+  saved.values.assumptions = JSON.stringify({
+    planningBoundary: { kind: "enterprise" },
+  });
+  assert.equal(buildPresentation(d, opts).capacity?.knownCapacity, 2000);
+  saved.values.assumptions = JSON.stringify({
+    planningBoundary: {
+      kind: "pillar",
+      id: "security",
+      sharedPositions: [{ positionId: "external", allocation: 0.5 }],
+    },
+  });
+  const scoped = buildPresentation(d, opts);
+  assert.equal(scoped.capacity?.availableFte, 1.5);
+  assert.equal(scoped.capacity?.knownCapacity, 1500);
+  assert.equal(d.workforce.positions[1].fte, 1);
 });

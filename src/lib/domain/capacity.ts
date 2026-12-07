@@ -1,3 +1,8 @@
+import {
+  planningPositionAllocations,
+  defaultPlanningBoundary,
+  type PlanningBoundary,
+} from "./planning-boundary";
 import { z } from "zod";
 import type { WorkforceData } from "./workforce";
 import { providesCapacity } from "./position-status";
@@ -250,7 +255,9 @@ export function capacityReport(
   workforce: WorkforceData,
   year: number,
   responsibilityIds?: string[],
+  boundary: PlanningBoundary = defaultPlanningBoundary(workforce),
 ) {
+  const allocations = planningPositionAllocations(workforce, boundary);
   const accepts = (id: string) =>
     !responsibilityIds || responsibilityIds.includes(id);
   const activities = data.rows.filter(
@@ -270,32 +277,36 @@ export function capacityReport(
     id: r.id,
     ...activityDemand(r.values as Activity),
   }));
-  const capacity = assignments.map((r) => {
-    const v = r.values as Assignment;
-    const p = workforce.positions.find((p) => p.id === v.positionId);
-    const fraction = yearFraction(v.startDate, v.endDate, year);
-    // Position Status decides actual capacity: only a Filled position supplies hours.
-    const actual = !!p && providesCapacity(p);
-    return {
-      id: r.id,
-      positionId: v.positionId,
-      responsibilityId: v.responsibilityId,
-      fraction,
-      actual,
-      fte: actual ? v.allocatedFte * fraction : 0,
-      paid: !actual
-        ? 0
-        : v.paidHours === null
-          ? null
-          : v.paidHours * v.allocatedFte * fraction,
-      productive: !actual
-        ? 0
-        : v.productiveHours === null
-          ? null
-          : v.productiveHours * v.allocatedFte * fraction,
-      runShare: v.runShare,
-    };
-  });
+  const capacity = assignments
+    .filter((r) => allocations.has(String(r.values.positionId)))
+    .map((r) => {
+      const v = r.values as Assignment;
+      const p = workforce.positions.find((p) => p.id === v.positionId);
+      const fraction =
+        yearFraction(v.startDate, v.endDate, year) *
+        allocations.get(v.positionId)!;
+      // Position Status decides actual capacity: only a Filled position supplies hours.
+      const actual = !!p && providesCapacity(p);
+      return {
+        id: r.id,
+        positionId: v.positionId,
+        responsibilityId: v.responsibilityId,
+        fraction,
+        actual,
+        fte: actual ? v.allocatedFte * fraction : 0,
+        paid: !actual
+          ? 0
+          : v.paidHours === null
+            ? null
+            : v.paidHours * v.allocatedFte * fraction,
+        productive: !actual
+          ? 0
+          : v.productiveHours === null
+            ? null
+            : v.productiveHours * v.allocatedFte * fraction,
+        runShare: v.runShare,
+      };
+    });
   const knownHours = demands.reduce((s, d) => s + (d.hours ?? 0), 0);
   const knownCapacity = capacity.reduce((s, c) => s + (c.productive ?? 0), 0);
   const missingDemand = demands

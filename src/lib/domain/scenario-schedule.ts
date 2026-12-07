@@ -1,4 +1,5 @@
-import { planScheduling } from "./scenario-assumptions";
+import { planningWorkforce } from "./planning-boundary";
+import { planScheduling, scenarioHorizon } from "./scenario-assumptions";
 import { withInheritedPriority } from "./planning";
 import { fiscalYearStartIso } from "./improvements";
 import {
@@ -30,6 +31,7 @@ export function scenarioSchedule(
 ) {
   const input = scenarioInputs(data, row),
     scenario = row.values as Scenario;
+  workforce = planningWorkforce(workforce, input.assumptions.planningBoundary);
   // Effective members: chosen improvements, their prerequisites and requirements.
   const members: ScenarioItem[] = financial.members;
   const start = fiscalYearStartIso(
@@ -111,6 +113,7 @@ export function scenarioSchedule(
   }
   const schedule = resourceSchedule({
     startYear: scenario.startYear,
+    horizonYears: scenarioHorizon(scenario),
     fiscalStartMonth: scenario.fiscalStartMonth,
     workforce,
     rows: withInheritedPriority(planning),

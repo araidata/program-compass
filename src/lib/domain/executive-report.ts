@@ -27,7 +27,7 @@ export type StrategicPreset = keyof typeof strategicPresets;
 export type ExecutiveOptions = {
   scope: string | null;
   scenarioId: string | null;
-  horizon: 1 | 3 | 5;
+  horizon: number;
   year: number;
   showCompensation?: boolean;
 };
@@ -47,6 +47,11 @@ export function executiveReport(
 ) {
   const model = buildPresentation(data, { ...options, pack: "management" });
   const financial = model.report.financial;
+  if (financial)
+    options = {
+      ...options,
+      horizon: Math.min(options.horizon, financial.annual.length),
+    };
   const assumption = financial
     ? readScenarioAssumptions(financial.scenario.assumptions)
     : null;
@@ -423,7 +428,7 @@ export function executiveReport(
       "Average available FTE",
       "Productive / operational hours",
       "Strategic capacity / scheduled hours",
-      "Unscheduled demand (five-year allocator)",
+      "Unscheduled demand (plan allocator)",
     ],
     (schedule?.annual.slice(0, options.horizon) ?? []).map((a) => [
       a.year,
@@ -459,12 +464,12 @@ export function executiveReport(
   add(
     "resource-demand",
     "Strategic demand and outstanding work",
-    "Requested effort is the authoritative entered estimate. Allocated and unmet hours come from the scenario's five-year allocator, including scenario effort assumptions; they are not added again to position capacity totals. Missing estimates remain unknown.",
+    "Requested effort is the authoritative entered estimate. Allocated and unmet hours come from the scenario's plan allocator, including scenario effort assumptions; they are not added again to position capacity totals. Missing estimates remain unknown.",
     [
       "Improvement",
       "Entered effort hours",
       "Responsible position / team",
-      "Allocated / unmet hours (five-year schedule)",
+      "Allocated / unmet hours (plan schedule)",
     ],
     (schedule?.improvements ?? [])
       .filter((i) => scoped.some((r) => r.id === i.id))
@@ -665,7 +670,7 @@ export function presetSections(preset: StrategicPreset) {
 export function executiveComparison(
   baseline: ExecutiveReport,
   alternative: ExecutiveReport,
-  horizon: 1 | 3 | 5,
+  horizon: number,
 ): ReportSection {
   const base = baseline.model.report.financial,
     alt = alternative.model.report.financial;
@@ -674,7 +679,9 @@ export function executiveComparison(
     !!alt &&
     base.scenario.startYear === alt.scenario.startYear &&
     base.scenario.fiscalStartMonth === alt.scenario.fiscalStartMonth &&
-    base.scenario.currency === alt.scenario.currency;
+    base.scenario.currency === alt.scenario.currency &&
+    base.annual.length === alt.annual.length &&
+    horizon <= base.annual.length;
   const metrics = (r: ExecutiveReport): [string, string | number | null][] => [
     ["Known funding requirement", r.knownTotal],
     [
@@ -754,32 +761,32 @@ export function executiveComparison(
       r.projection
         ? mean(
             r.capabilities
-              .map((c) => c.years[horizon - 1].projected)
+              .map((c) => c.years[horizon - 1]?.projected ?? null)
               .filter((n): n is number => n !== null),
           )
         : null,
     ],
     ["Capabilities at/above target", r.projection ? r.targetCount : null],
     ["Scenario proposed positions", r.schedule?.staffing.proposed ?? null],
-    ["Final year available FTE", r.schedule?.annual[horizon - 1].fte ?? null],
+    ["Final year available FTE", r.schedule?.annual[horizon - 1]?.fte ?? null],
     [
       "Filled positions (authoritative baseline)",
       r.schedule?.staffing.filled ?? null,
     ],
     [
       "Final year productive hours",
-      r.schedule?.annual[horizon - 1].productive ?? null,
+      r.schedule?.annual[horizon - 1]?.productive ?? null,
     ],
     [
       "Final year operational hours",
-      r.schedule?.annual[horizon - 1].operational ?? null,
+      r.schedule?.annual[horizon - 1]?.operational ?? null,
     ],
     [
       "Final year scheduled strategic hours",
-      r.schedule?.annual[horizon - 1].allocated ?? null,
+      r.schedule?.annual[horizon - 1]?.allocated ?? null,
     ],
     [
-      "Unscheduled demand hours (five-year allocator)",
+      "Unscheduled demand hours (plan allocator)",
       r.schedule
         ? r.schedule.improvements.reduce((s, i) => s + i.unmetHours, 0)
         : null,
@@ -796,11 +803,11 @@ export function executiveComparison(
     ],
     [
       "Final year strategic hours",
-      r.schedule?.annual[horizon - 1].strategic ?? null,
+      r.schedule?.annual[horizon - 1]?.strategic ?? null,
     ],
     [
       "Improvements completed by horizon",
-      r.schedule?.annual[horizon - 1].completed ?? null,
+      r.schedule?.annual[horizon - 1]?.completed ?? null,
     ],
     [
       "Unscheduled / deferred improvements",
@@ -841,11 +848,11 @@ export function executiveComparison(
         "User-authored hypothetical context",
       ],
       ...baseline.capabilities.map((c): ReportCell[] => {
-        const before = c.years[horizon - 1].projected;
+        const before = c.years[horizon - 1]?.projected ?? null;
         const after =
           alternative.capabilities.find((a) => a.id === c.id)?.years[
             horizon - 1
-          ].projected ?? null;
+          ]?.projected ?? null;
         return [
           `Capability projected maturity: ${c.name}`,
           before,

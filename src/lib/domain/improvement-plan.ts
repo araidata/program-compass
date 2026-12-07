@@ -1,4 +1,8 @@
 import {
+  planningWorkforce,
+  defaultPlanningBoundary,
+} from "./planning-boundary";
+import {
   forecastSchedule,
   improvementFromRow,
   improvementLabor,
@@ -54,6 +58,11 @@ export function buildImprovementPlan(
   methods: Methods,
   today: string,
 ): ImprovementPlan {
+  if (workforce)
+    workforce = planningWorkforce(
+      workforce,
+      defaultPlanningBoundary(workforce),
+    );
   const fsm = methods.values.fiscalStartMonth;
   const currentQ = quarterOf(today, fsm);
   const firstFy = Math.floor(currentQ / 4);

@@ -490,7 +490,7 @@ export function InitiativeTimeline({
   horizon = 3,
 }: {
   model: ReportPresentation;
-  horizon?: 1 | 3 | 5;
+  horizon?: number;
 }) {
   const month =
     model.report.financial?.scenario.fiscalStartMonth ??

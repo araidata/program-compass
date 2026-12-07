@@ -69,6 +69,14 @@ function mapReferences(
           operation.kind === "scenarioDecisions")
       ) {
         const data = JSON.parse(value);
+        if (Array.isArray(data?.planningBoundary?.sharedPositions))
+          data.planningBoundary.sharedPositions =
+            data.planningBoundary.sharedPositions.map(
+              (p: { positionId: string }) => ({
+                ...p,
+                positionId: mapId(p.positionId),
+              }),
+            );
         const improvements = data?.scheduling?.improvements;
         if (improvements && typeof improvements === "object") {
           data.scheduling.improvements = Object.fromEntries(
@@ -76,6 +84,7 @@ function mapReferences(
           );
           return JSON.stringify(data);
         }
+        return JSON.stringify(data);
       }
       return /(?:Id|Ids)$/.test(key) ? mapId(value) : value;
     }
