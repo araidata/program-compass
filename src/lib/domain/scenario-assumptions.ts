@@ -75,3 +75,20 @@ export function readScenarioAssumptions(
 ): ScenarioAssumptions {
   return scenarioAssumptions.parse(value ? JSON.parse(String(value)) : {});
 }
+
+/**
+ * Scenarios inherit capacity and effort from Settings, Workforce and the Roadmap.
+ * Only "not in this plan period" (deferred) is a scenario decision; other stored
+ * overrides from older scenarios are kept readable but no longer applied.
+ */
+export function planScheduling(
+  value: ScenarioAssumptions["scheduling"],
+): ScenarioAssumptions["scheduling"] {
+  return schedulingAssumptions.parse({
+    improvements: Object.fromEntries(
+      Object.entries(value.improvements)
+        .filter(([, v]) => v.deferred)
+        .map(([id]) => [id, { deferred: true }]),
+    ),
+  });
+}

@@ -55,8 +55,12 @@ export function InvestmentChooser({
   planning,
   workforce,
   scenario,
+  deferred = {},
+  onDefer,
   readOnly = false,
 }: {
+  deferred?: Record<string, boolean>;
+  onDefer?: (initiativeId: string, value: boolean) => void;
   resources: InvestmentResource[];
   members: Record<string, InvestmentMember>;
   requirements: PlanRequirement[];
@@ -446,6 +450,17 @@ export function InvestmentChooser({
                           >
                             Use the improvement&apos;s own dates
                           </Button>
+                          <label className="flex items-center gap-2 text-dense">
+                            <input
+                              type="checkbox"
+                              disabled={readOnly || !onDefer}
+                              checked={Boolean(deferred[r.id])}
+                              onChange={(e) =>
+                                onDefer?.(r.id, e.target.checked)
+                              }
+                            />
+                            Not in this plan period
+                          </label>
                           {labor && labor.lines.length > 0 && (
                             <div>
                               <h4 className="font-medium">Labor breakdown</h4>

@@ -265,10 +265,10 @@ test("fiscal exposure and scenario totals share Decimal proration and captured r
     1,
   );
 });
-test("reported aggregate baseline covers renewal rows and foreign currency stays incomplete", () => {
+test("a stored reported baseline leaves renewal rows itemized and foreign currency stays incomplete", () => {
   assert.equal(
     report(data(), planning, { baselineAnnualCost: "5000.00" }).annual[0].total,
-    "5000.00",
+    report(data()).annual[0].total,
   );
   const d = data();
   d.obligations[0].currency = "EUR";

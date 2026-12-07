@@ -75,11 +75,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "New non-personnel spending",
-            "Purchases and services the selected improvements and their technology add. Each cost is matched to the Annual Budget plan for its fiscal year automatically and shown as approved, requested and awaiting approval, in a draft budget, or additional funding required (not yet requested). The figure used is the approved amount, then the submitted request, then the source estimate. Renewals, personnel and existing technology are never matched, so nothing is counted twice.",
-          ],
-          [
-            "Unallocated reported baseline",
-            "Shown only when an advanced assumption records a single baseline total. Existing costs are then not broken down, so those subtotals show as unknown.",
+            "Purchases and services the selected improvements and their technology add. Each cost is matched to the Annual Budget plan for its fiscal year automatically and shown as approved, requested and awaiting approval, in a draft budget, or additional funding required (not yet requested). The figure used is the approved amount, then the submitted request, then the source estimate, but never less than the estimate: when the estimate is higher than what is approved or requested, the plan keeps the estimate and the difference shows as additional funding required. Renewals, personnel and existing technology are never matched, so nothing is counted twice.",
           ],
           [
             "Total program budget (known)",
@@ -118,15 +114,11 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Productive hours",
-            "Each FTE supplies productive annual hours, spread evenly by month. These hours already allow for leave and administration. The order of precedence is a position-specific scenario value, then the scenario-wide value, then the position's own setting, then the workforce default, then 1,500.",
+            "Each FTE supplies productive annual hours, spread evenly by month. These hours already allow for leave and administration. They come from the position's own setting in Workforce, then the workforce default in Settings, then 1,500. Scenarios inherit them and cannot override them.",
           ],
           [
             "Recurring work first",
             "Each position's ongoing operational work is taken from its hours before any improvement is scheduled. Only the remaining strategic hours are available for improvements. A vacant position's recurring work still counts, so unmet operational demand stays visible.",
-          ],
-          [
-            "Recurring workload multiplier",
-            "Scales the recorded operational work. 1 keeps it as recorded; 0.8 tests what happens if it falls by 20%.",
           ],
           [
             "External and vendor teams",
@@ -139,11 +131,11 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Order",
-            "Committed work goes first: improvements in progress, improvements with both start and end dates, and improvements marked Fixed scenario dates. The rest follow by priority, highest first.",
+            "Committed work goes first: improvements in progress, and improvements with both start and end dates. The rest follow by their recorded priority, highest first.",
           ],
           [
             "Earliest eligible start",
-            "The latest of the scenario start, the requested start, any earliest-start override, the month after every prerequisite finishes, the date required technology becomes available, and the date a required position becomes available.",
+            "The latest of the scenario start, the requested start, the month after every prerequisite finishes, the date required technology becomes available, and the date a required position becomes available.",
           ],
           [
             "Allocation",
@@ -160,24 +152,15 @@ export const guideTopics: GuideTopic[] = [
         ],
       },
       {
-        heading: "Scheduling overrides for this scenario",
+        heading: "What a scenario decides",
         items: [
-          ["Earliest start", "Holds an improvement back until a date."],
           [
-            "Priority",
-            "Replaces the improvement's priority for this scenario only. Inherit keeps the recorded priority.",
+            "Target dates",
+            "Open an improvement's details to set its scenario start and target completion; its derived technology and positions move with it.",
           ],
           [
-            "Effort factor",
-            "Multiplies the estimated hours: 1.5 tests a 50% overrun, 0.8 a 20% saving.",
-          ],
-          [
-            "Fixed scenario dates",
-            "Treats the scenario start and target completion as a commitment.",
-          ],
-          [
-            "Defer",
-            "Leaves the improvement out of the schedule while keeping it selected.",
+            "Not in this plan period",
+            "Keeps the improvement selected but leaves it out of the schedule. Capacity, effort, priority and team settings are inherited from Settings, Workforce and the Roadmap; change them there.",
           ],
         ],
       },

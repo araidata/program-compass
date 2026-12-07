@@ -212,7 +212,7 @@ test("five-year plan cost lines start and end by status", () => {
   assert.equal(line("proposed").baseline, false);
   assert.equal(line("eliminated").endDate, "2028-01-01");
 
-  // A reported baseline replaces current authorized lines, not later approved growth.
+  // A reported baseline stored on an older scenario no longer replaces any line.
   const reported = costLines(
     { methods: [defaultMethods], rows: [] },
     planning,
@@ -221,6 +221,6 @@ test("five-year plan cost lines start and end by status", () => {
   );
   const kept = reported.filter((l) => l.positionId).map((l) => l.positionId);
   assert.ok(kept.includes("approved_future"));
-  assert.ok(!kept.includes("filled") && !kept.includes("vacant"));
+  assert.ok(kept.includes("filled") && kept.includes("vacant"));
   assert.ok(kept.includes("proposed"));
 });

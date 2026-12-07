@@ -109,12 +109,6 @@ export function financeFields(
       currency,
       { key: "active", label: "Active (clear to archive)", type: "checkbox" },
       {
-        key: "baselineAnnualCost",
-        label:
-          "Reported annual baseline cost (replaces itemized baseline; blank uses existing detail)",
-        help: "Includes existing personnel, tools and services once. Additional selected investments remain incremental.",
-      },
-      {
         key: "conditional",
         label: "Conditional future alternative — separate from preferred plan",
         type: "checkbox",

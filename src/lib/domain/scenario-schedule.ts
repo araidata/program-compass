@@ -1,3 +1,4 @@
+import { planScheduling } from "./scenario-assumptions";
 import {
   scenarioReport,
   type FinanceData,
@@ -110,7 +111,7 @@ export function scenarioSchedule(
     rows: planning.rows,
     selectedIds,
     members,
-    assumptions: input.assumptions.scheduling,
+    assumptions: planScheduling(input.assumptions.scheduling),
     funding: availability,
   });
   const maturity = maturityProjection(

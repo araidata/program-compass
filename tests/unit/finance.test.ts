@@ -169,7 +169,7 @@ test("labor-assigned positions are derived requirements reported once when unava
   // A direct scenario item for the missing position never duplicates the notice.
   assert.equal(unavailable(data).length, 1);
 });
-test("reported baseline replaces itemized baseline only in its own scenario", () => {
+test("a reported aggregate baseline on an older scenario is ignored", () => {
   const w: WorkforceData = {
     ...workforce,
     positions: [
@@ -233,10 +233,11 @@ test("reported baseline replaces itemized baseline only in its own scenario", ()
     ],
   };
   const report = scenarioReport(data, planning, w, [], selected);
-  assert.equal(report.annual[0].baseline, "5000.00");
+  // Commitments stay itemized from Workforce; the stored aggregate still parses.
+  assert.equal(report.annual[0].baseline, "20000.00");
   assert.equal(report.annual[0].incremental, "1000.00");
-  assert.equal(report.annual[0].total, "6000.00");
-  assert.equal(report.lines.filter((l) => l.baseline).length, 1);
+  assert.equal(report.annual[0].total, "21000.00");
+  assert.ok(report.lines.every((l) => l.title !== "Reported annual baseline"));
   const other = { ...selected, id: "other", values: { ...scenario } };
   assert.equal(
     scenarioReport(data, planning, w, [], other).annual[0].baseline,

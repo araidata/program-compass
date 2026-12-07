@@ -48,7 +48,6 @@ import {
   type ScenarioSchedule,
 } from "@/lib/domain/scenario-schedule";
 import { ScheduleResults } from "./schedule-results";
-import { SchedulingAssumptions } from "./scheduling-assumptions";
 import { MaturityResults } from "./maturity-results";
 type Props = {
   initial: FinanceData;
@@ -787,16 +786,6 @@ function ScenarioEditor({
       {tab === "summary" && report && (
         <>
           <MaturityResults projection={schedule?.maturity} summaryOnly />
-          <SchedulingAssumptions
-            value={assumptions.scheduling}
-            planning={planning}
-            workforce={workforce}
-            disabled={!editable || busy}
-            onChange={(scheduling) => {
-              setAssumptions((a) => ({ ...a, scheduling }));
-              setDirty(true);
-            }}
-          />
           {schedule && (
             <ScheduleResults
               schedule={schedule}
@@ -960,6 +949,34 @@ function ScenarioEditor({
             planning={planning}
             workforce={workforce}
             scenario={scenario}
+            deferred={Object.fromEntries(
+              Object.entries(assumptions.scheduling.improvements).map(
+                ([id, v]) => [id, v.deferred],
+              ),
+            )}
+            onDefer={
+              editable
+                ? (id, value) => {
+                    setAssumptions((a) => {
+                      const improvements = { ...a.scheduling.improvements };
+                      if (value)
+                        improvements[id] = {
+                          earliestStart: null,
+                          priority: null,
+                          fixed: false,
+                          effortMultiplier: 1,
+                          deferred: true,
+                        };
+                      else delete improvements[id];
+                      return {
+                        ...a,
+                        scheduling: { ...a.scheduling, improvements },
+                      };
+                    });
+                    setDirty(true);
+                  }
+                : undefined
+            }
           />
         </fieldset>
       )}
@@ -1234,8 +1251,7 @@ function ScenarioEditor({
                       .filter((d) => d.personnel === personnel)
                       .map((d) => d.total),
                   );
-                  return r.scenario.baselineAnnualCost != null ||
-                    values.some((v) => v === null)
+                  return values.some((v) => v === null)
                     ? null
                     : sumMoney(values);
                 };
@@ -1649,16 +1665,6 @@ function FinancialTable({
         ),
       ),
     },
-    ...(report.scenario.baselineAnnualCost != null
-      ? [
-          {
-            label: "Unallocated reported baseline",
-            values: report.annual.map((a) =>
-              subtotal(a, (d) => d.category === "reported-baseline"),
-            ),
-          },
-        ]
-      : []),
     {
       label: "New positions · Workforce",
       personnel: true,

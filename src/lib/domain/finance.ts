@@ -426,37 +426,8 @@ export function costLines(
     lines.clear();
     for (const line of reconciled) lines.set(line.identity, line);
   }
-  if (scenario.baselineAnnualCost != null) {
-    // The reported figure covers spending from the horizon start; approved
-    // positions that start later are growth on top of it and stay itemized.
-    for (const [identity, line] of lines)
-      if (
-        line.baseline &&
-        !(line.positionId && line.startDate && line.startDate > horizonStart)
-      )
-        lines.delete(identity);
-    lines.set("scenario:reported-baseline", {
-      initiativeId: null,
-      positionId: null,
-      technologyId: null,
-      capabilityId: null,
-      title: "Reported annual security baseline — unallocated categories",
-      identity: "scenario:reported-baseline",
-      component: "resource-recurring",
-      category: "reported-baseline",
-      frequency: "annual",
-      amount: scenario.baselineAnnualCost,
-      currency: scenario.currency,
-      startDate: horizonStart,
-      endDate: null,
-      escalationPercent: 0,
-      baseline: true,
-      saving: false,
-      source: scenario.baselineSource ?? "Baseline source missing",
-      active: true,
-      derived: true,
-    });
-  }
+  // A reported aggregate baseline (older scenarios) is no longer applied: commitments
+  // come itemized from Workforce, Maintenance and Technology.
   return [...lines.values()];
 }
 const month = (date: string) =>
@@ -636,7 +607,7 @@ export function scenarioReport(
   // Standalone/additional obligations have no Technology fallback after their
   // recorded terms. Preserve an unknown future requirement rather than implying
   // that continuing operations become free or that a quote is confirmed forever.
-  if (scenario.baselineAnnualCost == null && data.renewals) {
+  if (data.renewals) {
     const horizonEnd = new Date(
       Date.UTC(scenario.startYear + 5, scenario.fiscalStartMonth - 1, 0),
     )
@@ -762,6 +733,8 @@ export function scenarioReport(
           basis: line.renewalBasis?.basis ?? "Source estimate",
           existing: line.baseline,
           coverage: null as CoverageStatus | null,
+          covered: null as string | null,
+          gap: null as string | null,
         };
       });
     const periodStart = `${year}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`;
@@ -797,6 +770,8 @@ export function scenarioReport(
       return {
         ...d,
         coverage: c.status,
+        covered: c.covered,
+        gap: c.gap,
         total: c.amount ?? d.total,
         basis:
           c.amount === null
@@ -821,21 +796,23 @@ export function scenarioReport(
       (sum, d) => sum.plus(d.total ?? 0),
       new Prisma.Decimal(0),
     );
-    const known = (status: CoverageStatus) => {
-      const values = details
-        .filter((d) => d.coverage === status)
-        .map((d) => d.total);
-      return values.some((v) => v === null)
+    const sum = (values: (string | null)[]) =>
+      values.some((v) => v === null)
         ? null
         : moneyString(
             values.reduce((x, v) => x.plus(v!), new Prisma.Decimal(0)),
           );
-    };
+    const covered = (status: CoverageStatus) =>
+      sum(details.filter((d) => d.coverage === status).map((d) => d.covered));
+    // Additional funding required: unrequested spending plus any amount by which an
+    // estimate exceeds what was approved or requested.
     const coverage = {
-      approved: known("Approved"),
-      submitted: known("Submitted"),
-      draft: known("Draft"),
-      notRequested: known("Not yet requested"),
+      approved: covered("Approved"),
+      submitted: covered("Submitted"),
+      draft: covered("Draft"),
+      notRequested: sum(
+        details.filter((d) => d.coverage !== null).map((d) => d.gap),
+      ),
     };
     const budget = data.rows.find(
       (r) =>

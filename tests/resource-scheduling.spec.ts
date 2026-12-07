@@ -99,53 +99,24 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
         has: page.getByRole("rowheader", { name: i.title, exact: false }),
       });
     await expect(work()).toContainText("2027-02-28");
-    await page
-      .getByText("Staffing and scheduling assumptions", { exact: true })
-      .click();
-    await page
-      .getByLabel("Productive annual hours per FTE", { exact: true })
-      .fill("600");
-    await expect(work()).toContainText("Beyond horizon / unverified");
-    await page
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
+    // Capacity is inherited from Workforce: an override stored by an older scenario
+    // is still readable but no longer applied, and the scenario offers none.
+    await db.planningScenario.update({
+      where: { id: s.id },
+      data: {
+        assumptions: JSON.stringify({ scheduling: { productiveHours: 600 } }),
+      },
+    });
+    await page.reload();
     await expect(
-      page.getByText(
-        "Scenario decisions saved. Shared records are unchanged.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    expect(
-      JSON.parse(
-        (await db.planningScenario.findUniqueOrThrow({ where: { id: s.id } }))
-          .assumptions,
-      ).scheduling.productiveHours,
-    ).toBe(600);
+      page.getByText("Staffing and scheduling assumptions", { exact: true }),
+    ).toHaveCount(0);
     expect(
       Number(
         (await db.position.findUniqueOrThrow({ where: { id: p.id } }))
           .productiveHours,
       ),
     ).toBe(1200);
-    await page.reload();
-    await page
-      .getByText("Staffing and scheduling assumptions", { exact: true })
-      .click();
-    await expect(
-      page.getByLabel("Productive annual hours per FTE", { exact: true }),
-    ).toHaveValue("600");
-    await page
-      .getByLabel("Productive annual hours per FTE", { exact: true })
-      .fill("1200");
-    await page
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    await expect(
-      page.getByText(
-        "Scenario decisions saved. Shared records are unchanged.",
-        { exact: true },
-      ),
-    ).toBeVisible();
     await expect(work()).toContainText("2027-02-28");
     await page
       .getByRole("link", { name: "Calculated scenario Roadmap", exact: true })

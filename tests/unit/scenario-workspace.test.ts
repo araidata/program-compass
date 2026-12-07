@@ -10,7 +10,10 @@ import {
   startingSelections,
   scenarioInputs,
 } from "../../src/lib/domain/scenario-workspace";
-import { readScenarioAssumptions } from "../../src/lib/domain/scenario-assumptions";
+import {
+  planScheduling,
+  readScenarioAssumptions,
+} from "../../src/lib/domain/scenario-assumptions";
 import {
   newBudgetLine,
   type BudgetsData,
@@ -249,6 +252,74 @@ test("Workforce, Maintenance and existing technology are never matched to Annual
   });
   assert.equal(r.annual[0].total, "3300.00");
   assert.equal(JSON.stringify(renewals), sourced);
+});
+test("approved or requested amounts below the estimate never hide the shortfall", () => {
+  // Licence estimate 500, only 400 approved: plan keeps 500 and shows 100 still needed.
+  const short = report(
+    withStatus(
+      newLine({ requested: "450.00", approved: "400.00" }),
+      "Approved",
+    ),
+  );
+  assert.equal(short.annual[0].total, "3500.00");
+  assert.equal(short.annual[0].coverage.approved, "400.00");
+  assert.equal(short.annual[0].coverage.notRequested, "1300.00");
+  const licence = short.annual[0].details.find(
+    (d) => d.coverage === "Approved",
+  )!;
+  assert.equal(licence.total, "500.00");
+  assert.equal(licence.gap, "100.00");
+  // A submitted request below the estimate behaves the same way.
+  const submitted = report(
+    withStatus(newLine({ requested: "300.00" }), "Submitted"),
+  );
+  assert.equal(submitted.annual[0].total, "3500.00");
+  assert.equal(submitted.annual[0].coverage.submitted, "300.00");
+  assert.equal(submitted.annual[0].coverage.notRequested, "1400.00");
+  // A recurring request below its split estimates: 600 against 500 + 200.
+  const recurring = report(
+    withStatus(
+      newLine({ component: "resource-recurring", requested: "600.00" }),
+      "Submitted",
+    ),
+  );
+  assert.equal(recurring.annual[0].total, "3500.00");
+  assert.equal(recurring.annual[0].coverage.submitted, "600.00");
+  assert.equal(recurring.annual[0].coverage.notRequested, "1100.00");
+});
+test("scenario scheduling inherits Settings, Workforce and Roadmap values; only deferral is kept", () => {
+  const stored = readScenarioAssumptions(
+    JSON.stringify({
+      scheduling: {
+        productiveHours: 900,
+        operationalMultiplier: 2,
+        improvements: {
+          a: {
+            earliestStart: "2030-01-01",
+            priority: 1,
+            fixed: true,
+            effortMultiplier: 3,
+            deferred: false,
+          },
+          b: {
+            earliestStart: null,
+            priority: null,
+            fixed: false,
+            effortMultiplier: 1,
+            deferred: true,
+          },
+        },
+      },
+    }),
+  ).scheduling;
+  const plan = planScheduling(stored);
+  assert.deepEqual(Object.keys(plan.improvements), ["b"]);
+  assert.equal(plan.improvements.b.deferred, true);
+  assert.equal(plan.improvements.b.effortMultiplier, 1);
+  assert.equal(plan.improvements.b.earliestStart, null);
+  assert.equal(plan.productiveHours, null);
+  assert.equal(plan.operationalMultiplier, 1);
+  assert.equal(stored.productiveHours, 900);
 });
 test("a recurring request covers split estimates once; conflicts become notices, never errors", () => {
   const recurring = withStatus(
