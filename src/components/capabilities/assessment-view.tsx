@@ -156,7 +156,7 @@ export function AssessmentView({
             </th>
           </tr>
         </thead>
-        {groups.length === 0 ? <EmptyRows colSpan={7} /> : null}
+        {groups.length === 0 ? <EmptyRows colSpan={6} /> : null}
         {groups.map((entry) => {
           const hidden = collapsed.has(entry.key);
           const rows = items.filter((item) => item.groupCode === entry.key);
@@ -165,7 +165,7 @@ export function AssessmentView({
               <tr>
                 <th
                   scope="rowgroup"
-                  colSpan={7}
+                  colSpan={6}
                   className="h-9 border-b border-hairline bg-muted/50 px-2 text-left font-normal"
                 >
                   <span className="flex items-center gap-3">
