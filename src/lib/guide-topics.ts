@@ -50,7 +50,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Investments",
-            "Choose the improvements in this plan. Current staff, existing technology and renewals are counted automatically. Each improvement brings the technology, new positions and prerequisite improvements recorded on it; they are listed under Added for this plan. Competing technology alternatives are counted once, and a replacement ends the old technology's costs in this scenario after its contracted service. Open an improvement's details to override its scenario dates; its requirements move with it. Annual Budget requests are listed below.",
+            "Choose the improvements in this plan. Current staff, existing technology and renewals are counted automatically. Each improvement brings the technology, new positions and prerequisite improvements recorded on it; they are listed under Added for this plan. Competing technology alternatives are counted once, and a replacement ends the old technology's costs in this scenario after its contracted service. Open an improvement's details to override its scenario dates; its requirements move with it.",
           ],
           [
             "Outcomes",
@@ -66,16 +66,16 @@ export const guideTopics: GuideTopic[] = [
         heading: "Reading the annual financial outlook",
         items: [
           [
-            "Existing non-personnel expenses",
-            "Tools, contracts and renewals you already pay for.",
+            "Committed costs",
+            "Personnel (Workforce), renewals (Maintenance & Renewals) and existing technology and services. Every scenario counts them, each is funded through its own source, and none is compared with Annual Budget. Compensation stays hidden until you reveal it.",
           ],
           [
-            "New non-personnel investments",
-            "Purchases and services added by the technology and improvements this scenario includes.",
+            "New positions",
+            "Fully burdened cost of the new positions the selected improvements need, from each position's start. This is a personnel need funded through Workforce.",
           ],
           [
-            "Authorized and proposed personnel",
-            "Fully burdened cost of authorized positions (filled, vacant and approved), which every scenario counts, and of new positions the selected improvements need. Compensation stays hidden until you reveal it.",
+            "New non-personnel spending",
+            "Purchases and services the selected improvements and their technology add. Each cost is matched to the Annual Budget plan for its fiscal year automatically and shown as approved, requested and awaiting approval, in a draft budget, or additional funding required (not yet requested). The figure used is the approved amount, then the submitted request, then the source estimate. Renewals, personnel and existing technology are never matched, so nothing is counted twice.",
           ],
           [
             "Unallocated reported baseline",
@@ -95,11 +95,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Funding surplus / (shortfall)",
-            "The annual funding limit you enter minus known costs. A blank funding limit is unknown, not zero, and the surplus or shortfall stays blank.",
-          ],
-          [
-            "Annual Budget requests",
-            "Choose requested or approved amounts. An exact budget line for a fiscal year replaces any estimate for the same cost. Approval is not the same as available funding.",
+            "The optional funding target you enter minus known costs. It is a comparison only and never changes the plan or delays work. A blank target is unknown, not zero, and the surplus or shortfall stays blank.",
           ],
         ],
       },

@@ -95,6 +95,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
         // Matches the scenario's first fiscal year (October start).
         periodStart: new Date("2027-10-01"),
         periodEnd: new Date("2028-09-30"),
+        status: "Submitted",
         currency: "USD",
       },
     });
@@ -152,16 +153,10 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     await page
       .getByLabel(`Scenario end for ${i.title}`, { exact: true })
       .fill("2028-06-30");
-    await page
-      .getByRole("checkbox", {
-        name: `Include request ${b.title}`,
-        exact: true,
-      })
-      .check();
-    await page.getByText("Inherited fiscal period", { exact: true }).click();
-    await page
-      .getByLabel(`Scenario fiscal year for ${b.title}`, { exact: true })
-      .selectOption("2028");
+    // Annual Budget requests are matched automatically; there is nothing to select.
+    await expect(
+      page.getByRole("checkbox", { name: `Include request ${b.title}` }),
+    ).toHaveCount(0);
     await page.getByRole("tab", { name: "Summary", exact: true }).click();
     await page.getByLabel("Funding limit FY 2027").fill("1000.10");
     await page
@@ -196,6 +191,14 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     await expect(page.getByLabel("Funding limit FY 2031")).toHaveValue(
       "1000.1",
     );
+    await expect(
+      page.getByRole("row").filter({
+        has: page.getByRole("rowheader", {
+          name: "Requested, awaiting approval",
+          exact: true,
+        }),
+      }),
+    ).toContainText("USD 1,500.00");
     const finance = (await (await request.get("/api/finance")).json()).data;
     const planning = (await (await request.get("/api/planning")).json()).data;
     const workforce = (await (await request.get("/api/workforce")).json()).data;
@@ -204,10 +207,12 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     );
     const report = scenarioReport(finance, planning, workforce, [], selected);
     // Year 1: derived position from the improvement's start (9 of 12 months) 9,000
-    // + improvement 100; the licence is covered by the request moved to year 2.
-    // Year 2: position 12,000 + that request (1,500) in place of the estimate.
-    expect(report.annual[0].total).toBe("9100.00");
-    expect(report.annual[1].total).toBe("13500.00");
+    // + improvement 100 + the submitted request (1,500) in place of the licence
+    // estimate. Year 2 has no Annual Budget plan: position 12,000 + licence 1,200.
+    expect(report.annual[0].total).toBe("10600.00");
+    expect(report.annual[0].coverage.submitted).toBe("1500.00");
+    expect(report.annual[1].total).toBe("13200.00");
+    expect(report.annual[1].coverage.notRequested).toBe("1200.00");
     expect(report.annual[0].budget).toBe("1000.1");
     expect(report.annual[0].overBudget).toBe(true);
     const stale = await request.patch(
@@ -366,15 +371,15 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     });
     await page.reload();
     await page.getByRole("tab", { name: "Summary", exact: true }).click();
-    // Without its improvement the duplicate carries no derived technology or position,
-    // only the separately selected request; the frozen snapshot ignores the later edit.
+    // Without its improvement the duplicate carries no derived technology or position
+    // and no Annual Budget request applies; the frozen snapshot ignores the later edit.
     const frozenTotal = page.getByRole("row").filter({
       has: page.getByRole("rowheader", {
         name: "Total program budget (known)",
         exact: true,
       }),
     });
-    await expect(frozenTotal).toContainText("USD 1,500.00");
+    await expect(frozenTotal).toContainText("USD 0.00");
     await expect(frozenTotal).not.toContainText("99,999");
     expect(
       JSON.stringify(

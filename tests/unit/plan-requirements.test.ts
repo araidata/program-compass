@@ -195,6 +195,29 @@ test("selected improvements bring their technology, new positions and unfinished
   assert.equal(plan.unmet.length, 0);
 });
 
+test("team-level labor needs no position; only a named position becomes a requirement", () => {
+  const planning = planningOf([improvement("a")]);
+  planning.rows[0].teamEfforts = [
+    {
+      positionId: null,
+      teamId: "team",
+      hours: 400,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+  ];
+  const workforce = workforceOf([position("p", { status: "proposed" })]);
+  const plan = planRequirements(choose(["a"]), planning, workforce, scenario);
+  assert.deepEqual(plan.requirements, []);
+  assert.deepEqual(plan.unmet, []);
+  assert.deepEqual(
+    plan.members.map((m) => m.initiativeId),
+    ["a"],
+  );
+});
+
 test("requirements the plan cannot supply are reported once, never silently dropped", () => {
   const planning = planningOf([
     improvement("a", {

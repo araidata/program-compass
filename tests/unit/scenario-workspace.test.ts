@@ -88,121 +88,202 @@ function budgets(patch: Partial<BudgetLine> = {}): BudgetsData {
     ],
   };
 }
-function report(
-  budget = budgets(),
-  perspective = "requested",
-  extra: Partial<FinanceData> = {},
-  scenarioPatch: Partial<Scenario> = {},
-) {
-  const selected = {
-    ...row,
-    values: {
-      ...scenario,
-      ...scenarioPatch,
-      assumptions: JSON.stringify({ budgetIds: ["b"], perspective }),
+// A selected improvement that needs proposed technology "n": new non-personnel spending.
+const withNew: PlanningData = {
+  ...planning,
+  rows: [
+    ...planning.rows,
+    {
+      id: "n",
+      kind: "technology",
+      revision: "r",
+      values: {
+        title: "New platform",
+        state: "proposed",
+        startDate: "2027-07-01",
+        implementationCost: 1000,
+        annualLicenseCost: 500,
+        annualOperatingCost: 200,
+        currency: "USD",
+        capabilityIds: [],
+      },
     },
-  };
+    {
+      id: "i",
+      kind: "initiative",
+      revision: "r",
+      values: {
+        title: "Adopt platform",
+        status: "planned",
+        startDate: "2027-07-01",
+        oneTimeCost: 0,
+        recurringCost: 0,
+        currency: "USD",
+        technologyIds: ["n"],
+        positionIds: [],
+        dependencyIds: [],
+        capabilityIds: [],
+      },
+    },
+  ],
+};
+const item: FinanceRow = {
+  id: "item",
+  kind: "item",
+  revision: "r",
+  values: {
+    scenarioId: "s",
+    title: "Adopt platform",
+    initiativeId: "i",
+    technologyId: null,
+    positionId: null,
+    included: true,
+    startDate: null,
+    endDate: null,
+    source: "",
+    deferral: "",
+  },
+};
+function report(budget?: BudgetsData, extra: Partial<FinanceData> = {}) {
   const data: FinanceData = {
     methods: [defaultMethods],
-    rows: [selected],
+    rows: [row, item],
     annualBudgets: budget,
     ...extra,
   };
-  return scenarioReport(data, planning, workforce, [], selected);
+  return scenarioReport(data, withNew, workforce, [], row);
 }
+const newLine = (patch: Partial<BudgetLine> = {}) =>
+  budgets({ expenditureId: "technology:n", technologyId: "n", ...patch });
+const withStatus = (b: BudgetsData, status: string) => {
+  b.plans[0].status = status;
+  return b;
+};
 
-test("scenario request replaces covered Technology component for its exact fiscal year, recurring fallback continues and funding stays unknown", () => {
-  const r = report();
-  assert.equal(r.annual[0].total, "2100.00");
-  assert.equal(r.annual[1].total, "1800.00");
-  assert.equal(r.cumulative, "9300.00");
-  assert.equal(r.annual[0].incremental, "300.00");
-  assert.equal(r.annual[0].budget, null);
-  assert.equal(r.annual[0].overBudget, null);
-  assert.equal(r.annual[0].details.filter((d) => d.sourceId === "b").length, 1);
-});
-test("request timing overrides suppress original-period coverage and preserve source request periods and other scenarios", () => {
-  const budget = budgets();
-  const before = JSON.stringify(budget);
-  const s = {
-    ...row,
-    values: {
-      ...scenario,
-      assumptions: JSON.stringify({
-        budgetIds: ["b"],
-        budgetYears: { b: 2028 },
-      }),
-    },
-  };
-  const shifted = scenarioReport(
-    { methods: [defaultMethods], rows: [s], annualBudgets: budget },
-    planning,
-    workforce,
-    [],
-    s,
+test("new spending is covered automatically by status with the best available amount", () => {
+  // Commitment 1,800 (existing t) + implementation 1,000 + licence 500 + operating 200.
+  const none = report();
+  assert.equal(none.annual[0].total, "3500.00");
+  assert.equal(none.annual[0].coverage.notRequested, "1700.00");
+  assert.equal(none.annual[0].coverage.approved, "0.00");
+  // A draft request keeps the estimate but shows the licence as draft.
+  const draft = report(newLine({ requested: "700.00" }));
+  assert.equal(draft.annual[0].total, "3500.00");
+  assert.equal(draft.annual[0].coverage.draft, "500.00");
+  assert.equal(draft.annual[0].coverage.notRequested, "1200.00");
+  // A submitted request replaces the estimate once.
+  const submitted = report(
+    withStatus(newLine({ requested: "700.00" }), "Submitted"),
   );
-  assert.equal(shifted.annual[0].total, "600.00");
-  assert.equal(shifted.annual[1].total, "2100.00");
-  assert.equal(shifted.annual[2].total, "1800.00");
-  assert.equal(report(budget).annual[0].total, "2100.00");
-  assert.equal(JSON.stringify(budget), before);
-});
-test("unknown approval remains incomplete; explicit zero wins; independent expenses do not replace their referenced resource", () => {
-  const unknown = report(budgets(), "approved");
-  assert.equal(unknown.complete, false);
-  assert.equal(unknown.annual[0].missing.length, 1);
-  assert.equal(unknown.annual[0].total, "600.00");
+  assert.equal(submitted.annual[0].total, "3700.00");
+  assert.equal(submitted.annual[0].coverage.submitted, "700.00");
+  // An approved amount wins over the request; without one it is still awaiting approval.
+  const approved = withStatus(
+    newLine({ requested: "700.00", approved: "650.00" }),
+    "Approved",
+  );
+  assert.equal(report(approved).annual[0].coverage.approved, "650.00");
+  assert.equal(report(approved).annual[0].total, "3650.00");
+  const pending = withStatus(newLine({ requested: "700.00" }), "Approved");
+  assert.equal(report(pending).annual[0].coverage.submitted, "700.00");
+  // No selection is stored or needed.
   assert.equal(
-    report(budgets({ approved: "0.00" }), "approved").annual[0].total,
-    "600.00",
+    report(approved).annual[0].details.filter((d) => d.coverage === "Approved")
+      .length,
+    1,
   );
+});
+test("Workforce, Maintenance and existing technology are never matched to Annual Budget", () => {
+  const original = budgets();
+  const before = JSON.stringify(original);
+  // A request for existing technology t neither replaces nor adds to its committed cost.
+  for (const status of ["Draft", "Submitted", "Approved"]) {
+    const r = report(withStatus(budgets({ approved: "9.00" }), status));
+    assert.equal(r.annual[0].total, "3500.00");
+    assert.equal(
+      r.annual[0].details.filter((d) => d.existing && d.coverage).length,
+      0,
+    );
+  }
+  // Additional and renewal-linked requests are separate submissions, not plan costs.
   assert.equal(
     report(
       budgets({
         additionalExpense: true,
         expenditureId: "budget:b",
         component: "additional",
+        technologyId: null,
       }),
     ).annual[0].total,
-    "3300.00",
+    "3500.00",
   );
-  assert.equal(
-    report(
-      budgets({
-        additionalExpense: true,
-        expenditureId: "budget:b",
-        component: "additional",
-      }),
-    ).annual[0].details.find((d) => d.sourceId === "b")?.existing,
-    false,
-  );
+  assert.equal(JSON.stringify(original), before);
+  const renewals: NonNullable<FinanceData["renewals"]> = {
+    policy: "renewals-v1-monthly",
+    asOf: "2027-07-01",
+    cycles: [
+      {
+        ...renewalFixture,
+        quotedCost: null,
+        confirmedCost: "1000.00",
+        confirmedOn: "2027-06-01",
+        serviceStart: "2027-07-01",
+        serviceEnd: "2028-06-30",
+      },
+    ],
+    obligations: [
+      {
+        id: renewalFixture.obligationId,
+        technologyId: "t",
+        coverage: "resource-license",
+        currency: "USD",
+      },
+    ],
+    comments: [],
+    history: [],
+  };
+  const sourced = JSON.stringify(renewals);
+  // The Maintenance renewal (1,000) owns t's licence; the budget request adds nothing.
+  const r = report(withStatus(budgets({ approved: "1500.00" }), "Approved"), {
+    renewals,
+  });
+  assert.equal(r.annual[0].total, "3300.00");
+  assert.equal(JSON.stringify(renewals), sourced);
 });
-test("known requested expense cannot manufacture an incremental change from an unknown baseline", () => {
-  const unknown = {
-    ...planning,
-    rows: planning.rows.map((r) => ({
-      ...r,
-      values: { ...r.values, annualLicenseCost: null },
-    })),
-  };
-  const s = {
-    ...row,
-    values: { ...scenario, assumptions: JSON.stringify({ budgetIds: ["b"] }) },
-  };
-  const r = scenarioReport(
-    { rows: [s], methods: [defaultMethods], annualBudgets: budgets() },
-    unknown,
-    workforce,
-    [],
-    s,
+test("a recurring request covers split estimates once; conflicts become notices, never errors", () => {
+  const recurring = withStatus(
+    newLine({ component: "resource-recurring", requested: "900.00" }),
+    "Submitted",
   );
-  assert.equal(r.annual[0].total, "2100.00");
-  assert.equal(r.annual[0].baselineComplete, false);
-  assert.equal(r.complete, false);
-  assert.equal(
-    r.annual[0].details.find((d) => d.sourceId === "b")?.baseline,
-    null,
-  );
+  const r = report(recurring);
+  // Licence 500 + operating 200 replaced by one 900 request.
+  assert.equal(r.annual[0].total, "3700.00");
+  assert.equal(r.annual[0].coverage.submitted, "900.00");
+  const foreign = withStatus(newLine({ requested: "700.00" }), "Submitted");
+  foreign.plans[0].currency = "EUR";
+  const f = report(foreign);
+  assert.equal(f.annual[0].total, "3500.00");
+  assert.match(f.fundingNotices.join(" "), /currency/);
+  const duplicate = withStatus(newLine({ requested: "700.00" }), "Draft");
+  duplicate.plans.push({
+    ...duplicate.plans[0],
+    id: "other",
+    status: "Approved",
+  });
+  duplicate.lines.push({
+    ...duplicate.lines[0],
+    id: "c",
+    planId: "other",
+    approved: "600.00",
+  });
+  const d = report(duplicate);
+  assert.equal(d.annual[0].coverage.approved, "600.00");
+  assert.match(d.fundingNotices.join(" "), /Several Annual Budget plans/);
+  // A plan for a different period never applies.
+  const other = withStatus(newLine({ requested: "700.00" }), "Submitted");
+  other.plans[0].periodStart = "2027-01-01";
+  other.plans[0].periodEnd = "2027-12-31";
+  assert.equal(report(other).annual[0].coverage.notRequested, "1700.00");
 });
 test("unrecorded future standalone renewals remain unknown rather than becoming zero or confirmed forecasts", () => {
   const renewals: NonNullable<FinanceData["renewals"]> = {
@@ -243,92 +324,6 @@ test("unrecorded future standalone renewals remain unknown rather than becoming 
     null,
   );
   assert.equal(r.complete, false);
-});
-test("native renewal ownership lets a technology request replace covered service costs once; exclusion and source observations remain isolated", () => {
-  const renewals: NonNullable<FinanceData["renewals"]> = {
-    policy: "renewals-v1-monthly",
-    asOf: "2027-07-01",
-    cycles: [
-      {
-        ...renewalFixture,
-        quotedCost: null,
-        confirmedCost: "1000.00",
-        confirmedOn: "2027-06-01",
-        serviceStart: "2027-07-01",
-        serviceEnd: "2028-06-30",
-      },
-    ],
-    obligations: [
-      {
-        id: renewalFixture.obligationId,
-        technologyId: "t",
-        coverage: "resource-license",
-        currency: "USD",
-      },
-    ],
-    comments: [],
-    history: [],
-  };
-  const original = JSON.stringify(renewals);
-  assert.equal(
-    report(budgets(), "requested", { renewals }).annual[0].total,
-    "2100.00",
-  );
-  const s = {
-    ...row,
-    values: {
-      ...scenario,
-      assumptions: JSON.stringify({
-        excludedRenewalIds: [renewalFixture.obligationId],
-      }),
-    },
-  };
-  const r = scenarioReport(
-    { methods: [defaultMethods], rows: [s], renewals },
-    planning,
-    workforce,
-    [],
-    s,
-  );
-  assert.equal(r.annual[0].total, "600.00");
-  assert.equal(r.annual[1].total, "1800.00");
-  assert.equal(JSON.stringify(renewals), original);
-});
-test("unmatched fiscal periods are visible constraints; currency mismatches and aggregate overlap cannot be silently included", () => {
-  const b = budgets();
-  b.plans[0].periodStart = "2027-01-01";
-  b.plans[0].periodEnd = "2027-12-31";
-  const r = report(b);
-  assert.equal(r.annual[0].total, "1800.00");
-  assert.equal(r.constraints[0].type, "Budget period not included");
-  const foreign = budgets();
-  foreign.plans[0].currency = "EUR";
-  assert.throws(() => report(foreign), /currency/);
-  assert.throws(
-    () => report(budgets(), "requested", {}, { baselineAnnualCost: "2000.00" }),
-    /aggregate baseline/,
-  );
-  const duplicate = budgets();
-  duplicate.plans.push({ ...duplicate.plans[0], id: "other" });
-  duplicate.lines.push({ ...duplicate.lines[0], id: "c", planId: "other" });
-  const s = {
-    ...row,
-    values: {
-      ...scenario,
-      assumptions: JSON.stringify({ budgetIds: ["b", "c"] }),
-    },
-  };
-  assert.throws(
-    () =>
-      scenarioReport(
-        { methods: [defaultMethods], rows: [s], annualBudgets: duplicate },
-        planning,
-        workforce,
-        [],
-        s,
-      ),
-    /one Annual Budget plan/,
-  );
 });
 test("starting points preserve approved versus funded distinctions and exclude retired, cancelled and conditional investments", () => {
   const p: PlanningData = {
@@ -378,13 +373,8 @@ test("starting points preserve approved versus funded distinctions and exclude r
     approved.items.find((i) => i.initiativeId === "cancel")?.included,
     false,
   );
-  assert.deepEqual(readScenarioAssumptions(approved.assumptions).budgetIds, [
-    "b",
-  ]);
-  assert.equal(
-    readScenarioAssumptions(approved.assumptions).perspective,
-    "approved",
-  );
+  // Annual Budget coverage is automatic: no budget selection is stored.
+  assert.deepEqual(readScenarioAssumptions(approved.assumptions).budgetIds, []);
 });
 test("scenario financial timing, personnel and strongest maturity outcomes remain isolated and Level 6 / unknown are preserved", () => {
   const p: PlanningData = {

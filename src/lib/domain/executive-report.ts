@@ -52,7 +52,7 @@ export function executiveReport(
     : null;
   const assumptionSummary =
     financial && assumption
-      ? `${financial.scenario.source || "No scenario rationale supplied"}. Budget perspective: ${assumption.perspective}; productive hours/FTE: ${assumption.scheduling.productiveHours ?? "position / configured default"}; recurring workload multiplier: ${assumption.scheduling.operationalMultiplier}; ${Object.keys(assumption.scheduling.positionHours).length} position-hour overrides; ${Object.keys(assumption.scheduling.improvements).length} improvement timing/effort/priority overrides. Dated hires and acquisitions, annual limits and constraints below remain scenario assumptions.`
+      ? `${financial.scenario.source || "No scenario rationale supplied"}. Annual Budget coverage: approved, then submitted, then source estimate; productive hours/FTE: ${assumption.scheduling.productiveHours ?? "position / configured default"}; recurring workload multiplier: ${assumption.scheduling.operationalMultiplier}; ${Object.keys(assumption.scheduling.positionHours).length} position-hour overrides; ${Object.keys(assumption.scheduling.improvements).length} improvement timing/effort/priority overrides. Dated hires and acquisitions, annual limits and constraints below remain scenario assumptions.`
       : "No scenario selected";
   const moneyDisplay = (amount: string | null) =>
     formatMoney(amount, model.currency);

@@ -21,12 +21,7 @@ import {
   SaveIndicator,
 } from "@/components/ui/states";
 import { DataTable, RowHeader, Td, Th, Tr } from "@/components/ui/table";
-import {
-  ViewTabs,
-  SearchField,
-  FilterSelect,
-  Toolbar,
-} from "@/components/ui/toolbar";
+import { ViewTabs, Toolbar } from "@/components/ui/toolbar";
 import { CompensationToggle } from "@/components/compensation-visibility";
 import { useUrlFilters } from "@/components/use-url-filters";
 import {
@@ -43,7 +38,6 @@ import type { WorkforceData } from "@/lib/domain/workforce";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import { formatMoney } from "@/lib/domain/report-presentation";
 import { downloadCsv } from "@/lib/domain/csv";
-import { humanize } from "@/lib/presentation/labels";
 import { useMethods } from "./method-provider";
 import { useHistorical } from "./historical-provider";
 import { RecordEditor, type RecordDraft } from "./record-editor";
@@ -475,7 +469,6 @@ function ScenarioEditor({
   );
   const [showCompensation, setShowCompensation] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([selected.id]);
-  const [budgetQuery, setBudgetQuery] = useState("");
   const [targetDraft, setTargetDraft] = useState<RecordDraft | null>(null);
   const scenario = selected.values as Scenario;
   const currentMembers = Object.fromEntries(
@@ -818,16 +811,17 @@ function ScenarioEditor({
               is substituted.
             </InlineNotice>
           )}
-          {report.constraints
-            .filter((c) => c.type === "Budget period not included")
-            .map((c) => (
-              <InlineNotice key={c.recordId} tone="caution">
-                {c.message}
-              </InlineNotice>
-            ))}
+          {report.fundingNotices.length > 0 && (
+            <InlineNotice tone="caution">
+              {report.fundingNotices.join(" ")}{" "}
+              <Link className="text-link underline" href="/budgets">
+                Annual Budget
+              </Link>
+            </InlineNotice>
+          )}
           <Section
             title="Annual financial outlook"
-            description="Fiscal keys use starting years. Expenses and funding limits are separate; blank funding remains unknown."
+            description="Committed costs are funded through Workforce, Maintenance and existing technology. New spending is matched to each year's Annual Budget automatically: approved, then submitted, then the source estimate. The funding target is an optional comparison."
           >
             <FinancialTable
               report={report}
@@ -967,78 +961,6 @@ function ScenarioEditor({
             workforce={workforce}
             scenario={scenario}
           />
-          <Section
-            title="Annual Budget requests"
-            description="Exact fiscal-year expenses replace covered source estimates. Approval is not available funding."
-          >
-            <Toolbar>
-              <SearchField
-                label="Search budget requests"
-                value={budgetQuery}
-                onChange={setBudgetQuery}
-              />
-              <fieldset disabled={!editable}>
-                <FilterSelect
-                  label="Budget expense basis"
-                  value={assumptions.perspective}
-                  onChange={(v) => {
-                    setAssumptions((a) => ({
-                      ...a,
-                      perspective: v as "requested" | "approved",
-                    }));
-                    setDirty(true);
-                  }}
-                >
-                  <option value="requested">Requested amounts</option>
-                  <option value="approved">Approved amounts</option>
-                </FilterSelect>
-              </fieldset>
-            </Toolbar>
-            <BudgetInvestments
-              data={data}
-              assumptions={assumptions}
-              query={budgetQuery}
-              scenario={scenario}
-              onYear={(id, year) => {
-                setAssumptions((a) => {
-                  const budgetYears = { ...a.budgetYears };
-                  if (year === null) delete budgetYears[id];
-                  else budgetYears[id] = year;
-                  return { ...a, budgetYears };
-                });
-                setDirty(true);
-              }}
-              readOnly={!editable}
-              onChange={(ids) => {
-                setAssumptions((a) => ({ ...a, budgetIds: ids }));
-                setDirty(true);
-              }}
-            />
-          </Section>
-          <details className="pc-disclosure">
-            <summary>Baseline renewal exclusions</summary>
-            <p className="p-4 text-meta text-muted-foreground">
-              Exclusions affect this scenario only. Confirmed service periods
-              remain recorded; excluding an obligation does not cancel it.
-            </p>
-            <MultiSelect
-              label="Excluded renewal obligations"
-              disabled={!editable}
-              options={
-                data.renewals?.obligations.map((o) => ({
-                  id: o.id,
-                  label:
-                    data.renewals?.cycles.find((c) => c.obligationId === o.id)
-                      ?.productOrService ?? o.id,
-                })) ?? []
-              }
-              value={assumptions.excludedRenewalIds}
-              onChange={(ids) => {
-                setAssumptions((a) => ({ ...a, excludedRenewalIds: ids }));
-                setDirty(true);
-              }}
-            />
-          </details>
         </fieldset>
       )}
       {tab === "outcomes" && report && (
@@ -1686,36 +1608,45 @@ function FinancialTable({
     const values = a.details.filter(predicate).map((d) => d.total);
     return values.some((v) => v === null) ? null : sumMoney(values);
   };
-  const categories = [
+  type Row = {
+    label: string;
+    values: (string | null)[];
+    personnel?: boolean;
+    sub?: boolean;
+  };
+  const covered = (key: keyof Report["annual"][number]["coverage"]) =>
+    report.annual.map((a) => a.coverage?.[key] ?? null);
+  const categories: Row[] = [
+    // Committed: each funded through its own source, never compared with Annual Budget.
     {
-      label: "Existing non-personnel expenses",
-      values: report.annual.map((a) =>
-        subtotal(
-          a,
-          (d) =>
-            !d.personnel && d.existing && d.category !== "reported-baseline",
-          true,
-        ),
-      ),
-    },
-    {
-      label: "New non-personnel investments",
-      values: report.annual.map((a) =>
-        subtotal(a, (d) => !d.personnel && !d.existing),
-      ),
-    },
-    {
-      label: "Authorized personnel",
+      label: "Personnel · Workforce",
       personnel: true,
       values: report.annual.map((a) =>
         subtotal(a, (d) => d.personnel && d.existing, true),
       ),
     },
     {
-      label: "Proposed personnel",
-      personnel: true,
+      label: "Renewals · Maintenance",
       values: report.annual.map((a) =>
-        subtotal(a, (d) => d.personnel && !d.existing),
+        subtotal(
+          a,
+          (d) => !d.personnel && d.existing && Boolean(d.renewalBasis),
+          true,
+        ),
+      ),
+    },
+    {
+      label: "Existing technology and services",
+      values: report.annual.map((a) =>
+        subtotal(
+          a,
+          (d) =>
+            !d.personnel &&
+            d.existing &&
+            !d.renewalBasis &&
+            d.category !== "reported-baseline",
+          true,
+        ),
       ),
     },
     ...(report.scenario.baselineAnnualCost != null
@@ -1729,19 +1660,33 @@ function FinancialTable({
         ]
       : []),
     {
-      label: "Non-personnel budget",
+      label: "New positions · Workforce",
+      personnel: true,
       values: report.annual.map((a) =>
-        subtotal(
-          a,
-          (d) => !d.personnel && d.category !== "reported-baseline",
-          true,
-        ),
+        subtotal(a, (d) => d.personnel && !d.existing),
       ),
     },
     {
-      label: "Personnel budget (fully burdened)",
-      personnel: true,
-      values: report.annual.map((a) => subtotal(a, (d) => d.personnel, true)),
+      label: "New non-personnel spending",
+      values: report.annual.map((a) =>
+        subtotal(a, (d) => !d.personnel && !d.existing),
+      ),
+    },
+    {
+      label: "Approved in Annual Budget",
+      sub: true,
+      values: covered("approved"),
+    },
+    {
+      label: "Requested, awaiting approval",
+      sub: true,
+      values: covered("submitted"),
+    },
+    { label: "In a draft Annual Budget", sub: true, values: covered("draft") },
+    {
+      label: "Additional funding required (not yet requested)",
+      sub: true,
+      values: covered("notRequested"),
     },
     {
       label: "Total program budget (known)",
@@ -1787,7 +1732,13 @@ function FinancialTable({
       <tbody>
         {categories.map((row) => (
           <Tr key={row.label}>
-            <RowHeader>{row.label}</RowHeader>
+            <RowHeader
+              className={
+                row.sub ? "pl-8 font-normal text-muted-foreground" : undefined
+              }
+            >
+              {row.label}
+            </RowHeader>
             {row.values.map((v, i) => (
               <Td key={i}>
                 {row.personnel && !showCompensation ? "Hidden" : money(v)}
@@ -1803,7 +1754,7 @@ function FinancialTable({
           </Tr>
         ))}
         <Tr>
-          <RowHeader>Available funding limit</RowHeader>
+          <RowHeader>Funding target (optional, comparison only)</RowHeader>
           {report.annual.map((a) => (
             <Td key={a.year}>
               {editable ? (
@@ -1835,187 +1786,5 @@ function FinancialTable({
         </Tr>
       </tbody>
     </DataTable>
-  );
-}
-function BudgetInvestments({
-  data,
-  assumptions,
-  query,
-  onChange,
-  readOnly,
-  scenario,
-  onYear,
-}: {
-  scenario: Scenario;
-  onYear: (id: string, year: number | null) => void;
-  readOnly: boolean;
-  data: FinanceData;
-  assumptions: ReturnType<typeof readScenarioAssumptions>;
-  query: string;
-  onChange: (ids: string[]) => void;
-}) {
-  const [selection, setSelection] = useState("");
-  const matches =
-    data.annualBudgets?.lines.filter(
-      (l) =>
-        `${l.title} ${l.worksheet} ${data.annualBudgets?.plans.find((p) => p.id === l.planId)?.label}`
-          .toLowerCase()
-          .includes(query.toLowerCase()) &&
-        (!selection ||
-          assumptions.budgetIds.includes(l.id) === (selection === "included")),
-    ) ?? [];
-  return (
-    <div className="space-y-3">
-      <Toolbar>
-        <FilterSelect
-          label="Budget selection"
-          value={selection}
-          onChange={setSelection}
-        >
-          <option value="">All requests</option>
-          <option value="included">Included</option>
-          <option value="excluded">Excluded</option>
-        </FilterSelect>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={readOnly}
-          onClick={() =>
-            onChange([
-              ...new Set([
-                ...assumptions.budgetIds,
-                ...matches.map((l) => l.id),
-              ]),
-            ])
-          }
-        >
-          Include matching requests
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={readOnly}
-          onClick={() =>
-            onChange(
-              assumptions.budgetIds.filter(
-                (id) => !matches.some((l) => l.id === id),
-              ),
-            )
-          }
-        >
-          Exclude matching requests
-        </Button>
-      </Toolbar>
-      <DataTable className="max-h-96 overflow-auto">
-        <thead>
-          <tr>
-            <Th>Included</Th>
-            <Th>Request</Th>
-            <Th>Fiscal year</Th>
-            <Th>Requested</Th>
-            <Th>Approved</Th>
-            <Th>Source relationship</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {matches.map((l) => {
-            const plan = data.annualBudgets!.plans.find(
-              (p) => p.id === l.planId,
-            )!;
-            const m = (v: string | null) =>
-              v === null ? "Unknown" : formatMoney(v, plan.currency);
-            return (
-              <Tr key={l.id}>
-                <Td>
-                  <input
-                    type="checkbox"
-                    disabled={readOnly}
-                    aria-label={`Include request ${l.title}`}
-                    checked={assumptions.budgetIds.includes(l.id)}
-                    onChange={(e) =>
-                      onChange(
-                        e.target.checked
-                          ? [...assumptions.budgetIds, l.id]
-                          : assumptions.budgetIds.filter((id) => id !== l.id),
-                      )
-                    }
-                  />
-                </Td>
-                <RowHeader>
-                  {l.title}
-                  <p className="text-meta font-normal">
-                    {l.worksheet} · {l.recurrence}
-                  </p>
-                </RowHeader>
-                <Td>
-                  {plan.label}
-                  <p className="text-meta">
-                    {plan.periodStart} – {plan.periodEnd}
-                  </p>
-                  <details>
-                    <summary className="cursor-pointer text-meta text-link">
-                      {assumptions.budgetYears[l.id]
-                        ? `Scenario FY ${assumptions.budgetYears[l.id]}`
-                        : "Inherited fiscal period"}
-                    </summary>
-                    <label className="block text-meta">
-                      Scenario fiscal year
-                      <select
-                        aria-label={`Scenario fiscal year for ${l.title}`}
-                        disabled={readOnly}
-                        className="form-input mt-1 w-full"
-                        value={assumptions.budgetYears[l.id] ?? ""}
-                        onChange={(e) =>
-                          onYear(
-                            l.id,
-                            e.target.value ? Number(e.target.value) : null,
-                          )
-                        }
-                      >
-                        <option value="">Inherited</option>
-                        {Array.from(
-                          { length: 5 },
-                          (_, i) => scenario.startYear + i,
-                        ).map((y) => (
-                          <option key={y} value={y}>
-                            {y}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <p className="text-meta text-muted-foreground">
-                      Financial timing only. Original request and release stay
-                      intact.
-                    </p>
-                  </details>
-                </Td>
-                <Td>{m(l.requested)}</Td>
-                <Td>{m(l.revisedApproved ?? l.approved)}</Td>
-                <Td>
-                  {l.additionalExpense
-                    ? "Separate additional expense"
-                    : l.technologyId
-                      ? "Replaces covered Technology estimate"
-                      : l.obligationId
-                        ? "Replaces covered renewal"
-                        : l.initiativeId
-                          ? "Replaces covered Improvement expense"
-                          : "Standalone expense"}
-                  <p className="text-meta">
-                    {plan.status} ·{" "}
-                    {humanize(l.component.replace("resource-", ""))}
-                  </p>
-                </Td>
-              </Tr>
-            );
-          })}
-        </tbody>
-      </DataTable>
-      {!matches.length && (
-        <p className="text-dense text-muted-foreground">
-          No matching budget requests.
-        </p>
-      )}
-    </div>
   );
 }

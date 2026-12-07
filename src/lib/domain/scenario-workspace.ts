@@ -38,21 +38,8 @@ export function startingSelections(
       source: start,
       deferral: "",
     }));
-  // Approval is evidence for an expense perspective, never evidence of funded cash.
-  const budgetIds =
-    data.annualBudgets?.lines
-      .filter(
-        (l) => all || (approved && (l.revisedApproved ?? l.approved) !== null),
-      )
-      .map((l) => l.id) ?? [];
-  return {
-    items,
-    assumptions: JSON.stringify({
-      perspective: approved ? "approved" : "requested",
-      budgetIds,
-      excludedRenewalIds: [],
-    }),
-  };
+  // Annual Budget coverage is matched automatically; nothing is selected here.
+  return { items, assumptions: JSON.stringify({}) };
 }
 
 /** Scenario inputs for Phase 7. Dates are financial assumptions, not validated schedules. */

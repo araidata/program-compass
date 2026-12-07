@@ -45,6 +45,8 @@ export const scenarioAssumptions = z
     scheduling: schedulingAssumptions.default(() =>
       schedulingAssumptions.parse({}),
     ),
+    // Legacy budget selection (before automatic Annual Budget coverage). Kept only so
+    // older scenarios and captures still parse; calculations no longer read it.
     budgetYears: z
       .record(z.string().min(1).max(150), z.number().int().min(2000).max(2200))
       .default({}),
