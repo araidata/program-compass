@@ -279,7 +279,7 @@ export function planningFields(
         .map((r) => ({ id: r.id, label: String(r.values.title) })),
       help: "Optional. Delays maturity recognition, not delivery, until these improvements are complete.",
     },
-    prose("maturityRationale", "Maturity rationale (optional)"),
+    prose("maturityRationale", "Maturity advancement rationale (optional)"),
     prose("outcomes", "Expected outcomes"),
     prose("deferral", "Impact if not done"),
     {

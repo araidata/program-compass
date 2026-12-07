@@ -300,7 +300,7 @@ export function CapacityWorkspace({
         <p className="text-dense">
           <Link
             href={withCycle(
-              withScope("/roadmap/plan?view=summary", scope),
+              withScope("/roadmap/plan?view=timeline", scope),
               historical?.cycleId ?? null,
             )}
             className="text-link underline"

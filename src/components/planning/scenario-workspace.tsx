@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
+import { ScopedLink } from "@/components/scoped-link";
 import { useRouter } from "next/navigation";
 import { Prisma } from "@/generated/prisma/browser";
 import { Button } from "@/components/ui/button";
@@ -32,8 +32,13 @@ import {
   type Scenario,
 } from "@/lib/domain/finance";
 import { readScenarioAssumptions } from "@/lib/domain/scenario-assumptions";
+import { staffingNeed, type YearNeed } from "@/lib/domain/plan-need";
+import { useScope } from "@/components/use-scope";
 import { startingPoints, sumMoney } from "@/lib/domain/scenario-workspace";
-import type { PlanningData } from "@/lib/domain/planning";
+import {
+  withInheritedPriority,
+  type PlanningData,
+} from "@/lib/domain/planning";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import { formatMoney } from "@/lib/domain/report-presentation";
@@ -57,10 +62,12 @@ type Props = {
   canEdit: boolean;
 };
 type Report = ReturnType<typeof scenarioReport>;
-const tabs = ["Summary", "Investments", "Outcomes", "Compare"].map((label) => ({
-  value: label.toLowerCase(),
-  label,
-}));
+const tabs = [
+  { value: "plan", label: "Plan" },
+  { value: "timeline", label: "Timeline and capacity" },
+  { value: "outcomes", label: "Outcomes" },
+  { value: "compare", label: "Compare" },
+];
 const delta = (a: string, b: string) =>
   new Prisma.Decimal(a).minus(b).toFixed(2);
 const total = (r: Report, n = 5) =>
@@ -305,7 +312,7 @@ export function ScenarioWorkspace(props: Props) {
                   sourceId: sourceId || null,
                 });
                 await refresh();
-                setFilters({ scenario: created.id, view: "summary", step: "" });
+                setFilters({ scenario: created.id, view: "plan", step: "" });
                 setSheet(null);
                 setMessage("Scenario created.");
               });
@@ -456,11 +463,10 @@ function ScenarioEditor({
   const { params, setFilters } = useUrlFilters();
   const historical = useHistorical();
   const router = useRouter();
+  // Older links (summary, investments, resources) open the Plan tab.
   const tab = tabs.some((t) => t.value === params.get("view"))
     ? params.get("view")!
-    : params.get("view") === "resources"
-      ? "investments"
-      : "summary";
+    : "plan";
   const [members, setMembers] = useState<Record<string, InvestmentMember>>({});
   const [funding, setFunding] = useState<Record<string, string>>({});
   const [assumptions, setAssumptions] = useState(() =>
@@ -642,6 +648,41 @@ function ScenarioEditor({
   const positions = workforce.positions.filter((p) =>
     report?.requirements.some((q) => q.kind === "position" && q.id === p.id),
   );
+  const scope = useScope();
+  const inheritedPriority = Object.fromEntries(
+    withInheritedPriority(planning)
+      .filter((r) => r.kind === "initiative")
+      .map((r) => [r.id, (r.values.priority as number | null) ?? null]),
+  );
+  const scheduled = schedule?.improvements ?? [];
+  const reasonFor = (i: (typeof scheduled)[number]) =>
+    i.constraints.find((c) => c.type !== "target")?.message ??
+    i.constraints[0]?.message ??
+    null;
+  const delivery = Object.fromEntries(
+    scheduled.map((i) => [
+      i.id,
+      {
+        end: i.end,
+        late: i.late,
+        reason: i.late || !i.end ? reasonFor(i) : null,
+      },
+    ]),
+  );
+  // Late or unscheduled work, with the schedule's own reason.
+  const attention = scheduled
+    .filter((i) => i.state !== "deferred" && i.state !== "completed")
+    .filter((i) => i.late || !i.end)
+    .map((i) => ({
+      id: i.id,
+      title: i.title,
+      status: i.end ? `Late · finishes ${i.end}` : "Not scheduled",
+      reason: reasonFor(i),
+    }));
+  const need =
+    schedule && Array.isArray(schedule.resources)
+      ? staffingNeed(schedule, scenario.startYear)
+      : [];
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -728,7 +769,7 @@ function ScenarioEditor({
                   })
                 }
               >
-                Save snapshot
+                Save snapshot for reporting
               </Button>
             </>
           )}
@@ -756,25 +797,29 @@ function ScenarioEditor({
       {report && (
         <MetricStrip columns={4}>
           <Metric
-            label="Three-year program cost"
+            label="Three-year plan cost"
             value={money(total(report, 3))}
             detail={
               report.complete ? "Known costs" : "Incomplete · known subtotal"
             }
           />
           <Metric
-            label="Five-year program cost"
+            label="Five-year plan cost"
             value={money(report.cumulative)}
             detail={`${scenario.startYear}–${scenario.startYear + 4} · ${scenario.currency}`}
           />
           <Metric
-            label="Incremental investment"
+            label="Additional funding required"
             value={
-              report.annual.some((a) => a.baselineComplete === false)
+              report.annual.some((a) => a.coverage.notRequested === null)
                 ? "Unknown"
-                : money(sumMoney(report.annual.map((a) => a.incremental)))
+                : money(
+                    sumMoney(
+                      report.annual.map((a) => a.coverage.notRequested!),
+                    ),
+                  )
             }
-            detail="Change from baseline"
+            detail="Five years · not yet requested in Annual Budget"
           />
           <Metric
             label="New positions"
@@ -783,9 +828,8 @@ function ScenarioEditor({
           />
         </MetricStrip>
       )}
-      {tab === "summary" && report && (
+      {tab === "timeline" && report && (
         <>
-          <MaturityResults projection={schedule?.maturity} summaryOnly />
           {schedule && (
             <ScheduleResults
               schedule={schedule}
@@ -800,12 +844,106 @@ function ScenarioEditor({
               is substituted.
             </InlineNotice>
           )}
+        </>
+      )}
+      {tab === "plan" && report && (
+        <>
+          {scope && (
+            <p className="text-meta text-muted-foreground">
+              Showing {scope.name} improvements · plan totals are
+              enterprise-wide
+            </p>
+          )}
+          <NeedByYear
+            report={report}
+            currency={scenario.currency}
+            need={need}
+            teams={workforce.teams ?? []}
+            attention={attention}
+          />
+          <fieldset disabled={busy} className="min-w-0 space-y-5">
+            <InvestmentChooser
+              resources={resources}
+              members={merged}
+              requirements={report?.requirements ?? []}
+              onChange={(key, patch) => changeMany([key], patch)}
+              onMany={editable ? changeMany : undefined}
+              readOnly={!editable}
+              data={draftData}
+              planning={planning}
+              workforce={workforce}
+              scenario={scenario}
+              deferred={Object.fromEntries(
+                Object.entries(assumptions.scheduling.improvements).map(
+                  ([id, v]) => [id, v.deferred],
+                ),
+              )}
+              priority={Object.fromEntries(
+                Object.entries(assumptions.scheduling.improvements).map(
+                  ([id, v]) => [id, v.priority],
+                ),
+              )}
+              inheritedPriority={inheritedPriority}
+              delivery={delivery}
+              onPriority={
+                editable
+                  ? (id, value) => {
+                      setAssumptions((a) => {
+                        const improvements = { ...a.scheduling.improvements };
+                        const current = improvements[id] ?? {
+                          earliestStart: null,
+                          priority: null,
+                          fixed: false,
+                          effortMultiplier: 1,
+                          deferred: false,
+                        };
+                        const next = { ...current, priority: value };
+                        if (!next.deferred && next.priority == null)
+                          delete improvements[id];
+                        else improvements[id] = next;
+                        return {
+                          ...a,
+                          scheduling: { ...a.scheduling, improvements },
+                        };
+                      });
+                      setDirty(true);
+                    }
+                  : undefined
+              }
+              onDefer={
+                editable
+                  ? (id, value) => {
+                      setAssumptions((a) => {
+                        const improvements = { ...a.scheduling.improvements };
+                        const current = improvements[id] ?? {
+                          earliestStart: null,
+                          priority: null,
+                          fixed: false,
+                          effortMultiplier: 1,
+                          deferred: false,
+                        };
+                        const next = { ...current, deferred: value };
+                        if (!next.deferred && next.priority == null)
+                          delete improvements[id];
+                        else improvements[id] = next;
+                        return {
+                          ...a,
+                          scheduling: { ...a.scheduling, improvements },
+                        };
+                      });
+                      setDirty(true);
+                    }
+                  : undefined
+              }
+            />
+          </fieldset>
+          <MaturityResults projection={schedule?.maturity} summaryOnly />
           {report.fundingNotices.length > 0 && (
             <InlineNotice tone="caution">
               {report.fundingNotices.join(" ")}{" "}
-              <Link className="text-link underline" href="/budgets">
+              <ScopedLink className="text-link underline" href="/budgets">
                 Annual Budget
-              </Link>
+              </ScopedLink>
             </InlineNotice>
           )}
           <Section
@@ -915,70 +1053,26 @@ function ScenarioEditor({
             >
               Export planning CSV
             </Button>
-            <Link
+            <ScopedLink
               className="text-link underline"
               href={`/roadmap?scenario=${selected.id}${historical ? `&cycle=${historical.cycleId}` : ""}`}
             >
               Calculated scenario Roadmap
-            </Link>
-            <Link
+            </ScopedLink>
+            <ScopedLink
               className="text-link underline"
               href={`/roadmap${historical ? `?cycle=${historical.cycleId}` : ""}`}
             >
               Enterprise Roadmap
-            </Link>
-            <Link
+            </ScopedLink>
+            <ScopedLink
               className="text-link underline"
               href={`/reports?scenario=${selected.id}${historical ? `&cycle=${historical.cycleId}` : ""}`}
             >
               Reports
-            </Link>
+            </ScopedLink>
           </div>
         </>
-      )}
-      {tab === "investments" && (
-        <fieldset disabled={busy} className="min-w-0 space-y-5">
-          <InvestmentChooser
-            resources={resources}
-            members={merged}
-            requirements={report?.requirements ?? []}
-            onChange={(key, patch) => changeMany([key], patch)}
-            onMany={editable ? changeMany : undefined}
-            readOnly={!editable}
-            data={draftData}
-            planning={planning}
-            workforce={workforce}
-            scenario={scenario}
-            deferred={Object.fromEntries(
-              Object.entries(assumptions.scheduling.improvements).map(
-                ([id, v]) => [id, v.deferred],
-              ),
-            )}
-            onDefer={
-              editable
-                ? (id, value) => {
-                    setAssumptions((a) => {
-                      const improvements = { ...a.scheduling.improvements };
-                      if (value)
-                        improvements[id] = {
-                          earliestStart: null,
-                          priority: null,
-                          fixed: false,
-                          effortMultiplier: 1,
-                          deferred: true,
-                        };
-                      else delete improvements[id];
-                      return {
-                        ...a,
-                        scheduling: { ...a.scheduling, improvements },
-                      };
-                    });
-                    setDirty(true);
-                  }
-                : undefined
-            }
-          />
-        </fieldset>
       )}
       {tab === "outcomes" && report && (
         <>
@@ -1100,12 +1194,12 @@ function ScenarioEditor({
                 {improvements.map((i) => (
                   <Tr key={i.id}>
                     <RowHeader>
-                      <Link
+                      <ScopedLink
                         className="text-link underline"
                         href={`/roadmap?initiative=${i.id}`}
                       >
                         {String(i.values.title)}
-                      </Link>
+                      </ScopedLink>
                     </RowHeader>
                     <Td>
                       {included.has(i.id) ? "Included" : "Excluded"} ·{" "}
@@ -1200,13 +1294,13 @@ function ScenarioEditor({
           title="Compare investment strategies"
           description="Known costs and projected maturity; fiscal start years, currencies and horizons remain explicit."
         >
-          <Link
+          <ScopedLink
             className="text-dense text-link hover:underline"
             href={`/reports?pack=strategic&preset=comparison&scenario=${selected.id}${historical ? `&cycle=${historical.cycleId}` : ""}`}
           >
             Prepare executive scenario trade-offs report (working scenario is
             the baseline)
-          </Link>
+          </ScopedLink>
           <MultiSelect
             label="Scenarios to compare"
             options={data.rows
@@ -1792,5 +1886,133 @@ function FinancialTable({
         </Tr>
       </tbody>
     </DataTable>
+  );
+}
+
+/** Cost and staffing the plan needs, by fiscal year, with what is already covered. */
+function NeedByYear({
+  report,
+  currency,
+  need,
+  teams,
+  attention,
+}: {
+  report: Report;
+  currency: string;
+  need: YearNeed[];
+  teams: { id: string; name: string }[];
+  attention: {
+    id: string;
+    title: string;
+    status: string;
+    reason: string | null;
+  }[];
+}) {
+  const money = (v: string | null) =>
+    v == null ? "Unknown" : formatMoney(v, currency);
+  const fte = (n: number) =>
+    n < 0.05 ? "—" : n.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  const team = (id: string | null) =>
+    teams.find((t) => t.id === id)?.name ?? "Unassigned work";
+  const requested = (a: Report["annual"][number]) =>
+    a.coverage.submitted == null || a.coverage.draft == null
+      ? null
+      : sumMoney([a.coverage.submitted, a.coverage.draft]);
+  const rows: [
+    string,
+    (a: Report["annual"][number], i: number) => React.ReactNode,
+    string?,
+  ][] = [
+    ["Plan cost (known)", (a) => money(a.total)],
+    ["Approved in Annual Budget", (a) => money(a.coverage.approved)],
+    ["Requested or in draft", (a) => money(requested(a))],
+    [
+      "Additional funding required",
+      (a) => money(a.coverage.notRequested),
+      "Not yet requested, including estimates above approved or requested amounts.",
+    ],
+    [
+      "FTE needed to meet target dates",
+      (_a, i) => {
+        const y = need[i];
+        if (!y) return "—";
+        const top = y.teams.filter((t) => t.fte >= 0.05).slice(0, 2);
+        return (
+          <>
+            {fte(y.fte)}
+            {top.length > 0 && (
+              <span className="block text-meta text-muted-foreground">
+                {top.map((t) => `${team(t.teamId)} ${fte(t.fte)}`).join(" · ")}
+              </span>
+            )}
+          </>
+        );
+      },
+      "Hours that fall after their target date, or exceed available hours, ÷ productive hours per FTE.",
+    ],
+  ];
+  return (
+    <Section
+      title="What this plan needs"
+      description="Calculated from the selected improvements, their requirements and the schedule. Committed costs come from Workforce, Maintenance and Technology; new spending is matched to Annual Budget automatically."
+    >
+      <DataTable caption="Need by fiscal year">
+        <thead>
+          <tr>
+            <Th>Fiscal year</Th>
+            {report.annual.map((a) => (
+              <Th key={a.year} className="text-right">
+                FY {a.year}
+              </Th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, cell, hint]) => (
+            <Tr key={label}>
+              <RowHeader>
+                {label}
+                {hint && (
+                  <p className="text-meta font-normal text-muted-foreground">
+                    {hint}
+                  </p>
+                )}
+              </RowHeader>
+              {report.annual.map((a, i) => (
+                <Td key={a.year} className="text-right tabular">
+                  {cell(a, i)}
+                </Td>
+              ))}
+            </Tr>
+          ))}
+        </tbody>
+      </DataTable>
+      {attention.length > 0 && (
+        <details className="pc-disclosure mt-3" open={attention.length <= 3}>
+          <summary>
+            {attention.length} improvement{attention.length === 1 ? "" : "s"}{" "}
+            late or not scheduled
+          </summary>
+          <ul className="space-y-1.5 p-3 text-dense">
+            {attention.slice(0, 12).map((a) => (
+              <li key={a.id}>
+                <span className="font-medium">{a.title}</span>{" "}
+                <span className="text-caution">{a.status}</span>
+                {a.reason && (
+                  <span className="block text-meta text-muted-foreground">
+                    {a.reason}
+                  </span>
+                )}
+              </li>
+            ))}
+            {attention.length > 12 && (
+              <li className="text-meta text-muted-foreground">
+                {attention.length - 12} more on Timeline and capacity.
+              </li>
+            )}
+          </ul>
+        </details>
+      )}
+    </Section>
   );
 }

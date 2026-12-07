@@ -382,7 +382,7 @@ test("absolute maturity saves, waits for outcome prerequisites, compares funding
       ).toBe(true);
     }
     await page
-      .getByRole("button", { name: "Save snapshot", exact: true })
+      .getByRole("button", { name: "Save snapshot for reporting", exact: true })
       .click();
     await expect(
       page.getByText("Saved historical results · read only", { exact: true }),

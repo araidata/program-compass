@@ -33,11 +33,11 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Working scenario",
-            "Pick the scenario you are editing from the Working scenario list. Its menu lets you duplicate, rename, open advanced assumptions, archive or restore, set it as the default, or delete it.",
+            "Pick the scenario you are editing from the Working scenario list. Its menu lets you duplicate, rename, archive or restore, set it as the default, or delete it. A pillar scope filters the improvement list; plan totals stay enterprise-wide.",
           ],
           [
             "Saving",
-            "Changes are a preview until you choose Save changes; Discard changes returns to the last saved version. Save before switching scenarios or capturing a cycle, or the unsaved changes are lost.",
+            "Changes are a preview until you choose Save changes; Discard changes returns to the last saved version. Save before switching scenarios or saving a snapshot for reporting, or the unsaved changes are lost.",
           ],
         ],
       },
@@ -45,12 +45,12 @@ export const guideTopics: GuideTopic[] = [
         heading: "The four tabs",
         items: [
           [
-            "Summary",
-            "Headline figures: three-year and five-year program cost, incremental investment compared with current commitments, and the new positions the plan needs. Below them: Scenario Maturity, the staffing and scheduling assumptions, the calculated schedule and the annual financial outlook.",
+            "Plan",
+            "Headline figures, then What this plan needs by fiscal year: plan cost, approved and requested Annual Budget, additional funding required and FTE needed to meet target dates, with the schedule's reason for any late improvement. Below: the improvements in this plan with their priority for this scenario, requirements, effort and calculated finish, then Scenario Maturity and the annual financial outlook. Current staff, existing technology and renewals are counted automatically; competing technology alternatives count once.",
           ],
           [
-            "Investments",
-            "Choose the improvements in this plan. Current staff, existing technology and renewals are counted automatically. Each improvement brings the technology, new positions and prerequisite improvements recorded on it; they are listed under Added for this plan. Competing technology alternatives are counted once, and a replacement ends the old technology's costs in this scenario after its contracted service. Open an improvement's details to override its scenario dates; its requirements move with it.",
+            "Timeline and capacity",
+            "The calculated schedule and team capacity: hours available, operational work, hours planned for improvements and what remains, by year or quarter.",
           ],
           [
             "Outcomes",
@@ -131,7 +131,7 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Order",
-            "Committed work goes first: improvements in progress, and improvements with both start and end dates. The rest follow by their recorded priority, highest first.",
+            "Committed work goes first: improvements in progress, and approved improvements with both start and end dates. The rest follow by scenario priority, highest first.",
           ],
           [
             "Earliest eligible start",
@@ -159,8 +159,12 @@ export const guideTopics: GuideTopic[] = [
             "Open an improvement's details to set its scenario start and target completion; its derived technology and positions move with it.",
           ],
           [
+            "Priority",
+            "Orders work in this scenario only, so alternative plans can sequence differently. Default: the improvement's recorded priority, else the highest priority of its linked objectives.",
+          ],
+          [
             "Not in this plan period",
-            "Keeps the improvement selected but leaves it out of the schedule. Capacity, effort, priority and team settings are inherited from Settings, Workforce and the Roadmap; change them there.",
+            "Keeps the improvement selected but leaves it out of the schedule. Capacity, effort and team settings are inherited from Settings, Workforce and the Roadmap; change them there.",
           ],
         ],
       },

@@ -99,9 +99,9 @@ export const navigationGroups: readonly NavGroup[] = [
         href: "/roadmap/plan",
         icon: CalendarRange,
         description:
-          "Compare scenarios, annual targets, budgets, costs, and funding constraints.",
+          "Choose improvements, set priority and timing per scenario, and see the funding and staffing each plan needs.",
         phase: 5,
-        views: ["Plan", "Resources", "Costs", "Constraints"],
+        views: ["Plan", "Timeline and capacity", "Outcomes", "Compare"],
       },
     ],
   },

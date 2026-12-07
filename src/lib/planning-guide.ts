@@ -117,19 +117,19 @@ export const planningSteps = [
   },
   {
     id: "funding",
-    title: "Choose what to fund and when",
+    title: "Choose the improvements, their order and timing",
     area: "Planning & Funding",
     href: "/roadmap/plan",
     first:
-      "Create or select a scenario, then move freely among Summary, Investments, Outcomes and Compare.",
+      "Create or select a scenario. On Plan, tick the improvements in this plan; their technology, new positions and prerequisites are added automatically.",
     steps: [
-      "Every tab edits the same scenario; nothing is stored until you choose Save changes. Incomplete inputs remain visible; years 1–3 are detailed and years 4–5 directional.",
-      "In Investments, include improvements, technology and positions and set their scenario dates. The shared records stay reusable across alternatives. Review the calculated schedule on Summary.",
-      "Enter annual targets, budget limits, and sourced cost or savings lines. Give each distinct cost one identity; do not enter a resource's same cost again as an improvement cost.",
-      "Create a second scenario with different timing or funding. Compare annual costs, projected gaps, missed deadlines, and unfunded requirements.",
+      "Set priority per improvement for this scenario, or keep the default from the improvement or its objectives. Mark work Not in this plan period, or set scenario dates in its details.",
+      "Read What this plan needs: plan cost, what Annual Budget already approves or requests, additional funding required and FTE needed to meet target dates, with the reasons any improvement is late.",
+      "Timeline and capacity shows the calculated schedule; Outcomes the projected maturity. Nothing is stored until you choose Save changes.",
+      "Duplicate the scenario to try a different order or timing, then Compare cost, funding need, staffing and outcomes.",
     ],
     result:
-      "A five-year decision: detailed years 1–3 and directional years 4–5. Incomplete costs and infeasible deadlines remain visible.",
+      "A five-year plan showing the funding and staffing it takes. Shortfalls, incomplete costs and late work remain visible.",
     next: "/reports",
     nextLabel: "Prepare the leadership report",
   },

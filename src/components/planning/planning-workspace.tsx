@@ -525,7 +525,7 @@ export function PlanningWorkspace({
               <Link
                 className="text-link hover:underline"
                 href={link(
-                  `/roadmap/plan?scenario=${selectedScenario!.id}&view=summary`,
+                  `/roadmap/plan?scenario=${selectedScenario!.id}&view=plan`,
                 )}
               >
                 Resource capacity and full schedule
@@ -1029,7 +1029,7 @@ export function PlanningWorkspace({
         <p className="text-meta text-muted-foreground">
           <Link
             className="text-link underline"
-            href={link("/roadmap/plan?view=investments")}
+            href={link("/roadmap/plan?view=plan")}
           >
             Choose a funding scenario and include improvements
           </Link>

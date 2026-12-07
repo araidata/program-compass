@@ -87,7 +87,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
     });
     scenarioId = s.id;
     await page.setViewportSize({ width: 1280, height: 1000 });
-    await page.goto(`/roadmap/plan?scenario=${s.id}`);
+    await page.goto(`/roadmap/plan?scenario=${s.id}&view=timeline`);
     await expect(
       page.getByRole("heading", { name: "Resource capacity", exact: true }),
     ).toBeVisible();
@@ -118,6 +118,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
       ),
     ).toBe(1200);
     await expect(work()).toContainText("2027-02-28");
+    await page.getByRole("tab", { name: "Plan", exact: true }).click();
     await page
       .getByRole("link", { name: "Calculated scenario Roadmap", exact: true })
       .click();
@@ -171,9 +172,9 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
       (await db.initiative.findUniqueOrThrow({ where: { id: i.id } }))
         .startDate,
     ).toBeNull();
-    await page.goto(`/roadmap/plan?scenario=${s.id}`);
+    await page.goto(`/roadmap/plan?scenario=${s.id}&view=timeline`);
     await page
-      .getByRole("button", { name: "Save snapshot", exact: true })
+      .getByRole("button", { name: "Save snapshot for reporting", exact: true })
       .click();
     await expect(
       page.getByText("Saved historical results · read only", { exact: true }),

@@ -133,7 +133,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     });
     scenarioIds.push(first.id);
     await expect(page.getByLabel("Funding limit FY 2027")).toHaveValue("");
-    await page.getByRole("tab", { name: "Investments", exact: true }).click();
+    await page.getByRole("tab", { name: "Plan", exact: true }).click();
     await page
       .getByRole("searchbox", { name: "Search improvements" })
       .fill(run);
@@ -157,7 +157,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     await expect(
       page.getByRole("checkbox", { name: `Include request ${b.title}` }),
     ).toHaveCount(0);
-    await page.getByRole("tab", { name: "Summary", exact: true }).click();
+    await page.getByRole("tab", { name: "Plan", exact: true }).click();
     await page.getByLabel("Funding limit FY 2027").fill("1000.10");
     await page
       .getByRole("button", {
@@ -306,7 +306,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     expect(
       await db.scenarioItem.count({ where: { scenarioId: duplicate.id } }),
     ).toBe(await db.scenarioItem.count({ where: { scenarioId: first.id } }));
-    await page.getByRole("tab", { name: "Investments", exact: true }).click();
+    await page.getByRole("tab", { name: "Plan", exact: true }).click();
     await page
       .getByRole("checkbox", { name: `Include ${i.title}`, exact: true })
       .uncheck();
@@ -338,11 +338,16 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
         })
         .click();
       await page.keyboard.press("Escape");
-      for (const view of ["Summary", "Investments", "Outcomes", "Compare"]) {
+      for (const view of [
+        "Plan",
+        "Timeline and capacity",
+        "Outcomes",
+        "Compare",
+      ]) {
         await page.getByRole("tab", { name: view, exact: true }).click();
         await page.screenshot({
           path: testInfo.outputPath(
-            `scenario-${view.toLowerCase()}-${theme}-1280.png`,
+            `scenario-${view.toLowerCase().replaceAll(" ", "-")}-${theme}-1280.png`,
           ),
           fullPage: true,
         });
@@ -354,7 +359,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
       }
     }
     await page
-      .getByRole("button", { name: "Save snapshot", exact: true })
+      .getByRole("button", { name: "Save snapshot for reporting", exact: true })
       .click();
     await expect(
       page.getByText("Saved historical results · read only", { exact: true }),
@@ -370,7 +375,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
       data: { annualLicenseCost: 99999 },
     });
     await page.reload();
-    await page.getByRole("tab", { name: "Summary", exact: true }).click();
+    await page.getByRole("tab", { name: "Plan", exact: true }).click();
     // Without its improvement the duplicate carries no derived technology or position
     // and no Annual Budget request applies; the frozen snapshot ignores the later edit.
     const frozenTotal = page.getByRole("row").filter({
@@ -387,7 +392,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
           .dataset,
       ),
     ).toBe(captured);
-    await page.getByRole("tab", { name: "Investments", exact: true }).click();
+    await page.getByRole("tab", { name: "Plan", exact: true }).click();
     await page
       .getByRole("button", { name: `Details for ${i.title}`, exact: true })
       .click();

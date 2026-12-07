@@ -329,7 +329,7 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
     await expect(
       page.getByText(/2027: known costs.*exceed limit/),
     ).toBeVisible();
-    await page.getByRole("tab", { name: "Summary", exact: true }).click();
+    await page.getByRole("tab", { name: "Plan", exact: true }).click();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export planning CSV" }).click();
     expect((await download).suggestedFilename()).toContain(s1);

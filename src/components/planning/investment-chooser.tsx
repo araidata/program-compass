@@ -20,7 +20,13 @@ import {
   type FinanceData,
   type Scenario,
 } from "@/lib/domain/finance";
-import { improvementLabor } from "@/lib/domain/improvements";
+import {
+  improvementLabor,
+  improvementStage,
+  priorityLabels,
+  stageLabels,
+} from "@/lib/domain/improvements";
+import { useScope } from "@/components/use-scope";
 import type { PlanRequirement } from "@/lib/domain/plan-requirements";
 import type { PlanningData } from "@/lib/domain/planning";
 import type { WorkforceData } from "@/lib/domain/workforce";
@@ -57,9 +63,23 @@ export function InvestmentChooser({
   scenario,
   deferred = {},
   onDefer,
+  priority = {},
+  inheritedPriority = {},
+  onPriority,
+  delivery = {},
   readOnly = false,
 }: {
   deferred?: Record<string, boolean>;
+  /** Scenario priority (1–5, 5 highest); absent means the inherited default. */
+  priority?: Record<string, number | null>;
+  /** Default from the improvement or its objectives. */
+  inheritedPriority?: Record<string, number | null>;
+  onPriority?: (initiativeId: string, value: number | null) => void;
+  /** Calculated finish and the first reason it is late or unscheduled. */
+  delivery?: Record<
+    string,
+    { end: string | null; late: boolean; reason: string | null }
+  >;
   onDefer?: (initiativeId: string, value: boolean) => void;
   resources: InvestmentResource[];
   members: Record<string, InvestmentMember>;
@@ -85,8 +105,20 @@ export function InvestmentChooser({
   const chosen = (key: string) => members[key]?.included ?? false;
   const included = (r: InvestmentResource) =>
     chosen(r.key) || !!prerequisite(r.id);
+  // Pillar scope filters the list; plan totals stay enterprise-wide.
+  const scope = useScope();
+  const inScope = (id: string) => {
+    if (!scope) return true;
+    const caps = planning.rows.find((p) => p.id === id)?.values.capabilityIds;
+    return (Array.isArray(caps) ? (caps as string[]) : []).some((c) =>
+      planning.options.capabilities
+        .find((o) => o.id === c)
+        ?.pillars?.includes(scope.id),
+    );
+  };
   const matches = resources.filter(
     (r) =>
+      inScope(r.id) &&
       (!status || r.detail === status) &&
       `${r.title} ${r.detail} ${r.drivers ?? ""}`
         .toLowerCase()
@@ -240,9 +272,10 @@ export function InvestmentChooser({
             <Th className="w-12">
               <span className="sr-only">In this plan</span>
             </Th>
-            <Th className="w-[40%]">Improvement and what it needs</Th>
-            <Th className="w-[22%]">Own costs</Th>
-            <Th>Delivery effort</Th>
+            <Th className="w-[36%]">Improvement and what it needs</Th>
+            <Th className="w-36">Priority</Th>
+            <Th className="w-[20%]">Own costs</Th>
+            <Th>Effort and delivery</Th>
             <Th className="w-24">
               <span className="sr-only">Details</span>
             </Th>
@@ -251,7 +284,7 @@ export function InvestmentChooser({
         <tbody>
           {!matches.length && (
             <EmptyRow
-              colSpan={5}
+              colSpan={6}
               title="No matching improvements"
               description="Change the search or filters, or add an improvement on the Roadmap."
             />
@@ -296,10 +329,9 @@ export function InvestmentChooser({
                   <RowHeader>
                     <p className="font-medium break-words">{r.title}</p>
                     <p className="mt-1 text-meta text-muted-foreground">
-                      {humanize(r.detail.split(" · ")[0])}
-                      {r.detail.includes(" · ")
-                        ? ` · ${humanize(r.detail.split(" · ")[1])}`
-                        : ""}
+                      {row
+                        ? stageLabels[improvementStage(row.values)]
+                        : humanize(r.detail.split(" · ")[0])}
                       {r.drivers ? ` · ${r.drivers}` : ""}
                     </p>
                     {prereq && (
@@ -318,6 +350,36 @@ export function InvestmentChooser({
                       </div>
                     )}
                   </RowHeader>
+                  <Td className="align-top">
+                    <select
+                      className="form-input h-8 w-full py-0 text-dense"
+                      aria-label={`Priority for ${r.title} in this scenario`}
+                      disabled={readOnly || !onPriority}
+                      value={
+                        priority[r.id] != null ? String(priority[r.id]) : ""
+                      }
+                      onChange={(e) =>
+                        onPriority?.(
+                          r.id,
+                          e.target.value ? Number(e.target.value) : null,
+                        )
+                      }
+                    >
+                      <option value="">Default</option>
+                      {[5, 4, 3, 2, 1].map((p) => (
+                        <option key={p} value={p}>
+                          {priorityLabels[p]}
+                        </option>
+                      ))}
+                    </select>
+                    {priority[r.id] == null && (
+                      <p className="mt-1 text-meta text-muted-foreground">
+                        {inheritedPriority[r.id] != null
+                          ? `Default: ${priorityLabels[inheritedPriority[r.id]!]}`
+                          : "No default set"}
+                      </p>
+                    )}
+                  </Td>
                   <Td>
                     {costs.length ? (
                       <ul className="space-y-1 text-meta">
@@ -356,10 +418,33 @@ export function InvestmentChooser({
                         </p>
                         <p className="text-muted-foreground">
                           {row?.values.targetPeriod
-                            ? `Target ${row.values.targetPeriod}`
-                            : "Target period not set"}
+                            ? `Desired ${row.values.targetPeriod}`
+                            : "No desired date"}
                         </p>
                       </>
+                    )}
+                    {included(r) && delivery[r.id] && (
+                      <p
+                        className={
+                          delivery[r.id].late || !delivery[r.id].end
+                            ? "mt-1 text-caution"
+                            : "mt-1 text-foreground"
+                        }
+                      >
+                        {deferred[r.id]
+                          ? "Not in this plan period"
+                          : delivery[r.id].end
+                            ? `Calculated finish ${delivery[r.id].end}`
+                            : "Not scheduled"}
+                        {delivery[r.id].reason && !deferred[r.id] && (
+                          <span className="block text-muted-foreground">
+                            {(workforce.teams ?? []).reduce(
+                              (text, t) => text.replaceAll(t.id, t.name),
+                              delivery[r.id].reason!,
+                            )}
+                          </span>
+                        )}
+                      </p>
                     )}
                   </Td>
                   <Td>
@@ -384,7 +469,7 @@ export function InvestmentChooser({
                 {isOpen && (
                   <tr id={`investment-${r.id}`}>
                     <td
-                      colSpan={5}
+                      colSpan={6}
                       className="border-b border-hairline bg-muted/40 px-5 py-4"
                     >
                       <div className="grid grid-cols-2 gap-6 text-dense">

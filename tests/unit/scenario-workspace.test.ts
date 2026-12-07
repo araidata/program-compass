@@ -287,7 +287,7 @@ test("approved or requested amounts below the estimate never hide the shortfall"
   assert.equal(recurring.annual[0].coverage.submitted, "600.00");
   assert.equal(recurring.annual[0].coverage.notRequested, "1100.00");
 });
-test("scenario scheduling inherits Settings, Workforce and Roadmap values; only deferral is kept", () => {
+test("scenario scheduling inherits Settings, Workforce and Roadmap values; only deferral and priority are kept", () => {
   const stored = readScenarioAssumptions(
     JSON.stringify({
       scheduling: {
@@ -313,7 +313,12 @@ test("scenario scheduling inherits Settings, Workforce and Roadmap values; only 
     }),
   ).scheduling;
   const plan = planScheduling(stored);
-  assert.deepEqual(Object.keys(plan.improvements), ["b"]);
+  // Scenario priority is kept so alternative plans can order work differently.
+  assert.deepEqual(Object.keys(plan.improvements), ["a", "b"]);
+  assert.equal(plan.improvements.a.priority, 1);
+  assert.equal(plan.improvements.a.fixed, false);
+  assert.equal(plan.improvements.a.earliestStart, null);
+  assert.equal(plan.improvements.a.effortMultiplier, 1);
   assert.equal(plan.improvements.b.deferred, true);
   assert.equal(plan.improvements.b.effortMultiplier, 1);
   assert.equal(plan.improvements.b.earliestStart, null);

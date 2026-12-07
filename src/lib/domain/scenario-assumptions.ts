@@ -78,8 +78,9 @@ export function readScenarioAssumptions(
 
 /**
  * Scenarios inherit capacity and effort from Settings, Workforce and the Roadmap.
- * Only "not in this plan period" (deferred) is a scenario decision; other stored
- * overrides from older scenarios are kept readable but no longer applied.
+ * Scenario decisions are "not in this plan period" (deferred) and priority, so
+ * alternative plans can order work differently. Other stored overrides from older
+ * scenarios stay readable but are no longer applied.
  */
 export function planScheduling(
   value: ScenarioAssumptions["scheduling"],
@@ -87,8 +88,11 @@ export function planScheduling(
   return schedulingAssumptions.parse({
     improvements: Object.fromEntries(
       Object.entries(value.improvements)
-        .filter(([, v]) => v.deferred)
-        .map(([id]) => [id, { deferred: true }]),
+        .filter(([, v]) => v.deferred || v.priority != null)
+        .map(([id, v]) => [
+          id,
+          { deferred: v.deferred, priority: v.priority ?? null },
+        ]),
     ),
   });
 }

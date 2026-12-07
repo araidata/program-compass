@@ -568,8 +568,8 @@ export function ImprovementsTab({
                   Add
                 </Button>
                 <span className="ml-2 text-meta text-muted-foreground">
-                  Paste columns: Improvement, Team, Hours, Priority, Target,
-                  Status
+                  Paste columns: Improvement, Team, Hours, Default priority
+                  (optional), Desired by, Status
                 </span>
               </td>
             </tr>
