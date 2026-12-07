@@ -34,6 +34,8 @@ export type FieldSpec = {
   help?: string;
   numeric?: boolean;
   placeholder?: string;
+  /** Label that depends on the current values (for example the work's stage). */
+  labelFor?: (values: Record<string, FieldValue>) => string;
   /** Show the field only when this returns true for the current values. */
   visible?: (values: Record<string, FieldValue>) => boolean;
   /** Displayed value derived from several stored fields. */
@@ -196,18 +198,20 @@ export function RecordEditor({
     f.key === "title";
   const helpId = (f: FieldSpec) =>
     f.help ? `${fieldPrefix}-${f.key}-help` : undefined;
-  const visibleFields = fields.filter(
-    (f) =>
-      (!f.visible || f.visible(values)) &&
-      !(
-        hideCompensation &&
-        draft.kind === "cost" &&
-        (values.positionId ||
-          draft.values.positionId ||
-          String(values.identity ?? "").startsWith("position:")) &&
-        ["amount", "escalationPercent"].includes(f.key)
-      ),
-  );
+  const visibleFields = fields
+    .map((f) => (f.labelFor ? { ...f, label: f.labelFor(values) } : f))
+    .filter(
+      (f) =>
+        (!f.visible || f.visible(values)) &&
+        !(
+          hideCompensation &&
+          draft.kind === "cost" &&
+          (values.positionId ||
+            draft.values.positionId ||
+            String(values.identity ?? "").startsWith("position:")) &&
+          ["amount", "escalationPercent"].includes(f.key)
+        ),
+    );
   return (
     <Sheet
       open

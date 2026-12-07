@@ -11,6 +11,7 @@ import {
   type ImprovementInput,
   type Forecast,
   type ImprovementPlan,
+  committedWork,
 } from "./improvements";
 import { laborResourceId } from "./labor";
 import { teamCapacity } from "./team-capacity";
@@ -23,12 +24,14 @@ export function improvementTiming(
   improvement: Pick<ImprovementInput, "startDate" | "endDate" | "targetPeriod">,
   forecast: Forecast | undefined,
   fiscalStartMonth: number,
+  /** The record's stage: dates on uncommitted work are intended, not committed. */
+  stage?: { status?: unknown; investmentState?: unknown },
 ) {
   if (improvement.startDate && improvement.endDate)
     return {
       start: improvement.startDate,
       end: improvement.endDate,
-      basis: "Committed",
+      basis: !stage || committedWork(stage) ? "Committed" : "Intended",
     };
   if (forecast?.startQ != null && forecast.endQ != null)
     return {

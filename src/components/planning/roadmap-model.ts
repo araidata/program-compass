@@ -10,7 +10,11 @@ import {
   type Forecast,
   type ImprovementPlan,
 } from "@/lib/domain/improvements";
-import type { PlanningData, PlanningRow } from "@/lib/domain/planning";
+import {
+  withInheritedPriority,
+  type PlanningData,
+  type PlanningRow,
+} from "@/lib/domain/planning";
 import {
   improvementPillar,
   roadmapFill,
@@ -76,6 +80,13 @@ export function buildRoadmapItems(
     ].map((t) => [t.id, teamLabel(t.label)]),
   );
   const caps = new Map(data.options.capabilities.map((c) => [c.id, c.label]));
+  // Priority entered on the improvement, else inherited from linked objectives.
+  const inherited = new Map(
+    withInheritedPriority({ ...data, rows }).map((r) => [
+      r.id,
+      r.values.priority,
+    ]),
+  );
   return rows
     .filter((r) => r.kind === "initiative")
     .map((row) => {
@@ -85,6 +96,7 @@ export function buildRoadmapItems(
         improvement,
         forecast,
         plan.fiscalStartMonth,
+        row.values,
       );
       const status = String(row.values.status ?? "proposed");
       const capabilityIds = (row.values.capabilityIds as string[]) ?? [];
@@ -122,9 +134,9 @@ export function buildRoadmapItems(
           data.options.capabilities,
         ),
         priority:
-          row.values.priority === null || row.values.priority === undefined
+          inherited.get(row.id) === null || inherited.get(row.id) === undefined
             ? null
-            : Number(row.values.priority),
+            : Number(inherited.get(row.id)),
         hours: row.teamEfforts?.length
           ? improvementLabor(improvement).totalHours
           : num(row.values.effortHours),
@@ -212,9 +224,12 @@ export function scenarioRoadmapItems(
           ? "Committed scenario"
           : "Calculated scenario",
       forecast: undefined,
+      // Calculated finish alongside the intended or desired completion.
       forecastText: unscheduled
         ? "Not scheduled"
-        : (s.end ?? statusLabels[s.state] ?? s.state),
+        : s.end
+          ? `Finish ${s.end}${s.targetEnd ? `; target ${s.targetEnd}${s.late ? " (late)" : ""}` : ""}`
+          : (statusLabels[s.state] ?? s.state),
       flags: [
         ...(unscheduled ? ["Not scheduled in this scenario"] : []),
         ...summarizeConstraints(s.constraints).map((c) => c.message),

@@ -248,12 +248,14 @@ export function planningFields(
       ),
       multi("dependencyIds", "Technology dependencies", "technology"),
     ];
-  const committedDate = (key: string, label: string): FieldSpec => ({
+  // One pair of dates: intended timing for proposed or planned work, a commitment
+  // once approved. The calculated schedule is always shown separately.
+  const roadmapDate = (key: string, noun: string): FieldSpec => ({
     key,
-    label,
+    label: `Intended ${noun}`,
+    labelFor: (v) => `${committedWork(v) ? "Committed" : "Intended"} ${noun}`,
     type: "date",
-    visible: (v) => committedWork(v) || !!v[key],
-    help: "Only for approved or in-progress work. Desired timing is set in Planning & Funding; calculated dates come from the schedule.",
+    help: "Optional. For proposed or planned work this is the intended timing shown on the Roadmap; it does not approve or commit the work. Once approved it is the committed date. The calculated schedule is shown alongside.",
   });
   return [
     { key: "title", label: "Title", required: true },
@@ -320,8 +322,8 @@ export function planningFields(
       label: "Desired completion (optional)",
       placeholder: "e.g. Q4 2027 or FY2028",
     },
-    committedDate("startDate", "Committed start"),
-    committedDate("endDate", "Committed completion"),
+    roadmapDate("startDate", "start"),
+    roadmapDate("endDate", "completion"),
     {
       ...money("oneTimeCost", "Other one-time cost"),
       help: "Costs not recorded on linked technology or positions, so nothing is counted twice. Blank if unknown.",

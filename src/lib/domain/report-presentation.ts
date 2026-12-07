@@ -120,6 +120,7 @@ export function buildPresentation(
           improvementFromRow(r),
           report.improvementPlan?.forecasts[r.id],
           data.methods.values.fiscalStartMonth,
+          r.values,
         );
         return {
           start: timing.start,

@@ -29,7 +29,8 @@ const scenario: Scenario = {
   kind: "alternative-funding",
   source: "Isolated",
   methodVersionId: defaultMethods.id,
-  startYear: 2027,
+  // FY2028 = July 2027 – June 2028 (labelled by its ending year).
+  startYear: 2028,
   fiscalStartMonth: 7,
   currency: "USD",
   active: true,

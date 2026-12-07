@@ -107,7 +107,7 @@ export const planningSteps = [
       "Choose Add improvement and link the capabilities and deficiencies it addresses, the team effort, and any technology or new positions it needs.",
     steps: [
       "Record effort, outcomes, prerequisites and the impact if it is not done. A desired completion is optional; priority and timing are decided in Planning & Funding.",
-      "Status covers both decision and progress: Proposed, Planned, Approved, In progress, Completed. Enter committed dates only for approved or in-progress work.",
+      "Status covers both decision and progress: Proposed, Planned, Approved, In progress, Completed. Optional start and completion dates are intended timing for proposed or planned work and commitments once approved.",
       "Record the maturity level the improvement is expected to reach, with a rationale. Switch to Timeline to check dates, prerequisite conflicts and uncovered gaps; see Read and adjust the Roadmap timeline below.",
     ],
     result:

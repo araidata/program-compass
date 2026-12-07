@@ -7,6 +7,7 @@ import {
   parsePeriod,
   priorityRank,
   committedWork,
+  fiscalCalendarYear,
 } from "./improvements";
 import { schedulingAssumptions } from "./scenario-assumptions";
 import type { z } from "zod";
@@ -163,7 +164,11 @@ export function resourceSchedule(input: {
 }): ResourceSchedule {
   const { workforce, assumptions } = input;
   const starts = Array.from({ length: 61 }, (_, m) =>
-    Date.UTC(input.startYear, input.fiscalStartMonth - 1 + m, 1),
+    Date.UTC(
+      fiscalCalendarYear(input.startYear, input.fiscalStartMonth),
+      input.fiscalStartMonth - 1 + m,
+      1,
+    ),
   );
   const months = starts.slice(0, 60).map(iso),
     horizonEnd = iso(starts[60] - day);
@@ -259,6 +264,13 @@ export function resourceSchedule(input: {
     visiting = new Set<string>();
   const selected = new Set(input.selectedIds);
   const overrides = assumptions.improvements;
+  const desiredEnd = (r: PlanningRow) =>
+    (typeof r.values.endDate === "string" ? r.values.endDate : null) ??
+    parsePeriod(
+      typeof r.values.targetPeriod === "string" ? r.values.targetPeriod : null,
+      input.fiscalStartMonth,
+    )?.end ??
+    "9999";
   const ordered = [...byId.values()]
     .filter((r) => selected.has(r.id))
     .sort((a, b) => {
@@ -272,6 +284,8 @@ export function resourceSchedule(input: {
         Number(committed(b)) - Number(committed(a)) ||
         priorityRank(overrides[b.id]?.priority ?? b.values.priority) -
           priorityRank(overrides[a.id]?.priority ?? a.values.priority) ||
+        // Equal priority: the earlier intended or desired completion goes first.
+        desiredEnd(a).localeCompare(desiredEnd(b)) ||
         a.id.localeCompare(b.id)
       );
     });

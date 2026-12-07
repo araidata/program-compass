@@ -623,3 +623,28 @@ test("repeated monthly constraints collapse into one line with a count and total
     ],
   );
 });
+
+test("equal priority goes to the earlier intended or desired completion, not the record ID", () => {
+  const input = setup();
+  input.rows = [
+    improvement("a", 150, { targetPeriod: "FY2029" }),
+    improvement("b", 150, { targetPeriod: "FY2028" }),
+  ];
+  input.selectedIds = ["a", "b"];
+  const r = resourceSchedule(input);
+  const end = (id: string) => r.improvements.find((i) => i.id === id)!.end!;
+  assert.ok(end("b") < end("a"));
+  // Intended dates on proposed work order and target the work but never fix it.
+  input.rows = [
+    improvement("a", 150, { targetPeriod: "FY2027" }),
+    improvement("b", 150, {
+      status: "proposed",
+      startDate: "2027-01-01",
+      endDate: "2027-02-28",
+    }),
+  ];
+  const s = resourceSchedule(input);
+  const b = s.improvements.find((i) => i.id === "b")!;
+  assert.equal(b.fixed, false);
+  assert.equal(b.targetEnd, "2027-02-28");
+});

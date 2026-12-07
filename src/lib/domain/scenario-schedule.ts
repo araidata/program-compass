@@ -1,5 +1,6 @@
 import { planScheduling } from "./scenario-assumptions";
 import { withInheritedPriority } from "./planning";
+import { fiscalYearStartIso } from "./improvements";
 import {
   scenarioReport,
   type FinanceData,
@@ -31,7 +32,10 @@ export function scenarioSchedule(
     scenario = row.values as Scenario;
   // Effective members: chosen improvements, their prerequisites and requirements.
   const members: ScenarioItem[] = financial.members;
-  const start = `${scenario.startYear}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`;
+  const start = fiscalYearStartIso(
+    scenario.startYear,
+    scenario.fiscalStartMonth,
+  );
   // Availability of required technology; funding never gates the schedule.
   const availability: Record<string, FundingGate> = {};
   const selectedIds = members

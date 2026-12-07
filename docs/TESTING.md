@@ -14,16 +14,9 @@ Build first, then run npm run test:e2e -- --project=desktop. Only the Desktop Ch
 
 Focused stabilization acceptance: tests/stabilization.spec.ts, team-lead-title.spec.ts, capability-revision.spec.ts, improvement-connections.spec.ts, navigation.spec.ts, planning.spec.ts, capacity.spec.ts, finance.spec.ts, methods.spec.ts, reports-exchange.spec.ts and renewals.spec.ts. Verify all 14 destinations, active navigation, keyboard paths, zero page overflow, retired route/API 404s, canonical Not Assessed states, save/reload/retry, duplicate position titles, vacancy capacity, selected product alternatives, unique hours/costs and scenario/report reconciliation. Inspect desktop screenshots and print output.
 
-## Known desktop failures (resolve before Production deployment)
+## Known desktop failures
 
-Recorded 2026-12-06. These specs fail at a6338a4 (before Planning & Funding Phase 1) on an empty isolated PGlite database; they are not caused by later work and block any Production release until fixed:
-
-- budgets.spec.ts "all source worksheets…": unique constraint `AnnualBudgetPlan_label_key` when creating a fixture plan.
-- connected-integrity.spec.ts: enterprise team recurring hours 135, expected 150.
-- improvement-connections.spec.ts: the improvement cost dated Q2 2027 falls before the scenario's October fiscal year (federal calendar change, 3f52e2e); expected +1,200 in year 1.
-- resource-scheduling.spec.ts and roadmap-preservation.spec.ts: expect the "Calculated improvement schedule" heading on Roadmap, removed by the scenario Roadmap layout (abca0b8).
-- maturity-projection.spec.ts: the Roadmap bar hover times out (same layout change).
-- workforce.spec.ts "captured cycles…" (intermittent): the header shows the fallback name "Historical snapshot" until captures load, so `getByText(/Historical snapshot/)` sometimes matches two elements (planning header, a6338a4).
+None outside the authentication-suspended skips (2026-12-06). The seven failures recorded earlier were resolved with the Roadmap integrity changes: budgets fixture plan label (the October fiscal year names the API plan for 2088 FY2089), connected-integrity upkeep hours (135 under the October fiscal year), improvement-connections (pre-plan one-time cost now lands in year 1), resource-scheduling and roadmap-preservation (the scenario's calculated schedule is shown on Roadmap again), maturity-projection (opens the scenario timeline) and workforce captured cycles (tolerates the repeated fallback snapshot name).
 
 Tests use unique identities and remove only their own fixtures. Normal application initialization must create no synthetic assessments, observations, improvements or financial scenarios. Do not reintroduce retired seed/demo imports to make old tests pass.
 

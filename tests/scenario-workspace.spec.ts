@@ -92,7 +92,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     const plan = await db.annualBudgetPlan.create({
       data: {
         label: `Synthetic FY2027 ${run}`,
-        // Matches the scenario's first fiscal year (October start).
+        // FY2028 (Oct 2027 – Sep 2028): the scenario's first fiscal year.
         periodStart: new Date("2027-10-01"),
         periodEnd: new Date("2028-09-30"),
         status: "Submitted",
@@ -123,7 +123,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
       .getByRole("button", { name: "Create scenario", exact: true })
       .click();
     await page.getByLabel("Scenario name", { exact: true }).fill(title);
-    await page.getByLabel("Starting fiscal year", { exact: true }).fill("2027");
+    await page.getByLabel("Starting fiscal year", { exact: true }).fill("2028");
     await page
       .getByRole("button", { name: "Save scenario", exact: true })
       .click();
@@ -132,7 +132,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
       where: { title },
     });
     scenarioIds.push(first.id);
-    await expect(page.getByLabel("Funding limit FY 2027")).toHaveValue("");
+    await expect(page.getByLabel("Funding limit FY 2028")).toHaveValue("");
     await page.getByRole("tab", { name: "Plan", exact: true }).click();
     await page
       .getByRole("searchbox", { name: "Search improvements" })
@@ -158,7 +158,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
       page.getByRole("checkbox", { name: `Include request ${b.title}` }),
     ).toHaveCount(0);
     await page.getByRole("tab", { name: "Plan", exact: true }).click();
-    await page.getByLabel("Funding limit FY 2027").fill("1000.10");
+    await page.getByLabel("Funding limit FY 2028").fill("1000.10");
     await page
       .getByRole("button", {
         name: "Apply first-year funding to all five years",
@@ -182,13 +182,13 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     await expect(
       page.getByText("Synthetic temporary save failure", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByLabel("Funding limit FY 2027")).toHaveValue(
+    await expect(page.getByLabel("Funding limit FY 2028")).toHaveValue(
       "1000.10",
     );
     await page.unroute(`**/api/finance/scenarios/${first.id}/decisions`);
     await save();
     await page.reload();
-    await expect(page.getByLabel("Funding limit FY 2031")).toHaveValue(
+    await expect(page.getByLabel("Funding limit FY 2032")).toHaveValue(
       "1000.1",
     );
     await expect(
@@ -207,9 +207,11 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     );
     const report = scenarioReport(finance, planning, workforce, [], selected);
     // Year 1: derived position from the improvement's start (9 of 12 months) 9,000
-    // + improvement 100 + the submitted request (1,500) in place of the licence
-    // estimate. Year 2 has no Annual Budget plan: position 12,000 + licence 1,200.
-    expect(report.annual[0].total).toBe("10600.00");
+    // + improvement 100 + technology implementation 200 (its pre-plan start moves to
+    // the plan start, then with the improvement) + the submitted request (1,500) in
+    // place of the licence estimate. Year 2 has no Annual Budget plan: position
+    // 12,000 + licence 1,200.
+    expect(report.annual[0].total).toBe("10800.00");
     expect(report.annual[0].coverage.submitted).toBe("1500.00");
     expect(report.annual[1].total).toBe("13200.00");
     expect(report.annual[1].coverage.notRequested).toBe("1200.00");

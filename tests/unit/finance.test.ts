@@ -346,7 +346,7 @@ test("Decimal cost arithmetic uses monthly activation and anniversary escalation
     annualCost(
       { ...line, startDate: "2027-10-01", escalationPercent: 0 },
       { ...scenario, fiscalStartMonth: 7 },
-      2027,
+      2028,
       defaultMethods,
     ).amount,
     "900.00",
@@ -656,8 +656,8 @@ test("shared investments count once per year across improvements; internal effor
   assert.equal(JSON.stringify({ data, p, w }), before);
 });
 
-test("financial year keys retain start-year semantics at fiscal boundaries and captures retain their inputs", () => {
-  const fiscal = { ...scenario, fiscalStartMonth: 7 };
+test("financial year keys are labelled by the ending year at fiscal boundaries and captures retain their inputs", () => {
+  const fiscal = { ...scenario, startYear: 2028, fiscalStartMonth: 7 };
   const s = row("fiscal", "scenario", fiscal);
   const sourceCost = row("obligation", "cost", {
     ...line,
@@ -683,7 +683,7 @@ test("financial year keys retain start-year semantics at fiscal boundaries and c
     [],
     frozen.rows[0],
   );
-  assert.equal(captured.annual[0].year, 2027);
+  assert.equal(captured.annual[0].year, 2028);
   assert.equal(captured.annual[0].end, "2028-06-30");
   assert.deepEqual(
     captured.annual.map((a) => a.total),
@@ -702,8 +702,8 @@ test("financial year keys retain start-year semantics at fiscal boundaries and c
       amount: "275000",
       startDate: date,
     };
-    assert.equal(annualCost(once, fiscal, 2027, defaultMethods).amount, first);
-    assert.equal(annualCost(once, fiscal, 2028, defaultMethods).amount, second);
+    assert.equal(annualCost(once, fiscal, 2028, defaultMethods).amount, first);
+    assert.equal(annualCost(once, fiscal, 2029, defaultMethods).amount, second);
   }
   sourceCost.values.amount = "240000";
   assert.equal(

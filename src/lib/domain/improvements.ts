@@ -159,6 +159,15 @@ function lastDay(year: number, month0: number) {
   return new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
 }
 /** First month (0-based, relative to calendar `fy`) of fiscal year `fy`. */
+/** Calendar year in which fiscal year `fy` (labelled by its ending year) begins. */
+export const fiscalCalendarYear = (fy: number, fiscalStartMonth: number) =>
+  fiscalStartMonth === 1 ? fy : fy - 1;
+/** First day (ISO) of fiscal year `fy`, labelled by its ending year. */
+export const fiscalYearStartIso = (fy: number, fiscalStartMonth: number) =>
+  `${fiscalCalendarYear(fy, fiscalStartMonth)}-${String(fiscalStartMonth).padStart(2, "0")}-01`;
+/** Absolute month index (year × 12 + month0) of the first month of fiscal year `fy`. */
+export const fiscalYearFirstMonth = (fy: number, fiscalStartMonth: number) =>
+  fiscalCalendarYear(fy, fiscalStartMonth) * 12 + fiscalStartMonth - 1;
 function fyStart(fy: number, fiscalStartMonth: number) {
   return fiscalStartMonth === 1
     ? { year: fy, month0: 0 }

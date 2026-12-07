@@ -4,7 +4,13 @@ import { assumptionsText } from "./scenario-assumptions";
 import { reconcileRenewals } from "./renewal-finance";
 import type { RenewalsData } from "./renewals";
 import { MAX_LEVEL } from "./maturity";
-import { parsePeriod, technologyCost } from "./improvements";
+import {
+  fiscalCalendarYear,
+  fiscalYearFirstMonth,
+  fiscalYearStartIso,
+  parsePeriod,
+  technologyCost,
+} from "./improvements";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
 import type { Methods } from "./methods";
@@ -241,7 +247,10 @@ export function costLines(
   scenario: Scenario,
 ): ResolvedCostLine[] {
   const lines = new Map<string, ResolvedCostLine>();
-  const horizonStart = `${scenario.startYear}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`;
+  const horizonStart = fiscalYearStartIso(
+    scenario.startYear,
+    scenario.fiscalStartMonth,
+  );
   const add = (
     resource: {
       positionId: string | null;
@@ -332,10 +341,16 @@ export function costLines(
         : desired
           ? desired.start
           : baseline
-            ? `${scenario.startYear}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`
+            ? fiscalYearStartIso(scenario.startYear, scenario.fiscalStartMonth)
             : null;
+    // Work not yet done cannot cost money in the past: an earlier date for an
+    // unfinished improvement or a proposed technology lands at the plan start
+    // instead of falling outside the plan.
+    const notYetDone =
+      (r.kind === "initiative" && v.status !== "completed") ||
+      (r.kind === "technology" && v.state === "proposed");
     const start =
-      baseline && recordedStart && recordedStart < horizonStart
+      (baseline || notYetDone) && recordedStart && recordedStart < horizonStart
         ? horizonStart
         : recordedStart;
     // Existing recurring amounts are horizon-base estimates, not historical prices.
@@ -450,7 +465,10 @@ export function scheduledCost(
     (r) => r.id === (line.initiativeId ?? line.technologyId),
   );
   const position = workforce.positions.find((p) => p.id === line.positionId);
-  const horizon = `${scenario.startYear}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`;
+  const horizon = fiscalYearStartIso(
+    scenario.startYear,
+    scenario.fiscalStartMonth,
+  );
   const recordedAnchor = resource
     ? typeof resource.values.startDate === "string"
       ? resource.values.startDate
@@ -462,8 +480,13 @@ export function scheduledCost(
       : line.baseline
         ? horizon
         : null;
+  // Same clamp as costLines, so a scenario date shifts from the line's actual start.
+  const notYetDone =
+    (resource?.kind === "initiative" &&
+      resource.values.status !== "completed") ||
+    (resource?.kind === "technology" && resource.values.state === "proposed");
   const anchor =
-    line.baseline && recordedAnchor && recordedAnchor < horizon
+    (line.baseline || notYetDone) && recordedAnchor && recordedAnchor < horizon
       ? horizon
       : recordedAnchor;
   const delta =
@@ -491,7 +514,7 @@ export function annualCost(
   year: number,
   methods: Methods,
 ) {
-  const firstMonth = year * 12 + scenario.fiscalStartMonth - 1;
+  const firstMonth = fiscalYearFirstMonth(year, scenario.fiscalStartMonth);
   if (line.startDate) {
     const activation = month(line.startDate),
       end = line.endDate ? month(line.endDate) : Infinity;
@@ -526,7 +549,7 @@ export function annualCost(
   if (missing.length) return { amount: null, missing };
   const start = month(line.startDate!),
     end = line.endDate ? month(line.endDate) : Infinity;
-  const first = year * 12 + scenario.fiscalStartMonth - 1;
+  const first = fiscalYearFirstMonth(year, scenario.fiscalStartMonth);
   const escalation =
     line.escalationPercent ??
     (line.category === "salary"
@@ -609,7 +632,11 @@ export function scenarioReport(
   // that continuing operations become free or that a quote is confirmed forever.
   if (data.renewals) {
     const horizonEnd = new Date(
-      Date.UTC(scenario.startYear + 5, scenario.fiscalStartMonth - 1, 0),
+      Date.UTC(
+        fiscalCalendarYear(scenario.startYear, scenario.fiscalStartMonth) + 5,
+        scenario.fiscalStartMonth - 1,
+        0,
+      ),
     )
       .toISOString()
       .slice(0, 10);
@@ -636,7 +663,7 @@ export function scenarioReport(
           )
             .toISOString()
             .slice(0, 10)
-        : `${scenario.startYear}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`;
+        : fiscalYearStartIso(scenario.startYear, scenario.fiscalStartMonth);
       if (startDate > horizonEnd) continue;
       lines.push({
         identity: `obligation:${obligation.id}:future-unpriced`,
@@ -737,9 +764,13 @@ export function scenarioReport(
           gap: null as string | null,
         };
       });
-    const periodStart = `${year}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`;
+    const periodStart = fiscalYearStartIso(year, scenario.fiscalStartMonth);
     const periodEnd = new Date(
-      Date.UTC(year + 1, scenario.fiscalStartMonth - 1, 0),
+      Date.UTC(
+        fiscalCalendarYear(year, scenario.fiscalStartMonth) + 1,
+        scenario.fiscalStartMonth - 1,
+        0,
+      ),
     )
       .toISOString()
       .slice(0, 10);
@@ -828,7 +859,13 @@ export function scenarioReport(
           "Baseline cost unknown; incremental change cannot be determined",
         ],
       });
-    const end = new Date(Date.UTC(year + 1, scenario.fiscalStartMonth - 1, 0))
+    const end = new Date(
+      Date.UTC(
+        fiscalCalendarYear(year, scenario.fiscalStartMonth) + 1,
+        scenario.fiscalStartMonth - 1,
+        0,
+      ),
+    )
       .toISOString()
       .slice(0, 10);
     const targets = data.rows
@@ -958,7 +995,10 @@ export function renewalPeriodSummary(
     kind: "existing-funding",
     source: "Renewal cycles",
     methodVersionId: methods.id,
-    startYear: Number(periodStart.slice(0, 4)),
+    // A fiscal year is labelled by the year it ends.
+    startYear:
+      Number(periodStart.slice(0, 4)) +
+      (Number(periodStart.slice(5, 7)) === 1 ? 0 : 1),
     fiscalStartMonth: Number(periodStart.slice(5, 7)),
     currency,
     active: true,

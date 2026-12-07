@@ -367,7 +367,7 @@ export function RoadmapTimeline({
       id: i.row.id,
       start: i.start,
       end: i.end,
-      committed: i.basis === "Committed",
+      committed: i.basis === "Committed" || i.basis === "Intended",
       dependencyIds: i.dependencyIds,
     })),
   );

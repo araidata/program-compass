@@ -131,7 +131,7 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Order",
-            "Committed work goes first: improvements in progress, and approved improvements with both start and end dates. The rest follow by scenario priority, highest first.",
+            "Committed work goes first: improvements in progress, and approved improvements with both start and end dates. The rest follow by scenario priority, highest first, then by the earlier intended or desired completion.",
           ],
           [
             "Earliest eligible start",
@@ -181,7 +181,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Calculated improvement schedule",
-            "Requested or committed dates beside the earliest eligible date and the calculated start and finish. Filter by constraint, capability, objective or status.",
+            "Intended or committed dates beside the earliest eligible date and the calculated start and finish. Filter by constraint, capability, objective or status.",
           ],
           [
             "Constraints",
@@ -229,11 +229,15 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Committed",
-            "The improvement has both a start and an end date. The calculated scenario schedule treats them as fixed only when the work is approved or in progress; otherwise they are desired dates.",
+            "Approved or in-progress work with a start and an end date. The calculated scenario schedule keeps these dates fixed.",
+          ],
+          [
+            "Intended",
+            "Proposed or planned work with a start and an end date: the strategic timing you intend to present. It does not approve or commit the work. Schedules aim for it and report the achievable finish and the staff needed to meet it.",
           ],
           [
             "Forecast",
-            "No committed dates, so the bar uses the capacity forecast in quarters.",
+            "No dates, so the bar uses the capacity forecast in quarters.",
           ],
           [
             "Desired",
@@ -248,11 +252,8 @@ export const guideTopics: GuideTopic[] = [
       {
         heading: "Bar colours",
         items: [
-          [
-            "Funded",
-            "Committed dates, and approved for investment or planned or in progress.",
-          ],
-          ["Proposed", "Committed dates but not yet approved or started."],
+          ["Committed", "Committed dates on approved or in-progress work."],
+          ["Intended timing", "Intended dates on proposed or planned work."],
           ["Timing not committed", "The bar uses forecast or desired timing."],
           ["Complete", "The improvement is marked completed."],
           ["Blocked or deferred", "Blocked, deferred or cancelled."],
@@ -292,7 +293,7 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Conflict list",
-            "When an improvement is committed to start before a prerequisite finishes, it is listed above the timeline with both dates.",
+            "When an improvement's intended or committed start falls before a prerequisite finishes, it is listed above the timeline with both dates.",
           ],
           [
             "Move to",

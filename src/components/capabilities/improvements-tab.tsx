@@ -1159,21 +1159,21 @@ function ImprovementDetail({
           {showDates ? (
             <div className="grid grid-cols-2 gap-2">
               <DateField
-                label="Committed start"
+                label={`${committedWork(v) ? "Committed" : "Intended"} start`}
                 value={imp.startDate}
                 disabled={!editable}
                 onCommit={(d) => set({ startDate: d })}
               />
               <DateField
-                label="Committed completion"
+                label={`${committedWork(v) ? "Committed" : "Intended"} completion`}
                 value={imp.endDate}
                 disabled={!editable}
                 onCommit={(d) => set({ endDate: d })}
               />
             </div>
-          ) : editable && committedWork(v) ? (
+          ) : editable ? (
             <LinkButton onClick={() => setShowDates(true)}>
-              Committed dates
+              {committedWork(v) ? "Committed dates" : "Intended dates"}
             </LinkButton>
           ) : null}
         </Sub>

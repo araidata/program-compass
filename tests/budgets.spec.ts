@@ -723,7 +723,7 @@ test("all source worksheets retain desktop structure with representative data an
     otherPlanId = (
       await db.annualBudgetPlan.create({
         data: {
-          label: "FY2089",
+          label: "FY2089 (EUR)", // The API plan for 2088 is FY2089 under the October fiscal year.
           periodStart: new Date("2089-01-01"),
           periodEnd: new Date("2089-12-31"),
           currency: "EUR",

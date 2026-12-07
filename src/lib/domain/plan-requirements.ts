@@ -1,7 +1,11 @@
 import type { PlanningData, PlanningRow } from "./planning";
 import type { WorkforceData } from "./workforce";
 import type { Scenario, ScenarioItem } from "./finance";
-import { parsePeriod, technologyCost } from "./improvements";
+import {
+  fiscalYearStartIso,
+  parsePeriod,
+  technologyCost,
+} from "./improvements";
 import { costStart } from "./position-status";
 
 /** Something the selected improvements need that the plan adds automatically. */
@@ -57,7 +61,10 @@ export function planRequirements(
   workforce: WorkforceData,
   scenario: Scenario,
 ): PlanRequirements {
-  const horizon = `${scenario.startYear}-${String(scenario.fiscalStartMonth).padStart(2, "0")}-01`;
+  const horizon = fiscalYearStartIso(
+    scenario.startYear,
+    scenario.fiscalStartMonth,
+  );
   const rows = new Map(planning.rows.map((r) => [r.id, r]));
   const title = (r: PlanningRow | undefined, id: string) =>
     r ? String(r.values.title) : id;
@@ -338,7 +345,10 @@ export function planRequirements(
     const explicit = itemFor("technologyId", n.id);
     const start =
       (explicit?.included ? explicit.startDate : null) ??
-      (typeof t.values.startDate === "string" ? t.values.startDate : null) ??
+      // A recorded date before the plan is stale; the needing improvement sets it.
+      (typeof t.values.startDate === "string" && t.values.startDate >= horizon
+        ? t.values.startDate
+        : null) ??
       n.start;
     members.push(
       member(

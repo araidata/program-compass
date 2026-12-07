@@ -198,3 +198,39 @@ test("prerequisite chains sit on consecutive tracks, prerequisite first", () => 
       if (x !== y && x.track === y.track)
         assert.ok(x.end <= y.start || y.end <= x.start);
 });
+
+test("intended timing on proposed or planned work is never shown as committed or funded", async () => {
+  const { roadmapFill } = await import("../../src/lib/domain/roadmap-layout");
+  const { improvementTiming } =
+    await import("../../src/lib/domain/improvement-plan");
+  const { fiscalYearStartIso, fiscalYearFirstMonth } =
+    await import("../../src/lib/domain/improvements");
+  const dated = {
+    startDate: "2027-01-01",
+    endDate: "2027-09-30",
+    targetPeriod: null,
+  };
+  assert.equal(
+    improvementTiming(dated, undefined, 10, { status: "proposed" }).basis,
+    "Intended",
+  );
+  assert.equal(
+    improvementTiming(dated, undefined, 10, { status: "planned" }).basis,
+    "Intended",
+  );
+  assert.equal(
+    improvementTiming(dated, undefined, 10, {
+      status: "planned",
+      investmentState: "approved",
+    }).basis,
+    "Committed",
+  );
+  assert.equal(roadmapFill("planned", "proposed", "Intended"), "proposed");
+  assert.equal(roadmapFill("planned", "proposed", "Committed"), "proposed");
+  assert.equal(roadmapFill("planned", "approved", "Committed"), "funded");
+  assert.equal(roadmapFill("proposed", "proposed", "Forecast"), "tentative");
+  // Fiscal years are labelled by the year they end.
+  assert.equal(fiscalYearStartIso(2027, 10), "2026-10-01");
+  assert.equal(fiscalYearStartIso(2027, 1), "2027-01-01");
+  assert.equal(fiscalYearFirstMonth(2027, 10), 2026 * 12 + 9);
+});

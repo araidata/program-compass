@@ -1,3 +1,4 @@
+import { committedWork } from "./improvements";
 import { pillars, type PillarId } from "@/lib/pillars";
 
 /**
@@ -274,8 +275,8 @@ export type RoadmapFill =
   "funded" | "proposed" | "tentative" | "complete" | "paused";
 
 export const fillLabels: Record<RoadmapFill, string> = {
-  funded: "Funded",
-  proposed: "Proposed",
+  funded: "Committed",
+  proposed: "Intended timing",
   tentative: "Timing not committed",
   complete: "Complete",
   paused: "Blocked or deferred",
@@ -289,14 +290,12 @@ export function roadmapFill(
   if (status === "completed") return "complete";
   if (status === "blocked" || status === "deferred" || status === "cancelled")
     return "paused";
-  if (basis !== "Committed") return "tentative";
-  if (
-    investmentState === "approved" ||
-    status === "planned" ||
-    status === "in-progress"
-  )
+  // Committed dates on approved or under-way work; intended dates set on proposed
+  // or planned work; everything else is placed by forecast or desired period.
+  if (basis === "Committed" && committedWork({ status, investmentState }))
     return "funded";
-  return "proposed";
+  if (basis === "Committed" || basis === "Intended") return "proposed";
+  return "tentative";
 }
 
 /** Compact hour figure for headline tiles: 840 → "840", 58 200 → "58.2k". */

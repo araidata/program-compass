@@ -1,4 +1,5 @@
 "use client";
+import { fiscalCalendarYear } from "@/lib/domain/improvements";
 import { MAX_LEVEL, maturityTicks } from "@/lib/domain/maturity";
 
 import { useId } from "react";
@@ -494,8 +495,10 @@ export function InitiativeTimeline({
   const month =
     model.report.financial?.scenario.fiscalStartMonth ??
     model.method.values.fiscalStartMonth;
-  const start = Date.UTC(model.startYear, month - 1, 1),
-    end = Date.UTC(model.startYear + horizon, month - 1, 1);
+  // Fiscal years are labelled by the year they end.
+  const first = fiscalCalendarYear(model.startYear, month);
+  const start = Date.UTC(first, month - 1, 1),
+    end = Date.UTC(first + horizon, month - 1, 1);
   const position = (date: string) =>
     Math.max(
       0,

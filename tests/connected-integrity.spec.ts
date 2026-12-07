@@ -176,8 +176,10 @@ test("Level 6 flows through assessment, shared improvements, scenario targets, p
       "2027-01-01",
     ).teams.find((t) => t.id === team.id)!;
     expect(capacity.quarterCapacity).toBe(220);
-    expect(capacity.years[0].recurring).toBe(150);
-    expect(capacity.years[0].available).toBe(850);
+    // FY2027 runs October 2026 – September 2027: 10 h × 12 months of completed
+    // upkeep plus 5 h × 3 months (July – September) once the new work finishes.
+    expect(capacity.years[0].recurring).toBe(135);
+    expect(capacity.years[0].available).toBe(865);
     const projected = scenarioReport(
       report,
       updatedPlanning,

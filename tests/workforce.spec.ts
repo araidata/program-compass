@@ -52,7 +52,8 @@ test("captured cycles preserve scores and KPI values and remain read only", asyn
     await page.getByRole("button", { name: "History", exact: true }).click();
     await page.getByRole("button", { name: new RegExp(name) }).click();
     await expect(page).toHaveURL(new RegExp(`cycle=${cycle.id}`));
-    await expect(page.getByText(/Historical snapshot/)).toBeVisible();
+    // The header may briefly repeat the fallback snapshot name while captures load.
+    await expect(page.getByText(/Historical snapshot/).first()).toBeVisible();
     await page.goto(`/capabilities?cycle=${cycle.id}&topic=${before.id}`);
     await expect(
       page.getByRole("combobox", { name: "Accountable position", exact: true }),
@@ -60,7 +61,8 @@ test("captured cycles preserve scores and KPI values and remain read only", asyn
     const result = await request.get(`/api/cycles/${cycle.id}`);
     expect(result.status()).toBe(200);
     await page.reload();
-    await expect(page.getByText(/Historical snapshot/)).toBeVisible();
+    // The header may briefly repeat the fallback snapshot name while captures load.
+    await expect(page.getByText(/Historical snapshot/).first()).toBeVisible();
   } finally {
     await client.capability.update({
       where: { id: before.id },

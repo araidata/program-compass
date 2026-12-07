@@ -84,7 +84,11 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     ).toBeVisible();
     await bbar().hover();
     await expect(
-      page.getByRole("definition").filter({ hasText: /Committed/ }),
+      // Timing basis (the status line also names the committed fill).
+      page
+        .getByRole("definition")
+        .filter({ hasText: /Committed/ })
+        .first(),
     ).toBeVisible();
     await expect(
       page.getByRole("term").filter({ hasText: "Depends on" }),

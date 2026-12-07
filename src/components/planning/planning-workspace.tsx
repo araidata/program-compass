@@ -24,6 +24,8 @@ import {
   type RoadmapSort,
 } from "./roadmap-list";
 import { RoadmapTimeline } from "./roadmap-timeline";
+import { readScenarioAssumptions } from "@/lib/domain/scenario-assumptions";
+import { ScheduleResults } from "./schedule-results";
 import {
   buildRoadmapItems,
   objectiveLanes,
@@ -301,8 +303,18 @@ export function PlanningWorkspace({
     kind === "initiative" && improvementPlan
       ? buildRoadmapItems(rows, improvementPlan, data, flagList)
       : [];
+  // A scenario's own priority replaces the default in every Roadmap view.
+  const scenarioPriority = selectedScenario
+    ? readScenarioAssumptions(selectedScenario.values.assumptions).scheduling
+        ?.improvements
+    : undefined;
   const roadmapItems = selectedSchedule
-    ? scenarioRoadmapItems(enterpriseItems, selectedSchedule.improvements)
+    ? scenarioRoadmapItems(enterpriseItems, selectedSchedule.improvements).map(
+        (i) =>
+          scenarioPriority?.[i.row.id]?.priority != null
+            ? { ...i, priority: Number(scenarioPriority[i.row.id]!.priority) }
+            : i,
+      )
     : enterpriseItems;
   const roadmapCapacity =
     selectedSchedule && workforce
@@ -357,9 +369,13 @@ export function PlanningWorkspace({
   const coverageRows = data.options.capabilities
     .filter((c) => scopedCapIds.has(c.id) && c.applicable)
     .map((c) => {
-      const projected =
-        enterpriseMaturity.capabilities.find((p) => p.id === c.id)?.years[0]
-          .projected ?? null;
+      // A selected scenario reports its own projection at the plan horizon.
+      const projected = selectedSchedule?.maturity
+        ? (selectedSchedule.maturity.capabilities
+            .find((p) => p.id === c.id)
+            ?.years.at(-1)?.projected ?? null)
+        : (enterpriseMaturity.capabilities.find((p) => p.id === c.id)?.years[0]
+            .projected ?? null);
       return { capability: c, projected, potential: projected };
     });
   const coverage = {
@@ -538,7 +554,11 @@ export function PlanningWorkspace({
       )}
       {kind === "initiative" ? (
         <RoadmapSummary
-          items={roadmapItems}
+          items={
+            scenarioView
+              ? roadmapItems.filter((i) => i.basis !== "Not in this scenario")
+              : roadmapItems
+          }
           coverage={coverage}
           quality={quality}
         />
@@ -1038,7 +1058,16 @@ export function PlanningWorkspace({
           entered again here.
         </p>
       )}
-      {kind === "initiative" && improvementPlan && (
+      {/* A selected scenario shows its own calculated schedule, never the
+          enterprise forecast, so every section reflects the same calculation. */}
+      {kind === "initiative" && selectedSchedule && workforce && (
+        <ScheduleResults
+          schedule={selectedSchedule}
+          planning={data}
+          workforce={workforce}
+        />
+      )}
+      {kind === "initiative" && improvementPlan && !scenarioView && (
         <ImprovementForecast
           planningStartYear={methods.values.planStartYear}
           planning={data}

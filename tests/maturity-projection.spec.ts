@@ -354,7 +354,7 @@ test("absolute maturity saves, waits for outcome prerequisites, compares funding
       .getByLabel("Maturity planning scenario", { exact: true })
       .selectOption(scenarioIds[0]);
     await expect(table()).toContainText("2028-01-31");
-    await page.goto(`/roadmap?scenario=${scenarioIds[0]}`);
+    await page.goto(`/roadmap?scenario=${scenarioIds[0]}&mode=timeline`);
     const bar = page.locator(`[data-roadmap-id="${a.id}"]`);
     await bar.hover();
     await expect(

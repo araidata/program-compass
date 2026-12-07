@@ -30,7 +30,8 @@ const scenario: Scenario = {
   kind: "existing-funding",
   source: "Isolated test",
   methodVersionId: methods.id,
-  startYear: 2027,
+  // FY2028 = July 2027 – June 2028 (labelled by its ending year).
+  startYear: 2028,
   fiscalStartMonth: 7,
   currency: "USD",
   active: true,
@@ -145,7 +146,7 @@ test("renewals replace licensing in its service months, retain operating and fal
     ]),
   );
   assert.equal(partial.annual[0].total, "2400.00"); // 600 fallback + 1200 renewal + 600 operating
-  assert.equal(partial.annual[0].year, 2027); // FY2028 is finance start key 2027
+  assert.equal(partial.annual[0].year, 2028); // FY2028 = July 2027 – June 2028
   assert.ok(r.lines.find((l) => l.renewalBasis)?.source.includes("quote"));
 });
 test("overlapping whole/split coverage and historical cycle forks are rejected", () => {
@@ -316,7 +317,7 @@ test("five-year finance path counts each renewal once without inferring payroll 
     annualCost(
       lines.find((l) => l.renewalBasis)!,
       scenario,
-      2027,
+      2028,
       methods,
     ).amount,
     "250000.00",
