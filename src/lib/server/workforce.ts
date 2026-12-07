@@ -269,6 +269,13 @@ export async function saveWorkforce(
             })
           : await tx.workforceDepartment.create({ data: input.values });
       } else {
+        if (
+          input.values.name &&
+          (await tx.pillar.findFirst({
+            where: { name: input.values.name, id: { not: id! } },
+          }))
+        )
+          throw new HttpError(400, "A pillar with this name already exists");
         record = await tx.pillar.update({
           where: { id: id! },
           data: input.values,

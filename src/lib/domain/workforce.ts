@@ -62,7 +62,11 @@ export const departmentInput = z
   })
   .strict();
 export const pillarOrganizationInput = z
-  .object({ departmentId: id.nullable(), leadPositionId: id.nullable() })
+  .object({
+    name: z.string().trim().min(1).max(100).optional(),
+    departmentId: id.nullable(),
+    leadPositionId: id.nullable(),
+  })
   .strict();
 export const workforceInput = z.discriminatedUnion("kind", [
   z

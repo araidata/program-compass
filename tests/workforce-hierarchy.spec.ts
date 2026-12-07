@@ -128,6 +128,9 @@ test("one position can lead its pillar and team with independent reporting and u
     await page
       .getByRole("button", { name: `Edit Pillar ${run}`, exact: true })
       .click();
+    await expect(
+      dialog.getByRole("textbox", { name: "Pillar name", exact: true }),
+    ).toHaveValue(`Pillar ${run}`);
     const pillarLeader = dialog.getByRole("combobox", {
       name: "Pillar leader",
       exact: true,
@@ -310,6 +313,25 @@ test("one position can lead its pillar and team with independent reporting and u
       },
     });
     expect(cycle.status()).toBe(400);
+    const pillarView = data.pillars.find((p) => p.id === pillarId)!;
+    const other = data.pillars.find((p) => p.id !== pillarId)!;
+    const renamePillar = (name: string) =>
+      request.patch(`/api/workforce/${pillarId}`, {
+        data: {
+          kind: "pillar",
+          revision: pillarView.revision,
+          values: {
+            name,
+            departmentId: pillarView.departmentId ?? null,
+            leadPositionId: pillarView.leadPositionId ?? null,
+          },
+        },
+      });
+    expect((await renamePillar(other.name)).status()).toBe(400);
+    expect((await renamePillar(`Renamed ${run}`)).ok()).toBe(true);
+    expect(
+      (await db.pillar.findUniqueOrThrow({ where: { id: pillarId } })).name,
+    ).toBe(`Renamed ${run}`);
     await page.screenshot({
       path: testInfo.outputPath("leadership-positions-1280.png"),
       fullPage: true,

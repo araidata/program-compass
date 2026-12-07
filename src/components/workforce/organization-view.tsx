@@ -93,6 +93,7 @@ export function OrganizationView({
               leadPositionId: draft.leadPositionId,
             }
           : {
+              name: draft.name,
               departmentId: draft.departmentId,
               leadPositionId: draft.leadPositionId,
             };
@@ -397,26 +398,40 @@ export function OrganizationView({
                     </label>
                   </>
                 ) : (
-                  <label className="block">
-                    Department
-                    <select
-                      className="form-input mt-1"
-                      value={draft.departmentId ?? ""}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          departmentId: e.target.value || null,
-                        })
-                      }
-                    >
-                      <option value="">No department</option>
-                      {(data.departments ?? []).map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <>
+                    <label className="block">
+                      Pillar name
+                      <input
+                        required
+                        maxLength={100}
+                        className="form-input mt-1"
+                        value={draft.name}
+                        onChange={(e) =>
+                          setDraft({ ...draft, name: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label className="block">
+                      Department
+                      <select
+                        className="form-input mt-1"
+                        value={draft.departmentId ?? ""}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            departmentId: e.target.value || null,
+                          })
+                        }
+                      >
+                        <option value="">No department</option>
+                        {(data.departments ?? []).map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </>
                 )}
                 <label className="block">
                   {draft.kind === "department"
