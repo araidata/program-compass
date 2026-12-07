@@ -31,7 +31,7 @@ export default async function Page({
     <div className="space-y-4">
       <PageHeader
         title="Planning & Funding"
-        description="Compare shared improvements and resource investments over three detailed years and a five-year outlook."
+        description="Compare shared improvements and resource investments over each scenario’s selected fiscal planning period."
         actions={<SettingsLink tab="methods" label="Planning assumptions" />}
       />
       {data && planning && workforce && capabilities ? (
