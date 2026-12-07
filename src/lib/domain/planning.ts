@@ -310,6 +310,8 @@ export type PlanningData = {
       /** Optional for older captures, which stored only id and label. */
       targetPeriod?: string | null;
       active?: boolean;
+      /** 1–5, 5 highest; optional for older captures. */
+      priority?: number | null;
     }[];
   };
 };
@@ -354,4 +356,28 @@ export function projectedLevel(
     rows,
     [{ year: Number(asOf.slice(0, 4)), end: asOf }],
   ).capabilities[0].years[0].projected;
+}
+
+/**
+ * Improvements without a recorded priority inherit the highest priority of their
+ * linked active objectives. Objectives are optional; with none, priority stays unset.
+ * Used for ordering only; nothing is written back.
+ */
+export function withInheritedPriority(planning: PlanningData): PlanningRow[] {
+  const objective = new Map(
+    (planning.options?.objectives ?? [])
+      .filter((o) => o.active !== false && o.priority != null)
+      .map((o) => [o.id, o.priority!]),
+  );
+  if (!objective.size) return planning.rows;
+  return planning.rows.map((r) => {
+    if (r.kind !== "initiative" || r.values.priority != null) return r;
+    const ids = Array.isArray(r.values.objectiveIds)
+      ? (r.values.objectiveIds as string[])
+      : [];
+    const inherited = Math.max(0, ...ids.map((id) => objective.get(id) ?? 0));
+    return inherited
+      ? { ...r, values: { ...r.values, priority: inherited } }
+      : r;
+  });
 }

@@ -124,7 +124,7 @@ export function GapsView({
               By
             </th>
             <th scope="col" className="h-8 px-2 font-medium">
-              Planning priority
+              Exposure
             </th>
             <th scope="col" className="h-8 px-2 font-medium">
               Accountable
@@ -194,7 +194,7 @@ export function GapsView({
                     )}
                   </td>
                   <td className="px-2 py-2 text-xs tabular">
-                    {item.planningPriority ?? "Not Assigned"}
+                    {item.riskExposure ?? "Not Assessed"}
                   </td>
                   <td className="max-w-[160px] truncate px-2 py-2 text-xs">
                     {item.ownerPositionTitle ??

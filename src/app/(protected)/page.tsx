@@ -129,7 +129,9 @@ async function CommandContent({
     .sort(
       (a, b) =>
         rank(a.riskExposure) - rank(b.riskExposure) ||
-        rank(a.planningPriority) - rank(b.planningPriority) ||
+        (b.targetLevel ?? 0) -
+          (b.currentLevel ?? 0) -
+          ((a.targetLevel ?? 0) - (a.currentLevel ?? 0)) ||
         a.code.localeCompare(b.code),
     );
   const watch: WatchRow[] = exposed.map((item) => {

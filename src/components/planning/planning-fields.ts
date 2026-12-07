@@ -1,6 +1,12 @@
 import type { FieldSpec } from "./record-editor";
 import type { PlanningData, PlanningKind } from "@/lib/domain/planning";
-import { improvementStatuses } from "@/lib/domain/improvements";
+import {
+  committedWork,
+  improvementStage,
+  improvementStages,
+  stageLabels,
+  stagePatch,
+} from "@/lib/domain/improvements";
 import { maturityLevels } from "@/lib/domain/maturity";
 /** "in-progress" → "In progress"; values already in title case stay. */
 const optionLabel = (id: string) => {
@@ -98,9 +104,10 @@ export function planningFields(
     ];
   if (kind === "issue")
     return [
-      ...base,
-      prose("consequence", "Planning consequence and investment decision"),
-      ...dates(["openedDate", "dueDate"]),
+      { key: "title", label: "Title", required: true },
+      prose("description", "Description"),
+      caps,
+      prose("consequence", "Why it matters"),
       select("risk", "Risk", [
         "Critical",
         "High",
@@ -108,19 +115,24 @@ export function planningFields(
         "Low",
         "Not Assessed",
       ]),
-      select("status", "Deficiency status", [
-        "open",
-        "in-progress",
-        "resolved",
-        "deferred",
-      ]),
       {
-        key: "objectiveIds",
-        label: "Addressing objectives",
-        type: "multi",
-        options: data.options.objectives,
+        key: "status",
+        label: "Status",
+        type: "select",
+        required: true,
+        options: [
+          { id: "open", label: "Open" },
+          { id: "in-progress", label: "Remediation under way" },
+          { id: "deferred", label: "Risk accepted" },
+          { id: "resolved", label: "Resolved" },
+        ],
+        help: "Open and accepted deficiencies set the capability's risk exposure. Linking a proposed improvement does not mean remediation is under way.",
       },
-      multi("initiativeIds", "Addressing improvements", "initiative"),
+      multi(
+        "initiativeIds",
+        "Improvements that would address it",
+        "initiative",
+      ),
     ];
   if (kind === "technology")
     return [
@@ -236,8 +248,17 @@ export function planningFields(
       ),
       multi("dependencyIds", "Technology dependencies", "technology"),
     ];
+  const committedDate = (key: string, label: string): FieldSpec => ({
+    key,
+    label,
+    type: "date",
+    visible: (v) => committedWork(v) || !!v[key],
+    help: "Only for approved or in-progress work. Desired timing is set in Planning & Funding; calculated dates come from the schedule.",
+  });
   return [
-    ...base,
+    { key: "title", label: "Title", required: true },
+    prose("description", "Description"),
+    caps,
     {
       key: "expectedMaturity",
       label: "Expected Maturity Upon Completion",
@@ -247,7 +268,7 @@ export function planningFields(
       options: maturityLevels
         .filter((l) => l.level >= 1)
         .map((l) => ({ id: String(l.level), label: `${l.level} · ${l.name}` })),
-      help: "Optional absolute capability level after successful completion and maturity prerequisites, not an additive increase. Applies to every linked capability; blank does not independently advance maturity.",
+      help: "Optional absolute level (1–6) each linked capability reaches after completion and any maturity prerequisites. Blank does not advance maturity.",
     },
     {
       key: "maturityPrerequisiteIds",
@@ -256,14 +277,21 @@ export function planningFields(
       options: data.rows
         .filter((r) => r.kind === "initiative")
         .map((r) => ({ id: r.id, label: String(r.values.title) })),
-      help: "Optional outcome prerequisites. Implementation dependencies remain separate; these defer maturity recognition until all are complete.",
+      help: "Optional. Delays maturity recognition, not delivery, until these improvements are complete.",
     },
-    prose("maturityRationale", "Maturity advancement rationale (optional)"),
-    prose("justification", "Business justification"),
+    prose("maturityRationale", "Maturity rationale (optional)"),
     prose("outcomes", "Expected outcomes"),
-    prose("deferral", "Consequences of deferral"),
-    select("investmentState", "Investment decision", ["proposed", "approved"]),
-    select("status", "Status", [...improvementStatuses]),
+    prose("deferral", "Impact if not done"),
+    {
+      key: "status",
+      label: "Status",
+      type: "select",
+      required: true,
+      options: improvementStages.map((id) => ({ id, label: stageLabels[id] })),
+      read: (v) => improvementStage(v),
+      write: (v) => stagePatch(String(v ?? "proposed")),
+      help: "Approved records the investment decision. Planned alone does not mean approved.",
+    },
     {
       key: "teamId",
       label: "Responsible team",
@@ -271,9 +299,12 @@ export function planningFields(
       options: data.options.teams ?? data.options.functions,
     },
     {
-      key: "targetPeriod",
-      label: "Desired completion",
-      placeholder: "e.g. Q4 2027 or FY2028",
+      key: "effortHours",
+      label: "Effort (hours)",
+      type: "number",
+      min: 0,
+      max: 1e10,
+      step: 0.01,
     },
     {
       key: "recurringHoursPerMonth",
@@ -285,40 +316,27 @@ export function planningFields(
       step: 0.5,
     },
     {
-      key: "priority",
-      label: "Priority",
-      help: "1 lowest, 5 highest. Leave blank if not set.",
-      type: "number",
-      min: 1,
-      max: 5,
+      key: "targetPeriod",
+      label: "Desired completion (optional)",
+      placeholder: "e.g. Q4 2027 or FY2028",
     },
-    ...dates(["startDate", "endDate"]),
+    committedDate("startDate", "Committed start"),
+    committedDate("endDate", "Committed completion"),
     {
-      key: "effortHours",
-      label: "Effort (hours)",
-      type: "number",
-      min: 0,
-      max: 1e10,
-      step: 0.01,
+      ...money("oneTimeCost", "Other one-time cost"),
+      help: "Costs not recorded on linked technology or positions, so nothing is counted twice. Blank if unknown.",
     },
-    money("oneTimeCost", "One-time cost"),
-    money("recurringCost", "Annual cost"),
+    money("recurringCost", "Other annual cost"),
     { key: "currency", label: "Currency", required: true },
-    {
-      key: "objectiveIds",
-      label: "Business objectives",
-      type: "multi",
-      options: data.options.objectives,
-    },
     multi("issueIds", "Deficiencies addressed", "issue"),
+    multi("technologyIds", "Technology needed", "technology"),
     {
       key: "positionIds",
-      label: "Additional positions needed",
-      help: "Positions assigned in the labor breakdown are already required; select only additional positions here.",
+      label: "New positions needed",
+      help: "Positions named in the labor breakdown are already required; add only others.",
       type: "multi",
       options: data.options.positions,
     },
-    multi("technologyIds", "Technology needed", "technology"),
     multi("dependencyIds", "Prerequisite improvements", "initiative"),
   ];
 }

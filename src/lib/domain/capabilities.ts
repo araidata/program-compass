@@ -28,7 +28,13 @@ export type IndicatorView = {
 
 export type CapabilityView = {
   coverage?: string | null;
+  /** Effective exposure: from unresolved deficiencies, else the assessed value. */
   riskExposure?: string;
+  /** The value entered on the capability, used when no deficiency is rated. */
+  assessedRiskExposure?: string;
+  exposure?: CapabilityExposure;
+  /** Where targetPeriod comes from: a linked objective, or the capability itself. */
+  targetSource?: "objective" | "capability" | null;
   planningPriority?: string;
   planningDecision?: string;
   businessRationale?: string | null;
@@ -199,8 +205,12 @@ export function summarize(
     highRisk: applicable.filter((c) =>
       ["High", "Critical"].includes(c.riskExposure ?? ""),
     ).length,
-    highPriority: applicable.filter((c) =>
-      ["High", "Critical"].includes(c.planningPriority ?? ""),
+    // Priority is a Planning & Funding decision; kept for older consumers as the
+    // count of high-exposure capabilities with a gap.
+    highPriority: applicable.filter(
+      (c) =>
+        ["High", "Critical"].includes(c.riskExposure ?? "") &&
+        (c.targetLevel ?? 0) > (c.currentLevel ?? 0),
     ).length,
     noTarget: applicable.filter((item) => item.targetLevel == null).length,
     noOwner: applicable.filter(
@@ -460,4 +470,35 @@ export function performanceRows(
         a.item.code.localeCompare(b.item.code),
     );
   return rows;
+}
+
+export type CapabilityExposure = {
+  level: string;
+  /** True when the level comes from rated, unresolved deficiencies. */
+  derived: boolean;
+  open: number;
+  accepted: number;
+};
+const riskOrder = ["Critical", "High", "Moderate", "Low"];
+/**
+ * Exposure is the highest risk among unresolved deficiencies, including accepted
+ * risks, which stay visible and counted. Without rated unresolved deficiencies the
+ * assessed capability value applies.
+ */
+export function capabilityExposure(
+  assessed: string | null | undefined,
+  deficiencies: { risk?: unknown; status?: unknown }[],
+): CapabilityExposure {
+  const unresolved = deficiencies.filter((d) => d.status !== "resolved");
+  const accepted = unresolved.filter((d) => d.status === "deferred").length;
+  const rated = unresolved
+    .map((d) => String(d.risk ?? ""))
+    .filter((r) => riskOrder.includes(r))
+    .sort((a, b) => riskOrder.indexOf(a) - riskOrder.indexOf(b));
+  return {
+    level: rated[0] ?? assessed ?? "Not Assessed",
+    derived: rated.length > 0,
+    open: unresolved.length - accepted,
+    accepted,
+  };
 }

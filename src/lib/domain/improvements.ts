@@ -33,6 +33,57 @@ export const statusLabels: Record<string, string> = {
   deferred: "Deferred",
   cancelled: "Cancelled",
 };
+/**
+ * One status for the user: the investment decision is folded in. "Approved" is shown
+ * only when the stored investment decision establishes approval; "Planned" alone
+ * never implies it. Stored fields (status, investmentState) are unchanged.
+ */
+export const improvementStages = [
+  "proposed",
+  "planned",
+  "approved",
+  "in-progress",
+  "blocked",
+  "completed",
+  "deferred",
+  "cancelled",
+] as const;
+export const stageLabels: Record<string, string> = {
+  ...statusLabels,
+  approved: "Approved",
+};
+export function improvementStage(v: {
+  status?: unknown;
+  investmentState?: unknown;
+}): string {
+  const status = String(v.status ?? "proposed");
+  return (status === "proposed" || status === "planned") &&
+    v.investmentState === "approved"
+    ? "approved"
+    : status;
+}
+/** Stored fields for a chosen status; other statuses keep the investment decision. */
+export function stagePatch(stage: string): {
+  status: string;
+  investmentState?: string;
+} {
+  if (stage === "approved")
+    return { status: "planned", investmentState: "approved" };
+  if (stage === "proposed" || stage === "planned")
+    return { status: stage, investmentState: "proposed" };
+  return { status: stage };
+}
+/**
+ * Committed dates bind the schedule only for committed work: in progress, completed,
+ * or approved. Dates on proposed or planned work are kept but treated as desired.
+ */
+export function committedWork(v: {
+  status?: unknown;
+  investmentState?: unknown;
+}) {
+  return ["approved", "in-progress", "completed"].includes(improvementStage(v));
+}
+
 /** Statuses that place no further implementation demand on teams. */
 export const closedStatuses = new Set(["completed", "deferred", "cancelled"]);
 
@@ -64,9 +115,9 @@ export const deficiencyStatuses = [
 ] as const;
 export const deficiencyStatusLabels: Record<string, string> = {
   open: "Open",
-  "in-progress": "In progress",
+  "in-progress": "Remediation under way",
   resolved: "Resolved",
-  deferred: "Deferred",
+  deferred: "Risk accepted",
 };
 export const deficiencyRisks = [
   "Critical",

@@ -11,7 +11,6 @@ import {
   deficiencyStatuses,
   parsePastedRows,
   parsePeriod,
-  priorityFromCapability,
 } from "@/lib/domain/improvements";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import { CellInput, CellSelect, TextBlock } from "./planning-cells";
@@ -68,7 +67,7 @@ export function newImprovement(
     ownerId: null,
     investmentState: "proposed",
     status: "proposed",
-    priority: priorityFromCapability(item.planningPriority),
+    priority: null,
     startDate: null,
     endDate: null,
     effortHours: null,

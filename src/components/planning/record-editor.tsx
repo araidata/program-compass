@@ -34,6 +34,12 @@ export type FieldSpec = {
   help?: string;
   numeric?: boolean;
   placeholder?: string;
+  /** Show the field only when this returns true for the current values. */
+  visible?: (values: Record<string, FieldValue>) => boolean;
+  /** Displayed value derived from several stored fields. */
+  read?: (values: Record<string, FieldValue>) => FieldValue;
+  /** Stored fields written when the value changes. */
+  write?: (value: FieldValue) => Record<string, FieldValue>;
   capabilityReference?: {
     id: string;
     label: string;
@@ -51,9 +57,9 @@ const editorHelp: Record<string, string> = {
   responsibility:
     "Describe ongoing work and who is accountable. Link the capability and requirement drivers so the same responsibility can support multiple planning decisions.",
   issue:
-    "Describe a specific capability or investment gap, why it matters, and what happens if it is deferred. Assign an owner and due date so it appears in planning worklists.",
+    "Describe a specific capability gap and why it matters. Ownership comes from the capability; link the improvements that would address it.",
   initiative:
-    "Describe a dated effort to improve the program. Link the gaps and resources it addresses. Investment approval and execution status are separate; completion does not change assessed maturity.",
+    "Describe the work and what it needs: team effort, technology, new positions and prerequisites. Timing and priority are decided in Planning & Funding; record committed dates only for approved or in-progress work. Completion does not change assessed maturity.",
   technology:
     "Describe a technology need or a specific product. Compare candidates, then record selection, purchase and deployment separately. Portfolio state controls baseline versus proposed spending; selecting a product does not approve funding.",
   activity:
@@ -192,6 +198,7 @@ export function RecordEditor({
     f.help ? `${fieldPrefix}-${f.key}-help` : undefined;
   const visibleFields = fields.filter(
     (f) =>
+      (!f.visible || f.visible(values)) &&
       !(
         hideCompensation &&
         draft.kind === "cost" &&
@@ -329,17 +336,21 @@ export function RecordEditor({
                             className="form-input h-9"
                             aria-describedby={helpId(f)}
                             required={f.required}
-                            value={String(values[f.key] ?? "")}
-                            onChange={(e) =>
-                              set(
-                                f.key,
+                            value={String(
+                              (f.read ? f.read(values) : values[f.key]) ?? "",
+                            )}
+                            onChange={(e) => {
+                              const value =
                                 e.target.value === ""
                                   ? null
                                   : f.numeric
                                     ? Number(e.target.value)
-                                    : e.target.value,
-                              )
-                            }
+                                    : e.target.value;
+                              if (f.write) {
+                                const patch = f.write(value);
+                                setValues((v) => ({ ...v, ...patch }));
+                              } else set(f.key, value);
+                            }}
                           >
                             <option value="">
                               {f.placeholder ?? "Not set"}

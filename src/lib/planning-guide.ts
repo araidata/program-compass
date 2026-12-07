@@ -37,7 +37,7 @@ export const planningSteps = [
     area: "Responsibilities & Deficiencies",
     href: "/capabilities/planning?view=issue",
     first:
-      "Record each deficiency on the capability's detail panel, or here with its consequence, owner, and due date.",
+      "Record each deficiency on the capability's detail panel with why it matters and its risk. Ownership comes from the capability; unresolved and accepted deficiencies set its risk exposure.",
     steps: [
       "Use Deficiencies for a specific gap in a capability. Objectives and improvements then record which deficiencies they address.",
       "Use Responsibilities for ongoing work: connect the team, position and capability.",
@@ -100,14 +100,14 @@ export const planningSteps = [
   },
   {
     id: "initiatives",
-    title: "Turn the gap into scheduled work",
+    title: "Define the work that closes the gap",
     area: "Roadmap",
     href: "/roadmap",
     first:
-      "Choose Add improvement and link the objective, capability gap, issue, and resources it will address.",
+      "Choose Add improvement and link the capabilities and deficiencies it addresses, the team effort, and any technology or new positions it needs.",
     steps: [
-      "Set an owner, dates, priority, outcomes, dependencies, effort, and the consequence of deferral.",
-      "Investment approval and execution status are separate: approval says whether to fund it; execution says how the work is progressing.",
+      "Record effort, outcomes, prerequisites and the impact if it is not done. A desired completion is optional; priority and timing are decided in Planning & Funding.",
+      "Status covers both decision and progress: Proposed, Planned, Approved, In progress, Completed. Enter committed dates only for approved or in-progress work.",
       "Record the maturity level the improvement is expected to reach, with a rationale. Switch to Timeline to check dates, prerequisite conflicts and uncovered gaps; see Read and adjust the Roadmap timeline below.",
     ],
     result:

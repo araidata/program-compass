@@ -14,7 +14,7 @@ import {
 } from "./improvements";
 import { laborResourceId } from "./labor";
 import { teamCapacity } from "./team-capacity";
-import type { PlanningData } from "./planning";
+import { withInheritedPriority, type PlanningData } from "./planning";
 import type { WorkforceData } from "./workforce";
 import type { Methods } from "./methods";
 
@@ -54,7 +54,7 @@ export function buildImprovementPlan(
   const fsm = methods.values.fiscalStartMonth;
   const currentQ = quarterOf(today, fsm);
   const firstFy = Math.floor(currentQ / 4);
-  const improvements = planning.rows
+  const improvements = withInheritedPriority(planning)
     .filter((r) => r.kind === "initiative")
     .map(improvementFromRow);
   const technologies = planning.rows

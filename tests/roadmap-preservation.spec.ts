@@ -124,11 +124,11 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     await expect(
       dialog.getByRole("heading", { name: "Edit improvement", exact: true }),
     ).toBeVisible();
-    await expect(dialog.getByLabel("Start date", { exact: true })).toHaveValue(
-      `${year}-01-01`,
-    );
     await expect(
-      dialog.getByLabel("Completion date", { exact: true }),
+      dialog.getByLabel("Committed start", { exact: true }),
+    ).toHaveValue(`${year}-01-01`);
+    await expect(
+      dialog.getByLabel("Committed completion", { exact: true }),
     ).toHaveValue(`${year}-06-30`);
     await dialog
       .getByRole("textbox", { name: "Description", exact: true })

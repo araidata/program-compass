@@ -264,7 +264,11 @@ test("funding availability delays work; unknown funding and unverified external 
 test("fixed commitments expose overload, requested dates stay intact; missing estimates and horizon overruns stay explicit", () => {
   const input = setup();
   input.rows = [
-    improvement("a", 150, { startDate: "2027-01-01", endDate: "2027-01-31" }),
+    improvement("a", 150, {
+      startDate: "2027-01-01",
+      endDate: "2027-01-31",
+      investmentState: "approved",
+    }),
   ];
   let r = resourceSchedule(input);
   assert.equal(r.improvements[0].targetEnd, "2027-01-31");
@@ -278,6 +282,23 @@ test("fixed commitments expose overload, requested dates stay intact; missing es
   r = resourceSchedule(input);
   assert.equal(r.improvements[0].unmetHours, 1000);
   assert.ok(r.improvements[0].constraints.some((c) => c.type === "horizon"));
+});
+test("dates on proposed or planned work are desired, not commitments", () => {
+  const input = setup();
+  for (const status of ["proposed", "planned"]) {
+    input.rows = [
+      improvement("a", 150, {
+        status,
+        investmentState: "proposed",
+        startDate: "2027-01-01",
+        endDate: "2027-01-31",
+      }),
+    ];
+    const r = resourceSchedule(input).improvements[0];
+    assert.equal(r.fixed, false);
+    assert.equal(r.targetEnd, "2027-01-31");
+    assert.ok(!r.constraints.some((c) => c.type === "commitment"));
+  }
 });
 test("priority, in-progress reservations, defaults, dated BAU and scenario workload overrides use existing records", () => {
   const input = setup();
@@ -566,7 +587,11 @@ test("recurring effort savings cannot create capacity beyond productive hours", 
 test("a committed window that ends before the plan starts says so instead of blaming capacity", () => {
   const input = setup();
   input.rows = [
-    improvement("a", 100, { startDate: "2026-01-01", endDate: "2026-09-30" }),
+    improvement("a", 100, {
+      startDate: "2026-01-01",
+      endDate: "2026-09-30",
+      investmentState: "approved",
+    }),
   ];
   const r = resourceSchedule(input).improvements[0];
   assert.equal(r.end, null);

@@ -64,8 +64,12 @@ test("enterprise maturity saves without scenarios and reconciles all pages again
         exact: true,
       })
       .selectOption("5");
+    // Committed dates are entered only for approved or in-progress work.
     await dialog
-      .getByLabel("Completion date", { exact: true })
+      .getByRole("combobox", { name: "Status", exact: true })
+      .selectOption("approved");
+    await dialog
+      .getByLabel("Committed completion", { exact: true })
       .fill("2027-09-30");
     await dialog
       .getByRole("button", { name: "Save changes", exact: true })

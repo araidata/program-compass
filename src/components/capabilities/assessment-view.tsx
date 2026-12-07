@@ -1,10 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import {
-  riskOptions,
-  priorityOptions,
-} from "@/lib/domain/capability-assessment";
+import { riskOptions } from "@/lib/domain/capability-assessment";
 import { cn } from "@/lib/utils";
 import { byGroup, type CapabilityView } from "@/lib/domain/capabilities";
 import { MaturityLadder } from "@/components/analytics/maturity-ladder";
@@ -139,9 +136,6 @@ export function AssessmentView({
             <th scope="col" className={head} style={{ width: 104 }}>
               Exposure
             </th>
-            <th scope="col" className={head} style={{ width: 104 }}>
-              Priority
-            </th>
             <th scope="col" className={head} style={{ width: 156 }}>
               Current
             </th>
@@ -235,26 +229,17 @@ export function AssessmentView({
                     <td className={cn(cell, "px-1")}>
                       <CellSelect
                         label={"Risk for " + item.name}
-                        value={item.riskExposure ?? "Not Assessed"}
+                        value={
+                          item.assessedRiskExposure ??
+                          item.riskExposure ??
+                          "Not Assessed"
+                        }
                         options={riskOptions}
                         emptyValues={["Not Assessed"]}
                         emphasis
                         disabled={!canEdit}
                         onChange={(v) =>
                           onUpdate(item.id, { riskExposure: v! })
-                        }
-                      />
-                    </td>
-                    <td className={cn(cell, "px-1")}>
-                      <CellSelect
-                        label={"Priority for " + item.name}
-                        value={item.planningPriority ?? "Not Assigned"}
-                        options={priorityOptions}
-                        emptyValues={["Not Assigned"]}
-                        emphasis
-                        disabled={!canEdit}
-                        onChange={(v) =>
-                          onUpdate(item.id, { planningPriority: v! })
                         }
                       />
                     </td>

@@ -160,20 +160,34 @@ test("delivery health discloses blocked, overdue, conflicting and unknown schedu
   );
 });
 test("deficiency coverage ignores objective-only and cancelled links and requires explicit resolution", () => {
+  // Approval comes only from the stored investment decision.
+  assert.equal(
+    deficiencyCoverage(issue, [
+      work("a", {
+        issueIds: ["gap"],
+        status: "planned",
+        investmentState: "approved",
+      }),
+    ]),
+    "Remediation approved",
+  );
   assert.equal(deficiencyCoverage(issue, []), "Unaddressed");
   const row = work("w", { issueIds: ["gap"], status: "cancelled" });
   assert.equal(deficiencyCoverage(issue, [row]), "Unaddressed");
   for (const [status, expected] of [
-    ["proposed", "Planned"],
-    ["planned", "Planned"],
-    ["in-progress", "In Progress"],
-    ["blocked", "In Progress"],
-    ["completed", "In Progress"],
-    ["deferred", "Deferred"],
+    ["proposed", "Improvement proposed"],
+    ["planned", "Remediation planned"],
+    ["in-progress", "Remediation under way"],
+    ["blocked", "Remediation under way"],
+    ["completed", "Remediation under way"],
+    ["deferred", "Improvement deferred"],
   ]) {
     assert.equal(
       deficiencyCoverage(issue, [
-        { ...row, values: { ...row.values, status } },
+        {
+          ...row,
+          values: { ...row.values, status, investmentState: "proposed" },
+        },
       ]),
       expected,
     );
@@ -190,6 +204,6 @@ test("deficiency coverage ignores objective-only and cancelled links and require
       { ...issue, values: { ...issue.values, status: "deferred" } },
       [],
     ),
-    "Deferred",
+    "Risk accepted",
   );
 });

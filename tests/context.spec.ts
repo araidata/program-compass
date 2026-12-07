@@ -59,9 +59,6 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
       .getByRole("textbox", { name: "Desired outcome", exact: true })
       .fill("Restore critical services within agreed recovery targets.");
     await page
-      .getByRole("textbox", { name: "Business rationale", exact: true })
-      .fill("Prioritize resilience investment.");
-    await page
       .getByRole("textbox", { name: "Target period", exact: true })
       .fill("FY2028");
     const caps = page.getByRole("combobox", {
@@ -170,7 +167,7 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
       .getByRole("button", { name: "Edit objective", exact: true })
       .click();
     await page
-      .getByRole("combobox", { name: "Lifecycle status", exact: true })
+      .getByRole("combobox", { name: "Status", exact: true })
       .selectOption("achieved");
     await page
       .getByRole("textbox", { name: "Outcome confirmation", exact: true })

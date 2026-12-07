@@ -4,7 +4,12 @@ import { defaultMethods, type Methods } from "@/lib/domain/methods";
 import { db } from "./db";
 import { HttpError } from "./errors";
 import type { Prisma } from "@/generated/prisma/client";
-import type { CapabilityView, IndicatorView } from "@/lib/domain/capabilities";
+import {
+  capabilityExposure,
+  type CapabilityView,
+  type IndicatorView,
+} from "@/lib/domain/capabilities";
+import { parsePeriod } from "@/lib/domain/improvements";
 import type {
   capabilityUpdateSchema,
   indicatorSchema,
@@ -18,6 +23,10 @@ export const capabilityInclude = {
   assessedBy: { select: { name: true } },
   pillars: { select: { pillar: { select: { key: true, sortOrder: true } } } },
   indicators: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
+  planningIssues: { select: { risk: true, status: true } },
+  objectives: {
+    select: { objective: { select: { targetPeriod: true, active: true } } },
+  },
 } satisfies Prisma.CapabilityInclude;
 
 type CapabilityRecord = Prisma.CapabilityGetPayload<{
@@ -46,17 +55,41 @@ export function toView(
   record: CapabilityRecord,
   methods: Methods = defaultMethods,
 ): CapabilityView {
+  const exposure = capabilityExposure(
+    record.riskExposure,
+    record.planningIssues ?? [],
+  );
+  // Desired timing comes from the earliest linked active objective; objectives are
+  // optional, so a target period recorded on the capability remains the fallback.
+  const fsm = methods.values.fiscalStartMonth;
+  const objectiveTarget = (record.objectives ?? [])
+    .map((o) => o.objective)
+    .filter((o) => o.active && o.targetPeriod)
+    .map((o) => ({
+      label: o.targetPeriod!,
+      p: parsePeriod(o.targetPeriod, fsm),
+    }))
+    .filter((o) => o.p)
+    .sort((a, b) => a.p!.end.localeCompare(b.p!.end))[0];
+  const targetPeriod = objectiveTarget?.label ?? record.targetPeriod;
   return {
     methods,
     coverage: record.coverage,
-    riskExposure: record.riskExposure,
+    riskExposure: exposure.level,
+    assessedRiskExposure: record.riskExposure,
+    exposure,
+    targetSource: objectiveTarget
+      ? "objective"
+      : record.targetPeriod
+        ? "capability"
+        : null,
     planningPriority: record.planningPriority,
     planningDecision: record.planningDecision,
     businessRationale: record.businessRationale,
     planningAction: record.planningAction,
     targetState: record.targetState,
-    targetPeriod: record.targetPeriod,
-    lastReviewed: day(record.lastReviewed),
+    targetPeriod,
+    lastReviewed: day(record.lastReviewed) ?? day(record.assessedAt),
     id: record.id,
     code: record.code,
     catalogue: record.catalogue,
@@ -69,7 +102,9 @@ export function toView(
     confidence: record.confidence,
     rationale: record.rationale,
     reviewState: record.reviewState,
-    targetDate: day(record.targetDate),
+    targetDate: objectiveTarget
+      ? objectiveTarget.p!.end
+      : day(record.targetDate),
     ownerPositionId: record.ownerPositionId,
     ownerPositionTitle: record.ownerPosition?.title ?? null,
     accountableFunctionId: record.accountableFunctionId,

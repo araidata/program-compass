@@ -200,7 +200,13 @@ export async function loadPlanning(
         orderBy: { sortOrder: "asc" },
       }),
       tx.businessObjective.findMany({
-        select: { id: true, title: true, targetPeriod: true, active: true },
+        select: {
+          id: true,
+          title: true,
+          targetPeriod: true,
+          active: true,
+          priority: true,
+        },
       }),
       tx.pillar.findMany({ orderBy: { sortOrder: "asc" } }),
     ]);
@@ -239,6 +245,7 @@ export async function loadPlanning(
         label: o.title,
         targetPeriod: o.targetPeriod,
         active: o.active,
+        priority: o.priority,
       })),
     },
   };

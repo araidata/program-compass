@@ -1,3 +1,4 @@
+import { improvementStage } from "./improvements";
 import { z } from "zod";
 import type { PlanningData, PlanningRow } from "./planning";
 import { improvementLabor, parsePeriod } from "./improvements";
@@ -114,9 +115,13 @@ export function objectiveCapabilities(objective: Objective) {
 const links = (v: PlanningRow["values"][string]) =>
   Array.isArray(v) ? (v as string[]) : [];
 /** Confirmed resolution is independent of delivery; cancelled work provides no coverage. */
+/**
+ * Remediation state from linked improvements. Linking proposed work does not mean
+ * remediation is under way; only in-progress, blocked or completed work does.
+ */
 export function deficiencyCoverage(issue: PlanningRow, rows: PlanningRow[]) {
   if (issue.values.status === "resolved") return "Resolved";
-  if (issue.values.status === "deferred") return "Deferred";
+  if (issue.values.status === "deferred") return "Risk accepted";
   const work = rows.filter(
     (r) =>
       r.kind === "initiative" &&
@@ -124,17 +129,13 @@ export function deficiencyCoverage(issue: PlanningRow, rows: PlanningRow[]) {
         links(r.values.issueIds).includes(issue.id)) &&
       r.values.status !== "cancelled",
   );
-  if (
-    work.some((r) =>
-      ["in-progress", "blocked", "completed"].includes(String(r.values.status)),
-    )
-  )
-    return "In Progress";
-  if (
-    work.some((r) => ["proposed", "planned"].includes(String(r.values.status)))
-  )
-    return "Planned";
-  if (work.length) return "Deferred";
+  const stages = work.map((r) => improvementStage(r.values));
+  if (stages.some((s) => ["in-progress", "blocked", "completed"].includes(s)))
+    return "Remediation under way";
+  if (stages.includes("approved")) return "Remediation approved";
+  if (stages.includes("planned")) return "Remediation planned";
+  if (stages.includes("proposed")) return "Improvement proposed";
+  if (work.length) return "Improvement deferred";
   return "Unaddressed";
 }
 

@@ -269,7 +269,7 @@ export function CapabilityWorkspace({
       return [...list].sort(
         (a, b) =>
           rank(a.riskExposure) - rank(b.riskExposure) ||
-          rank(a.planningPriority) - rank(b.planningPriority),
+          (gap(b) ?? -1) - (gap(a) ?? -1),
       );
     if (sort === "gap")
       return [...list].sort((a, b) => (gap(b) ?? -1) - (gap(a) ?? -1));
@@ -345,18 +345,12 @@ export function CapabilityWorkspace({
       "Current level",
       "Target",
       "Gap",
-      "Confidence",
       "Review state",
       "Last assessed",
       "Target date",
       "Accountable position",
-      "Accountable team",
-      "Coverage",
       "Risk exposure",
-      "Planning priority",
-      "Planning decision",
-      "Business rationale",
-      "Planning action",
+      "Accepted risks",
       "Last reviewed",
     ];
     const rows: unknown[][] = visible.map((item) => [
@@ -369,18 +363,12 @@ export function CapabilityWorkspace({
       item.currentLevel == null ? "Not assessed" : levelName(item.currentLevel),
       item.targetLevel,
       gap(item),
-      item.confidence,
       item.reviewState,
       item.assessedAt?.slice(0, 10),
       item.targetDate,
       item.ownerPositionTitle,
-      item.accountableFunctionName,
-      item.coverage,
       item.riskExposure,
-      item.planningPriority,
-      item.planningDecision,
-      item.businessRationale,
-      item.planningAction,
+      item.exposure?.accepted ?? 0,
       item.lastReviewed,
     ]);
     const csv = [header, ...rows]

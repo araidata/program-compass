@@ -234,8 +234,6 @@ function PanelBody({
     item.lastReviewed,
     item.coverage,
     item.riskExposure,
-    item.planningPriority,
-    item.planningDecision,
     item.targetState,
     item.targetPeriod,
     item.name,
@@ -248,7 +246,6 @@ function PanelBody({
     item.accountableFunctionId,
     item.targetDate,
     item.applicable,
-    item.confidence,
     item.targetLevel,
   ]);
   useEffect(() => {
@@ -645,17 +642,10 @@ function PanelPosture({
         >
           {item.riskExposure ?? "Not Assessed"} exposure
         </span>
-        <span
-          className={cn(
-            "rounded px-1.5 py-0.5 font-medium",
-            chipTone(item.planningPriority),
-          )}
-        >
-          {item.planningPriority ?? "Not Assigned"} priority
-        </span>
-        {item.planningDecision ? (
+        {item.exposure?.accepted ? (
           <span className="rounded border px-1.5 py-0.5 text-muted-foreground">
-            Decision: {item.planningDecision}
+            {item.exposure.accepted} accepted risk
+            {item.exposure.accepted === 1 ? "" : "s"}
           </span>
         ) : null}
         <span className="ml-auto text-muted-foreground">

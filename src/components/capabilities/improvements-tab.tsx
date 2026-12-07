@@ -16,13 +16,15 @@ import {
   parsePeriod,
   parsePriority,
   periodOptions,
-  priorityLabels,
   quarterLabel,
   quarterOf,
   readProductOptions,
   readinessLabels,
-  statusLabels,
-  improvementStatuses,
+  improvementStages,
+  improvementStage,
+  stageLabels,
+  stagePatch,
+  committedWork,
   technologyCost,
   type ProductOption,
 } from "@/lib/domain/improvements";
@@ -43,17 +45,10 @@ import {
   type CapabilityPlanning,
 } from "./use-capability-planning";
 
-const statusOptions = improvementStatuses.map((s) => ({
+const statusOptions = improvementStages.map((s) => ({
   value: s,
-  label: statusLabels[s],
+  label: stageLabels[s],
 }));
-const priorityOptions = [
-  ...[5, 4, 3, 2, 1].map((p) => ({
-    value: String(p),
-    label: priorityLabels[p],
-  })),
-  { value: "none", label: "Not set" },
-];
 const forecastTone: Record<string, string> = {
   scheduled: "text-positive",
   completed: "text-muted-foreground",
@@ -170,17 +165,13 @@ export function ImprovementsTab({
             ...(parsePeriod(target, fiscalStartMonth)
               ? { targetPeriod: parsePeriod(target, fiscalStartMonth)!.label }
               : {}),
-            ...(improvementStatuses.find(
-              (s) =>
-                statusLabels[s].toLowerCase() === (status ?? "").toLowerCase(),
-            )
-              ? {
-                  status: improvementStatuses.find(
-                    (s) =>
-                      statusLabels[s].toLowerCase() === status.toLowerCase(),
-                  ),
-                }
-              : {}),
+            ...(() => {
+              const stage = improvementStages.find(
+                (s) =>
+                  stageLabels[s].toLowerCase() === (status ?? "").toLowerCase(),
+              );
+              return stage ? stagePatch(stage) : {};
+            })(),
           },
           fiscalStartMonth,
         );
@@ -248,14 +239,9 @@ export function ImprovementsTab({
             onPick={(v) => bulk({ teamId: v })}
           />
           <BulkSelect
-            label="Priority"
-            options={priorityOptions}
-            onPick={(v) => bulk({ priority: v === "none" ? null : Number(v) })}
-          />
-          <BulkSelect
             label="Status"
             options={statusOptions}
-            onPick={(v) => bulk({ status: v })}
+            onPick={(v) => bulk(stagePatch(v))}
           />
           <BulkSelect
             label="Target"
@@ -318,10 +304,7 @@ export function ImprovementsTab({
               Hours
             </th>
             <th scope="col" className="py-1.5 pl-1.5 font-medium">
-              Priority
-            </th>
-            <th scope="col" className="py-1.5 pl-1.5 font-medium">
-              Target
+              Desired by
             </th>
             <th scope="col" className="py-1.5 pl-1.5 font-medium">
               Status
@@ -454,21 +437,6 @@ export function ImprovementsTab({
                   </td>
                   <td>
                     <CellSelect
-                      label={`Priority for ${imp.title}`}
-                      value={
-                        imp.priority === null ? "none" : String(imp.priority)
-                      }
-                      options={priorityOptions}
-                      disabled={!editable}
-                      onChange={(p) =>
-                        planning.update("initiative", row.id, {
-                          priority: p === "none" ? null : Number(p),
-                        })
-                      }
-                    />
-                  </td>
-                  <td>
-                    <CellSelect
                       label={`Target period for ${imp.title}`}
                       value={imp.targetPeriod ?? ""}
                       placeholder="—"
@@ -484,18 +452,11 @@ export function ImprovementsTab({
                   <td>
                     <CellSelect
                       label={`Status for ${imp.title}`}
-                      value={imp.status}
-                      options={
-                        imp.status === "cancelled"
-                          ? [
-                              ...statusOptions,
-                              { value: "cancelled", label: "Cancelled" },
-                            ]
-                          : statusOptions
-                      }
+                      value={improvementStage(row.values)}
+                      options={statusOptions}
                       disabled={!editable}
-                      onChange={(status) =>
-                        planning.update("initiative", row.id, { status })
+                      onChange={(stage) =>
+                        planning.update("initiative", row.id, stagePatch(stage))
                       }
                     />
                   </td>
@@ -510,7 +471,7 @@ export function ImprovementsTab({
                 </tr>
                 {isOpen && (
                   <tr className="border-b border-hairline bg-muted/40">
-                    <td colSpan={9} className="px-3 pb-4 pt-1">
+                    <td colSpan={8} className="px-3 pb-4 pt-1">
                       <ImprovementDetail
                         row={row}
                         item={item}
@@ -528,7 +489,7 @@ export function ImprovementsTab({
           {!rows.length && (
             <tr>
               <td
-                colSpan={9}
+                colSpan={8}
                 className="py-6 text-center text-muted-foreground"
               >
                 No improvements yet. Add the efforts needed to reach the target
@@ -1210,7 +1171,7 @@ function ImprovementDetail({
                 onCommit={(d) => set({ endDate: d })}
               />
             </div>
-          ) : editable ? (
+          ) : editable && committedWork(v) ? (
             <LinkButton onClick={() => setShowDates(true)}>
               Committed dates
             </LinkButton>

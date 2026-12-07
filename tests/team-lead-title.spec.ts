@@ -106,26 +106,19 @@ test("position leadership and initiative ownership persist without employee reco
         exact: true,
       })
       .click();
-    const owner = dialog.getByRole("combobox", {
-      name: "Accountable position",
-      exact: true,
-    });
+    // Accountability comes from the capability; improvements no longer ask for an
+    // owner. A previously recorded owner is preserved and still reported.
     await expect(
-      owner.locator("option").filter({ hasText: `Architect ${run}` }),
-    ).toHaveCount(2);
-    await owner.selectOption(positions[0]);
-    await expect(
-      dialog.getByRole("textbox", { name: "Accountable title", exact: true }),
+      dialog.getByRole("combobox", {
+        name: "Accountable position",
+        exact: true,
+      }),
     ).toHaveCount(0);
-    await dialog
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    await expect(dialog).not.toBeVisible();
-    await page.reload();
-    expect(
-      (await db.initiative.findUniqueOrThrow({ where: { id: initiativeId } }))
-        .ownerId,
-    ).toBe(positions[0]);
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await db.initiative.update({
+      where: { id: initiativeId },
+      data: { ownerId: positions[0] },
+    });
     await page.goto("/reports?pack=management&scenario=none");
     await expect(page.locator("#report-initiatives")).toContainText(
       `Architect ${run}`,

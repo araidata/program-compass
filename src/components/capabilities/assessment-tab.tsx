@@ -4,17 +4,7 @@ import { MaturityLegend } from "@/components/analytics/visuals";
 import { pillars } from "@/lib/pillars";
 import { useMethods } from "@/components/planning/method-provider";
 import type { CapabilityView } from "@/lib/domain/capabilities";
-import {
-  coverageOptions,
-  decisionOptions,
-  priorityOptions,
-  riskOptions,
-} from "@/lib/domain/capability-assessment";
-import {
-  parsePeriod,
-  periodOptions,
-  quarterOf,
-} from "@/lib/domain/improvements";
+import { riskOptions } from "@/lib/domain/capability-assessment";
 import { DimensionSelect } from "./assessment-fields";
 import { RatingInput } from "./rating-input";
 import { TextBlock } from "./planning-cells";
@@ -72,35 +62,23 @@ export function Disclosure({
 
 export function AssessmentTab({
   item,
-  functions,
   positions,
   disabled,
   onUpdate,
   readyForReassessment,
-  currentQ,
   secondary,
 }: {
   item: CapabilityView;
-  functions: FunctionGroup[];
+  functions?: FunctionGroup[];
   positions: { id: string; name: string }[];
   disabled: boolean;
   onUpdate: (patch: CapabilityPatch) => void;
   readyForReassessment: boolean;
-  currentQ: number | null;
+  currentQ?: number | null;
   /** Context, responsibilities and history, collapsed. */
   secondary: React.ReactNode;
 }) {
-  const { levels, values } = useMethods();
-  const fsm = values.fiscalStartMonth;
-  const periods = periodOptions(
-    currentQ ?? quarterOf(new Date().toISOString().slice(0, 10), fsm),
-    6,
-  );
-  const currentPeriod = item.targetPeriod ?? "";
-  const periodList =
-    currentPeriod && !periods.includes(currentPeriod)
-      ? [currentPeriod, ...periods]
-      : periods;
+  const { levels } = useMethods();
   return (
     <div>
       <section aria-label="Assessment" className="space-y-4 px-6 py-4">
@@ -144,55 +122,33 @@ export function AssessmentTab({
           <MaturityLegend className="col-span-2" />
         </div>
         <div className="grid grid-cols-3 gap-x-4 gap-y-3">
-          <Field label="Coverage">
-            <DimensionSelect
-              label="Coverage"
-              value={item.coverage}
-              options={coverageOptions}
-              optional
-              disabled={disabled}
-              onChange={(v) => onUpdate({ coverage: v })}
-            />
-          </Field>
-          <Field label="Current risk exposure">
-            <DimensionSelect
-              label="Current Risk Exposure"
-              value={item.riskExposure ?? "Not Assessed"}
-              options={riskOptions}
-              disabled={disabled}
-              onChange={(v) => onUpdate({ riskExposure: v! })}
-            />
-          </Field>
-          <Field label="Planning priority">
-            <DimensionSelect
-              label="Planning Priority"
-              value={item.planningPriority ?? "Not Assigned"}
-              options={priorityOptions}
-              disabled={disabled}
-              onChange={(v) => onUpdate({ planningPriority: v! })}
-            />
-          </Field>
-          <Field label="Responsible team">
-            <select
-              aria-label="Responsible team"
-              value={item.accountableFunctionId ?? ""}
-              disabled={disabled}
-              onChange={(e) =>
-                onUpdate({ accountableFunctionId: e.target.value || null })
-              }
-              className={selectClass}
-            >
-              <option value="">Unassigned</option>
-              {functions.map((pillar) => (
-                <optgroup key={pillar.key} label={pillar.name}>
-                  {pillar.functions.map((fn) => (
-                    <option key={fn.id} value={fn.id}>
-                      {fn.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+          <Field label="Risk exposure">
+            {item.exposure?.derived ? (
+              <p className="text-dense" aria-label="Risk exposure">
+                <span className="font-medium">{item.exposure.level}</span>
+                <span className="block text-meta text-muted-foreground">
+                  From {item.exposure.open} open
+                  {item.exposure.accepted
+                    ? ` and ${item.exposure.accepted} accepted`
+                    : ""}{" "}
+                  {item.exposure.open + item.exposure.accepted === 1
+                    ? "deficiency"
+                    : "deficiencies"}
+                </span>
+              </p>
+            ) : (
+              <DimensionSelect
+                label="Risk exposure"
+                value={
+                  item.assessedRiskExposure ??
+                  item.riskExposure ??
+                  "Not Assessed"
+                }
+                options={riskOptions}
+                disabled={disabled}
+                onChange={(v) => onUpdate({ riskExposure: v! })}
+              />
+            )}
           </Field>
           <Field label="Accountable position">
             <select
@@ -212,36 +168,19 @@ export function AssessmentTab({
               ))}
             </select>
           </Field>
-          <Field label="Desired target period">
-            <select
-              aria-label="Desired target period"
-              className={selectClass}
-              value={currentPeriod}
-              disabled={disabled}
-              onChange={(e) => {
-                const label = e.target.value || null;
-                const period = label ? parsePeriod(label, fsm) : null;
-                onUpdate({
-                  targetPeriod: label,
-                  targetDate: period ? period.end : null,
-                });
-              }}
-            >
-              <option value="">Not set</option>
-              {periodList.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
+          <Field label="Desired by">
+            <p className="text-dense" aria-label="Desired by">
+              {item.targetPeriod ?? "Not set"}
+              <span className="block text-meta text-muted-foreground">
+                {item.targetSource === "objective"
+                  ? "Earliest linked objective"
+                  : item.targetSource === "capability"
+                    ? "Recorded earlier on this capability"
+                    : "Link an objective to set timing (optional)"}
+              </span>
+            </p>
           </Field>
         </div>
-        <TextBlock
-          label="Business rationale"
-          value={item.businessRationale ?? ""}
-          disabled={disabled}
-          rows={2}
-          placeholder="Why this capability matters to the organization"
-          onCommit={(v) => onUpdate({ businessRationale: v || null })}
-        />
         <div className="grid grid-cols-2 gap-x-4">
           <TextBlock
             label="Current state"
@@ -328,33 +267,6 @@ function MoreDetails({
           ))}
         </select>
       </Field>
-      <Field label="Planning decision">
-        <DimensionSelect
-          label="Planning Decision"
-          value={item.planningDecision ?? "Not Determined"}
-          options={decisionOptions}
-          disabled={disabled}
-          onChange={(v) => onUpdate({ planningDecision: v! })}
-        />
-      </Field>
-      <Field label="Assessment confidence">
-        <select
-          value={item.confidence ?? ""}
-          disabled={disabled}
-          onChange={(e) =>
-            onUpdate({
-              confidence: (e.target.value ||
-                null) as CapabilityView["confidence"],
-            })
-          }
-          className={selectClass}
-        >
-          <option value="">Not stated</option>
-          <option value="low">Low</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
-        </select>
-      </Field>
       <Field label="Review state">
         <select
           value={item.reviewState}
@@ -370,16 +282,6 @@ function MoreDetails({
           <option value="submitted">Submitted</option>
           <option value="reviewed">Reviewed</option>
         </select>
-      </Field>
-      <Field label="Last reviewed">
-        <input
-          aria-label="Last reviewed"
-          className={selectClass}
-          type="date"
-          value={item.lastReviewed ?? ""}
-          disabled={disabled}
-          onChange={(e) => onUpdate({ lastReviewed: e.target.value || null })}
-        />
       </Field>
       <fieldset className="col-span-2">
         <legend className="mb-1 text-meta font-medium text-muted-foreground">

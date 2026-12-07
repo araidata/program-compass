@@ -6,6 +6,7 @@ import {
   improvementLabor,
   parsePeriod,
   priorityRank,
+  committedWork,
 } from "./improvements";
 import { schedulingAssumptions } from "./scenario-assumptions";
 import type { z } from "zod";
@@ -263,7 +264,9 @@ export function resourceSchedule(input: {
     .sort((a, b) => {
       const committed = (r: PlanningRow) =>
         r.values.status === "in-progress" ||
-        (!!r.values.startDate && !!r.values.endDate) ||
+        (committedWork(r.values) &&
+          !!r.values.startDate &&
+          !!r.values.endDate) ||
         overrides[r.id]?.fixed === true;
       return (
         Number(committed(b)) - Number(committed(a)) ||
@@ -280,7 +283,8 @@ export function resourceSchedule(input: {
       override = overrides[id];
     const member = input.members.find((m) => m.initiativeId === id);
     const fixed =
-      override?.fixed === true || (!!imp.startDate && !!imp.endDate);
+      override?.fixed === true ||
+      (committedWork(row.values) && !!imp.startDate && !!imp.endDate);
     const r: ScheduledImprovement = {
       id,
       title: imp.title,
@@ -389,7 +393,8 @@ export function resourceSchedule(input: {
           teamId: laborResourceId(e),
           positionId: e.positionId ?? null,
           hours: e.hours,
-          startDate: e.startDate,
+          // Per-line dates are a commitment; uncommitted work is placed by capacity.
+          startDate: committedWork(row.values) ? e.startDate : null,
         }))
       : labor.lines.map((e) => ({ ...e, positionId: null, startDate: null }));
     if (labor.totalHours == null) {

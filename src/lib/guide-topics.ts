@@ -223,7 +223,10 @@ export const guideTopics: GuideTopic[] = [
       {
         heading: "Where the dates come from",
         items: [
-          ["Committed", "The improvement has both a start and an end date."],
+          [
+            "Committed",
+            "The improvement has both a start and an end date. The calculated scenario schedule treats them as fixed only when the work is approved or in progress; otherwise they are desired dates.",
+          ],
           [
             "Forecast",
             "No committed dates, so the bar uses the capacity forecast in quarters.",

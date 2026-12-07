@@ -66,7 +66,6 @@ export function ContextWorkspace({
   const fields: FieldSpec[] = [
     { key: "title", label: "Objective", required: true },
     { key: "desiredOutcome", label: "Desired outcome", type: "textarea" },
-    { key: "rationale", label: "Business rationale", type: "textarea" },
     {
       key: "ownerId",
       label: "Accountable position",
@@ -77,6 +76,7 @@ export function ContextWorkspace({
       key: "targetPeriod",
       label: "Target period",
       placeholder: "Q1 2027 or FY2028",
+      help: "Linked capabilities without their own timing take the earliest target of their objectives.",
     },
     {
       key: "capabilityIds",
@@ -95,13 +95,20 @@ export function ContextWorkspace({
     },
     {
       key: "lifecycleStatus",
-      label: "Lifecycle status",
+      label: "Status",
       type: "select",
       required: true,
-      options: Object.entries(objectiveStatuses).map(([id, label]) => ({
-        id,
-        label,
-      })),
+      options: [
+        { id: "not-started", label: "Active" },
+        { id: "achieved", label: "Achieved" },
+        { id: "deferred", label: "Deferred" },
+      ],
+      read: (v) =>
+        v.lifecycleStatus === "achieved" || v.lifecycleStatus === "deferred"
+          ? v.lifecycleStatus
+          : "not-started",
+      write: (v) => ({ lifecycleStatus: v ?? "not-started" }),
+      help: "Progress is calculated from the associated improvements. Mark Achieved once the outcome is confirmed.",
     },
     {
       key: "outcomeConfirmation",
@@ -112,6 +119,7 @@ export function ContextWorkspace({
     {
       key: "priority",
       label: "Priority (optional, 5 highest)",
+      help: "Default priority for associated improvements in Planning & Funding; each scenario can reorder them.",
       type: "number",
       min: 1,
       max: 5,

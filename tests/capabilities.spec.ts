@@ -377,14 +377,9 @@ test("capability filters survive reload and exports contain independent planning
   let csv = "";
   for await (const chunk of stream!) csv += chunk.toString();
   expect(csv.split("\r\n")).toHaveLength(10);
-  for (const field of [
-    "Coverage",
-    "Risk exposure",
-    "Planning priority",
-    "Planning decision",
-    "Business rationale",
-  ])
+  for (const field of ["Risk exposure", "Accepted risks", "Last reviewed"])
     expect(csv).toContain(field);
+  expect(csv).not.toContain("Planning decision");
   expect(csv).not.toContain("KPI 1");
 });
 

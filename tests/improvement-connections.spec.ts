@@ -186,8 +186,11 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
       } else await route.continue();
     });
     await panel
-      .getByRole("combobox", { name: `Priority for ${title}`, exact: true })
-      .selectOption("4");
+      .getByRole("combobox", {
+        name: `Target period for ${title}`,
+        exact: true,
+      })
+      .selectOption({ index: 2 });
     await expect(
       panel.getByRole("button", { name: "Retry unsaved changes" }),
     ).toBeVisible();

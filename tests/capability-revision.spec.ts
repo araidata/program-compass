@@ -32,9 +32,6 @@ test("revised assessment distinguishes zero, persists independent dimensions and
       },
     });
     id = c.id;
-    const team = await client.organizationalFunction.findFirstOrThrow({
-      where: { pillarId: pillar.id },
-    });
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(`/capabilities?topic=${id}`);
     const panel = page.getByRole("dialog");
@@ -58,26 +55,20 @@ test("revised assessment distinguishes zero, persists independent dimensions and
       timeout: 30000,
     });
     await expect(panel.getByText("+3", { exact: true })).toBeVisible();
+    // Without deficiencies, exposure is entered on the capability.
     await panel
-      .getByRole("combobox", { name: "Coverage", exact: true })
-      .selectOption("Complete");
-    await panel
-      .getByRole("combobox", { name: "Current Risk Exposure", exact: true })
+      .getByRole("combobox", { name: "Risk exposure", exact: true })
       .selectOption("Moderate");
-    await panel
-      .getByRole("combobox", { name: "Planning Priority", exact: true })
-      .selectOption("High");
-    await panel
-      .getByRole("combobox", { name: "Responsible team", exact: true })
-      .selectOption(team.id);
-    await panel
-      .getByRole("combobox", { name: "Desired target period", exact: true })
-      .selectOption("FY2029");
-    // Less frequent fields stay available behind a disclosure.
-    await panel.locator("summary", { hasText: "More details" }).click();
-    await panel
-      .getByRole("combobox", { name: "Planning Decision", exact: true })
-      .selectOption("Defer");
+    // Priority, decision, confidence and timing are no longer entered here.
+    for (const removed of [
+      "Planning Priority",
+      "Planning Decision",
+      "Assessment confidence",
+      "Desired target period",
+    ])
+      await expect(
+        panel.getByRole("combobox", { name: removed, exact: true }),
+      ).toHaveCount(0);
     const currentState = panel.getByRole("textbox", {
       name: "Current state",
       exact: true,
@@ -157,19 +148,11 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     await expect(panel.getByText(/120 h/).first()).toBeVisible();
 
     await page.reload();
-    await expect(
-      panel.getByRole("combobox", { name: "Planning Priority", exact: true }),
-    ).toHaveValue("High");
-    await expect(
-      panel.getByRole("combobox", { name: "Coverage", exact: true }),
-    ).toHaveValue("Complete");
+    // A rated deficiency now sets exposure; the entered value is kept underneath.
     const saved = await client.capability.findUniqueOrThrow({ where: { id } });
     expect(saved.currentLevel).toBe(0);
     expect(saved.targetLevel).toBe(3);
     expect(saved.riskExposure).toBe("Moderate");
-    expect(saved.planningDecision).toBe("Defer");
-    expect(saved.accountableFunctionId).toBe(team.id);
-    expect(saved.targetPeriod).toBe("FY2029");
     expect(saved.rationale).toBe(
       "Protect architecture capacity before investment sequencing.",
     );
@@ -184,8 +167,7 @@ test("revised assessment distinguishes zero, persists independent dimensions and
       where: { capabilities: { some: { capabilityId: id } } },
     });
     expect(issue.initiatives.map((o) => o.id)).toEqual([improvement.id]);
-    expect(improvement.teamId).toBe(team.id);
-    expect(improvement.targetPeriod).toBe("FY2029");
+    // The team is chosen on the improvement; timing comes from objectives.
     expect(Number(improvement.effortHours)).toBe(120);
     await current
       .getByRole("radio", { name: "0 Nonexistent", exact: true })

@@ -237,7 +237,7 @@ export function ExposureWatchlist({ rows }: { rows: WatchRow[] }) {
         <tr>
           <th className={th}>Capability</th>
           <th className={th}>Exposure</th>
-          <th className={th}>Priority</th>
+          <th className={th}>Gap</th>
           <th className={cn(th, "w-48")}>Current → target</th>
           <th className={th}>Accountable</th>
           <th className={th}>Next improvement</th>
@@ -263,7 +263,9 @@ export function ExposureWatchlist({ rows }: { rows: WatchRow[] }) {
               </StatusText>
             </td>
             <td className={cn(td, "text-muted-foreground")}>
-              {item.planningPriority || "Not Assessed"}
+              {item.targetLevel != null && item.currentLevel != null
+                ? Math.max(0, item.targetLevel - item.currentLevel)
+                : "—"}
             </td>
             <td className={td}>
               <MaturityBar

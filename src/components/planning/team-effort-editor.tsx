@@ -125,8 +125,8 @@ export function TeamEffortEditor({
                   </td>
                   <td className="max-w-64 p-2 text-meta break-words">
                     {e.startDate || e.endDate
-                      ? `${e.startDate ?? "Inherited start"} → ${e.endDate ?? "Inherited finish"}`
-                      : "Improvement schedule"}
+                      ? `Committed ${e.startDate ?? "start inherited"} → ${e.endDate ?? "finish inherited"}`
+                      : "Placed by capacity"}
                     {e.notes && <span className="block">{e.notes}</span>}
                   </td>
                   <td className="p-2">
@@ -299,26 +299,6 @@ export function TeamEffortEditor({
                 className="form-input mt-1 w-full"
                 value={draft.line.hours || ""}
                 onChange={(e) => patch({ hours: Number(e.target.value) })}
-              />
-            </label>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="text-dense">
-              Start (optional)
-              <input
-                className="form-input mt-1"
-                type="date"
-                value={draft.line.startDate ?? ""}
-                onChange={(e) => patch({ startDate: e.target.value || null })}
-              />
-            </label>
-            <label className="text-dense">
-              End (optional)
-              <input
-                className="form-input mt-1"
-                type="date"
-                value={draft.line.endDate ?? ""}
-                onChange={(e) => patch({ endDate: e.target.value || null })}
               />
             </label>
           </div>

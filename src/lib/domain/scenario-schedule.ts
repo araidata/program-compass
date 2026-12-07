@@ -1,4 +1,5 @@
 import { planScheduling } from "./scenario-assumptions";
+import { withInheritedPriority } from "./planning";
 import {
   scenarioReport,
   type FinanceData,
@@ -108,7 +109,7 @@ export function scenarioSchedule(
     startYear: scenario.startYear,
     fiscalStartMonth: scenario.fiscalStartMonth,
     workforce,
-    rows: planning.rows,
+    rows: withInheritedPriority(planning),
     selectedIds,
     members,
     assumptions: planScheduling(input.assumptions.scheduling),
