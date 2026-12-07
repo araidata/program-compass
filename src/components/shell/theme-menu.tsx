@@ -38,7 +38,7 @@ export function ThemeMenu() {
   const preference = useSyncExternalStore(
     subscribe,
     read,
-    () => "light" as ThemePreference,
+    () => "system" as ThemePreference,
   );
   const Icon =
     preference === "dark" ? Moon : preference === "system" ? Monitor : Sun;

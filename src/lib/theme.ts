@@ -3,7 +3,7 @@ export const THEME_COOKIE = "pc-theme";
 export type ThemePreference = "light" | "dark" | "system";
 
 export function parseTheme(value: string | undefined | null): ThemePreference {
-  return value === "dark" || value === "system" ? value : "light";
+  return value === "dark" || value === "light" ? value : "system";
 }
 
 /**
