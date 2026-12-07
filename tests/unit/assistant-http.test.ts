@@ -5,7 +5,20 @@ import {
   clientConversation,
   knowledgeUploadLimit,
   assistantRequestOrigins,
+  gatewayAuthenticationAvailable,
 } from "../../src/lib/server/assistant-http";
+test("Gateway recognizes hosted request-context OIDC as well as local credentials", () => {
+  assert.equal(gatewayAuthenticationAvailable({ VERCEL: "1" }), true);
+  assert.equal(
+    gatewayAuthenticationAvailable({ VERCEL_OIDC_TOKEN: "local-test" }),
+    true,
+  );
+  assert.equal(
+    gatewayAuthenticationAvailable({ AI_GATEWAY_API_KEY: "local-test" }),
+    true,
+  );
+  assert.equal(gatewayAuthenticationAvailable({}), false);
+});
 test("assistant origins include only configured and platform-owned deployment origins", () => {
   const origins = assistantRequestOrigins(
     "https://preview.example/api/assistant",

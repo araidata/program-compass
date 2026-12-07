@@ -1,13 +1,14 @@
 import "server-only";
 import { HttpError } from "./errors";
-import { assistantRequestOrigins } from "./assistant-http";
+import {
+  assistantRequestOrigins,
+  gatewayAuthenticationAvailable,
+} from "./assistant-http";
 
 export const assistantModel = () =>
   process.env.AI_GATEWAY_MODEL || "openai/gpt-6.2-astra";
 export function assistantConfiguration() {
-  const configured = Boolean(
-    process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,
-  );
+  const configured = gatewayAuthenticationAvailable();
   return {
     configured,
     model: assistantModel(),

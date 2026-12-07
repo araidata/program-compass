@@ -1,3 +1,13 @@
+/** On Vercel, the Gateway SDK reads fresh OIDC from request context rather than process.env. */
+export function gatewayAuthenticationAvailable(
+  environment: Record<string, string | undefined> = process.env,
+) {
+  return Boolean(
+    environment.AI_GATEWAY_API_KEY ||
+    environment.VERCEL_OIDC_TOKEN ||
+    environment.VERCEL === "1",
+  );
+}
 /** Platform-generated origins allow preview/staged validation without changing login configuration. */
 export function assistantRequestOrigins(
   requestUrl: string,
