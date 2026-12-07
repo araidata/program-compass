@@ -228,7 +228,7 @@ export function AppShell({
               </Suspense>
             </aside>
             <div className="app-content pl-[72px]">
-              <header className="app-topbar sticky top-0 z-20 flex h-[52px] items-center gap-4 border-b bg-card px-5">
+              <header className="app-topbar sticky top-0 z-20 flex h-[52px] items-center gap-4 border-b bg-card px-8">
                 <p className="flex min-w-0 shrink-0 items-baseline gap-1.5 text-[15px] font-semibold tracking-[-0.01em] text-foreground">
                   {workspace?.title ?? item?.title ?? "Not found"}
                 </p>
@@ -257,7 +257,7 @@ export function AppShell({
               <main
                 id="main-content"
                 tabIndex={-1}
-                className="px-6 pt-5 pb-12 outline-none"
+                className="px-8 pt-5 pb-12 outline-none"
               >
                 {children}
               </main>
