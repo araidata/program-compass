@@ -16,6 +16,15 @@ import {
   scheduleCapacity,
 } from "@/lib/domain/capacity-strip";
 import { RoadmapSummary } from "./roadmap-summary";
+import { HeadcountPlanner } from "./headcount-planner";
+import {
+  formatHeadcount,
+  headcountTemplates,
+  parseHeadcount,
+  priorityCapacitySchedule,
+  scheduleImpact,
+  teamPressure,
+} from "@/lib/domain/priority-schedule";
 import {
   RoadmapList,
   type RoadmapGroup,
@@ -43,7 +52,7 @@ import {
   TechnologyPortfolio,
   technologyCoverage,
 } from "./technology-portfolio";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, FileSpreadsheet, Plus, Printer } from "lucide-react";
@@ -106,6 +115,7 @@ export function PlanningWorkspace({
   kinds,
   canEdit,
   now,
+  schedulingMode,
 }: {
   initial: PlanningData;
   finance?: FinanceData | null;
@@ -114,6 +124,9 @@ export function PlanningWorkspace({
   kinds: PlanningKind[];
   canEdit: boolean;
   now: string;
+  /** Capacity plan page: places improvements by priority and team capacity,
+   * ignoring entered dates, with what-if headcount. */
+  schedulingMode?: "capacity";
 }) {
   const [data, setData] = useState(initial);
   const [previousInitial, setPreviousInitial] = useState(initial);
@@ -284,7 +297,9 @@ export function PlanningWorkspace({
   const selectedScenario = finance?.rows.find(
     (r) => r.kind === "scenario" && r.id === params.get("scenario"),
   );
-  const scenarioView = kind === "initiative" && !!selectedScenario;
+  const capacityPage = schedulingMode === "capacity";
+  const scenarioView =
+    kind === "initiative" && !!selectedScenario && !capacityPage;
   // A selected scenario shows its calculated dates through the same Roadmap views.
   const selectedSchedule =
     scenarioView && finance && workforce
@@ -297,6 +312,73 @@ export function PlanningWorkspace({
             capabilities,
             selectedScenario!,
           )
+      : undefined;
+  // The Capacity plan page re-plans unstarted work by priority and team
+  // capacity, optionally with what-if headcount from the URL.
+  const liveMode =
+    capacityPage && kind === "initiative" && !historical && !!workforce;
+  const added = parseHeadcount(params.get("add"));
+  const addedKey = formatHeadcount(added);
+  const hireOptions = (() => {
+    const [y, m] = today.split("-").map(Number);
+    return Array.from({ length: 24 }, (_, n) =>
+      new Date(Date.UTC(y, m + n, 1)).toISOString().slice(0, 10),
+    );
+  })();
+  const hireFrom = hireOptions.includes(params.get("hire") ?? "")
+    ? params.get("hire")!
+    : hireOptions[0];
+  const planStartYear = methods.values.planStartYear;
+  const planFiscalStart = methods.values.fiscalStartMonth;
+  const baseLive = useMemo(
+    () =>
+      liveMode && workforce
+        ? priorityCapacitySchedule({
+            planning: data,
+            workforce,
+            startYear: planStartYear,
+            fiscalStartMonth: planFiscalStart,
+            hireFrom,
+          })
+        : undefined,
+    // hireFrom only matters once headcount is added.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [liveMode, data, workforce, planStartYear, planFiscalStart],
+  );
+  const liveSchedule = useMemo(
+    () =>
+      baseLive && workforce && addedKey
+        ? priorityCapacitySchedule({
+            planning: data,
+            workforce,
+            startYear: planStartYear,
+            fiscalStartMonth: planFiscalStart,
+            hireFrom,
+            added: parseHeadcount(addedKey),
+          })
+        : baseLive,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [baseLive, addedKey, hireFrom],
+  );
+  const teamName = (teamId: string | null) =>
+    workforce?.teams?.find((t) => t.id === teamId)?.name ??
+    workforce?.pillars.find((x) => `pillar:${x.id}` === teamId)?.name ??
+    "Positions without a team";
+  const pressure = useMemo(
+    () =>
+      baseLive && workforce
+        ? teamPressure(baseLive, teamName, headcountTemplates(workforce))
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [baseLive, workforce],
+  );
+  const impact =
+    baseLive && liveSchedule && addedKey
+      ? scheduleImpact(baseLive, liveSchedule)
+      : null;
+  const baselineEnds =
+    baseLive && addedKey
+      ? new Map(baseLive.improvements.map((i) => [i.id, i.end]))
       : undefined;
   const enterpriseItems =
     kind === "initiative" && improvementPlan
@@ -315,39 +397,50 @@ export function PlanningWorkspace({
             ? { ...i, priority: Number(scenarioPriority[i.row.id]!.priority) }
             : i,
         )
-    : enterpriseItems;
+    : liveSchedule
+      ? scenarioRoadmapItems(enterpriseItems, liveSchedule.improvements)
+          .filter((i) => i.basis !== "Not in this scenario")
+          .map((i) =>
+            i.basis === "Scenario schedule"
+              ? { ...i, basis: "Priority & capacity" }
+              : // Internal work is placed; collaborators still need coordination.
+                i.basis === "Internal work schedule" && i.start && i.end
+                ? { ...i, basis: "Priority & capacity", unscheduled: false }
+                : i,
+          )
+      : enterpriseItems;
   const roadmapCapacity =
     selectedSchedule && workforce
-      ? scheduleCapacity(
-          selectedSchedule,
-          (teamId) =>
-            workforce.teams?.find((t) => t.id === teamId)?.name ??
-            workforce.pillars.find((x) => `pillar:${x.id}` === teamId)?.name ??
-            "Positions without a team",
-        )
-      : kind === "initiative" && improvementPlan
-        ? enterpriseCapacity({
-            items: buildRoadmapItems(
-              data.rows.filter((r) => r.kind === "initiative"),
-              improvementPlan,
-              data,
-              flagList,
-            ).map((i) => ({
-              id: i.row.id,
-              title: i.short,
-              start: i.start,
-              end: i.end,
-              improvement: improvementFromRow(i.row),
-            })),
-            improvements: data.rows
-              .filter((r) => r.kind === "initiative")
-              .map(improvementFromRow),
-            plan: improvementPlan,
-            workforce,
-            startYear: methods.values.planStartYear,
-            timelineStartMonth: 1,
-          })
-        : undefined;
+      ? scheduleCapacity(selectedSchedule, teamName)
+      : liveSchedule
+        ? {
+            ...scheduleCapacity(liveSchedule, teamName),
+            basis:
+              "Planned hours are placed by priority and free team time; entered dates for unstarted work are ignored.",
+          }
+        : kind === "initiative" && improvementPlan
+          ? enterpriseCapacity({
+              items: buildRoadmapItems(
+                data.rows.filter((r) => r.kind === "initiative"),
+                improvementPlan,
+                data,
+                flagList,
+              ).map((i) => ({
+                id: i.row.id,
+                title: i.short,
+                start: i.start,
+                end: i.end,
+                improvement: improvementFromRow(i.row),
+              })),
+              improvements: data.rows
+                .filter((r) => r.kind === "initiative")
+                .map(improvementFromRow),
+              plan: improvementPlan,
+              workforce,
+              startYear: methods.values.planStartYear,
+              timelineStartMonth: 1,
+            })
+          : undefined;
   const roadmapLanes =
     kind === "initiative"
       ? objectiveLanes(
@@ -427,53 +520,70 @@ export function PlanningWorkspace({
       .filter((p) => p.key)
       .map((p) => [p.key!, p.label]),
   );
-  const scenarioSelector =
-    kind === "initiative" && finance ? (
-      <Toolbar>
-        <FilterSelect
-          label="Roadmap planning scenario"
-          selectClassName="w-[360px] max-w-none"
-          value={params.get("scenario") ?? ""}
-          onChange={(id) => setFilters({ scenario: id })}
+  const scenarioSelector = liveMode ? (
+    <Toolbar>
+      <Tooltip
+        content="Unstarted improvements are placed by priority, dependencies and each team's free hours. Entered start and completion dates are ignored; work in progress or completed keeps its dates. Objective targets still mark lateness. The Roadmap keeps the planned dates."
+        className="max-w-80"
+      >
+        <span
+          tabIndex={0}
+          className="inline-flex h-6 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 text-meta font-medium text-primary"
         >
-          <option value="">Enterprise planned dates</option>
-          {finance.rows
-            .filter((r) => r.kind === "scenario")
-            .map((r) => (
-              <option key={r.id} value={r.id}>
-                {String(r.values.title)}
-              </option>
-            ))}
-        </FilterSelect>
-        {scenarioView && selectedSchedule && (
-          <>
-            <Tooltip
-              content={`Dates for ${String(selectedScenario!.values.title)} are calculated from available team capacity. External participation remains subject to coordination.`}
-              className="max-w-80"
+          <span
+            aria-hidden="true"
+            className="size-1.5 rounded-full bg-current"
+          />
+          Scheduled by priority and capacity
+        </span>
+      </Tooltip>
+    </Toolbar>
+  ) : kind === "initiative" && finance ? (
+    <Toolbar>
+      <FilterSelect
+        label="Roadmap planning scenario"
+        selectClassName="w-[360px] max-w-none"
+        value={params.get("scenario") ?? ""}
+        onChange={(id) => setFilters({ scenario: id })}
+      >
+        <option value="">Enterprise planned dates</option>
+        {finance.rows
+          .filter((r) => r.kind === "scenario")
+          .map((r) => (
+            <option key={r.id} value={r.id}>
+              {String(r.values.title)}
+            </option>
+          ))}
+      </FilterSelect>
+      {scenarioView && selectedSchedule && (
+        <>
+          <Tooltip
+            content={`Dates for ${String(selectedScenario!.values.title)} are calculated from available team capacity. External participation remains subject to coordination.`}
+            className="max-w-80"
+          >
+            <span
+              tabIndex={0}
+              className="inline-flex h-6 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 text-meta font-medium text-primary"
             >
               <span
-                tabIndex={0}
-                className="inline-flex h-6 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 text-meta font-medium text-primary"
-              >
-                <span
-                  aria-hidden="true"
-                  className="size-1.5 rounded-full bg-current"
-                />
-                Capacity-based schedule
-              </span>
-            </Tooltip>
-            <Link
-              className="text-meta text-link hover:underline"
-              href={link(
-                `/roadmap/plan?scenario=${selectedScenario!.id}&view=plan`,
-              )}
-            >
-              Capacity details
-            </Link>
-          </>
-        )}
-      </Toolbar>
-    ) : null;
+                aria-hidden="true"
+                className="size-1.5 rounded-full bg-current"
+              />
+              Capacity-based schedule
+            </span>
+          </Tooltip>
+          <Link
+            className="text-meta text-link hover:underline"
+            href={link(
+              `/roadmap/plan?scenario=${selectedScenario!.id}&view=plan`,
+            )}
+          >
+            Capacity details
+          </Link>
+        </>
+      )}
+    </Toolbar>
+  ) : null;
   return (
     <fieldset
       disabled={!hydrated}
@@ -484,6 +594,19 @@ export function PlanningWorkspace({
       aria-label="Planning workspace"
     >
       {scenarioSelector}
+      {liveMode && pressure.length > 0 && (
+        <HeadcountPlanner
+          teams={pressure}
+          added={added}
+          onChange={(next) => setFilters({ add: formatHeadcount(next) })}
+          hireFrom={hireFrom}
+          hireOptions={hireOptions}
+          onHireFrom={(iso) =>
+            setFilters({ hire: iso === hireOptions[0] ? "" : iso })
+          }
+          impact={impact}
+        />
+      )}
       {scenarioView && !selectedSchedule && (
         <InlineNotice>
           This historical capture predates frozen resource schedules. Select
@@ -499,6 +622,7 @@ export function PlanningWorkspace({
           }
           lanes={roadmapLanes}
           capacity={roadmapCapacity}
+          pressure={liveMode ? pressure : undefined}
           today={today}
           fiscalStartMonth={
             selectedSchedule
@@ -699,7 +823,10 @@ export function PlanningWorkspace({
             scope={scope}
             scopedCapIds={scopedCapIds}
             onOpen={setOverview}
-            onShift={canEdit && !scenarioView ? shiftDates : undefined}
+            onShift={
+              canEdit && !scenarioView && !liveMode ? shiftDates : undefined
+            }
+            baselineEnds={baselineEnds}
             capacity={roadmapCapacity}
             capacityStorageId={
               scenarioView ? "scenario-schedule" : "roadmap-enterprise"
@@ -777,6 +904,7 @@ export function PlanningWorkspace({
           }
           objectiveLanes={roadmapLanes}
           today={today}
+          baselineEnds={baselineEnds}
           sort={
             (["start", "priority", "title"].includes(params.get("sort") ?? "")
               ? params.get("sort")

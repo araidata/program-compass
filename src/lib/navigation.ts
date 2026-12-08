@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Calculator,
   CalendarRange,
+  UserPlus,
   DatabaseBackup,
   Compass,
   Wallet,
@@ -92,6 +93,15 @@ export const navigationGroups: readonly NavGroup[] = [
         icon: GanttChart,
         description:
           "Strategic improvements, implementation timing, ownership and resource dependencies.",
+        phase: 4,
+        views: ["Timeline", "List"],
+      },
+      {
+        title: "Capacity plan",
+        href: "/roadmap/capacity",
+        icon: UserPlus,
+        description:
+          "Improvements scheduled by priority and team capacity, with what-if headcount.",
         phase: 4,
         views: ["Timeline", "List"],
       },
@@ -293,7 +303,11 @@ export const workspaces: readonly Workspace[] = [
     id: "plan",
     title: "Plan",
     icon: GanttChart,
-    items: [byHref("/roadmap"), byHref("/roadmap/plan")],
+    items: [
+      byHref("/roadmap"),
+      byHref("/roadmap/capacity"),
+      byHref("/roadmap/plan"),
+    ],
   },
   {
     id: "resources",

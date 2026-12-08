@@ -20,12 +20,15 @@ export async function PlanningModule({
   kinds,
   actions,
   footer,
+  schedulingMode,
 }: {
   searchParams: Promise<{ cycle?: string }>;
   title: string;
   description: string;
   kinds: PlanningKind[];
   actions?: React.ReactNode;
+  /** "capacity" re-plans improvements by priority and team capacity. */
+  schedulingMode?: "capacity";
   /** Live-only derived content shown below the workspace. */
   footer?: React.ReactNode;
 }) {
@@ -56,6 +59,7 @@ export async function PlanningModule({
             capabilities={capabilities ?? []}
             workforce={workforce}
             kinds={kinds}
+            schedulingMode={schedulingMode}
             canEdit={!cycle && permits(user.role, "write")}
             now={cycle?.createdAt.toISOString() ?? new Date().toISOString()}
           />

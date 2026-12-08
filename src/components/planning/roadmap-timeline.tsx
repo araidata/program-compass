@@ -239,6 +239,7 @@ export function RoadmapTimeline({
   groupBy = "objective",
   onGroupBy,
   pillarLabels = {},
+  baselineEnds,
 }: {
   items: RoadmapItem[];
   startYear: number;
@@ -258,6 +259,8 @@ export function RoadmapTimeline({
   groupBy?: "pillar" | "objective";
   onGroupBy?: (value: "pillar" | "objective") => void;
   pillarLabels?: Record<string, string>;
+  /** Finish dates before what-if headcount, to show what moved. */
+  baselineEnds?: Map<string, string | null>;
 }) {
   const [span, setSpan] = useState<"5" | "3" | "1">("3");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -905,6 +908,16 @@ export function RoadmapTimeline({
                     const labelBefore = !labelAfter && left >= 22;
                     const endText =
                       item.fill === "complete" ? `Completed ${end}` : end;
+                    const was = baselineEnds?.get(item.row.id) ?? null;
+                    const moved =
+                      was && item.end && was !== item.end.slice(0, 10)
+                        ? item.end < was
+                          ? -monthsLate(was, item.end)
+                          : monthsLate(item.end, was)
+                        : 0;
+                    const movedText = moved
+                      ? `${Math.abs(moved)} mo ${moved < 0 ? "sooner" : "later"}`
+                      : "";
                     const last = index === lane.items.length - 1;
                     return (
                       <div
@@ -950,10 +963,20 @@ export function RoadmapTimeline({
                             {item.hours
                               ? ` · ${compactNumber(item.hours)} h`
                               : ""}
-                            {!labelAfter && !labelBefore ? ` · ${endText}` : ""}
+                            {!labelAfter && !labelBefore
+                              ? ` · ${endText}${movedText ? ` · ${movedText}` : ""}`
+                              : ""}
                           </span>
                         </div>
                         <div className="relative">
+                          {moved !== 0 && was && visible(was) && (
+                            <span
+                              aria-hidden="true"
+                              title={`Before added headcount: ${monthYear(was)}`}
+                              className="absolute top-1/2 z-[4] h-3.5 w-[2px] -translate-y-1/2 rounded-full bg-muted-foreground/50"
+                              style={{ left: `${pct(was)}%` }}
+                            />
+                          )}
                           <Tooltip
                             content={
                               <RoadmapHoverCard
@@ -1012,6 +1035,16 @@ export function RoadmapTimeline({
                               }
                             >
                               <span>{endText}</span>
+                              {movedText && (
+                                <span
+                                  className={cn(
+                                    "font-medium",
+                                    moved < 0 ? "text-primary" : "text-caution",
+                                  )}
+                                >
+                                  {moved < 0 ? "◂" : "▸"} {movedText}
+                                </span>
+                              )}
                               {caution && (
                                 <span
                                   className="truncate font-medium text-caution"

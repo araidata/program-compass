@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-08 — Capacity plan beside the Roadmap
+
+The owner wants to see when work can finish by priority and team time, ignoring entered dates, and to test added headcount live, but the Roadmap must keep its planned dates. A separate Capacity plan page reuses the Roadmap views. In-progress and completed work keep recorded dates; technology funding gates are not applied; added people copy the team's most common role from a chosen month. What-if headcount is URL state only and is never saved or treated as approved hiring.
+
 ## 2026-12-08 — Roadmap as the leadership presentation view
 
 Aaron chose the dark palette direction and objective-based schedule lines after reviewing mockups. Maturity is removed from Roadmap entirely; the summary shows only figures calculated from the plan (counts, objectives on target, this fiscal year's deliveries, effort/FTE, entered costs, capacity shortfalls). A staff-addition what-if was prototyped and then dropped at the owner's request. Light-mode maroon and green-teal pillars were replaced app-wide with violet, cyan-blue and pink; pink is limited to objective progress and GRC. Faded fills were rejected, so tracks are solid. The schedule explanation moved into a tooltip on a short chip.

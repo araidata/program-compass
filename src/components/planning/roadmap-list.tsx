@@ -87,6 +87,7 @@ export function RoadmapList({
   objectiveLanes,
   today,
   pillarLabels = {},
+  baselineEnds,
 }: {
   items: RoadmapItem[];
   startYear: number;
@@ -104,6 +105,8 @@ export function RoadmapList({
   objectiveLanes?: ObjectiveLane[];
   today: string;
   pillarLabels?: Record<string, string>;
+  /** Finish dates before what-if headcount, to show what moved. */
+  baselineEnds?: Map<string, string | null>;
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -497,6 +500,29 @@ export function RoadmapList({
                             <span />
                             <span className="text-meta text-foreground tabular">
                               {item.end ? monthYear(item.end) : "—"}
+                              {(() => {
+                                const was = baselineEnds?.get(item.row.id);
+                                if (
+                                  !was ||
+                                  !item.end ||
+                                  was === item.end.slice(0, 10)
+                                )
+                                  return null;
+                                const sooner = item.end < was;
+                                const n = sooner
+                                  ? monthsLate(was, item.end)
+                                  : monthsLate(item.end, was);
+                                return (
+                                  <span
+                                    className={cn(
+                                      "block text-[11px] font-medium",
+                                      sooner ? "text-primary" : "text-caution",
+                                    )}
+                                  >
+                                    {n} mo {sooner ? "sooner" : "later"}
+                                  </span>
+                                );
+                              })()}
                             </span>
                             <span className="text-right text-meta text-muted-foreground tabular">
                               {item.hours

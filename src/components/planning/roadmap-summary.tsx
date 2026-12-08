@@ -5,6 +5,7 @@ import {
   type CapacityView,
 } from "@/lib/domain/capacity-strip";
 import { Metric, MetricStrip } from "@/components/ui/metric";
+import type { TeamPressure } from "@/lib/domain/priority-schedule";
 import {
   currencyFormat,
   fiscalYearOf,
@@ -38,12 +39,16 @@ export function RoadmapSummary({
   capacity,
   today,
   fiscalStartMonth = 1,
+  pressure,
 }: {
   items: RoadmapItem[];
   lanes?: ObjectiveLane[];
   capacity?: CapacityView;
   today: string;
   fiscalStartMonth?: number;
+  /** Capacity-placed schedules never over-allocate: show where teams are
+   * fully used instead of shortfalls. */
+  pressure?: TeamPressure[];
 }) {
   const active = items.filter((i) => !INACTIVE.includes(i.status));
   const inProgress = active.filter((i) => i.status === "in-progress").length;
@@ -94,6 +99,10 @@ export function RoadmapSummary({
   const shortfalls = capacity ? capacityShortfalls(capacity) : [];
   const lateItems = active.filter((i) => i.late).length;
   const worst = shortfalls[0];
+  const saturated = (pressure ?? []).filter(
+    (t) => t.unmetHours > 0 || (t.utilization ?? 0) >= 0.9,
+  );
+  const bottleneck = saturated[0];
 
   return (
     <MetricStrip columns={6} className="print-hidden">
@@ -206,37 +215,62 @@ export function RoadmapSummary({
               : "No cost estimates entered"
         }
       />
-      <Metric
-        label="Capacity"
-        value={capacity ? shortfalls.length : "—"}
-        unit={
-          capacity
-            ? shortfalls.length === 1
-              ? "team short"
-              : "teams short"
-            : undefined
-        }
-        detail={
-          !capacity ? (
-            "Capacity not available"
-          ) : worst ? (
-            <span className="block truncate" title={worst.name}>
-              <span className="font-medium text-caution">
-                {worst.name}{" "}
-                {worst.fte != null
-                  ? `${worst.fte.toFixed(1)} FTE`
-                  : `${compactNumber(worst.hours)} h`}{" "}
-                short
-              </span>{" "}
-              in {worst.year}
-            </span>
-          ) : lateItems ? (
-            `${plural(lateItems, "improvement")} late`
-          ) : (
-            "Planned work fits known capacity"
-          )
-        }
-      />
+      {pressure ? (
+        <Metric
+          label="Capacity"
+          value={saturated.length}
+          unit={
+            saturated.length === 1 ? "team at capacity" : "teams at capacity"
+          }
+          detail={
+            bottleneck ? (
+              <span className="block truncate" title={bottleneck.name}>
+                <span className="font-medium text-caution">
+                  {bottleneck.name}
+                </span>{" "}
+                ·{" "}
+                {bottleneck.unmetHours
+                  ? `${compactNumber(bottleneck.unmetHours)} h unplaced`
+                  : `${Math.round(Math.min(bottleneck.utilization ?? 0, 1) * 100)}% used`}
+              </span>
+            ) : (
+              "Teams have spare time for this plan"
+            )
+          }
+        />
+      ) : (
+        <Metric
+          label="Capacity"
+          value={capacity ? shortfalls.length : "—"}
+          unit={
+            capacity
+              ? shortfalls.length === 1
+                ? "team short"
+                : "teams short"
+              : undefined
+          }
+          detail={
+            !capacity ? (
+              "Capacity not available"
+            ) : worst ? (
+              <span className="block truncate" title={worst.name}>
+                <span className="font-medium text-caution">
+                  {worst.name}{" "}
+                  {worst.fte != null
+                    ? `${worst.fte.toFixed(1)} FTE`
+                    : `${compactNumber(worst.hours)} h`}{" "}
+                  short
+                </span>{" "}
+                in {worst.year}
+              </span>
+            ) : lateItems ? (
+              `${plural(lateItems, "improvement")} late`
+            ) : (
+              "Planned work fits known capacity"
+            )
+          }
+        />
+      )}
     </MetricStrip>
   );
 }

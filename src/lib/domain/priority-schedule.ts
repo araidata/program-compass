@@ -1,0 +1,237 @@
+import { laborResourceId } from "./labor";
+import { planningWorkforce } from "./planning-boundary";
+import { withInheritedPriority, type PlanningData } from "./planning";
+import {
+  resourceSchedule,
+  type ResourceSchedule,
+  type ScheduledImprovement,
+} from "./resource-schedule";
+import { schedulingAssumptions } from "./scenario-assumptions";
+import type { PositionView, WorkforceData } from "./workforce";
+
+/** Additional people per delivery team for a what-if schedule. */
+export type AddedHeadcount = Record<string, number>;
+
+/** Work that keeps its recorded dates: it has started or finished. */
+const KEEP_DATES = new Set(["in-progress", "completed"]);
+const INACTIVE = new Set(["cancelled", "deferred"]);
+const ADDED_PREFIX = "added-headcount:";
+
+export const isAddedPosition = (id: string) => id.startsWith(ADDED_PREFIX);
+
+/** Reads `team:2,team-b:1` from the URL; ignores malformed or zero entries. */
+export function parseHeadcount(value: string | null | undefined) {
+  const out: AddedHeadcount = {};
+  for (const part of (value ?? "").split(",")) {
+    const at = part.lastIndexOf(":");
+    if (at <= 0) continue;
+    const n = Math.round(Number(part.slice(at + 1)));
+    if (Number.isFinite(n) && n > 0) out[part.slice(0, at)] = Math.min(n, 20);
+  }
+  return out;
+}
+
+export function formatHeadcount(added: AddedHeadcount) {
+  return Object.entries(added)
+    .filter(([, n]) => n > 0)
+    .map(([id, n]) => `${id}:${n}`)
+    .join(",");
+}
+
+/** A typical role for each delivery team: its most common position title,
+ * whose hours, grade and cost a what-if addition copies. */
+export function headcountTemplates(workforce: WorkforceData) {
+  const byTeam = new Map<string, PositionView[]>();
+  for (const p of workforce.positions) {
+    if (p.status === "eliminated") continue;
+    const team = laborResourceId(p);
+    if (!team) continue;
+    byTeam.set(team, [...(byTeam.get(team) ?? []), p]);
+  }
+  return new Map(
+    [...byTeam].map(([team, list]) => {
+      const counts = new Map<string, number>();
+      for (const p of list) counts.set(p.title, (counts.get(p.title) ?? 0) + 1);
+      const title = [...counts]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .at(0)![0];
+      const template =
+        list.find((p) => p.title === title && p.status === "filled") ??
+        list.find((p) => p.title === title)!;
+      return [team, template];
+    }),
+  );
+}
+
+/** Calculated schedule that ignores entered start and completion dates for
+ * work that has not started: improvements are placed by priority (then the
+ * earlier target), dependencies and each team's free hours. Work already in
+ * progress or completed keeps its recorded dates. Added headcount supplies
+ * hours from the hire date and copies the team's typical role. */
+export function priorityCapacitySchedule(input: {
+  planning: PlanningData;
+  workforce: WorkforceData;
+  startYear: number;
+  fiscalStartMonth: number;
+  horizonYears?: number;
+  added?: AddedHeadcount;
+  /** First day added people supply hours, ISO yyyy-mm-dd. */
+  hireFrom: string;
+}): ResourceSchedule {
+  const base = planningWorkforce(input.workforce);
+  const templates = headcountTemplates(base);
+  const extra: PositionView[] = Object.entries(input.added ?? {}).flatMap(
+    ([team, count]) => {
+      const template = templates.get(team);
+      if (!template) return [];
+      return Array.from({ length: count }, (_, n) => ({
+        ...template,
+        id: `${ADDED_PREFIX}${team}:${n + 1}`,
+        title: `Added ${template.title}`,
+        status: "approved_future" as PositionView["status"],
+        effectiveDate: input.hireFrom,
+        anticipatedFillDate: input.hireFrom,
+        managerPositionId: null,
+        fte: 1,
+      }));
+    },
+  );
+  const workforce: WorkforceData = {
+    ...base,
+    positions: [...base.positions, ...extra],
+  };
+  const rows = withInheritedPriority(input.planning)
+    .filter((r) => r.kind === "initiative")
+    .map((r) =>
+      KEEP_DATES.has(String(r.values.status))
+        ? r
+        : {
+            ...r,
+            values: { ...r.values, startDate: null, endDate: null },
+            teamEfforts: r.teamEfforts?.map((e) => ({
+              ...e,
+              startDate: null,
+              endDate: null,
+            })),
+          },
+    );
+  return resourceSchedule({
+    startYear: input.startYear,
+    horizonYears: input.horizonYears ?? 5,
+    fiscalStartMonth: input.fiscalStartMonth,
+    workforce,
+    rows,
+    selectedIds: rows
+      .filter((r) => !INACTIVE.has(String(r.values.status)))
+      .map((r) => r.id),
+    members: [],
+    assumptions: schedulingAssumptions.parse({}),
+    funding: {},
+  });
+}
+
+export type TeamPressure = {
+  id: string;
+  name: string;
+  role: string;
+  /** Share of free hours used by planned improvement work, first three years. */
+  utilization: number | null;
+  /** Improvement hours that could not be placed for lack of this team's time. */
+  unmetHours: number;
+  /** Improvements whose completion waits on this team. */
+  waiting: number;
+};
+
+/** Delivery teams ordered by how much they hold back the schedule. */
+export function teamPressure(
+  schedule: ResourceSchedule,
+  teamName: (id: string) => string,
+  templates: Map<string, PositionView>,
+): TeamPressure[] {
+  const window = Math.min(36, schedule.months.length);
+  const teams = new Map<string, { free: number; used: number }>();
+  for (const r of schedule.resources) {
+    if (!r.teamId || isAddedPosition(r.id)) continue;
+    const t = teams.get(r.teamId) ?? { free: 0, used: 0 };
+    for (const m of r.months.slice(0, window)) {
+      t.free += Math.max(0, m.productive - m.operational);
+      t.used += m.allocated;
+    }
+    teams.set(r.teamId, t);
+  }
+  const unmet = new Map<string, number>();
+  const waiting = new Map<string, Set<string>>();
+  const late = (i: ScheduledImprovement) => i.state === "unscheduled" || i.late;
+  for (const i of schedule.improvements) {
+    for (const u of i.unallocated ?? [])
+      if (u.teamId && u.reason === "capacity")
+        unmet.set(u.teamId, (unmet.get(u.teamId) ?? 0) + u.hours);
+    if (!late(i)) continue;
+    const owner = schedule.resources.find((r) =>
+      i.allocations.some((a) => a.positionId === r.id),
+    )?.teamId;
+    for (const team of new Set(
+      [...(i.unallocated ?? []).map((u) => u.teamId), owner].filter(
+        (t): t is string => !!t,
+      ),
+    ))
+      waiting.set(team, (waiting.get(team) ?? new Set()).add(i.id));
+  }
+  return [...teams]
+    .filter(([id]) => templates.has(id))
+    .map(([id, t]) => ({
+      id,
+      name: teamName(id),
+      role: templates.get(id)!.title,
+      utilization: t.free > 0 ? t.used / t.free : null,
+      unmetHours: Math.round(unmet.get(id) ?? 0),
+      waiting: waiting.get(id)?.size ?? 0,
+    }))
+    .sort(
+      (a, b) =>
+        b.unmetHours - a.unmetHours ||
+        b.waiting - a.waiting ||
+        (b.utilization ?? 0) - (a.utilization ?? 0) ||
+        a.name.localeCompare(b.name),
+    );
+}
+
+/** Headline differences between a baseline and a what-if schedule. */
+export function scheduleImpact(
+  baseline: ResourceSchedule,
+  scenario: ResourceSchedule,
+) {
+  const active = (s: ResourceSchedule) =>
+    s.improvements.filter(
+      (i) => i.state === "scheduled" || i.state === "unscheduled",
+    );
+  const lastEnd = (s: ResourceSchedule) =>
+    active(s)
+      .map((i) => i.end)
+      .filter((e): e is string => !!e)
+      .sort()
+      .at(-1) ?? null;
+  const before = new Map(baseline.improvements.map((i) => [i.id, i.end]));
+  let sooner = 0;
+  let later = 0;
+  for (const i of active(scenario)) {
+    const was = before.get(i.id);
+    if (!i.end || !was) continue;
+    if (i.end < was) sooner++;
+    else if (i.end > was) later++;
+  }
+  const unscheduled = (s: ResourceSchedule) =>
+    active(s).filter((i) => !i.end).length;
+  const lateCount = (s: ResourceSchedule) =>
+    active(s).filter((i) => i.late).length;
+  return {
+    lastEnd: { before: lastEnd(baseline), after: lastEnd(scenario) },
+    unscheduled: {
+      before: unscheduled(baseline),
+      after: unscheduled(scenario),
+    },
+    late: { before: lateCount(baseline), after: lateCount(scenario) },
+    sooner,
+    later,
+  };
+}

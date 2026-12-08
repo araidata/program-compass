@@ -13,12 +13,20 @@ export default async function Page({
       description="Planned capability improvements across the five-year horizon."
       kinds={["initiative"]}
       actions={
-        <ScopedLink
-          href="/roadmap/plan"
-          className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
-        >
-          Planning & Funding
-        </ScopedLink>
+        <div className="flex items-center gap-2">
+          <ScopedLink
+            href="/roadmap/capacity"
+            className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
+          >
+            Capacity plan
+          </ScopedLink>
+          <ScopedLink
+            href="/roadmap/plan"
+            className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
+          >
+            Planning & Funding
+          </ScopedLink>
+        </div>
       }
     />
   );
