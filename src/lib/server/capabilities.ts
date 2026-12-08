@@ -218,6 +218,24 @@ export async function updateCapability(
     const { revision, pillarKeys, targetDate, lastReviewed, ...fields } = input;
     if (revision !== undefined && revision !== before.updatedAt.toISOString())
       throw new HttpError(409, "Assessment changed. Reload before saving.");
+    // Resolve every supplied key before any mutation; a missing key must never
+    // silently delete an existing Domain membership.
+    const selectedPillars = pillarKeys
+      ? await tx.pillar.findMany({
+          where: { key: { in: pillarKeys } },
+          select: { id: true, key: true },
+        })
+      : null;
+    if (
+      pillarKeys &&
+      selectedPillars &&
+      (selectedPillars.length !== pillarKeys.length ||
+        pillarKeys.some((key) => !selectedPillars.some((p) => p.key === key)))
+    )
+      throw new HttpError(
+        400,
+        "Unknown pillar membership. Reload and choose saved pillars.",
+      );
     const data: Prisma.CapabilityUncheckedUpdateInput = {
       ...fields,
       updatedAt: new Date(Math.max(Date.now(), before.updatedAt.getTime() + 1)),
@@ -241,14 +259,10 @@ export async function updateCapability(
       data.assessedById = current == null ? null : actorId;
     }
     await tx.capability.update({ where: { id }, data });
-    if (pillarKeys) {
-      const pillars = await tx.pillar.findMany({
-        where: { key: { in: pillarKeys } },
-        select: { id: true },
-      });
+    if (selectedPillars) {
       await tx.capabilityPillar.deleteMany({ where: { capabilityId: id } });
       await tx.capabilityPillar.createMany({
-        data: pillars.map((pillar) => ({
+        data: selectedPillars.map((pillar) => ({
           capabilityId: id,
           pillarId: pillar.id,
         })),

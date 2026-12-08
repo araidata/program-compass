@@ -43,6 +43,9 @@ export type RoadmapItem = {
   priority: number | null;
   hours: number | null;
   teams: string[];
+  teamIds?: string[];
+  responsibleTeamId?: string | null;
+  responsibleTeamLabel?: string | null;
   capabilities: { id: string; label: string; uplift: number }[];
   forecast: Forecast | undefined;
   forecastText: string;
@@ -56,7 +59,9 @@ export type RoadmapItem = {
 };
 
 export const pillarColor = (id: PillarId | null) =>
-  id ? `var(--pillar-${id})` : "var(--neutral)";
+  id && ["secops", "sae", "grc"].includes(id)
+    ? `var(--pillar-${id})`
+    : "var(--neutral)";
 
 const teamLabel = (label: string) => label.split(" · ").pop() ?? label;
 const num = (v: unknown) =>
@@ -105,18 +110,15 @@ export function buildRoadmapItems(
         (flag) => !/maturity|fund|approv|committed|past|overdue/i.test(flag),
       );
       const teamIds = row.teamEfforts?.length
-        ? [...row.teamEfforts]
-            .sort((a, b) => (b.hours ?? 0) - (a.hours ?? 0))
-            .flatMap((e) => (laborResourceId(e) ? [laborResourceId(e)!] : []))
+        ? row.teamEfforts.flatMap((e) =>
+            laborResourceId(e) ? [laborResourceId(e)!] : [],
+          )
         : row.values.teamId
           ? [String(row.values.teamId)]
           : [];
-      const accountable = data.options.positions.find(
-        (p) => p.id === row.values.ownerId,
-      );
-      const accountableUnit =
-        accountable?.teamId ??
-        (accountable?.pillarId ? `pillar:${accountable.pillarId}` : null);
+      const responsibleTeamId = row.values.teamId
+        ? String(row.values.teamId)
+        : null;
       return {
         row,
         title: String(row.values.title ?? "Untitled initiative"),
@@ -129,9 +131,14 @@ export function buildRoadmapItems(
         statusLabel: statusLabels[status] ?? status,
         dependencyIds,
         pillar: improvementPillar(
-          accountableUnit ? [accountableUnit, ...teamIds] : teamIds,
+          responsibleTeamId ? [responsibleTeamId] : [],
           [
-            ...(data.options.teams ?? []),
+            ...(data.options.teams ?? []).map((t) => ({
+              ...t,
+              pillar: t.pillarId
+                ? data.options.pillars?.find((p) => p.id === t.pillarId)?.key
+                : t.pillar,
+            })),
             ...(data.options.pillars ?? []).map((p) => ({
               id: `pillar:${p.id}`,
               label: p.label,
@@ -148,7 +155,12 @@ export function buildRoadmapItems(
         hours: row.teamEfforts?.length
           ? improvementLabor(improvement).totalHours
           : num(row.values.effortHours),
-        teams: [...new Set(teamIds.map((id) => teams.get(id) ?? "Team"))],
+        teamIds: [...new Set(teamIds)],
+        teams: [...new Set(teamIds)].map((id) => teams.get(id) ?? "Team"),
+        responsibleTeamId,
+        responsibleTeamLabel: responsibleTeamId
+          ? (teams.get(responsibleTeamId) ?? "Unknown team")
+          : null,
         capabilities: capabilityIds.map((id) => ({
           id,
           label: caps.get(id) ?? "Unknown domain",

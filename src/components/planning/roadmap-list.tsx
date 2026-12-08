@@ -5,7 +5,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { Segmented } from "@/components/ui/segmented";
 import { fiscalCalendarYear } from "@/lib/domain/improvements";
 import { compactNumber, fillLabels } from "@/lib/domain/roadmap-layout";
-import { pillars } from "@/lib/pillars";
+
 import { cn } from "@/lib/utils";
 import type { PlanningRow } from "@/lib/domain/planning";
 import { LaneLine, RoadmapHoverCard, barLook } from "./roadmap-timeline";
@@ -145,11 +145,11 @@ export function RoadmapList({
         }))
       : grouping === "pillar"
         ? [
-            ...pillars.map((p) => ({
-              key: p.id,
-              label: pillarLabels[p.id] ?? p.name,
-              color: pillarColor(p.id),
-              items: sorted.filter((i) => i.pillar === p.id),
+            ...Object.entries(pillarLabels).map(([id, label]) => ({
+              key: id,
+              label,
+              color: pillarColor(id),
+              items: sorted.filter((i) => i.pillar === id),
             })),
             {
               key: "cross",
@@ -174,13 +174,17 @@ export function RoadmapList({
           : grouping === "team"
             ? Object.entries(
                 sorted.reduce<Record<string, RoadmapItem[]>>((acc, i) => {
-                  const k = i.teams[0] ?? "No team assigned";
+                  const k = i.responsibleTeamId ?? "none";
                   (acc[k] ??= []).push(i);
                   return acc;
                 }, {}),
               )
                 .sort(([a], [b]) => a.localeCompare(b))
-                .map(([k, v]) => ({ key: k, label: k, items: v }))
+                .map(([k, v]) => ({
+                  key: k,
+                  label: v[0].responsibleTeamLabel ?? "No team assigned",
+                  items: v,
+                }))
             : [{ key: "all", label: "", items: sorted }];
 
   const toggleIn =

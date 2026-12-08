@@ -37,43 +37,35 @@ test("pillar is the majority of linked domains, ties to the first", () => {
   assert.equal(pillarOf(["missing"], caps), null);
 });
 
-test("team pillar prefers a team named after a pillar, else its pillar key", () => {
-  assert.equal(teamPillar({ label: "x", pillar: "grc" }), "grc");
-  assert.equal(
-    teamPillar({
-      label: "Information Security · Security Operations",
-      name: "Security Operations",
-      pillar: "information-security",
-    }),
-    "secops",
-  );
-  assert.equal(
-    teamPillar({ label: "Governance Risk & Compliance", pillar: "infosec" }),
-    "grc",
-  );
-  assert.equal(
-    teamPillar({ label: "IT Security Leadership", pillar: "infosec" }),
-    null,
-  );
-  assert.equal(
-    teamPillar({
-      label: "Security Architecture & Engineering",
-      pillar: "secops",
-    }),
-    "sae",
-  );
+test("team pillar always follows saved parent regardless of legacy names", () => {
+  for (const name of [
+    "Security Operations",
+    "Governance Risk & Compliance",
+    "Security Architecture & Engineering",
+    "Renamed",
+  ]) {
+    assert.equal(
+      teamPillar({ label: name, name, pillar: "information-security" }),
+      "information-security",
+    );
+  }
+  assert.equal(teamPillar({ label: "Security Operations" }), null);
 });
 
-test("initiative lane follows the lead team before domains", () => {
+test("initiative primary classification never falls back to Domain membership", () => {
   const teams = [
-    { id: "t1", label: "IT Security Leadership", pillar: "infosec" },
-    { id: "t2", label: "Security Architecture & Engineering", pillar: "x" },
+    {
+      id: "responsible",
+      label: "Governance Risk & Compliance",
+      pillar: "information-security",
+    },
   ];
-  const caps = [{ id: "email", pillars: ["secops", "sae"] }];
-  assert.equal(improvementPillar(["t2"], teams, ["email"], caps), "sae");
-  assert.equal(improvementPillar(["t1", "t2"], teams, ["email"], caps), "sae");
-  assert.equal(improvementPillar(["t1"], teams, ["email"], caps), "secops");
-  assert.equal(improvementPillar([], teams, ["email"], caps), "secops");
+  const caps = [{ id: "domain", pillars: ["sae"] }];
+  assert.equal(
+    improvementPillar(["responsible"], teams, ["domain"], caps),
+    "information-security",
+  );
+  assert.equal(improvementPillar([], teams, ["domain"], caps), null);
 });
 
 test("packing reuses tracks once an item has ended", () => {

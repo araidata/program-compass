@@ -15,7 +15,7 @@ export default async function ProtectedLayout({
 }) {
   const user = await requirePage();
   const pillars = await db().pillar.findMany({
-    select: { key: true, name: true },
+    select: { id: true, key: true, name: true, departmentId: true },
     orderBy: { sortOrder: "asc" },
   });
   return (

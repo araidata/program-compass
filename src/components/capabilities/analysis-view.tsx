@@ -6,7 +6,7 @@ import {
   GroupProfile,
   TopicList,
 } from "@/components/analytics/capability-charts";
-import { pillars } from "@/lib/pillars";
+import { useScopeOptions } from "@/components/use-scope";
 import {
   byGroup,
   byPillar,
@@ -26,6 +26,7 @@ export function AnalysisView({
   enterprise: boolean;
   onOpen: (id: string) => void;
 }) {
+  const pillars = useScopeOptions();
   const link = { onOpen };
   return (
     <div className="space-y-4">

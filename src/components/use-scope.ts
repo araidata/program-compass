@@ -13,5 +13,16 @@ export function useScopeOptions() {
 /** Current pillar scope from the URL; null means the enterprise view. */
 export function useScope() {
   const searchParams = useSearchParams();
-  return parsePillar(searchParams.get(PILLAR_PARAM), useScopeOptions());
+  const options = useScopeOptions();
+  const value = searchParams.get(PILLAR_PARAM);
+  try {
+    return parsePillar(value, options);
+  } catch {
+    // Retain the requested filter so an invalid URL cannot broaden to Enterprise.
+    return {
+      id: value!,
+      name: "Unknown pillar: choose a saved scope",
+      short: "Unknown pillar",
+    };
+  }
 }

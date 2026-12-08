@@ -23,45 +23,6 @@ export async function seedFoundation(client: PrismaClient) {
         },
         update: {},
       });
-      const department = await tx.workforceDepartment.findUnique({
-        where: { id: "information-technology" },
-        select: { id: true },
-      });
-      const definitions = [
-        { key: "secops", name: "Security Operations", sortOrder: 0 },
-        {
-          key: "sae",
-          name: "Security Architecture & Engineering",
-          sortOrder: 1,
-        },
-        { key: "grc", name: "Governance, Risk & Compliance", sortOrder: 2 },
-      ];
-      for (const definition of definitions) {
-        const existing = await tx.pillar.findUnique({
-          where: { key: definition.key },
-        });
-        if (existing) continue;
-        const pillar = await tx.pillar.create({
-          data: {
-            ...definition,
-            departmentId: department?.id ?? null,
-            functions:
-              definition.key === "sae"
-                ? {
-                    create: [{ name: "Architecture" }, { name: "Engineering" }],
-                  }
-                : undefined,
-          },
-        });
-        await tx.changeEvent.create({
-          data: {
-            action: "foundation.seeded",
-            entityType: "Pillar",
-            entityId: pillar.id,
-            details: definition,
-          },
-        });
-      }
       await tx.planningMethodVersion.upsert({
         where: { id: defaultMethods.id },
         create: {
@@ -82,9 +43,8 @@ export async function seedFoundation(client: PrismaClient) {
 
 type Transaction = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 
-/** Seed missing approved catalogue records and scopes, preserving every edit. */
+/** Seed missing approved Domain records without inferring organizational membership. */
 async function seedCapabilityCatalogue(tx: Transaction) {
-  const pillars = await tx.pillar.findMany();
   for (const [index, topic] of standardCapabilities.entries()) {
     let capability = await tx.capability.findUnique({
       where: { code: topic.code },
@@ -115,12 +75,5 @@ async function seedCapabilityCatalogue(tx: Transaction) {
         },
       });
     }
-    if (capability.pillars.length === 0)
-      await tx.capabilityPillar.createMany({
-        data: pillars
-          .filter((p) => (topic.pillars as readonly string[]).includes(p.key))
-          .map((p) => ({ capabilityId: capability.id, pillarId: p.id })),
-        skipDuplicates: true,
-      });
   }
 }

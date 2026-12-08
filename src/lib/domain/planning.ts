@@ -343,13 +343,20 @@ export type PlanningData = {
   rows: PlanningRow[];
   options: {
     functions: { id: string; label: string }[];
-    pillars?: { id: string; label: string; key?: string }[];
+    pillars?: {
+      id: string;
+      label: string;
+      key?: string;
+      departmentId?: string | null;
+    }[];
     teams?: {
       id: string;
       label: string;
       active: boolean;
       name?: string;
       pillar?: string;
+      pillarId?: string;
+      departmentId?: string | null;
     }[];
     positions: {
       id: string;

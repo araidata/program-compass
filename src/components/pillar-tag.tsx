@@ -29,7 +29,7 @@ export function PillarTag({
         aria-hidden="true"
         className={cn(
           "size-1.5 rounded-full",
-          pillar ? dotClass[pillar.id] : "bg-status-none",
+          pillar ? (dotClass[pillar.id] ?? "bg-status-none") : "bg-status-none",
         )}
       />
       {pillar ? pillar[label] : "Enterprise"}

@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Segmented } from "@/components/ui/segmented";
-import { pillars, type Pillar } from "@/lib/pillars";
+import { type Pillar } from "@/lib/pillars";
+import { useScopeOptions } from "@/components/use-scope";
 import { cn } from "@/lib/utils";
 import { pillarColor } from "./roadmap-model";
 import type { CoverageTotals } from "./roadmap-summary";
@@ -71,6 +72,7 @@ export function GapCoverage({
   levelNames: string[];
   link: (href: string) => string;
 }) {
+  const pillars = useScopeOptions();
   const [filter, setFilter] = useState<"open" | "all">("open");
   const withOutcome = rows.map((r) => ({
     ...r,
@@ -95,9 +97,7 @@ export function GapCoverage({
   )
     .map((p) => ({
       ...p,
-      color: pillarColor(
-        (pillars.find((x) => x.id === p.id)?.id ?? null) as Pillar["id"] | null,
-      ),
+      color: pillarColor(p.id || null),
       rows: visible
         .filter((r) =>
           scope ? true : (r.capability.pillars[0] ?? "") === p.id,

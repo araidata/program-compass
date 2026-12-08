@@ -9,6 +9,7 @@ import {
   scenarioRoadmapItems,
   roadmapScheduleReason,
   workSpan,
+  pillarColor,
   type RoadmapItem,
 } from "../../src/components/planning/roadmap-model";
 
@@ -205,7 +206,7 @@ test("external participation preserves prominent internally calculated implement
   ]);
 });
 
-test("pillar grouping follows accountable ownership before the largest contributing team", () => {
+test("pillar grouping follows the saved responsible team before the accountable position", () => {
   const row = item("owned").row;
   row.values.ownerId = "architect";
   row.values.teamId = "operations";
@@ -253,7 +254,7 @@ test("pillar grouping follows accountable ownership before the largest contribut
     },
     () => [],
   );
-  assert.equal(result.pillar, "sae");
+  assert.equal(result.pillar, "secops");
 });
 
 test("fiscal years take their ending year and lateness counts whole months", () => {
@@ -298,4 +299,129 @@ test("work span and delivered share follow active work and hours", () => {
   assert.ok(share > 0.49 && share < 0.51, String(share));
   assert.equal(workSpan([]), null);
   assert.equal(deliveredShare([], "2027-01-01"), 0);
+});
+
+test("TRC retains 280 implementation hours, all participation identities and native responsible placement", () => {
+  const row = item("trc").row;
+  row.values = {
+    title: "Complete OneTrust TRC Deployment",
+    teamId: "grc-team",
+    ownerId: "architect",
+    capabilityIds: ["domain"],
+  };
+  row.teamEfforts = [
+    {
+      teamId: "engineering",
+      hours: 48,
+      recurringHoursPerMonth: 4,
+      role: "",
+      notes: "",
+      startDate: null,
+      endDate: null,
+    },
+    {
+      teamId: "architecture",
+      hours: 32,
+      recurringHoursPerMonth: 0,
+      role: "",
+      notes: "",
+      startDate: null,
+      endDate: null,
+    },
+    {
+      teamId: "grc-team",
+      hours: 200,
+      recurringHoursPerMonth: 8,
+      role: "",
+      notes: "",
+      startDate: null,
+      endDate: null,
+    },
+  ];
+  const data = {
+    rows: [row],
+    options: {
+      functions: [],
+      pillars: [
+        { id: "saved-security", key: "secops", label: "Information Security" },
+        { id: "other", key: "custom", label: "Same label" },
+      ],
+      teams: [
+        {
+          id: "engineering",
+          label: "Same label",
+          active: true,
+          pillarId: "saved-security",
+        },
+        {
+          id: "architecture",
+          label: "Same label",
+          active: true,
+          pillarId: "saved-security",
+        },
+        {
+          id: "grc-team",
+          label: "Governance Risk & Compliance",
+          name: "Governance Risk & Compliance",
+          active: true,
+          pillarId: "saved-security",
+          pillar: "grc",
+        },
+      ],
+      positions: [{ id: "architect", label: "Architect", pillarId: "other" }],
+      capabilities: [
+        {
+          id: "domain",
+          label: "Domain",
+          pillars: ["custom"],
+          applicable: true,
+          current: null,
+          target: null,
+        },
+      ],
+      objectives: [],
+    },
+  };
+  const plan = {
+    fiscalStartMonth: 10,
+    currentQ: 0,
+    firstFy: 2027,
+    defaultHoursPerFte: 1500,
+    forecasts: {},
+    readiness: {},
+    teams: [],
+    unassignedHours: 0,
+    missingEstimates: 0,
+  };
+  const [result] = buildRoadmapItems([row], plan, data, () => []);
+  assert.equal(result.pillar, "secops");
+  assert.equal(result.hours, 280);
+  assert.deepEqual(result.teamIds, ["engineering", "architecture", "grc-team"]);
+  assert.deepEqual(result.teams, [
+    "Same label",
+    "Same label",
+    "Governance Risk & Compliance",
+  ]);
+  assert.equal(
+    row.teamEfforts.reduce(
+      (sum, e) => sum + (e.recurringHoursPerMonth ?? 0),
+      0,
+    ),
+    12,
+  );
+  data.options.teams[2].name = "Renamed";
+  data.options.teams[2].label = "Renamed";
+  assert.equal(
+    buildRoadmapItems([row], plan, data, () => [])[0].pillar,
+    "secops",
+  );
+  row.values.teamId = "engineering";
+  row.teamEfforts[2].hours = 1000;
+  assert.equal(
+    buildRoadmapItems([row], plan, data, () => [])[0].responsibleTeamId,
+    "engineering",
+  );
+  row.values.teamId = null;
+  assert.equal(buildRoadmapItems([row], plan, data, () => [])[0].pillar, null);
+  assert.equal(pillarColor("custom"), "var(--neutral)");
 });

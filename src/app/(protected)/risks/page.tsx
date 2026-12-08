@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { parsePillar, withScope, withCycle } from "@/lib/pillars";
+import { withCycle } from "@/lib/pillars";
 export default async function Page({
   searchParams,
 }: {
@@ -8,7 +8,7 @@ export default async function Page({
   const p = await searchParams;
   redirect(
     withCycle(
-      withScope("/capabilities/planning?view=issue", parsePillar(p.pillar)),
+      `/capabilities/planning?${new URLSearchParams({ view: "issue", ...(p.pillar ? { pillar: p.pillar } : {}) })}`,
       p.cycle ?? null,
     ),
   );

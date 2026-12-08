@@ -243,7 +243,12 @@ export async function loadPlanning(
   return {
     rows,
     options: {
-      pillars: pillars.map((p) => ({ id: p.id, label: p.name, key: p.key })),
+      pillars: pillars.map((p) => ({
+        id: p.id,
+        label: p.name,
+        key: p.key,
+        departmentId: p.departmentId,
+      })),
       functions: functions.map((f) => ({
         id: f.id,
         label:
@@ -257,6 +262,8 @@ export async function loadPlanning(
           active: f.active,
           name: f.name,
           pillar: f.pillar.key,
+          pillarId: f.pillarId,
+          departmentId: f.pillar.departmentId,
         }))
         .sort((a, b) => a.label.localeCompare(b.label)),
       positions: positionOptions(

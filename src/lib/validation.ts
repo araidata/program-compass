@@ -85,9 +85,8 @@ export const capabilityUpdateSchema = z
     reviewState: z.enum(["draft", "submitted", "reviewed"]),
     targetDate: isoDate.nullable(),
     pillarKeys: z
-      .array(z.enum(["secops", "sae", "grc"]))
+      .array(z.string().min(1).max(100))
       .min(1)
-      .max(3)
       .refine((keys) => new Set(keys).size === keys.length),
   })
   .partial()

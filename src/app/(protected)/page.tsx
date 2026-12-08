@@ -4,7 +4,13 @@ import { OverviewSkeleton } from "@/components/overview/overview-skeleton";
 import { db } from "@/lib/server/db";
 import { captureDataset, readPageCycle } from "@/lib/server/snapshots";
 import { MethodProvider } from "@/components/planning/method-provider";
-import { parsePillar, withScope, withCycle, PILLAR_PARAM } from "@/lib/pillars";
+import {
+  configuredPillars,
+  parsePillar,
+  withScope,
+  withCycle,
+  PILLAR_PARAM,
+} from "@/lib/pillars";
 import { PageHeader } from "@/components/page-header";
 import { requirePage } from "@/lib/server/access";
 import { loadCapabilities } from "@/lib/server/capabilities";
@@ -81,7 +87,6 @@ async function CommandContent({
     typeof search.cycle === "string" ? search.cycle : undefined,
   );
   const raw = search[PILLAR_PARAM];
-  const scope = parsePillar(typeof raw === "string" ? raw : null);
   const now = cycle ? cycle.createdAt : new Date();
   const loaded = cycle ? cycle.capabilities : await loadCapabilities();
   const data = cycle
@@ -93,6 +98,19 @@ async function CommandContent({
           maxWait: 10000,
         })
       : null;
+  let scope;
+  try {
+    scope = parsePillar(
+      typeof raw === "string" ? raw : null,
+      configuredPillars(data?.workforce?.pillars ?? []),
+    );
+  } catch {
+    return (
+      <p role="alert" className="py-6 text-dense">
+        Unknown pillar scope. Choose a saved scope in the header to continue.
+      </p>
+    );
+  }
   const all = loaded ?? [];
   const items = scope
     ? all.filter((item) => item.pillarKeys.includes(scope.id))

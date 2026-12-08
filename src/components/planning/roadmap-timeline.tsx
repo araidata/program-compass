@@ -9,7 +9,7 @@ import {
   dependencyConflicts,
   fillLabels,
 } from "@/lib/domain/roadmap-layout";
-import { pillars, type Pillar } from "@/lib/pillars";
+import { type Pillar } from "@/lib/pillars";
 import { cn } from "@/lib/utils";
 import {
   currencyFormat,
@@ -59,7 +59,6 @@ export function RoadmapHoverCard({
   conflict?: string;
   pillarLabels?: Record<string, string>;
 }) {
-  const pillar = pillars.find((p) => p.id === item.pillar);
   const cost = [
     item.oneTimeCost
       ? `${currencyFormat(item.oneTimeCost, item.currency)} one-time`
@@ -77,7 +76,7 @@ export function RoadmapHoverCard({
         <p className="flex items-center gap-1.5 text-meta font-medium text-muted-foreground">
           <span className="size-2 rounded-full bg-[var(--lane)]" />
           {(item.pillar && pillarLabels[item.pillar]) ||
-            pillar?.short ||
+            item.pillar ||
             "Cross-cutting"}
           {item.priority !== null ? ` · Priority ${item.priority}` : ""}
         </p>
@@ -346,11 +345,11 @@ export function RoadmapTimeline({
             a.label.localeCompare(b.label),
         )
       : [
-          ...pillars.map((p) => ({
-            key: p.id,
-            label: pillarLabels[p.id] ?? p.name,
-            color: pillarColor(p.id),
-            items: placed.filter((i) => i.pillar === p.id),
+          ...Object.entries(pillarLabels).map(([id, label]) => ({
+            key: id,
+            label,
+            color: pillarColor(id),
+            items: placed.filter((i) => i.pillar === id),
           })),
           {
             key: "cross",
@@ -471,12 +470,12 @@ export function RoadmapTimeline({
     lanes.length > 0 && lanes.every((l) => collapsed.has(l.key));
 
   const legendPillars = [
-    ...pillars
-      .filter((p) => placed.some((i) => i.pillar === p.id))
-      .map((p) => ({
-        key: p.id,
-        label: pillarLabels[p.id] ?? p.short,
-        color: pillarColor(p.id),
+    ...Object.entries(pillarLabels)
+      .filter(([id]) => placed.some((i) => i.pillar === id))
+      .map(([id, label]) => ({
+        key: id,
+        label,
+        color: pillarColor(id),
       })),
     ...(placed.some((i) => !i.pillar)
       ? [{ key: "cross", label: "Cross-cutting", color: pillarColor(null) }]

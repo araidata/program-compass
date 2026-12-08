@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { database } from "../scripts/database";
 import { seedFoundation } from "../scripts/seed-foundation";
+import { standardCapabilities } from "../src/lib/domain/capability-catalogue";
 import { seedReferences } from "../scripts/seed-references";
 
 export default async function setup() {
@@ -26,7 +27,40 @@ export default async function setup() {
   const hashed = await hashPassword(password);
   const users: Record<string, { id: string; email: string }> = {};
   try {
+    // Synthetic organization belongs only to this loopback-guarded test setup.
+    for (const [sortOrder, definition] of [
+      { key: "secops", name: "Security Operations" },
+      { key: "sae", name: "Security Architecture & Engineering" },
+      { key: "grc", name: "Governance, Risk & Compliance" },
+    ].entries()) {
+      const pillar = await client.pillar.upsert({
+        where: { key: definition.key },
+        update: {},
+        create: { ...definition, sortOrder },
+      });
+      if (definition.key === "sae") {
+        for (const name of ["Architecture", "Engineering"]) {
+          await client.organizationalFunction.upsert({
+            where: { pillarId_name: { pillarId: pillar.id, name } },
+            update: {},
+            create: { pillarId: pillar.id, name },
+          });
+        }
+      }
+    }
     await seedFoundation(client);
+    const pillars = await client.pillar.findMany();
+    for (const topic of standardCapabilities) {
+      await client.capabilityPillar.createMany({
+        data: pillars
+          .filter((p) => (topic.pillars as readonly string[]).includes(p.key))
+          .map((p) => ({
+            capabilityId: `capability:${topic.code}`,
+            pillarId: p.id,
+          })),
+        skipDuplicates: true,
+      });
+    }
     await seedReferences(client);
     for (const role of ["admin", "editor", "viewer"] as const) {
       const id = randomUUID();

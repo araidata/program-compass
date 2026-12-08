@@ -336,3 +336,15 @@ test("review cadence clamps month-end dates to the last calendar day", () => {
     "due",
   );
 });
+
+test("Domain membership accepts every saved key without a three-pillar ceiling", () => {
+  assert.ok(
+    capabilityUpdateSchema.safeParse({
+      pillarKeys: ["information-security", "custom", "fourth", "fifth"],
+    }).success,
+  );
+  assert.equal(
+    capabilityUpdateSchema.safeParse({ pillarKeys: [""] }).success,
+    false,
+  );
+});

@@ -27,6 +27,11 @@ function Switcher() {
           router.replace(`${pathname}${next.size ? `?${next}` : ""}`);
         }}
       >
+        {current && !options.some((p) => p.id === current.id) && (
+          <option value={current.id} disabled>
+            Unknown pillar � choose a saved scope
+          </option>
+        )}
         <option value="">Enterprise</option>
         {options.map((pillar) => (
           <option key={pillar.id} value={pillar.id}>

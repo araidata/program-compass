@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { MaturityLegend } from "@/components/analytics/visuals";
-import { pillars } from "@/lib/pillars";
+import { useScopeOptions } from "@/components/use-scope";
 import { useMethods } from "@/components/planning/method-provider";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import { riskOptions } from "@/lib/domain/capability-assessment";
@@ -208,6 +208,7 @@ function MoreDetails({
   disabled: boolean;
   onUpdate: (patch: CapabilityPatch) => void;
 }) {
+  const pillars = useScopeOptions();
   const [description, setDescription] = useState(item.description ?? "");
   return (
     <div className="grid grid-cols-3 gap-x-4 gap-y-3 px-6">
@@ -286,13 +287,7 @@ function MoreDetails({
                     onUpdate({
                       pillarKeys: checked
                         ? item.pillarKeys.filter((key) => key !== pillar.id)
-                        : pillars
-                            .map((entry) => entry.id)
-                            .filter(
-                              (key) =>
-                                key === pillar.id ||
-                                item.pillarKeys.includes(key),
-                            ),
+                        : [...item.pillarKeys, pillar.id],
                     })
                   }
                 />

@@ -1,7 +1,7 @@
 import { StatusBadge } from "@/components/analytics/stat";
 import { StatusDot } from "@/components/ui/badge";
 import { PillarTag } from "@/components/pillar-tag";
-import { parsePillar } from "@/lib/pillars";
+import { useScopeOptions } from "@/components/use-scope";
 import {
   indicatorStatus,
   reviewStatus,
@@ -87,6 +87,7 @@ export function GapValue({ value }: { value: number | null }) {
 }
 
 export function PillarDots({ keys }: { keys: string[] }) {
+  const options = useScopeOptions();
   return (
     <span className="inline-flex flex-wrap gap-x-2 gap-y-0.5">
       {keys.length > 1 ? (
@@ -100,7 +101,13 @@ export function PillarDots({ keys }: { keys: string[] }) {
       {keys.map((key) => (
         <PillarTag
           key={key}
-          pillar={parsePillar(key)}
+          pillar={
+            options.find((p) => p.id === key) ?? {
+              id: key,
+              name: key,
+              short: key,
+            }
+          }
           className="font-normal text-muted-foreground"
         />
       ))}
