@@ -193,7 +193,9 @@ test("one position can lead its pillar and team with independent reporting and u
     await expect(row).toContainText(title);
     await expect(row.getByRole("cell").nth(2)).toHaveText("3");
     await expect(row.getByRole("cell").nth(3)).toHaveText("3.00");
-    await expect(row.getByRole("cell").nth(4)).toHaveText("3,000");
+    // The CIO remains one of three occupied positions, but only the two delivery
+    // positions supply hours. Leadership and financial placement remain intact.
+    await expect(row.getByRole("cell").nth(4)).toHaveText("2,000");
     await expect(
       org
         .getByRole("row")

@@ -1,4 +1,5 @@
 import { laborResourceId } from "./labor";
+import { isDeliveryPosition } from "./position-status";
 import { planningWorkforce } from "./planning-boundary";
 import { withInheritedPriority, type PlanningData } from "./planning";
 import {
@@ -43,7 +44,7 @@ export function formatHeadcount(added: AddedHeadcount) {
 export function headcountTemplates(workforce: WorkforceData) {
   const byTeam = new Map<string, PositionView[]>();
   for (const p of workforce.positions) {
-    if (p.status === "eliminated") continue;
+    if (p.status === "eliminated" || !isDeliveryPosition(p)) continue;
     const team = laborResourceId(p);
     if (!team) continue;
     byTeam.set(team, [...(byTeam.get(team) ?? []), p]);

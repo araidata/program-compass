@@ -12,6 +12,7 @@ import {
 import { schedulingAssumptions } from "./scenario-assumptions";
 import type { z } from "zod";
 import { operationalHoursInMonth } from "./team-capacity";
+import { isDeliveryPosition } from "./position-status";
 
 export type ScheduleConstraint = {
   type:
@@ -200,7 +201,7 @@ export function resourceSchedule(input: {
   const defaultProductiveHours =
     assumptions.productiveHours ?? workforce.defaultProductiveHours ?? 1500;
   const resources: ScheduleResource[] = workforce.positions
-    .filter((p) => p.status !== "eliminated")
+    .filter((p) => p.status !== "eliminated" && isDeliveryPosition(p))
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((p) => {
       const member = input.members.find((m) => m.positionId === p.id);

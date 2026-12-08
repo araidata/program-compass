@@ -5,7 +5,7 @@ import {
 } from "./planning-boundary";
 import { z } from "zod";
 import type { WorkforceData } from "./workforce";
-import { providesCapacity } from "./position-status";
+import { providesCapacity, isDeliveryPosition } from "./position-status";
 const id = z.string().min(1).max(100);
 /** Narrative fields are optional: blank or null is stored as an empty string. */
 const source = z
@@ -286,7 +286,7 @@ export function capacityReport(
         yearFraction(v.startDate, v.endDate, year) *
         allocations.get(v.positionId)!;
       // Position Status decides actual capacity: only a Filled position supplies hours.
-      const actual = !!p && providesCapacity(p);
+      const actual = !!p && providesCapacity(p) && isDeliveryPosition(p);
       return {
         id: r.id,
         positionId: v.positionId,
@@ -366,7 +366,10 @@ export function constraintStatus(
         a.startDate <= asOf &&
         (!a.endDate || a.endDate >= asOf) &&
         workforce.positions.some(
-          (p) => p.id === a.positionId && providesCapacity(p),
+          (p) =>
+            p.id === a.positionId &&
+            providesCapacity(p) &&
+            isDeliveryPosition(p),
         ),
     );
   const applicable = assignments.filter(

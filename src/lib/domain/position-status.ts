@@ -95,6 +95,12 @@ export function isAuthorized(p: StatusInput, asOf: string) {
 export const providesCapacity = (p: Pick<StatusInput, "status">) =>
   p.status === "filled";
 
+/** Leadership remains in the organization and financial plan, not delivery pools. */
+export const isDeliveryPosition = (p: { title: string }) =>
+  !/\b(?:CIO|CPO|CISO|director)\b|\bchief (?:information(?: security)?|privacy) officer\b/i.test(
+    p.title,
+  );
+
 /** Not discontinued: still appears in team rosters and the reporting structure. */
 export const isActivePosition = (p: Pick<StatusInput, "status">) =>
   p.status !== "eliminated";

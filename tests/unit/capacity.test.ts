@@ -161,6 +161,36 @@ test("mapping counts do not multiply workload; vacancy and proposal capacity sta
   incomplete.rows[1].values.productiveHours = null;
   assert.equal(capacityReport(incomplete, workforce, 2027).shortfall, null);
 });
+
+test("executive and director assignments retain records without supplying delivery coverage", () => {
+  const c: Constraint = {
+    title: "Coverage",
+    source: "Synthetic",
+    active: true,
+    responsibilityId: "r",
+    conflictingResponsibilityId: null,
+    kind: "minimum-coverage",
+    minimumPeople: 1,
+    minimumFte: null,
+    niceElementId: null,
+    minimumSkill: null,
+    consequence: "",
+    alternatives: "",
+  };
+  for (const title of ["CIO", "CPO", "CISO", "Director"]) {
+    const leadership = {
+      ...workforce,
+      positions: workforce.positions.map((p) => ({ ...p, title })),
+    };
+    assert.equal(capacityReport(data(), leadership, 2027).knownCapacity, 0);
+    assert.equal(
+      constraintStatus(c, data(), leadership, "2027-03-01").people,
+      0,
+    );
+    assert.equal(leadership.positions[0].status, "filled");
+    assert.equal(data().rows.filter((r) => r.kind === "assignment").length, 1);
+  }
+});
 test("minimum coverage, expertise and separation remain independent of workload FTE", () => {
   const c: Constraint = {
     title: "Continuity",

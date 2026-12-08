@@ -1,5 +1,9 @@
 # Architecture and development guide
 
+## Workforce delivery capacity (2026-12-08)
+
+`isDeliveryPosition` in `domain/position-status.ts` excludes CIO/CPO/CISO and Director titles (including expanded chief titles and assistant directors) from delivery calculations only. Team/pillar capacity, monthly scheduling, capacity assignments/coverage and what-if headcount templates reuse it. Filled occupancy, source hours/BAU/allocations, compensation, financial calculations and organizational/AI records remain stored unchanged. Team-capacity rosters retain leaders with zero delivery hours. AI context states this boundary and that allocations are planning assumptions. No schema, participation classification, planning-boundary or scenario-model change.
+
 ## Initiative-derived planning relationships (2026-12-08)
 
 User-facing names are Domains and Initiatives, including Domain Maturity and Domain Assessment. Internal Capability/Initiative model names, native IDs, routes, audit entity types and migrations remain stable. ObjectiveCapability and former Domain/Objective resource-owner values remain stored for historical exchange; active reads and writes do not use them as planning associations.

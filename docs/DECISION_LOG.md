@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-08 — Organizational import and leadership delivery capacity
+
+Aaron directed importing remaining workbook positions into Development then Production, with all existing records, compensation, statuses, leadership, allocations and relationships preserved. New positions are Filled with empty notes. Keep native Information Security planning scope, team labor, boundaries and fractional allocations; do not introduce participation classifications or redesign scenarios. Executive and Director titles remain organizational/financial records but supply no delivery capacity. Reconcile source aliases and repeated rows one-to-one and report retained naming/placement differences. Default scope is configured using the existing boundary model; Development's legacy Security roles remain allocated through that model without moving their records.
+
 ## 2026-12-08 — Initiatives own execution relationships
 
 Aaron approved Domains/Initiatives terminology and an Initiative-centered relationship model, explicitly removing all direct Team, Role and Position associations with Domains and Objectives from active planning. Objectives contain Initiatives; impacted Domains and participating resources derive through those Initiatives. Domain advancement contributors likewise derive only through directly impacting Initiatives. Existing organization and BAU assignments remain independent and preserved.
