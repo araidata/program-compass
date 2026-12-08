@@ -221,6 +221,15 @@ export function laborBasis(
       e.startDate,
       e.endDate,
       e.notes,
+      ...(e.recurringHoursPerMonth != null ||
+      e.contributionRole != null ||
+      e.supportOrder != null
+        ? [
+            e.recurringHoursPerMonth ?? null,
+            e.contributionRole ?? null,
+            e.supportOrder ?? null,
+          ]
+        : []),
     ])
     .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
   return JSON.stringify([

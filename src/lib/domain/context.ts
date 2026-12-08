@@ -32,6 +32,8 @@ export const objectiveInput = z
   .object({
     title: z.string().trim().min(1).max(150),
     rationale: optionalText,
+    responsibleTeamId: z.string().min(1).max(100).nullable().optional(),
+    completionStatement: optionalText.optional(),
     priority: z.number().int().min(1).max(5).nullable().default(null),
     desiredOutcome: optionalText.default(""),
     targetPeriod: text

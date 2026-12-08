@@ -319,6 +319,23 @@ function applyPlanning(
     o.values.effortHours !== old.values.effortHours
   )
     throw new Error("Edit detailed labor lines to change the total estimate");
+  const operatingEfforts = efforts ?? old?.teamEfforts;
+  if (
+    kind === "initiative" &&
+    operatingEfforts?.some((e) => e.recurringHoursPerMonth != null)
+  )
+    values.recurringHoursPerMonth = operatingEfforts
+      .reduce(
+        (sum, e) => sum.plus(e.recurringHoursPerMonth ?? 0),
+        new Prisma.Decimal(0),
+      )
+      .toNumber();
+  else if (
+    kind === "initiative" &&
+    efforts &&
+    old?.teamEfforts?.some((e) => e.recurringHoursPerMonth != null)
+  )
+    values.recurringHoursPerMonth = null;
   const parsed = planningSchemas[kind].parse(values) as Record<
     string,
     FieldValue

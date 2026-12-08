@@ -4,6 +4,7 @@ import {
   capabilitySummary,
   forecastSchedule,
   improvementLabor,
+  improvementOperations,
   investment,
   parsePastedRows,
   parsePeriod,
@@ -36,6 +37,39 @@ const imp = (p: Partial<ImprovementInput>): ImprovementInput => ({
   capabilityIds: ["cap"],
   issueIds: [],
   ...p,
+});
+test("monthly breakdown preserves zero and legacy fallback without adding the summary", () => {
+  assert.deepEqual(
+    improvementOperations({
+      teamId: "owner",
+      recurringHoursPerMonth: 50,
+      teamEfforts: [
+        { teamId: "support", hours: 10, recurringHoursPerMonth: 0 },
+      ],
+    }),
+    [{ teamId: "support", hours: 0 }],
+  );
+  assert.deepEqual(
+    improvementOperations({
+      teamId: "owner",
+      recurringHoursPerMonth: 50,
+      teamEfforts: [{ teamId: "support", hours: 10 }],
+    }),
+    [{ teamId: "owner", hours: 50 }],
+  );
+  assert.deepEqual(
+    improvementOperations({
+      teamEfforts: [
+        {
+          teamId: null,
+          pillarId: "pillar",
+          hours: 10,
+          recurringHoursPerMonth: 5,
+        },
+      ],
+    }),
+    [{ teamId: "pillar:pillar", hours: 5 }],
+  );
 });
 test("recurring effort starts after committed completion even when the forecast is earlier", () => {
   const work = imp({

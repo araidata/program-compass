@@ -87,6 +87,114 @@ function setup() {
   } satisfies Parameters<typeof resourceSchedule>[0];
 }
 
+test("completed recurring allocations charge each team once instead of the initiative summary", () => {
+  const input = setup();
+  input.workforce.bauWork = [];
+  input.workforce.positions.push(position("support", { teamId: "support" }));
+  input.rows[0].values.status = "completed";
+  input.rows[0].values.recurringHoursPerMonth = 999;
+  input.rows[0].teamEfforts = [
+    {
+      teamId: "team",
+      hours: 20,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+      recurringHoursPerMonth: 10,
+    },
+    {
+      teamId: "support",
+      hours: 20,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+      recurringHoursPerMonth: 25,
+    },
+  ];
+  const result = resourceSchedule(input);
+  assert.equal(
+    result.resources.find((r) => r.id === "p")!.months[0].operational,
+    10,
+  );
+  assert.equal(
+    result.resources.find((r) => r.id === "support")!.months[0].operational,
+    25,
+  );
+});
+test("same-team operating demand and savings are netted before checking capacity", () => {
+  for (const reverse of [false, true])
+    for (const completed of [false, true]) {
+      const input = setup();
+      input.workforce.bauWork = [];
+      input.rows[0].values.status = completed ? "completed" : "planned";
+      const lines = [
+        {
+          teamId: "team",
+          positionId: "p",
+          hours: 10,
+          role: "",
+          startDate: null,
+          endDate: null,
+          notes: "",
+          recurringHoursPerMonth: 120,
+        },
+        {
+          teamId: "team",
+          positionId: null,
+          hours: 10,
+          role: "",
+          startDate: null,
+          endDate: null,
+          notes: "",
+          recurringHoursPerMonth: -50,
+        },
+      ];
+      input.rows[0].teamEfforts = reverse ? lines.reverse() : lines;
+      const result = resourceSchedule(input);
+      assert.equal(result.resources[0].months[1].operational, 70);
+      if (!completed) assert.equal(result.improvements[0].feasible, true);
+    }
+});
+
+test("planned recurring support demand survives an owner operating shortfall", () => {
+  const input = setup();
+  input.workforce.bauWork = [];
+  input.workforce.positions.push(position("support", { teamId: "support" }));
+  input.rows[0].values.recurringHoursPerMonth = 999;
+  input.rows[0].teamEfforts = [
+    {
+      teamId: "team",
+      hours: 10,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+      recurringHoursPerMonth: 120,
+    },
+    {
+      teamId: "support",
+      hours: 10,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+      recurringHoursPerMonth: 25,
+    },
+  ];
+  const result = resourceSchedule(input);
+  assert.equal(result.improvements[0].feasible, false);
+  assert.equal(
+    result.resources.find((r) => r.id === "p")!.months[1].operational,
+    120,
+  );
+  assert.equal(
+    result.resources.find((r) => r.id === "support")!.months[1].operational,
+    25,
+  );
+});
+
 test("external collaboration preserves calculated internal work without guaranteeing delivery", () => {
   const input = { ...setup(), horizonYears: 1 };
   input.rows[0].values.endDate = "2027-12-31";

@@ -6,6 +6,7 @@ import {
   forecastSchedule,
   improvementFromRow,
   improvementLabor,
+  improvementOperations,
   quarterOf,
   readiness,
   teamPlans,
@@ -123,9 +124,13 @@ export function buildImprovementPlan(
           ? null
           : t.availableHours -
             improvements
-              .filter((i) => i.status === "completed" && i.teamId === t.id)
+              .filter((i) => i.status === "completed")
               .reduce(
-                (sum, i) => sum + (i.recurringHoursPerMonth ?? 0) * 12,
+                (sum, i) =>
+                  sum +
+                  improvementOperations(i)
+                    .filter((l) => l.teamId === t.id)
+                    .reduce((n, l) => n + l.hours * 12, 0),
                 0,
               ),
       ]),

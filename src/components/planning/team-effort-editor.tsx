@@ -103,6 +103,8 @@ export function TeamEffortEditor({
                 <th className="p-2">Team / pillar</th>
                 <th className="p-2">Role</th>
                 <th className="p-2 text-right">Hours</th>
+                <th className="p-2 text-right">Ongoing h/month</th>
+                <th className="p-2">Contribution / order</th>
                 <th className="p-2">Dates / notes</th>
                 <th className="p-2">Actions</th>
               </tr>
@@ -122,6 +124,13 @@ export function TeamEffortEditor({
                   </td>
                   <td className="p-2 text-right tabular">
                     {e.hours.toLocaleString()} h
+                  </td>
+                  <td className="p-2 text-right tabular">
+                    {e.recurringHoursPerMonth?.toLocaleString() ?? "—"}
+                  </td>
+                  <td className="p-2">
+                    {e.contributionRole ?? "—"}
+                    {e.supportOrder != null ? ` · ${e.supportOrder}` : ""}
                   </td>
                   <td className="max-w-64 p-2 text-meta break-words">
                     {e.startDate || e.endDate
@@ -324,6 +333,59 @@ export function TeamEffortEditor({
               onChange={(e) => patch({ notes: e.target.value })}
             />
           </label>
+          <div className="grid grid-cols-3 gap-3">
+            <label className="text-dense">
+              Ongoing hours per month
+              <input
+                type="number"
+                step="any"
+                min="-100000"
+                max="100000"
+                className="form-input mt-1 w-full"
+                value={draft.line.recurringHoursPerMonth ?? ""}
+                onChange={(e) =>
+                  patch({
+                    recurringHoursPerMonth:
+                      e.target.value === "" ? null : Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+            <label className="text-dense">
+              Contribution role
+              <select
+                className="form-input mt-1 w-full"
+                value={draft.line.contributionRole ?? ""}
+                onChange={(e) =>
+                  patch({
+                    contributionRole:
+                      (e.target.value as TeamEffort["contributionRole"]) ||
+                      null,
+                  })
+                }
+              >
+                <option value="">Not specified</option>
+                <option>Responsible</option>
+                <option>Supporting</option>
+              </select>
+            </label>
+            <label className="text-dense">
+              Support order (0 = owner)
+              <input
+                type="number"
+                min="0"
+                step="1"
+                className="form-input mt-1 w-full"
+                value={draft.line.supportOrder ?? ""}
+                onChange={(e) =>
+                  patch({
+                    supportOrder:
+                      e.target.value === "" ? null : Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+          </div>
           {error && (
             <p role="alert" className="text-dense text-critical">
               {error}

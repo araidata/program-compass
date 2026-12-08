@@ -104,6 +104,9 @@ export const recordContent = (r: PlanningRow) =>
         .map((e) => ({
           ...e,
           pillarId: e.pillarId ?? null,
+          recurringHoursPerMonth: e.recurringHoursPerMonth ?? null,
+          contributionRole: e.contributionRole ?? null,
+          supportOrder: e.supportOrder ?? null,
           positionId: e.positionId ?? null,
           role: "",
         }))
@@ -416,6 +419,23 @@ export function compileSpreadsheet(
               [
                 { key: "hours", label: "Hours", type: "number" },
                 {
+                  key: "recurringHoursPerMonth",
+                  label: "Ongoing hours per month",
+                  type: "number",
+                  clear: "null",
+                },
+                {
+                  key: "contributionRole",
+                  label: "Contribution role",
+                  clear: "null",
+                },
+                {
+                  key: "supportOrder",
+                  label: "Support order",
+                  type: "number",
+                  clear: "null",
+                },
+                {
                   key: "startDate",
                   label: "Start date",
                   type: "date",
@@ -431,6 +451,9 @@ export function compileSpreadsheet(
               ],
               previous ?? {
                 hours: null,
+                recurringHoursPerMonth: null,
+                contributionRole: null,
+                supportOrder: null,
                 startDate: null,
                 endDate: null,
                 notes: "",
@@ -471,6 +494,13 @@ export function compileSpreadsheet(
               );
             record.teamEfforts.push(effort);
           }
+          if (record.teamEfforts.some((e) => e.recurringHoursPerMonth != null))
+            record.values.recurringHoursPerMonth = record.teamEfforts.reduce(
+              (s, e) => s + (e.recurringHoursPerMonth ?? 0),
+              0,
+            );
+          else if (previous?.recurringHoursPerMonth != null)
+            record.values.recurringHoursPerMonth = null;
           record.values.effortHours = record.teamEfforts.length
             ? record.teamEfforts.reduce((s, e) => s + e.hours, 0)
             : null;

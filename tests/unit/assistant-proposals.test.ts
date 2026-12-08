@@ -97,6 +97,12 @@ test("estimate evidence becomes stale when native labor or recurring work change
   );
   assert.notEqual(
     basis,
+    laborBasis({ effortHours: 10, teamId: "team", recurringHoursPerMonth: 2 }, [
+      { ...hours, recurringHoursPerMonth: 0 },
+    ]),
+  );
+  assert.notEqual(
+    basis,
     laborBasis({ effortHours: 10, teamId: "team", recurringHoursPerMonth: 3 }, [
       hours,
     ]),

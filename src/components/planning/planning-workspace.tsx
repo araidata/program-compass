@@ -1145,8 +1145,9 @@ export function PlanningWorkspace({
             (f) =>
               !(
                 draft.kind === "initiative" &&
-                f.key === "effortHours" &&
-                teamEfforts.length
+                ((f.key === "effortHours" && teamEfforts.length) ||
+                  (f.key === "recurringHoursPerMonth" &&
+                    teamEfforts.some((e) => e.recurringHoursPerMonth != null)))
               ),
           )}
           extra={

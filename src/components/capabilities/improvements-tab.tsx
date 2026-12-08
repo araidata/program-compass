@@ -1029,7 +1029,12 @@ function ImprovementDetail({
               <RecurringField
                 value={imp.recurringHoursPerMonth}
                 team={teamLabel(imp.teamId)}
-                disabled={!editable}
+                disabled={
+                  !editable ||
+                  (row.teamEfforts ?? []).some(
+                    (e) => e.recurringHoursPerMonth != null,
+                  )
+                }
                 onCommit={(n) => set({ recurringHoursPerMonth: n })}
               />
               {!imp.teamId && (

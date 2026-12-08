@@ -71,6 +71,17 @@ export function ContextWorkspace({
     { key: "title", label: "Objective", required: true },
     { key: "desiredOutcome", label: "Desired outcome", type: "textarea" },
     {
+      key: "completionStatement",
+      label: "Completion statement",
+      type: "textarea",
+    },
+    {
+      key: "responsibleTeamId",
+      label: "Responsible team",
+      type: "select",
+      options: planning?.options.teams ?? [],
+    },
+    {
       key: "targetPeriod",
       label: "Target period",
       placeholder: "Q1 2027 or FY2028",
@@ -125,6 +136,8 @@ export function ContextWorkspace({
       title: "",
       desiredOutcome: "",
       rationale: "",
+      responsibleTeamId: null,
+      completionStatement: "",
       ownerId: null,
       targetPeriod: null,
       lifecycleStatus: "not-started",
@@ -183,6 +196,8 @@ export function ContextWorkspace({
         "Objective",
         "Desired outcome",
         "Business rationale",
+        "Completion statement",
+        "Responsible team",
         "Participating teams and positions",
         "Target period",
         "Lifecycle",
@@ -204,6 +219,9 @@ export function ContextWorkspace({
           o.title,
           o.desiredOutcome ?? "",
           o.rationale,
+          o.completionStatement ?? "",
+          planning?.options.teams?.find((t) => t.id === o.responsibleTeamId)
+            ?.label ?? "",
           [
             ...d.resources.teamIds.map(
               (id) =>

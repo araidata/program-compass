@@ -291,6 +291,20 @@ function ObjectiveDetails({
     <div className="space-y-5 text-dense">
       <dl className="grid grid-cols-2 gap-4">
         <div>
+          <dt className="text-meta text-muted-foreground">
+            Completion statement
+          </dt>
+          <dd>{objective.completionStatement || "Not recorded"}</dd>
+        </div>
+        <div>
+          <dt className="text-meta text-muted-foreground">Responsible team</dt>
+          <dd>
+            {planning?.options.teams?.find(
+              (t) => t.id === objective.responsibleTeamId,
+            )?.label ?? "Not recorded"}
+          </dd>
+        </div>
+        <div>
           <dt className="text-meta text-muted-foreground">Desired outcome</dt>
           <dd>{objective.desiredOutcome || "Not recorded"}</dd>
         </div>

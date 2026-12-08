@@ -4,6 +4,7 @@ import type { PlanningRow } from "./planning";
 import {
   improvementFromRow,
   improvementLabor,
+  improvementOperations,
   parsePeriod,
   priorityRank,
   committedWork,
@@ -768,104 +769,96 @@ export function resourceSchedule(input: {
     // Where implementation has internal dates but collaboration still prevents
     // delivery, ongoing demand is conditional. Keep it visible without assuming
     // a service start or crediting unverified modernization savings.
-    if (!r.end && r.internalEnd && (imp.recurringHoursPerMonth ?? 0) > 0) {
-      const owner = imp.teamId;
-      const reason = !owner
-        ? "assignment"
-        : input.resourceKinds?.[owner] === "external"
-          ? "external"
-          : "pending";
-      for (let m = 0; m < monthCount; m++)
-        if (months[m] > r.internalEnd)
-          unvalidatedOperations.push({
-            improvementId: id,
-            teamId: owner,
-            month: m,
-            hours:
-              imp.recurringHoursPerMonth! * assumptions.operationalMultiplier,
-            reason,
-          });
-    }
-    if (r.end && imp.recurringHoursPerMonth) {
-      const pool = imp.teamId
-        ? resources.filter((p) => p.teamId === imp.teamId)
-        : [];
-      const needed =
-        imp.recurringHoursPerMonth * assumptions.operationalMultiplier;
-      if (!pool.length) {
-        if (needed > 0)
-          for (let m = 0; m < monthCount; m++)
-            if (months[m] > r.end)
-              unvalidatedOperations.push({
-                improvementId: id,
-                teamId: imp.teamId,
-                month: m,
-                hours: needed,
-                reason:
-                  imp.teamId && input.resourceKinds?.[imp.teamId] !== "managed"
-                    ? "external"
-                    : "assignment",
-              });
-        add(
-          imp.teamId && input.resourceKinds?.[imp.teamId] !== "managed"
+    const operations = improvementOperations(imp);
+    if (!r.end && r.internalEnd) {
+      for (const operation of operations.filter((l) => l.hours > 0)) {
+        const owner = operation.teamId;
+        const reason = !owner
+          ? "assignment"
+          : input.resourceKinds?.[owner] === "external"
             ? "external"
-            : "assignment",
-          "Assign an operating owner for ongoing work or savings.",
-        );
-        r.end = null;
-        r.feasible = false;
-        r.state = "unscheduled";
-        r.late = !!r.targetEnd;
-        results.set(id, r);
-        return r;
+            : "pending";
+        for (let m = 0; m < monthCount; m++)
+          if (months[m] > r.internalEnd)
+            unvalidatedOperations.push({
+              improvementId: id,
+              teamId: owner,
+              month: m,
+              hours: operation.hours * assumptions.operationalMultiplier,
+              reason,
+            });
       }
-      const shortfall = Math.max(
-        0,
-        ...months.map((date, m) =>
-          date > r.end!
-            ? needed -
-              pool.reduce(
-                (sum, p) => sum + Math.max(0, p.months[m].remaining),
-                0,
-              )
-            : 0,
-        ),
-      );
-      // This is the operating demand the selected plan requires after implementation,
-      // even when no sustainable service completion can yet be claimed.
-      for (let m = 0; m < monthCount; m++)
-        if (months[m] > r.end) applyOperations(pool, m, needed);
-      if (shortfall > 1e-6) {
-        add(
-          "capacity",
-          "Post-implementation recurring operations cannot fit residual monthly capacity; completion is unverified.",
-          shortfall,
+    }
+    const completion = r.end;
+    let operatingFailure = false;
+    if (completion)
+      for (const operation of operations.filter((l) => l.hours !== 0)) {
+        const teamId = operation.teamId;
+        const pool = teamId ? resources.filter((p) => p.teamId === teamId) : [];
+        const needed = operation.hours * assumptions.operationalMultiplier;
+        if (!pool.length) {
+          if (needed > 0)
+            for (let m = 0; m < monthCount; m++)
+              if (months[m] > completion)
+                unvalidatedOperations.push({
+                  improvementId: id,
+                  teamId,
+                  month: m,
+                  hours: needed,
+                  reason:
+                    teamId && input.resourceKinds?.[teamId] !== "managed"
+                      ? "external"
+                      : "assignment",
+                });
+          add(
+            teamId && input.resourceKinds?.[teamId] !== "managed"
+              ? "external"
+              : "assignment",
+            "Assign an operating owner for ongoing work or savings.",
+          );
+          operatingFailure = true;
+          continue;
+        }
+        const shortfall = Math.max(
+          0,
+          ...months.map((date, m) =>
+            date > completion
+              ? needed -
+                pool.reduce(
+                  (sum, p) => sum + Math.max(0, p.months[m].remaining),
+                  0,
+                )
+              : 0,
+          ),
         );
-        r.end = null;
-        r.feasible = false;
-        r.state = "unscheduled";
-        r.late = !!r.targetEnd;
-        results.set(id, r);
-        return r;
+        for (let m = 0; m < monthCount; m++)
+          if (months[m] > completion) applyOperations(pool, m, needed);
+        if (shortfall > 1e-6) {
+          add(
+            "capacity",
+            "Post-implementation recurring operations cannot fit residual monthly capacity; completion is unverified.",
+            shortfall,
+          );
+          operatingFailure = true;
+        }
       }
+    if (operatingFailure) {
+      r.end = null;
+      r.feasible = false;
+      r.state = "unscheduled";
+      r.late = !!r.targetEnd;
     }
     results.set(id, r);
     return r;
   }
   // Completed work's ongoing operations are deducted before discretionary work.
   for (const row of byId.values())
-    if (
-      row.values.status === "completed" &&
-      Number(row.values.recurringHoursPerMonth) !== 0
-    ) {
-      const teamId =
-        typeof row.values.teamId === "string" ? row.values.teamId : null;
-      const pool = teamId ? resources.filter((p) => p.teamId === teamId) : [];
-      for (let m = 0; m < monthCount; m++) {
-        const hours =
-          Number(row.values.recurringHoursPerMonth) *
-          assumptions.operationalMultiplier;
-        if (Number.isFinite(hours)) {
+    if (row.values.status === "completed") {
+      for (const operation of improvementOperations(improvementFromRow(row))) {
+        const teamId = operation.teamId;
+        const pool = teamId ? resources.filter((p) => p.teamId === teamId) : [];
+        const hours = operation.hours * assumptions.operationalMultiplier;
+        for (let m = 0; m < monthCount; m++) {
           if (pool.length) applyOperations(pool, m, hours);
           else if (hours > 0)
             unvalidatedOperations.push({

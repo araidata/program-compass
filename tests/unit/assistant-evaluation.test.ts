@@ -1024,6 +1024,26 @@ test("replacing an accepted mixed estimate removes only the omitted package-owne
     ...revise([monthly]),
     teamEfforts: accepted.planning.rows[0].teamEfforts,
   };
+  const allocated = structuredClone(accepted);
+  Object.assign(allocated.planning.rows[0].teamEfforts![0], {
+    recurringHoursPerMonth: 7,
+    contributionRole: "Responsible",
+    supportOrder: 0,
+  });
+  const retained = prepareProposal(allocated, {
+    version: 2,
+    operations: [revise([implementation])],
+  });
+  assert.equal(
+    retained.operations[0].teamEfforts![0].recurringHoursPerMonth,
+    7,
+  );
+  assert.equal(
+    retained.operations[0].teamEfforts![0].contributionRole,
+    "Responsible",
+  );
+  assert.equal(retained.operations[0].teamEfforts![0].supportOrder, 0);
+  assert.equal(retained.operations[0].values.recurringHoursPerMonth, 7);
   assert.deepEqual(
     prepareProposal(accepted, { version: 2, operations: [repeatedNativeLines] })
       .operations[0].teamEfforts,

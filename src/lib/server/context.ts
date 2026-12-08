@@ -51,6 +51,8 @@ export async function loadContext(
         revision: o.updatedAt.toISOString(),
         title: o.title,
         rationale: o.rationale,
+        responsibleTeamId: o.responsibleTeamId,
+        completionStatement: o.completionStatement,
         priority: o.priority,
         desiredOutcome: o.desiredOutcome,
         targetPeriod: o.targetPeriod,
@@ -122,6 +124,13 @@ export async function saveContext(
     } else {
       {
         const { deficiencyIds, initiativeIds, ...fields } = input.values;
+        if (
+          fields.responsibleTeamId &&
+          !(await tx.organizationalFunction.findUnique({
+            where: { id: fields.responsibleTeamId },
+          }))
+        )
+          throw new HttpError(400, "Responsible team not found");
         if (
           initiativeIds &&
           (await tx.initiative.count({

@@ -274,6 +274,18 @@ export const planningSchemas = {
 /** Hours one team must contribute to an initiative; blank dates inherit the initiative's. */
 export const teamEffortInput = z
   .object({
+    recurringHoursPerMonth: z
+      .number()
+      .finite()
+      .min(-100000)
+      .max(100000)
+      .nullable()
+      .optional(),
+    contributionRole: z
+      .enum(["Responsible", "Supporting"])
+      .nullable()
+      .optional(),
+    supportOrder: z.number().int().min(0).nullable().optional(),
     teamId: id.nullable(),
     pillarId: id.nullable().optional(),
     positionId: id.nullable().optional(),

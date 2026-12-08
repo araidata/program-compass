@@ -27,6 +27,39 @@ import type { PlanningRow } from "../../src/lib/domain/planning";
 const revision = "2026-12-04T12:00:00.000Z";
 const namespace = "12345678-1234-4234-a234-123456789abc";
 
+test("allocation monthly hours, contribution role and order survive workbook editing", async () => {
+  const s = snapshot(),
+    record = saved("initiative", "operating-work", {
+      effortHours: 20,
+      recurringHoursPerMonth: 7,
+    });
+  record.teamEfforts = [
+    {
+      teamId: s.teams[0].id,
+      positionId: null,
+      role: "",
+      hours: 20,
+      recurringHoursPerMonth: 7,
+      contributionRole: "Responsible",
+      supportOrder: 0,
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+  ];
+  s.rows = [record];
+  const workbook = await readSpreadsheet(
+    await writeSpreadsheet("planning", s, true),
+  );
+  assert.deepEqual(compileSpreadsheet(workbook, s).changes, []);
+  workbook.rows.find((r) => r.sheet === "Labor")!.cells.recurringHoursPerMonth =
+    0;
+  const changed = compileSpreadsheet(workbook, s).changes[0].after;
+  assert.equal(changed.values.recurringHoursPerMonth, 0);
+  assert.equal(changed.teamEfforts![0].contributionRole, "Responsible");
+  assert.equal(changed.teamEfforts![0].supportOrder, 0);
+});
+
 test("new terminology exports retain compatibility with existing planning workbook sheets, headers and record labels", async () => {
   const bytes = await writeSpreadsheet("planning", snapshot(), false);
   const book = new ExcelJS.Workbook();

@@ -1,5 +1,11 @@
 # Architecture and development guide
 
+## Team operating allocations and objective ownership (2026-12-08)
+
+Objective: retain complete strategic outcomes and team-attributed implementation/operating demand. Decision: which teams can deliver and sustain each initiative. Additive `202612080001_team_operating_allocations` extends InitiativeTeamEffort with optional recurringHoursPerMonth, contributionRole and supportOrder, and BusinessObjective with responsibleTeamId and completionStatement. Existing team/pillar/position identities and planning boundaries are unchanged.
+
+`improvementOperations` parallels implementation breakdown precedence: any entered allocation-level monthly value (including zero) replaces the legacy initiative summary. It nets lines per labor resource before capacity checks, preserving signed savings without order dependence. teamPlans, completed-work forecast capacity, capability totals and monthly scenario scheduling consume it; unfinished collaboration keeps conditional operating demand visible. Native save and assistant evaluation synchronize the summary without adding it to detail. Allocation fields survive native editing, assistant reconciliation/staleness, spreadsheet editing and schema-driven relational exchange/captures. Legacy all-null details and historical captures retain the owner-summary fallback. Objectives expose their responsible existing team and distinct completion statement through native editing/load/export.
+
 ## Workforce Org Chart (2026-12-08)
 
 `src/lib/domain/org-chart.ts` projects native `WorkforceData` departments, pillars, teams, positions, leadership and explicit manager relationships into deterministic HTML/SVG layout data, reusing `organizationPositions`. It returns visible placement/reporting edges, breadcrumbs and bounds; unmatched positions remain visible in an Unplaced branch. This is a transient rendering projection, with no new organization model, schema, persistence or capacity/financial/planning calculation changes.

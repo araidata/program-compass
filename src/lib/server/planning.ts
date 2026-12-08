@@ -148,6 +148,9 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
           startDate: Date | null;
           endDate: Date | null;
           notes: string;
+          recurringHoursPerMonth: unknown;
+          contributionRole: "Responsible" | "Supporting" | null;
+          supportOrder: number | null;
         }[])
       : undefined;
   const row: PlanningRow = {
@@ -172,6 +175,12 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
             positionId: e.positionId,
             role: e.position?.title ?? "",
             hours: Number(e.hours),
+            recurringHoursPerMonth:
+              e.recurringHoursPerMonth == null
+                ? null
+                : Number(e.recurringHoursPerMonth),
+            contributionRole: e.contributionRole,
+            supportOrder: e.supportOrder,
             startDate: e.startDate?.toISOString().slice(0, 10) ?? null,
             endDate: e.endDate?.toISOString().slice(0, 10) ?? null,
             notes: e.notes,
@@ -545,6 +554,9 @@ export async function savePlanningInTransaction(
           positionId: e.positionId,
           role: positions.find((p) => p.id === e.positionId)?.title ?? "",
           hours: e.hours,
+          recurringHoursPerMonth: e.recurringHoursPerMonth,
+          contributionRole: e.contributionRole,
+          supportOrder: e.supportOrder,
           notes: e.notes,
           startDate: e.startDate ? new Date(`${e.startDate}T00:00:00Z`) : null,
           endDate: e.endDate ? new Date(`${e.endDate}T00:00:00Z`) : null,
@@ -556,7 +568,14 @@ export async function savePlanningInTransaction(
       )
         await tx.initiative.update({
           where: { id: recordId },
-          data: { effortHours: null },
+          data: {
+            effortHours: null,
+            ...((before?.teamEfforts as TeamEffort[] | undefined)?.some(
+              (e) => e.recurringHoursPerMonth != null,
+            )
+              ? { recurringHoursPerMonth: null }
+              : {}),
+          },
         });
       // The initiative's total stays in step with its team estimates.
       if (teamEfforts.length)
@@ -564,11 +583,41 @@ export async function savePlanningInTransaction(
           where: { id: recordId },
           data: {
             effortHours: teamEfforts.reduce((s, e) => s + e.hours, 0),
+            ...(teamEfforts.some((e) => e.recurringHoursPerMonth != null)
+              ? {
+                  recurringHoursPerMonth: teamEfforts.reduce(
+                    (s, e) => s + (e.recurringHoursPerMonth ?? 0),
+                    0,
+                  ),
+                }
+              : {}),
           },
         });
     }
   }
   if (kind === "initiative") {
+    const effectiveEfforts =
+      teamEfforts ?? (before?.teamEfforts as TeamEffort[] | undefined) ?? [];
+    if (effectiveEfforts.some((e) => e.recurringHoursPerMonth != null))
+      await tx.initiative.update({
+        where: { id: recordId },
+        data: {
+          recurringHoursPerMonth: effectiveEfforts.reduce(
+            (sum, e) => sum + Number(e.recurringHoursPerMonth ?? 0),
+            0,
+          ),
+        },
+      });
+    else if (
+      teamEfforts &&
+      (before?.teamEfforts as TeamEffort[] | undefined)?.some(
+        (e) => e.recurringHoursPerMonth != null,
+      )
+    )
+      await tx.initiative.update({
+        where: { id: recordId },
+        data: { recurringHoursPerMonth: null },
+      });
     const prior = ((before?.objectives ?? []) as { id: string }[]).map(
       (o) => o.id,
     );
