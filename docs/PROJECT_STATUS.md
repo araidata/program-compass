@@ -1,5 +1,9 @@
 # Project status
 
+## Production load regression corrected locally (2026-12-08)
+
+After main release 0fe9c2b, production runtime logs showed root-layout startup rejecting saved maturity definitions with "Use the approved maturity definitions". The terminology-only rename had changed the canonical text without accepting the previously saved equivalent wording. The existing methods parser now normalizes "capability" to "domain" in memory before retaining strict approved-definition validation. No stored settings, captures or live data are rewritten. A literal pre-rename unit fixture and isolated desktop persistence/load regression cover the failure, historical six-level settings and unchanged database JSON. Credential-free npm run verify passed lint, typecheck, formatting, schema validation, units and build; six targeted methods/navigation desktop cases passed. Logs: outputs/load-fix-verify.log and outputs/load-fix-desktop.log. Main was freshly fetched and matches the released base; correction is ready for the authorized push and subsequent live checks.
+
 ## Domains and Initiative-derived relationships verified locally (2026-12-08)
 
 Implemented the owner-approved terminology and relationship simplification on codex/planning-simplification from freshly fetched origin/main 16eb17d; final fetch confirmed the remote remains at that base. This retains the newest Roadmap presentation, Capacity plan and AI development rather than the older supplied checkout. No deployment or live data operation was performed.

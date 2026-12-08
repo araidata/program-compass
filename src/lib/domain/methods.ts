@@ -15,6 +15,14 @@ export const methodValuesSchema = z
       )
       .min(6)
       .max(maturityLevels.length)
+      // Terminology changed, but saved approved scales retain their original text.
+      // Normalize only the equivalent noun in memory, then enforce the approved definitions.
+      .transform((levels) =>
+        levels.map((level) => ({
+          ...level,
+          definition: level.definition.replace(/\bcapability\b/g, "domain"),
+        })),
+      )
       .refine(
         (v) =>
           v.every(
