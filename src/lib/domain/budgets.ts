@@ -148,7 +148,7 @@ export const budgetLineInput = z
       ctx.addIssue({
         code: "custom",
         message:
-          "Select one cost authority; supporting improvements remain separate",
+          "Select one cost authority; supporting initiatives remain separate",
       });
     if (v.recurrence === "One-Time" && v.component !== "resource-once")
       ctx.addIssue({

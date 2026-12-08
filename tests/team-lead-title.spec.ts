@@ -37,7 +37,7 @@ test("position leadership and initiative ownership persist without employee reco
     initiativeId = (
       await db.initiative.create({
         data: {
-          title: `Ownership improvement ${run}`,
+          title: `Ownership initiative ${run}`,
           description: "",
           justification: "",
           outcomes: "",
@@ -98,16 +98,16 @@ test("position leadership and initiative ownership persist without employee reco
       )
       .toBe(positions[0]);
     await page.goto(
-      `/roadmap?mode=list&search=${encodeURIComponent(`Ownership improvement ${run}`)}`,
+      `/roadmap?mode=list&search=${encodeURIComponent(`Ownership initiative ${run}`)}`,
     );
     await page
       .getByRole("button", {
-        name: `Edit Ownership improvement ${run}`,
+        name: `Edit Ownership initiative ${run}`,
         exact: true,
       })
       .click();
-    // Accountability comes from the capability; improvements no longer ask for an
-    // owner. A previously recorded owner is preserved and still reported.
+    // Initiative labor defines execution resources. A previously recorded
+    // Initiative owner is preserved and still reported.
     await expect(
       dialog.getByRole("combobox", {
         name: "Accountable position",

@@ -75,6 +75,17 @@ export const threatInput = z
     capabilityIds: ids,
   })
   .strict();
+/** Current writes exclude relationships retained only for historical exchange. */
+export const objectiveWriteInput = z
+  .object(objectiveInput.shape)
+  .omit({ ownerId: true, capabilityIds: true })
+  .strict()
+  .refine(
+    (v) =>
+      v.lifecycleStatus !== "achieved" ||
+      (!!v.desiredOutcome.trim() && !!v.outcomeConfirmation.trim()),
+    "Confirm the desired outcome before marking an objective achieved",
+  );
 export const contextInput = z.discriminatedUnion("kind", [
   z
     .object({
@@ -86,7 +97,7 @@ export const contextInput = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("objective"),
-      values: objectiveInput,
+      values: objectiveWriteInput,
       revision: z.string().optional(),
     })
     .strict(),
@@ -109,12 +120,84 @@ export type ContextData = {
   threats: Threat[];
   positions: { id: string; title: string }[];
 };
-export function objectiveCapabilities(objective: Objective) {
-  return [...new Set(objective.capabilityIds)];
+export function objectiveCapabilities(
+  objective: Pick<Objective, "id">,
+  planning: PlanningData | null = null,
+) {
+  return [
+    ...new Set(
+      (planning?.rows ?? [])
+        .filter(
+          (r) =>
+            r.kind === "initiative" &&
+            links(r.values.objectiveIds).includes(objective.id),
+        )
+        .flatMap((r) => links(r.values.capabilityIds)),
+    ),
+  ];
 }
 
 const links = (v: PlanningRow["values"][string]) =>
   Array.isArray(v) ? (v as string[]) : [];
+
+/** Participation describes explicit Initiative relationships, never an allocation. */
+export function initiativeResources(
+  rows: PlanningRow[],
+  positions: PlanningData["options"]["positions"] = [],
+) {
+  const work = rows.filter((r) => r.kind === "initiative");
+  const positionIds = [
+    ...new Set(
+      work.flatMap((r) => [
+        ...links(r.values.positionIds),
+        ...(typeof r.values.ownerId === "string" ? [r.values.ownerId] : []),
+        ...(r.teamEfforts ?? []).flatMap((e) =>
+          e.positionId ? [e.positionId] : [],
+        ),
+      ]),
+    ),
+  ];
+  const teamIds = [
+    ...new Set([
+      ...work.flatMap((r) =>
+        r.teamEfforts?.length
+          ? r.teamEfforts.flatMap((e) => (e.teamId ? [e.teamId] : []))
+          : typeof r.values.teamId === "string"
+            ? [r.values.teamId]
+            : [],
+      ),
+      ...positions
+        .filter((p) => positionIds.includes(p.id))
+        .flatMap((p) => (p.teamId ? [p.teamId] : [])),
+    ]),
+  ];
+  const roles = [
+    ...new Set(
+      work.flatMap((r) =>
+        (r.teamEfforts ?? []).flatMap((e) =>
+          e.role.trim() ? [e.role.trim()] : [],
+        ),
+      ),
+    ),
+  ];
+  return { positionIds, teamIds, roles };
+}
+
+/** The same derivation applies to current records and retained capture inputs. */
+export function domainResources(
+  capabilityId: string,
+  planning: PlanningData | null,
+) {
+  return initiativeResources(
+    (planning?.rows ?? []).filter(
+      (r) =>
+        r.kind === "initiative" &&
+        !["cancelled", "deferred"].includes(String(r.values.status)) &&
+        links(r.values.capabilityIds).includes(capabilityId),
+    ),
+    planning?.options.positions,
+  );
+}
 /** Confirmed resolution is independent of delivery; cancelled work provides no coverage. */
 /**
  * Remediation state from linked improvements. Linking proposed work does not mean
@@ -135,8 +218,8 @@ export function deficiencyCoverage(issue: PlanningRow, rows: PlanningRow[]) {
     return "Remediation under way";
   if (stages.includes("approved")) return "Remediation approved";
   if (stages.includes("planned")) return "Remediation planned";
-  if (stages.includes("proposed")) return "Improvement proposed";
-  if (work.length) return "Improvement deferred";
+  if (stages.includes("proposed")) return "Initiative proposed";
+  if (work.length) return "Initiative deferred";
   return "Unaddressed";
 }
 
@@ -146,15 +229,20 @@ export function objectiveDelivery(
   planning: PlanningData | null,
   today: string,
   fiscalStartMonth = 1,
+  schedule?: {
+    id: string;
+    start: string | null;
+    end: string | null;
+    basis?: string;
+  }[],
 ) {
   const rows = planning?.rows ?? [];
+  const capabilityIds = objectiveCapabilities(objective, planning);
   const deficiencies = rows.filter(
     (r) =>
       r.kind === "issue" &&
       (objective.deficiencyIds?.includes(r.id) ||
-        links(r.values.capabilityIds).some((id) =>
-          objective.capabilityIds.includes(id),
-        )),
+        links(r.values.capabilityIds).some((id) => capabilityIds.includes(id))),
   );
   const direct = rows.filter(
     (r) =>
@@ -165,9 +253,7 @@ export function objectiveDelivery(
     (r) =>
       r.kind === "initiative" &&
       !direct.includes(r) &&
-      (links(r.values.capabilityIds).some((id) =>
-        objective.capabilityIds.includes(id),
-      ) ||
+      (links(r.values.capabilityIds).some((id) => capabilityIds.includes(id)) ||
         links(r.values.issueIds).some((id) =>
           deficiencies.some((d) => d.id === id),
         )),
@@ -189,6 +275,24 @@ export function objectiveDelivery(
   );
   const knownHours = committed.reduce((sum, r) => sum + (hours(r) ?? 0), 0);
   const missingHours = committed.filter((r) => hours(r) === null).length;
+  const resourceHours = delivery.reduce((sum, r) => sum + (hours(r) ?? 0), 0);
+  const missingResourceHours = delivery.filter((r) => hours(r) === null).length;
+  const dates = delivery.map((r) => {
+    if (schedule) {
+      const timing = schedule.find((s) => s.id === r.id);
+      return timing &&
+        timing.basis !== "Desired" &&
+        timing.basis !== "Unscheduled"
+        ? timing
+        : { start: null, end: null };
+    }
+    return {
+      start: typeof r.values.startDate === "string" ? r.values.startDate : null,
+      end: typeof r.values.endDate === "string" ? r.values.endDate : null,
+    };
+  });
+  const starts = dates.flatMap((d) => (d.start ? [d.start] : [])).sort();
+  const ends = dates.flatMap((d) => (d.end ? [d.end] : [])).sort();
   const remaining = delivery.filter((r) => r.values.status !== "completed");
   const target = parsePeriod(objective.targetPeriod, fiscalStartMonth);
   const health =
@@ -216,6 +320,13 @@ export function objectiveDelivery(
                 ? "Awaiting outcome confirmation"
                 : "Not assessed";
   return {
+    capabilityIds,
+    resources: initiativeResources(delivery, planning?.options?.positions),
+    resourceHours,
+    missingResourceHours,
+    startDate: starts[0] ?? null,
+    endDate: ends.length === delivery.length ? (ends.at(-1) ?? null) : null,
+    unscheduledCount: dates.filter((d) => !d.start || !d.end).length,
     direct,
     indirect,
     deficiencies,

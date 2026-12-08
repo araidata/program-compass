@@ -175,12 +175,12 @@ test("deficiency coverage ignores objective-only and cancelled links and require
   const row = work("w", { issueIds: ["gap"], status: "cancelled" });
   assert.equal(deficiencyCoverage(issue, [row]), "Unaddressed");
   for (const [status, expected] of [
-    ["proposed", "Improvement proposed"],
+    ["proposed", "Initiative proposed"],
     ["planned", "Remediation planned"],
     ["in-progress", "Remediation under way"],
     ["blocked", "Remediation under way"],
     ["completed", "Remediation under way"],
-    ["deferred", "Improvement deferred"],
+    ["deferred", "Initiative deferred"],
   ]) {
     assert.equal(
       deficiencyCoverage(issue, [

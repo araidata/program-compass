@@ -102,6 +102,8 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     await draftName.fill("Discarded");
     await draftName.press("Escape");
     await expect(draftName).toHaveValue("Draft name");
+    // Escape queues a blur on the next animation frame; let it finish before editing again.
+    await expect(draftName).not.toBeFocused();
     await draftName.fill("Planning scope needs review");
     await draftName.press("Enter");
     const defName = "Planning scope needs review";
@@ -127,11 +129,11 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     // Creating an improvement from the deficiency links it and opens it.
     await deficiencies
       .getByRole("button", {
-        name: `Create an improvement for ${defName}`,
+        name: `Create an initiative for ${defName}`,
         exact: true,
       })
       .click();
-    const improvements = panel.getByRole("region", { name: "Improvements" });
+    const improvements = panel.getByRole("region", { name: "Initiatives" });
     await expect(improvements).toBeVisible({ timeout: 30000 });
     const hours = improvements.getByRole("textbox", {
       name: `Estimated hours for ${defName}`,
@@ -226,7 +228,7 @@ test("revised assessment distinguishes zero, persists independent dimensions and
     expect(
       await page
         .getByRole("columnheader", {
-          name: "Accountable position",
+          name: "Review",
           exact: true,
         })
         .evaluate((el) => {

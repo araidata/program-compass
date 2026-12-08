@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 
 const workspaces = [
   ["Strategy", "/objectives", "Objectives"],
-  ["Capabilities", "/capabilities", "Capabilities"],
+  ["Domains", "/capabilities", "Domains"],
   ["Plan", "/roadmap", "Roadmap"],
   ["Resources", "/workforce", "Workforce"],
   ["Finance", "/budgets", null],

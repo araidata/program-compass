@@ -121,6 +121,26 @@ export function compileSpreadsheet(
   snapshot: SpreadsheetSnapshot,
   day = new Date().toISOString().slice(0, 10),
 ): SpreadsheetPlan {
+  input = {
+    ...input,
+    rows: input.rows.map((row) => ({
+      ...row,
+      sheet:
+        row.sheet === "Improvements"
+          ? "Initiatives"
+          : row.sheet === "Capability Links"
+            ? "Domain Links"
+            : row.sheet,
+      cells: {
+        ...row.cells,
+        ...(row.cells.relationship === "domain"
+          ? { relationship: "capability" }
+          : row.cells.relationship === "initiative"
+            ? { relationship: "improvement" }
+            : {}),
+      },
+    })),
+  };
   const issues: SpreadsheetIssue[] = [];
   let errorStatus = 400;
   function fail(
@@ -194,7 +214,7 @@ export function compileSpreadsheet(
       ? kindFromLabel[label as keyof typeof kindFromLabel]
       : undefined;
     if (!kind)
-      fail(row, "Record type", "Use Deficiency, Improvement or Technology.");
+      fail(row, "Record type", "Use Deficiency, Initiative or Technology.");
     if (
       (input.kind === "planning" && kind === "technology") ||
       (input.kind === "technology" && kind !== "technology")
@@ -258,7 +278,7 @@ export function compileSpreadsheet(
   }
   const allowedParents =
     input.kind === "planning"
-      ? ["Deficiencies", "Improvements"]
+      ? ["Deficiencies", "Initiatives"]
       : ["Technologies"];
   // Register every parent first, so link/detail rows may reference any later parent.
   for (const row of input.rows.filter((r) =>
@@ -504,17 +524,17 @@ export function compileSpreadsheet(
       const kind = type(row);
       const record = ref(row, "record", kind);
       touch(row, record);
-      if (row.sheet === "Capability Links") {
+      if (row.sheet === "Domain Links") {
         const capability = snapshot.capabilities.find(
           (c) => c.code === str(row, "capability"),
         );
         if (!capability)
           fail(
             row,
-            "Capability code",
+            "Domain code",
             "Use a canonical code from References, such as GV.01.",
           );
-        unique(row, `capability:${record.id}:${capability.id}`);
+        unique(row, `domain:${record.id}:${capability.id}`);
         updateIds(record, "capabilityIds", capability.id, remove);
         if (kind === "initiative") {
           const old = record.uplifts?.find(
@@ -575,7 +595,7 @@ export function compileSpreadsheet(
           fail(
             row,
             "Maturity uplift",
-            "Uplift fields apply only to improvements.",
+            "Uplift fields apply only to initiatives.",
           );
         return;
       }
@@ -625,11 +645,7 @@ export function compileSpreadsheet(
           (c) => c.code === entered,
         );
         if (!capability)
-          fail(
-            row,
-            "Target",
-            "Use a canonical capability code from References.",
-          );
+          fail(row, "Target", "Use a canonical domain code from References.");
         targetId = capability.id;
       } else if (targetKind === "position" || targetKind === "objective") {
         if (
@@ -735,7 +751,7 @@ export function compileSpreadsheet(
           )
             fail(
               row,
-              "Capability Links / Maturity uplift",
+              "Domain Links / Maturity uplift",
               "Use an integer 0–6 and a rationale of at most 4,000 characters.",
             );
         }

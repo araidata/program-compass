@@ -332,7 +332,7 @@ export function RoadmapTimeline({
             const key = cap?.id ?? "none";
             acc[key] ??= {
               key,
-              label: cap?.label ?? "No capability",
+              label: cap?.label ?? "No domain",
               color: pillarColor(scope.id),
               items: [],
             };
@@ -490,10 +490,10 @@ export function RoadmapTimeline({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <div>
           <h2 id="initiative-timeline" className="text-section font-semibold">
-            Improvement roadmap
+            Initiative roadmap
           </h2>
           <p className="mt-0.5 text-dense text-muted-foreground tabular">
-            {placed.length} improvement{placed.length === 1 ? "" : "s"}
+            {placed.length} initiative{placed.length === 1 ? "" : "s"}
             {byObjective
               ? objectiveCount
                 ? ` across ${objectiveCount} objective${objectiveCount === 1 ? "" : "s"}`
@@ -514,7 +514,7 @@ export function RoadmapTimeline({
               onChange={onGroupBy}
               options={[
                 { value: "objective", label: "Objective" },
-                { value: "pillar", label: scope ? "Capability" : "Pillar" },
+                { value: "pillar", label: scope ? "Domain" : "Pillar" },
               ]}
             />
           )}
@@ -550,7 +550,7 @@ export function RoadmapTimeline({
       {conflicts.length > 0 && onShift && (
         <div className="mb-3 rounded-lg border border-critical/25 bg-critical-subtle/60 px-4 py-3">
           <p className="text-dense font-semibold text-critical">
-            {conflicts.length} improvement
+            {conflicts.length} initiative
             {conflicts.length === 1 ? " starts" : "s start"} before a
             prerequisite finishes
           </p>
@@ -680,10 +680,10 @@ export function RoadmapTimeline({
         >
           <div className="flex items-end border-r border-border/70 px-5 pb-2.5 text-meta font-medium text-muted-foreground">
             {byObjective
-              ? "Objective / improvement"
+              ? "Objective / initiative"
               : scope
-                ? "Capability / improvement"
-                : "Pillar / improvement"}
+                ? "Domain / initiative"
+                : "Pillar / initiative"}
           </div>
           <div ref={axisRef} className="relative flex">
             {columns.map((c) => (
@@ -870,7 +870,7 @@ export function RoadmapTimeline({
                             </span>
                           )}
                           <span className="truncate">
-                            {lane.items.length} improvement
+                            {lane.items.length} initiative
                             {lane.items.length === 1 ? "" : "s"}
                             {hours > 0 ? ` · ${compactNumber(hours)} h` : ""}
                             {objective
@@ -1064,7 +1064,7 @@ export function RoadmapTimeline({
           })}
           {!lanes.length && (
             <p className="relative z-10 px-5 py-16 text-center text-dense text-muted-foreground">
-              No improvements fall within FY{firstFiscalYear}
+              No initiatives fall within FY{firstFiscalYear}
               {years > 1 ? `–FY${firstFiscalYear + years - 1}` : ""}.
             </p>
           )}
@@ -1083,7 +1083,7 @@ export function RoadmapTimeline({
       {tray.length > 0 && (
         <details className="mt-3 rounded-lg border bg-card px-4 py-3">
           <summary className="cursor-pointer text-dense font-medium text-foreground">
-            {tray.length} improvement{tray.length === 1 ? "" : "s"} not shown on
+            {tray.length} initiative{tray.length === 1 ? "" : "s"} not shown on
             this view
             <span className="ml-2 font-normal text-muted-foreground">
               no dates, or outside FY{firstFiscalYear}

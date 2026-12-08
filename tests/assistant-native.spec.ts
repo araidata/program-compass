@@ -61,9 +61,8 @@ test("connected drafts preview and accept into native planning and survive reloa
         "objective",
         {
           title: title + " objective",
-          desiredOutcome: "Measured improvement",
+          desiredOutcome: "Measured initiative",
           initiativeIds: ["draft:work"],
-          capabilityIds: [cap.id],
         },
         ["work"],
       ),

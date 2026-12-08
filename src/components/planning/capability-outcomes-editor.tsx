@@ -55,12 +55,12 @@ export function CapabilityOutcomesEditor({
   return (
     <div className="space-y-3">
       <p className="text-meta text-muted-foreground">
-        Set a justified absolute outcome for each capability. A shared
-        improvement ambition does not advance every linked capability. These
-        outcomes never change an assessment.
+        Set a justified absolute outcome for each domain. A shared initiative
+        ambition does not advance every linked domain. These outcomes never
+        change an assessment.
       </p>
       {!linked.length && (
-        <p className="text-dense">Link a capability to record its outcome.</p>
+        <p className="text-dense">Link a domain to record its outcome.</p>
       )}
       {linked.map((c) => {
         const o = draft.find((o) => o.capabilityId === c.id)!;

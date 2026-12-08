@@ -36,7 +36,7 @@ export function MaturityResults({
           ? "Historical projection: this capture did not record whether its dates established resource feasibility. Original results remain frozen; current assumptions are not substituted."
           : projection.basis === "planned"
             ? "Intended portfolio outcomes use entered dates and explicit maturity prerequisites. They do not establish resource or funding feasibility. Select a scenario for calculated feasibility; assessments remain unchanged."
-            : "Absolute capability outcomes become eligible after feasible implementation and all maturity prerequisites. Missing mappings remain unknown; assessed and target maturity remain unchanged."
+            : "Absolute domain outcomes become eligible after feasible implementation and all maturity prerequisites. Missing mappings remain unknown; assessed and target maturity remain unchanged."
       }
     >
       {!capabilityId && (
@@ -60,11 +60,11 @@ export function MaturityResults({
             . Above-target gains are excluded from gap closure. Unknown
             baselines are excluded from the mean. Assessed baselines without
             eligible mappings remain included, not confident forecasts of no
-            advancement. {projection.program.at(-1)?.baselineOnly} capabilities
-            use baseline only at year 5; {projection.program.at(-1)?.unassessed}{" "}
-            are unassessed; {projection.program.at(-1)?.insufficient} have
+            advancement. {projection.program.at(-1)?.baselineOnly} domains use
+            baseline only at year 5; {projection.program.at(-1)?.unassessed} are
+            unassessed; {projection.program.at(-1)?.insufficient} have
             unavailable or outstanding projection information. A mapping is not
-            required for every improvement.
+            required for every initiative.
           </p>
         </>
       )}
@@ -73,7 +73,7 @@ export function MaturityResults({
           <DataTable caption={`${title} by planning year`}>
             <thead>
               <tr>
-                <Th>Capability</Th>
+                <Th>Domain</Th>
                 <Th>Assessed / target</Th>
                 {projection.program.map((p) => (
                   <Th key={p.year}>{p.year}</Th>

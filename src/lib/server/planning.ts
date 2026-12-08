@@ -455,7 +455,7 @@ export async function savePlanningInTransaction(
     if (
       (await tx.capability.count({ where: { id: { in: ids } } })) !== ids.length
     )
-      throw new HttpError(400, "Capability not found");
+      throw new HttpError(400, "Domain not found");
     const old = await tx.initiativeCapability.findMany({
       where: { initiativeId: recordId },
     });

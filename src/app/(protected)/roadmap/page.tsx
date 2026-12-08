@@ -10,7 +10,7 @@ export default async function Page({
     <PlanningModule
       searchParams={searchParams}
       title="Roadmap"
-      description="Planned capability improvements across the five-year horizon."
+      description="Planned domain initiatives across the five-year horizon."
       kinds={["initiative"]}
       actions={
         <div className="flex items-center gap-2">

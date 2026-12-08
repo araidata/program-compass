@@ -68,7 +68,7 @@ async function restore(
   }
 }
 
-test("catalogue has 45 capabilities and no KPI assessment interface", async ({
+test("catalogue has 45 domains and no KPI assessment interface", async ({
   page,
 }) => {
   await login(page);
@@ -364,7 +364,7 @@ test("setting a target does not make an old assessment look current", async ({
   }
 });
 
-test("capability filters survive reload and exports contain independent planning dimensions", async ({
+test("domain filters survive reload and exports contain independent planning dimensions", async ({
   page,
 }) => {
   await login(page);

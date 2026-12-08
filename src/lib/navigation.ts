@@ -56,11 +56,11 @@ export const navigationGroups: readonly NavGroup[] = [
     label: "Assessment",
     items: [
       {
-        title: "Capabilities",
+        title: "Domains",
         href: "/capabilities",
         icon: Gauge,
         description:
-          "Capability catalogue by pillar with current and target maturity and assessment cycles.",
+          "Domain catalogue by pillar with current and target maturity and assessment cycles.",
         phase: 2,
         views: ["Matrix", "Targets", "Assessment history"],
       },
@@ -69,7 +69,7 @@ export const navigationGroups: readonly NavGroup[] = [
         href: "/capabilities/planning",
         icon: ClipboardList,
         description:
-          "Assign ongoing responsibilities and track capability planning deficiencies.",
+          "Assign ongoing responsibilities and track domain planning deficiencies.",
         phase: 4,
         views: ["Responsibilities", "Deficiencies"],
       },
@@ -83,7 +83,7 @@ export const navigationGroups: readonly NavGroup[] = [
         href: "/objectives",
         icon: Target,
         description:
-          "Strategic outcomes, supporting capabilities and directly attributed delivery.",
+          "Strategic outcomes, supporting domains and directly attributed delivery.",
         phase: 2,
         views: ["Objectives"],
       },
@@ -92,7 +92,7 @@ export const navigationGroups: readonly NavGroup[] = [
         href: "/roadmap",
         icon: GanttChart,
         description:
-          "Strategic improvements, implementation timing, ownership and resource dependencies.",
+          "Strategic initiatives, implementation timing, ownership and resource dependencies.",
         phase: 4,
         views: ["Timeline", "List"],
       },
@@ -101,7 +101,7 @@ export const navigationGroups: readonly NavGroup[] = [
         href: "/roadmap/capacity",
         icon: UserPlus,
         description:
-          "Improvements scheduled by priority and team capacity, with what-if headcount.",
+          "Initiatives scheduled by priority and team capacity, with what-if headcount.",
         phase: 4,
         views: ["Timeline", "List"],
       },
@@ -110,7 +110,7 @@ export const navigationGroups: readonly NavGroup[] = [
         href: "/roadmap/plan",
         icon: CalendarRange,
         description:
-          "Choose improvements, set priority and timing per scenario, and see the funding and staffing each plan needs.",
+          "Choose initiatives, set priority and timing per scenario, and see the funding and staffing each plan needs.",
         phase: 5,
         views: ["Plan", "Timeline and capacity", "Outcomes", "Compare"],
       },
@@ -235,7 +235,7 @@ export const settingsItem: NavItem = {
   href: "/settings",
   icon: Settings,
   description:
-    "Reference data (pillars, capability catalogue, scales), users and roles.",
+    "Reference data (pillars, domain catalogue, scales), users and roles.",
   phase: 1,
   views: ["Reference data", "Users and roles", "Glossary"],
 };
@@ -295,7 +295,7 @@ export const workspaces: readonly Workspace[] = [
   },
   {
     id: "capabilities",
-    title: "Capabilities",
+    title: "Domains",
     icon: Gauge,
     items: [byHref("/capabilities"), byHref("/capabilities/planning")],
   },

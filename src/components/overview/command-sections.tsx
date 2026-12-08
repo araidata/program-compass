@@ -170,9 +170,9 @@ export function ObjectivesTable({ rows }: { rows: ObjectiveRow[] }) {
       <thead className="border-b border-hairline">
         <tr>
           <th className={th}>Objective</th>
-          <th className={th}>Accountable position</th>
+          <th className={th}>Participating teams</th>
           <th className={th}>Target</th>
-          <th className={cn(th, "text-right")}>Improvements</th>
+          <th className={cn(th, "text-right")}>Initiatives</th>
           <th className={th}>Outlook</th>
         </tr>
       </thead>
@@ -188,14 +188,14 @@ export function ObjectivesTable({ rows }: { rows: ObjectiveRow[] }) {
               </Link>
               <div className="text-xs text-subtle-foreground">
                 {r.priority ? `Priority ${r.priority} · ` : ""}
-                {r.capabilities} linked capabilit
-                {r.capabilities === 1 ? "y" : "ies"}
+                {r.capabilities} impacted{" "}
+                {r.capabilities === 1 ? "domain" : "domains"}
               </div>
             </td>
             <td
               className={cn(td, r.owner ? "text-foreground" : "text-caution")}
             >
-              {r.owner ?? "Not assigned"}
+              {r.owner ?? "No initiative teams specified"}
             </td>
             <td className={cn(td, "tabular-nums text-muted-foreground")}>
               {r.targetPeriod || "Not set"}
@@ -235,12 +235,11 @@ export function ExposureWatchlist({ rows }: { rows: WatchRow[] }) {
     <table className="w-full">
       <thead className="border-b border-hairline">
         <tr>
-          <th className={th}>Capability</th>
+          <th className={th}>Domain</th>
           <th className={th}>Exposure</th>
           <th className={th}>Gap</th>
           <th className={cn(th, "w-48")}>Current → target</th>
-          <th className={th}>Accountable</th>
-          <th className={th}>Next improvement</th>
+          <th className={th}>Next initiative</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-hairline">
@@ -279,18 +278,6 @@ export function ExposureWatchlist({ rows }: { rows: WatchRow[] }) {
                   ? ` → ${levelName(item.targetLevel)}`
                   : " · no target"}
               </div>
-            </td>
-            <td
-              className={cn(
-                td,
-                item.ownerPositionTitle || item.accountableFunctionName
-                  ? "text-foreground"
-                  : "text-caution",
-              )}
-            >
-              {item.ownerPositionTitle ??
-                item.accountableFunctionName ??
-                "Not assigned"}
             </td>
             <td className={td}>
               {nextWork ? (
@@ -370,7 +357,7 @@ export function UpcomingList({ items }: { items: Upcoming[] }) {
   if (!items.length)
     return (
       <p className="px-5 py-4 text-dense text-muted-foreground">
-        No target dates or improvement end dates in the next 90 days.
+        No target dates or initiative end dates in the next 90 days.
       </p>
     );
   return (

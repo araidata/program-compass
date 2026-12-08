@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { planningFields } from "../../src/components/planning/planning-fields";
 import type { PlanningData } from "../../src/lib/domain/planning";
 
-test("improvements keep capability associations without automated maturity configuration", () => {
+test("initiatives keep domain associations without automated maturity configuration", () => {
   const fields = planningFields("initiative", {
     rows: [],
     options: { positions: [], capabilities: [], teams: [], functions: [] },

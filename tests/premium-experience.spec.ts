@@ -44,7 +44,7 @@ test("premium desktop shell retains all destinations, scope and readable layouts
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/");
     await expect(
-      page.getByRole("link", { name: "Assess capabilities", exact: true }),
+      page.getByRole("link", { name: "Assess domains", exact: true }),
     ).toBeVisible();
     expect(
       await page.evaluate(
@@ -104,7 +104,7 @@ test("scenario executive brief retains six bounded printable pages and managemen
           annualCost: 100000,
           startYear: 2027,
           justification:
-            "Synthetic position rationale explaining a capability gap and the consequence of deferral. ".repeat(
+            "Synthetic position rationale explaining a domain gap and the consequence of deferral. ".repeat(
               6,
             ),
         },
@@ -120,15 +120,16 @@ test("scenario executive brief retains six bounded printable pages and managemen
               : `Synthetic premium investment ${run}`,
           description: "Synthetic layout stress fixture",
           justification:
-            "Sourced synthetic rationale for improving a shared capability and explaining resource tradeoffs. ".repeat(
+            "Sourced synthetic rationale for improving a shared domain and explaining resource tradeoffs. ".repeat(
               6,
             ),
           outcomes:
-            "Synthetic expected improvement with dependencies and accountable delivery. ".repeat(
+            "Synthetic expected initiative with dependencies and accountable delivery. ".repeat(
               5,
             ),
-          deferral:
-            "Synthetic delay leaves the capability gap unresolved. ".repeat(4),
+          deferral: "Synthetic delay leaves the domain gap unresolved. ".repeat(
+            4,
+          ),
           investmentState: "approved",
           status: "planned",
           priority: 5,

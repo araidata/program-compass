@@ -31,7 +31,7 @@ export function planningFields(
   };
   const caps: FieldSpec = {
     key: "capabilityIds",
-    label: "Capabilities",
+    label: "Domains",
     type: "multi",
     options: data.options.capabilities,
   };
@@ -125,13 +125,9 @@ export function planningFields(
           { id: "deferred", label: "Risk accepted" },
           { id: "resolved", label: "Resolved" },
         ],
-        help: "Open and accepted deficiencies set the capability's risk exposure. Linking a proposed improvement does not mean remediation is under way.",
+        help: "Open and accepted deficiencies set the domain's risk exposure. Linking a proposed initiative does not mean remediation is under way.",
       },
-      multi(
-        "initiativeIds",
-        "Improvements that would address it",
-        "initiative",
-      ),
+      multi("initiativeIds", "Initiatives that would address it", "initiative"),
     ];
   if (kind === "technology")
     return [
@@ -143,7 +139,7 @@ export function planningFields(
       select("recordType", "Record type", ["unspecified", "need", "product"]),
       {
         key: "category",
-        label: "Technology / capability type",
+        label: "Technology / domain type",
         placeholder: "e.g. Endpoint detection and response",
       },
       prose("description", "Need, scope and expected outcome"),
@@ -315,7 +311,7 @@ export function planningFields(
       type: "multi",
       options: data.options.positions,
     },
-    multi("dependencyIds", "Prerequisite improvements", "initiative"),
+    multi("dependencyIds", "Prerequisite initiatives", "initiative"),
   ];
   return fields.map((field) => ({
     ...field,

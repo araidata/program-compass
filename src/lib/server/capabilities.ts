@@ -18,14 +18,18 @@ import type {
 import type { z } from "zod";
 
 export const capabilityInclude = {
-  ownerPosition: { select: { title: true } },
-  accountableFunction: { select: { name: true } },
   assessedBy: { select: { name: true } },
   pillars: { select: { pillar: { select: { key: true, sortOrder: true } } } },
   indicators: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
   planningIssues: { select: { risk: true, status: true } },
-  objectives: {
-    select: { objective: { select: { targetPeriod: true, active: true } } },
+  initiatives: {
+    select: {
+      initiative: {
+        select: {
+          objectives: { select: { targetPeriod: true, active: true } },
+        },
+      },
+    },
   },
 } satisfies Prisma.CapabilityInclude;
 
@@ -62,8 +66,8 @@ export function toView(
   // Desired timing comes from the earliest linked active objective; objectives are
   // optional, so a target period recorded on the capability remains the fallback.
   const fsm = methods.values.fiscalStartMonth;
-  const objectiveTarget = (record.objectives ?? [])
-    .map((o) => o.objective)
+  const objectiveTarget = (record.initiatives ?? [])
+    .flatMap((i) => i.initiative.objectives)
     .filter((o) => o.active && o.targetPeriod)
     .map((o) => ({
       label: o.targetPeriod!,
@@ -108,10 +112,10 @@ export function toView(
     targetDate: objectiveTarget
       ? objectiveTarget.p!.end
       : day(record.targetDate),
-    ownerPositionId: record.ownerPositionId,
-    ownerPositionTitle: record.ownerPosition?.title ?? null,
-    accountableFunctionId: record.accountableFunctionId,
-    accountableFunctionName: record.accountableFunction?.name ?? null,
+    ownerPositionId: null,
+    ownerPositionTitle: null,
+    accountableFunctionId: null,
+    accountableFunctionName: null,
     assessedAt: record.assessedAt?.toISOString() ?? null,
     assessedByName: record.assessedBy?.name ?? record.assessorLabel ?? null,
     pillarKeys: record.pillars
@@ -210,26 +214,10 @@ export async function updateCapability(
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
     const methods = await loadMethods(tx);
     const before = await tx.capability.findUnique({ where: { id } });
-    if (!before) throw new HttpError(404, "Capability not found");
+    if (!before) throw new HttpError(404, "Domain not found");
     const { revision, pillarKeys, targetDate, lastReviewed, ...fields } = input;
     if (revision !== undefined && revision !== before.updatedAt.toISOString())
       throw new HttpError(409, "Assessment changed. Reload before saving.");
-    if (
-      input.ownerPositionId &&
-      !(await tx.position.findFirst({
-        where: { id: input.ownerPositionId, status: { not: "eliminated" } },
-      }))
-    )
-      throw new HttpError(
-        400,
-        "Choose a position that has not been eliminated",
-      );
-    if (input.accountableFunctionId) {
-      const exists = await tx.organizationalFunction.findUnique({
-        where: { id: input.accountableFunctionId },
-      });
-      if (!exists) throw new HttpError(400, "Invalid request");
-    }
     const data: Prisma.CapabilityUncheckedUpdateInput = {
       ...fields,
       updatedAt: new Date(Math.max(Date.now(), before.updatedAt.getTime() + 1)),
@@ -326,7 +314,7 @@ export async function createIndicator(
     const capability = await tx.capability.findUnique({
       where: { id: capabilityId },
     });
-    if (!capability) throw new HttpError(404, "Capability not found");
+    if (!capability) throw new HttpError(404, "Domain not found");
     const record = await tx.capabilityIndicator.create({
       data: {
         ...(indicatorData(

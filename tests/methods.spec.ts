@@ -106,7 +106,7 @@ test("method versions, captured context/positions and shared cycle selection pre
     });
     await page.goto(`/capabilities?cycle=${cycleId}`);
     await expect(
-      page.getByRole("heading", { name: "Capabilities", exact: true }),
+      page.getByRole("heading", { name: "Domains", exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("radiogroup")).toHaveCount(0);
     const cycle = await client.planningCycle.findUniqueOrThrow({

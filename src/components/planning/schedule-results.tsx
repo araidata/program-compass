@@ -334,12 +334,12 @@ export function ScheduleResults({
           ))}
         </FilterSelect>
         <FilterSelect
-          label="Schedule capability"
+          label="Schedule domain"
           value={capability}
           onChange={setCapability}
         >
           {[
-            { value: "", label: "All capabilities" },
+            { value: "", label: "All domains" },
             ...planning.options.capabilities.map((c) => ({
               value: c.id,
               label: c.label,
@@ -391,13 +391,13 @@ export function ScheduleResults({
         </FilterSelect>
       </Toolbar>
       <Section
-        title="Calculated improvement schedule"
+        title="Calculated initiative schedule"
         description="Internal work uses available team capacity. External participation is coordinated separately; completion remains conditional where dependencies are unresolved."
       >
         <DataTable>
           <thead>
             <tr>
-              <Th>Improvement</Th>
+              <Th>Initiative</Th>
               <Th>Intended implementation</Th>
               <Th>Internal work schedule</Th>
               <Th>Needs attention</Th>
@@ -475,7 +475,7 @@ export function ScheduleResults({
                 </Td>
                 <Td>
                   {o.outstanding.join(", ") ||
-                    "All linked improvements feasible"}
+                    "All linked initiatives feasible"}
                   <br />
                   {o.constraints.map(humanize).join(", ")}
                 </Td>
@@ -485,7 +485,7 @@ export function ScheduleResults({
               <EmptyRow
                 colSpan={3}
                 title="No objective links"
-                description="Link improvements to existing strategic objectives to evaluate their delivery dependencies."
+                description="Link initiatives to existing strategic objectives to evaluate their delivery dependencies."
               />
             )}
           </tbody>

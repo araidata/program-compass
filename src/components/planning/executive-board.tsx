@@ -195,7 +195,7 @@ export function ExecutiveBoard({
         <div>
           <p className="text-lg font-medium">{excerpt(model.title, 120)}</p>
           <p className="mt-1 text-muted-foreground">
-            A sourced view of capability improvement, delivery commitments and
+            A sourced view of domain initiative, delivery commitments and
             funding choices.
           </p>
         </div>
@@ -203,12 +203,12 @@ export function ExecutiveBoard({
           <DecisionMetric
             label="Current maturity"
             value={model.summary.averageCurrent?.toFixed(1) ?? "Unknown"}
-            detail={`${model.summary.assessed} of ${model.summary.applicable} applicable capabilities assessed`}
+            detail={`${model.summary.assessed} of ${model.summary.applicable} applicable domains assessed`}
           />
           <DecisionMetric
             label="Target maturity"
             value={model.summary.averageTarget?.toFixed(1) ?? "Unknown"}
-            detail="Mean of recorded capability targets · scale 0–6"
+            detail="Mean of recorded domain targets · scale 0–6"
           />
           <DecisionMetric
             label="Three-year investment"
@@ -235,7 +235,7 @@ export function ExecutiveBoard({
         </div>
         <div className="board-note">
           {model.report.financial
-            ? `${model.priorities.length} selected improvements support this scenario. ${model.complete ? "Entered three-year cost inputs are complete." : "Funding conclusions remain provisional until missing cost inputs are resolved."}`
+            ? `${model.priorities.length} selected initiatives support this scenario. ${model.complete ? "Entered three-year cost inputs are complete." : "Funding conclusions remain provisional until missing cost inputs are resolved."}`
             : "No funding scenario is selected. Create or choose a scenario to turn assessed gaps into an investment decision."}
         </div>
         <h3 className="text-lg font-semibold">Priority decisions</h3>
@@ -249,7 +249,7 @@ export function ExecutiveBoard({
             </colgroup>
             <thead>
               <tr>
-                <th>Improvement</th>
+                <th>Initiative</th>
                 <th>Accountable owner</th>
                 <th>Recorded planning rationale</th>
                 <th>Approval</th>
@@ -277,8 +277,8 @@ export function ExecutiveBoard({
           </table>
         ) : (
           <ChartEmpty>
-            No investment priorities recorded. Start with capability gaps, then
-            add an improvement and include it in the plan.
+            No investment priorities recorded. Start with domain gaps, then add
+            an initiative and include it in the plan.
           </ChartEmpty>
         )}
         <p className="chart-note">
@@ -289,7 +289,7 @@ export function ExecutiveBoard({
       <BoardPage
         model={model}
         index={2}
-        title="Capability priorities"
+        title="Domain priorities"
         scope={scope}
         date={date}
       >
@@ -302,17 +302,17 @@ export function ExecutiveBoard({
           </div>
         </div>
         <div className="board-note">
-          {model.summary.belowTarget} assessed capabilities are below target;{" "}
-          {model.summary.unassessed} remain unassessed. Capability maturity is
+          {model.summary.belowTarget} assessed domains are below target;{" "}
+          {model.summary.unassessed} remain unassessed. Domain maturity is
           managed through manual assessments.
         </div>
-        <h3 className="text-lg font-semibold">Current capability gaps</h3>
+        <h3 className="text-lg font-semibold">Current domain gaps</h3>
         {model.threeYearGaps.length > 0 ? (
           <>
             <table className="board-table">
               <thead>
                 <tr>
-                  <th>Capability</th>
+                  <th>Domain</th>
                   <th>Assessed</th>
                   <th>Target</th>
                 </tr>
@@ -332,14 +332,14 @@ export function ExecutiveBoard({
               </tbody>
             </table>
             <p className="chart-note">
-              {model.threeYearGaps.length} capability gaps or unknown
-              assessments remain against recorded targets. First four shown;
-              full capability detail remains available.
+              {model.threeYearGaps.length} domain gaps or unknown assessments
+              remain against recorded targets. First four shown; full domain
+              detail remains available.
             </p>
           </>
         ) : (
           <p className="chart-note">
-            No assessed capability gaps remain against current targets.
+            No assessed domain gaps remain against current targets.
           </p>
         )}
       </BoardPage>
@@ -354,7 +354,7 @@ export function ExecutiveBoard({
         {model.excludedImprovements.length > 0 && (
           <p className="board-note">
             Outside this funding scenario: {model.excludedImprovements.length}{" "}
-            improvements;{" "}
+            initiatives;{" "}
             {model.excludedImprovements
               .reduce((sum, i) => sum + (i.hours ?? 0), 0)
               .toLocaleString()}{" "}
@@ -362,13 +362,13 @@ export function ExecutiveBoard({
             {model.excludedImprovements.some((i) => i.hours == null)
               ? " plus undetermined effort"
               : ""}
-            . See the management pack for the full improvement register.
+            . See the management pack for the full initiative register.
           </p>
         )}
         <table className="board-table report-screen-only">
           <thead>
             <tr>
-              <th>Improvement</th>
+              <th>Initiative</th>
               <th>Start / finish</th>
               <th>Expected outcome</th>
             </tr>
@@ -390,7 +390,7 @@ export function ExecutiveBoard({
           Years {model.startYear}–{model.startYear + 2} are the detailed
           delivery horizon. Years {model.startYear + 3}–{model.startYear + 4}{" "}
           remain directional and share the same scenario. Approval, execution
-          and assessed improvement remain separate.
+          and assessed initiative remain separate.
         </p>
       </BoardPage>
       <BoardPage
@@ -410,7 +410,7 @@ export function ExecutiveBoard({
             ) : (
               <ChartEmpty>
                 No sourced cost lines available. Enter position, technology or
-                improvement estimates.
+                initiative estimates.
               </ChartEmpty>
             )}
           </div>
@@ -494,7 +494,7 @@ export function ExecutiveBoard({
           </div>
         </div>
         <div className="board-note">
-          Position and technology proposals must explain the capability gap,
+          Position and technology proposals must explain the domain gap,
           requirement driver and consequence of deferral. Shared-service
           capacity and proposals cannot be added together without checking
           overlap.
@@ -578,7 +578,7 @@ export function ExecutiveBoard({
         <p className="board-note">
           Review the full management pack for every constraint, source cost
           identity, workload assumption and record history. Projections never
-          replace observed capability maturity.
+          replace observed domain maturity.
         </p>
         <details className="report-screen-only">
           <summary>Technical provenance</summary>

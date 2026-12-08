@@ -46,7 +46,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
     bauId = b.id;
     const i = await db.initiative.create({
       data: {
-        title: `Synthetic scheduled improvement ${run}`,
+        title: `Synthetic scheduled initiative ${run}`,
         description: "Isolated",
         justification: "Strategic capacity decision",
         outcomes: "Projected only",

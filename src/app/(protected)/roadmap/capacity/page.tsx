@@ -10,7 +10,7 @@ export default async function Page({
     <PlanningModule
       searchParams={searchParams}
       title="Capacity plan"
-      description="When improvements can finish by priority and team capacity, and what added headcount changes."
+      description="When initiatives can finish by priority and team capacity, and what added headcount changes."
       kinds={["initiative"]}
       schedulingMode="capacity"
       actions={

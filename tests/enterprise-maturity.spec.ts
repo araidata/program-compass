@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 
-test("manual capability assessments persist independently of completed improvements", async ({
+test("manual domain assessments persist independently of completed initiatives", async ({
   page,
   request,
 }, info) => {
@@ -27,10 +27,10 @@ test("manual capability assessments persist independently of completed improveme
     capabilityId = cap.id;
     const work = await db.initiative.create({
       data: {
-        title: `Completed improvement ${run}`,
+        title: `Completed initiative ${run}`,
         description: "Manual assessment remains authoritative",
         justification: "",
-        outcomes: "Operational capability",
+        outcomes: "Operational domain",
         deferral: "",
         status: "completed",
         investmentState: "approved",
@@ -61,7 +61,7 @@ test("manual capability assessments persist independently of completed improveme
         .getByRole("radiogroup", { name: "Current maturity", exact: true })
         .getByRole("radio", { name: "2 Developing", exact: true }),
     ).toHaveAttribute("aria-checked", "true");
-    await dialog.getByRole("tab", { name: /^Improvements/ }).click();
+    await dialog.getByRole("tab", { name: /^Initiatives/ }).click();
     await expect(
       page.getByLabel("Maturity planning scenario", { exact: true }),
     ).toHaveCount(0);

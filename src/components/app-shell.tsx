@@ -186,7 +186,7 @@ function SearchTrigger() {
         Search
         <span className="hidden 2xl:inline">
           {" "}
-          capabilities, improvements, positions…
+          domains, initiatives, positions…
         </span>
       </span>
       <Kbd>Ctrl K</Kbd>

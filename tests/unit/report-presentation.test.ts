@@ -307,7 +307,7 @@ test("executive priorities honor the application's 5-highest priority scale", ()
   assert.equal(model.priorities.at(-1)?.id, "low");
 });
 
-test("all improvements remain in reports while funding selection stays explicit", () => {
+test("all initiatives remain in reports while funding selection stays explicit", () => {
   const source = fixture();
   const original = source.planning!.rows[0];
   source.planning!.rows.push({
@@ -366,7 +366,7 @@ test("all improvements remain in reports while funding selection stays explicit"
   assert.equal(report.improvementPlan!.currentQ, 2026 * 4 + 3);
 });
 
-test("historical improvement projections use captured fiscal methods and date", () => {
+test("historical initiative projections use captured fiscal methods and date", () => {
   const source = fixture();
   source.capturedAt = "2025-11-01T00:00:00Z";
   source.methods = {
@@ -415,7 +415,7 @@ test("timeline bars distinguish desired, forecast and committed dates", () => {
   );
 });
 
-test("reports reconcile shared selected technology once and retain both improvements", () => {
+test("reports reconcile shared selected technology once and retain both initiatives", () => {
   const source = fixture();
   const original = source.planning!.rows[0];
   original.values.technologyIds = ["technology"];
@@ -544,7 +544,7 @@ test("executive objectives use direct feasible work and retain owner-confirmed o
         revision: "r",
         title: "Strategic outcome",
         rationale: "Business need",
-        desiredOutcome: "Verified operating capability",
+        desiredOutcome: "Verified operating domain",
         outcomeConfirmation: "",
         targetPeriod: "FY2027",
         lifecycleStatus: "in-progress",
@@ -575,7 +575,7 @@ test("executive objectives use direct feasible work and retain owner-confirmed o
   data.planning!.rows[0].values.objectiveIds = [];
   assert.equal(
     executiveReport(data, { ...options, horizon: 3 }).objectives[0].outlook,
-    "No active improvements linked directly",
+    "No active initiatives linked directly",
   );
   data.planning!.rows[0].values.objectiveIds = ["o"];
   data.context.objectives[0].desiredOutcome = "";
@@ -599,7 +599,7 @@ test("executive objectives use enterprise dates when no scenario is selected", a
         revision: "r",
         title: "Strategic outcome",
         rationale: "Business need",
-        desiredOutcome: "Verified operating capability",
+        desiredOutcome: "Verified operating domain",
         outcomeConfirmation: "",
         targetPeriod: "FY2027",
         lifecycleStatus: "in-progress",
@@ -617,7 +617,7 @@ test("executive objectives use enterprise dates when no scenario is selected", a
   data.plannedDates = [{ id: row.id, end: null }];
   assert.equal(
     executiveReport(data, noScenario).objectives[0].outlook,
-    "1 of 1 improvement without an end date or forecast",
+    "1 of 1 initiative without an end date or forecast",
   );
   data.plannedDates = [{ id: row.id, end: "2026-06-30" }];
   const dated = executiveReport(data, noScenario).objectives[0];
@@ -636,7 +636,7 @@ test("executive objectives use enterprise dates when no scenario is selected", a
   );
 });
 
-test("executive scope preserves Enterprise costs while restricting capability and objective evidence", async () => {
+test("executive scope preserves Enterprise costs while restricting domain and objective evidence", async () => {
   const { executiveReport } =
     await import("../../src/lib/domain/executive-report");
   const data = fixture();
@@ -677,7 +677,7 @@ test("executive staffing justification exposes excluded demand separately from a
       .rows.some(
         (r) =>
           r[0] ===
-            "Excluded source improvements / known excluded effort / missing estimates" &&
+            "Excluded source initiatives / known excluded effort / missing estimates" &&
           String(r[1]).includes("2400 hours"),
       ),
   );

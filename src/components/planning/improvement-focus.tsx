@@ -154,7 +154,7 @@ export function ImprovementFocus({
                 href={link(`/capabilities?topic=${id}`)}
               >
                 {data.options.capabilities.find((c) => c.id === id)?.label ??
-                  "Capability"}
+                  "Domain"}
               </Link>
             ))}
           </div>
@@ -162,7 +162,7 @@ export function ImprovementFocus({
       )}
       {onEdit && (
         <Button variant="outline" size="sm" onClick={onEdit}>
-          Edit improvement
+          Edit initiative
         </Button>
       )}
     </div>

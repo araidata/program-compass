@@ -43,7 +43,7 @@ export const proposalOperationSchema = z
   .strict()
   .refine(
     (o) => o.kind === "initiative" || (!o.teamEfforts && !o.workBreakdown),
-    "Only improvements carry labor estimates",
+    "Only initiatives carry labor estimates",
   );
 export const proposalBatchSchema = z
   .object({
@@ -239,7 +239,7 @@ export function estimatePackages(packages: WorkPackage[]) {
     if (p.frequency === "monthly") {
       if (!p.teamId || (recurringTeam && recurringTeam !== p.teamId))
         throw new Error(
-          "Ongoing improvement work must belong to one operating team",
+          "Ongoing initiative work must belong to one operating team",
         );
       recurringTeam = p.teamId;
       monthly = monthly.plus(hours);

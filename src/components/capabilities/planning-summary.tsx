@@ -37,7 +37,7 @@ export function PlanningSummary({
     s.forecastEndQ != null
       ? quarterLabel(s.forecastEndQ)
       : s.improvementCount === 0
-        ? "No improvements"
+        ? "No initiatives"
         : s.improvementCount === s.completed
           ? "Complete"
           : `${s.unforecast} not forecastable`;

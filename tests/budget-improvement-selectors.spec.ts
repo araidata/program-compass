@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { database } from "../scripts/database";
 
-test("budget improvement dropdowns search, retain/remove selections and preserve financial ownership in both themes", async ({
+test("budget initiative dropdowns search, retain/remove selections and preserve financial ownership in both themes", async ({
   page,
   request,
 }) => {
@@ -16,7 +16,7 @@ test("budget improvement dropdowns search, retain/remove selections and preserve
     "Incident response readiness",
     ...Array.from(
       { length: 14 },
-      (_, i) => `Security service improvement ${i + 1}`,
+      (_, i) => `Security service initiative ${i + 1}`,
     ),
   ];
   const improvements = titles.map((title) => ({
@@ -43,7 +43,7 @@ test("budget improvement dropdowns search, retain/remove selections and preserve
       .getByText("Budget row references and fiscal amounts", { exact: true })
       .click();
     const authority = page.getByRole("combobox", {
-      name: "Improvement cost authority (optional)",
+      name: "Initiative cost authority (optional)",
       exact: true,
     });
     await authority.fill("Email security");
@@ -62,7 +62,7 @@ test("budget improvement dropdowns search, retain/remove selections and preserve
       .click();
     await expect(amount).toHaveValue("1250");
     const support = page.getByRole("combobox", {
-      name: "Supporting improvements",
+      name: "Supporting initiatives",
       exact: true,
     });
     for (const title of [
@@ -74,14 +74,14 @@ test("budget improvement dropdowns search, retain/remove selections and preserve
     }
     await support.press("Escape");
     const selected = page.getByRole("list", {
-      name: "Selected supporting improvements",
+      name: "Selected supporting initiatives",
       exact: true,
     });
     await expect(selected).toContainText("Detection coverage uplift");
     await expect(selected).toContainText("Incident response readiness");
     await expect(
       page.getByRole("listbox", {
-        name: "Supporting improvements",
+        name: "Supporting initiatives",
         exact: true,
       }),
     ).toHaveCount(0);
@@ -101,7 +101,7 @@ test("budget improvement dropdowns search, retain/remove selections and preserve
       }, theme);
       await support.fill("");
       const list = page.getByRole("listbox", {
-        name: "Supporting improvements",
+        name: "Supporting initiatives",
         exact: true,
       });
       await expect(list).toBeVisible();
@@ -116,7 +116,7 @@ test("budget improvement dropdowns search, retain/remove selections and preserve
       await support.press("Escape");
       await authority.fill("");
       const singleList = page.getByRole("listbox", {
-        name: "Improvement cost authority (optional)",
+        name: "Initiative cost authority (optional)",
         exact: true,
       });
       await expect(singleList).toHaveAttribute("aria-multiselectable", "false");
@@ -157,7 +157,7 @@ test("budget improvement dropdowns search, retain/remove selections and preserve
     await expect(selected).toContainText("Incident response readiness");
     await page
       .getByRole("button", {
-        name: "Clear improvement cost authority (optional)",
+        name: "Clear initiative cost authority (optional)",
         exact: true,
       })
       .click();

@@ -58,15 +58,15 @@ export type RecordDraft = {
 };
 const editorHelp: Record<string, string> = {
   responsibility:
-    "Describe ongoing work and who is accountable. Link the capability and requirement drivers so the same responsibility can support multiple planning decisions.",
+    "Describe ongoing work and who is accountable. Link the domain and requirement drivers so the same responsibility can support multiple planning decisions.",
   issue:
-    "Describe a specific capability gap and why it matters. Ownership comes from the capability; link the improvements that would address it.",
+    "Describe a specific domain gap and why it matters. Ownership comes from the domain; link the initiatives that would address it.",
   initiative:
-    "Describe the improvement, its outcome and ownership. Add resource and cost details as the plan develops.",
+    "Describe the initiative, its outcome and ownership. Add resource and cost details as the plan develops.",
   technology:
     "Describe a technology need or a specific product. Compare candidates, then record selection, purchase and deployment separately. Portfolio state controls baseline versus proposed spending; selecting a product does not approve funding.",
   activity:
-    "Record one unique work activity using sourced estimates. Volume, frequency, and effort determine annual demand; map it to a responsibility without entering the same work again for each capability.",
+    "Record one unique work activity using sourced estimates. Volume, frequency, and effort determine annual demand; map it to a responsibility without entering the same work again for each domain.",
   assignment:
     "Allocate productive time from an authoritative position to a responsibility for a defined date range. Use sourced paid and productive hours; vacant positions supply no actual capacity.",
   constraint:
@@ -74,10 +74,10 @@ const editorHelp: Record<string, string> = {
   skill:
     "Record a position's assessed knowledge or skill. NICE mappings describe work and expertise; they do not prescribe a headcount.",
   scenario:
-    "Create one funding alternative. After saving, use Include / defer resource to choose shared improvements, positions, and technology with scenario-specific timing.",
-  item: "Choose a shared improvement or resource for this scenario and set its inclusion and timing. This changes this scenario's plan, not the shared baseline record.",
+    "Create one funding alternative. After saving, use Include / defer resource to choose shared initiatives, positions, and technology with scenario-specific timing.",
+  item: "Choose a shared initiative or resource for this scenario and set its inclusion and timing. This changes this scenario's plan, not the shared baseline record.",
   target:
-    "Set the intended capability maturity for one year in this scenario. A planning target does not change the current assessment.",
+    "Set the intended domain maturity for one year in this scenario. A planning target does not change the current assessment.",
   budget:
     "Enter the sourced funding limit for one scenario year. Costs above it remain visible as a funding constraint.",
   cost: "Add a distinct sourced cost or savings line. Reuse one cost identity for one expense; do not duplicate a position or technology cost already included through a resource.",
@@ -86,11 +86,11 @@ const deleteWarning: Record<string, string> = {
   initiative: "Its scenario inclusions and cost lines are deleted too.",
   technology: "Its scenario inclusions and cost lines are deleted too.",
   scenario: "Its inclusions, yearly targets and budgets are deleted too.",
-  objective: "Linked capabilities, improvements and deficiencies stay.",
+  objective: "Linked domains, initiatives and deficiencies stay.",
 };
 const editorNoun: Record<string, string> = {
   issue: "deficiency",
-  initiative: "improvement",
+  initiative: "initiative",
   activity: "work activity",
   assignment: "capacity assignment",
   constraint: "workforce constraint",
@@ -99,7 +99,7 @@ const editorNoun: Record<string, string> = {
   target: "planning target",
   cost: "cost line",
 };
-/** "Edit improvement", "Add cost line": planner words, not record kinds. */
+/** "Edit initiative", "Add cost line": planner words, not record kinds. */
 export const editorTitle = (kind: string, editing: boolean) =>
   `${editing ? "Edit" : "Add"} ${editorNoun[kind] ?? kind}`;
 export function RecordEditor({

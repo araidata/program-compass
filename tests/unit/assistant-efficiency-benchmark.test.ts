@@ -55,7 +55,7 @@ test("measured production-shaped requests stay below the context/retrieval regre
     id: `capability-${i}`,
     revision: "r1",
     values: {
-      title: `Capability ${i}`,
+      title: `Domain ${i}`,
       description: "Detailed native assessment. ".repeat(150),
       priority: 3,
     },

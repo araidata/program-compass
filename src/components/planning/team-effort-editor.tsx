@@ -1,5 +1,5 @@
 "use client";
-import { laborPositionMatches, laborUnitLabel } from "@/lib/domain/labor";
+import { laborUnitLabel } from "@/lib/domain/labor";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { teamEffortsInput, type TeamEffort } from "@/lib/domain/planning";
@@ -91,9 +91,9 @@ export function TeamEffortEditor({
         Team and role effort
       </h3>
       <p className="text-meta text-muted-foreground">
-        A breakdown replaces the summary estimate. Choose a team or pillar, then
-        an authorized position or a whole-unit estimate. A position can appear
-        once; positions with the same title remain separate.
+        A breakdown replaces the summary estimate. Select a position to use its
+        existing team or pillar, or enter a whole-unit estimate. A position can
+        appear once; positions with the same title remain separate.
       </p>
       {value.length > 0 && (
         <div className="overflow-x-auto">
@@ -263,6 +263,19 @@ export function TeamEffortEditor({
                 value={draft.line.positionId ?? ""}
                 onChange={(e) =>
                   patch({
+                    ...(e.target.value
+                      ? {
+                          teamId:
+                            positions.find((p) => p.id === e.target.value)
+                              ?.teamId ?? null,
+                          pillarId: positions.find(
+                            (p) => p.id === e.target.value,
+                          )?.teamId
+                            ? null
+                            : (positions.find((p) => p.id === e.target.value)
+                                ?.pillarId ?? null),
+                        }
+                      : {}),
                     positionId: e.target.value || null,
                     role:
                       positions.find((p) => p.id === e.target.value)?.label ??
@@ -278,7 +291,7 @@ export function TeamEffortEditor({
                 {positions
                   .filter(
                     (p) =>
-                      laborPositionMatches(draft.line, p) &&
+                      (p.teamId || p.pillarId) &&
                       (p.status !== "eliminated" ||
                         p.id === draft.line.positionId),
                   )
@@ -378,7 +391,7 @@ export function TeamEffortEditor({
       )}
       {value.length >= 100 && (
         <p className="text-meta text-muted-foreground">
-          Maximum 100 labor lines per improvement.
+          Maximum 100 labor lines per initiative.
         </p>
       )}
     </section>

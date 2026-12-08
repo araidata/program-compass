@@ -233,7 +233,7 @@ export function maturityProjection(
         );
       if (linked.length > mapped.length)
         information.push(
-          `${linked.length - mapped.length} improvements have no expected maturity. This may be intentional or incomplete planning information.`,
+          `${linked.length - mapped.length} initiatives have no expected maturity. This may be intentional or incomplete planning information.`,
         );
       if (outcomes.some((o) => !o.date))
         information.push(
@@ -241,7 +241,7 @@ export function maturityProjection(
         );
       if (outcomes.some((o) => o.unverified))
         information.push(
-          "Completed improvement outcomes remain unverified against the current assessment.",
+          "Completed initiative outcomes remain unverified against the current assessment.",
         );
       const targetDate =
         cap.targetLevel === null || cap.currentLevel === null

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 import { navigation } from "../src/lib/navigation";
 
-test("improvements list shows what each needs, derives technology and positions, and keeps notes", async ({
+test("initiatives list shows what each needs, derives technology and positions, and keeps notes", async ({
   page,
   request,
 }, testInfo) => {
@@ -55,7 +55,7 @@ test("improvements list shows what each needs, derives technology and positions,
         title: `Synthetic planning platform ${run}`,
         vendor: "Example",
         category: "Security",
-        description: "Shared technology supporting the improvement",
+        description: "Shared technology supporting the initiative",
         source: "Synthetic quote",
         alternatives: "",
         startDate: new Date("2027-01-01"),
@@ -82,9 +82,9 @@ test("improvements list shows what each needs, derives technology and positions,
     technologyId = technology.id;
     const initiative = await db.initiative.create({
       data: {
-        title: `Synthetic planning improvement ${run}`,
+        title: `Synthetic planning initiative ${run}`,
         description: "Deploy monitoring and improve security coverage",
-        justification: "Capability improvement",
+        justification: "Domain initiative",
         outcomes: "Improved coverage",
         deferral: "",
         teamId,
@@ -120,7 +120,7 @@ test("improvements list shows what each needs, derives technology and positions,
     await expect(
       page.getByRole("heading", { name: "Planning & Funding", exact: true }),
     ).toBeVisible();
-    const search = page.getByRole("searchbox", { name: "Search improvements" });
+    const search = page.getByRole("searchbox", { name: "Search initiatives" });
     await search.fill(run);
     const improvementRow = page.getByRole("row").filter({
       has: page.getByRole("checkbox", {
@@ -176,13 +176,13 @@ test("improvements list shows what each needs, derives technology and positions,
     });
     await page.setViewportSize({ width: 1280, height: 960 });
     await page
-      .getByRole("combobox", { name: "Improvement selection" })
+      .getByRole("combobox", { name: "Initiative selection" })
       .selectOption("excluded");
     await expect(
-      page.getByText("No matching improvements", { exact: true }),
+      page.getByText("No matching initiatives", { exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("combobox", { name: "Improvement selection" })
+      .getByRole("combobox", { name: "Initiative selection" })
       .selectOption("");
     await page.evaluate(() => {
       document.documentElement.dataset.theme = "dark";
@@ -211,9 +211,7 @@ test("improvements list shows what each needs, derives technology and positions,
       deferral: "Coverage gap remains open",
     });
     await page.goto(`/roadmap/plan?view=investments&scenario=${scenarioId}`);
-    await page
-      .getByRole("searchbox", { name: "Search improvements" })
-      .fill(run);
+    await page.getByRole("searchbox", { name: "Search initiatives" }).fill(run);
     await expect(
       page.getByRole("checkbox", {
         name: `Include ${initiative.title}`,

@@ -359,7 +359,7 @@ export function resourceSchedule(input: {
     if (visiting.has(id)) {
       add(
         "invalid",
-        "Circular improvement dependency; no feasible schedule calculated.",
+        "Circular initiative dependency; no feasible schedule calculated.",
       );
       return r;
     }
@@ -388,7 +388,7 @@ export function resourceSchedule(input: {
       if (!dep || (!selected.has(depId) && dep.values.status !== "completed")) {
         add(
           "dependency",
-          `Required improvement ${dep?.values.title ?? "not found"} is omitted or missing.`,
+          `Required initiative ${dep?.values.title ?? "not found"} is omitted or missing.`,
         );
         blocked = true;
         continue;
@@ -444,7 +444,7 @@ export function resourceSchedule(input: {
     if (imp.status === "blocked") {
       add(
         "dependency",
-        "Source improvement is blocked; resolve its recorded blockers before scheduling.",
+        "Source initiative is blocked; resolve its recorded blockers before scheduling.",
       );
       blocked = true;
     }

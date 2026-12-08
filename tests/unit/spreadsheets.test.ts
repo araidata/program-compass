@@ -27,6 +27,26 @@ import type { PlanningRow } from "../../src/lib/domain/planning";
 const revision = "2026-12-04T12:00:00.000Z";
 const namespace = "12345678-1234-4234-a234-123456789abc";
 
+test("new terminology exports retain compatibility with existing planning workbook sheets, headers and record labels", async () => {
+  const bytes = await writeSpreadsheet("planning", snapshot(), false);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(bytes as never);
+  assert.ok(book.getWorksheet("Initiatives"));
+  assert.ok(book.getWorksheet("Domain Links"));
+  book.getWorksheet("Initiatives")!.name = "Improvements";
+  book.getWorksheet("Domain Links")!.name = "Capability Links";
+  for (const sheet of book.worksheets) {
+    sheet.getRow(5).eachCell((cell) => {
+      if (typeof cell.value === "string")
+        cell.value = cell.value
+          .replaceAll("Initiative", "Improvement")
+          .replaceAll("Domain", "Capability");
+    });
+  }
+  const old = await readSpreadsheet(Buffer.from(await book.xlsx.writeBuffer()));
+  assert.equal(compileSpreadsheet(old, snapshot()).changes.length, 0);
+});
+
 test("pillar labor round-trips with a direct leader and rejects a descendant team member", async () => {
   const s = snapshot();
   s.pillars = [{ id: "pillar-a", name: "Security" }];
@@ -73,7 +93,7 @@ test("old team labor workbooks without the appended Pillar ID column remain read
 });
 test("Pioneering uplift accepts six and keeps existing version-1 workbook headers readable", async () => {
   const bytes = await editTemplate("planning", (w) => {
-    const sheet = w.getWorksheet("Capability Links")!;
+    const sheet = w.getWorksheet("Domain Links")!;
     sheet.eachRow((r) =>
       r.eachCell((c) => {
         if (c.value === "Maturity uplift (0-6)")
@@ -84,8 +104,8 @@ test("Pioneering uplift accepts six and keeps existing version-1 workbook header
   await readSpreadsheet(bytes);
   const plan = compileSpreadsheet(
     input([
-      row("Improvements", { key: "pioneering", title: "Pioneering work" }),
-      row("Capability Links", {
+      row("Initiatives", { key: "pioneering", title: "Pioneering work" }),
+      row("Domain Links", {
         action: "Add/Update",
         kind: "Improvement",
         record: "pioneering",
@@ -113,7 +133,7 @@ const snapshot = (): SpreadsheetSnapshot => ({
     { id: "pos-a", title: "Engineer", teamId: "team-a", status: "filled" },
     { id: "pos-b", title: "Engineer", teamId: null, status: "proposed" },
   ],
-  objectives: [{ id: "obj-a", title: "Improve capability maturity" }],
+  objectives: [{ id: "obj-a", title: "Improve domain maturity" }],
   currency: "USD",
 });
 const row = (
@@ -135,13 +155,13 @@ const input = (
 test("absolute maturity workbook fields and separate maturity prerequisites round-trip without converting legacy uplift", async () => {
   const plan = compileSpreadsheet(
     input([
-      row("Improvements", {
+      row("Initiatives", {
         key: "a",
         title: "Absolute outcome",
         expectedMaturity: 5,
         maturityRationale: "Professional judgment",
       }),
-      row("Improvements", { key: "b", title: "Outcome prerequisite" }, 7),
+      row("Initiatives", { key: "b", title: "Outcome prerequisite" }, 7),
       row("Record Links", {
         action: "Add/Update",
         kind: "Improvement",
@@ -170,7 +190,7 @@ test("absolute maturity workbook fields and separate maturity prerequisites roun
     ),
   );
   assert.equal(
-    exported.rows.find((r) => r.sheet === "Improvements" && r.cells.id === a.id)
+    exported.rows.find((r) => r.sheet === "Initiatives" && r.cells.id === a.id)
       ?.cells.expectedMaturity,
     5,
   );
@@ -188,7 +208,7 @@ test("absolute maturity workbook fields and separate maturity prerequisites roun
     () =>
       compileSpreadsheet(
         input([
-          row("Improvements", {
+          row("Initiatives", {
             key: "a",
             title: "Invalid level",
             expectedMaturity: 7,
@@ -202,8 +222,8 @@ test("absolute maturity workbook fields and separate maturity prerequisites roun
     () =>
       compileSpreadsheet(
         input([
-          row("Improvements", { key: "a", title: "A" }),
-          row("Improvements", { key: "b", title: "B" }, 7),
+          row("Initiatives", { key: "a", title: "A" }),
+          row("Initiatives", { key: "b", title: "B" }, 7),
           row("Record Links", {
             action: "Add/Update",
             kind: "Improvement",
@@ -298,7 +318,7 @@ test("templates have versioned metadata, typed headers and no importable example
   }
 });
 
-test("multiple deficiencies and improvements share capability links without copying labor or costs", () => {
+test("multiple deficiencies and initiatives share domain links without copying labor or costs", () => {
   const data = input([
     row("Record Links", {
       action: "Add/Update",
@@ -320,16 +340,16 @@ test("multiple deficiencies and improvements share capability links without copy
     ),
     row("Deficiencies", { key: "DEF-1", title: "Backlog" }),
     row("Deficiencies", { key: "DEF-2", title: "Ownership" }, 7),
-    row("Improvements", {
+    row("Initiatives", {
       key: "IMP-1",
-      title: "Shared improvement",
+      title: "Shared initiative",
       oneTimeCost: 1000,
     }),
-    row("Improvements", { key: "IMP-2", title: "Second improvement" }, 7),
-    row("Improvements", { key: "IMP-3", title: "Third improvement" }, 8),
+    row("Initiatives", { key: "IMP-2", title: "Second initiative" }, 7),
+    row("Initiatives", { key: "IMP-3", title: "Third initiative" }, 8),
     ...["IMP-1", "IMP-2", "IMP-3"].map((record, i) =>
       row(
-        "Capability Links",
+        "Domain Links",
         {
           action: "Add/Update",
           kind: "Improvement",
@@ -342,7 +362,7 @@ test("multiple deficiencies and improvements share capability links without copy
       ),
     ),
     row(
-      "Capability Links",
+      "Domain Links",
       {
         action: "Add/Update",
         kind: "Improvement",
@@ -364,7 +384,7 @@ test("multiple deficiencies and improvements share capability links without copy
   const plan = compileSpreadsheet(data, snapshot(), "2026-12-04");
   assert.equal(plan.changes.length, 5);
   const shared = plan.changes.find(
-    (c) => c.after.values.title === "Shared improvement",
+    (c) => c.after.values.title === "Shared initiative",
   )!.after;
   assert.equal((shared.values.issueIds as string[]).length, 2);
   assert.equal(shared.values.effortHours, 120);
@@ -373,7 +393,7 @@ test("multiple deficiencies and improvements share capability links without copy
   assert.equal(shared.uplifts!.length, 2);
   const replay = compileSpreadsheet(data, withSaved(snapshot(), plan));
   assert.equal(replay.changes.length, 0);
-  data.rows.find((r) => r.sheet === "Improvements")!.cells.title =
+  data.rows.find((r) => r.sheet === "Initiatives")!.cells.title =
     "Different content";
   assertInvalid(
     () => compileSpreadsheet(data, withSaved(snapshot(), plan)),
@@ -500,7 +520,7 @@ test("blank cells preserve, explicit clear removes optional values, and zero rem
   ];
   const plan = compileSpreadsheet(
     input([
-      row("Improvements", {
+      row("Initiatives", {
         id: "imp-a",
         revision,
         description: "",
@@ -518,7 +538,7 @@ test("blank cells preserve, explicit clear removes optional values, and zero rem
     () =>
       compileSpreadsheet(
         input([
-          row("Improvements", { id: "imp-a", revision, title: "[[CLEAR]]" }),
+          row("Initiatives", { id: "imp-a", revision, title: "[[CLEAR]]" }),
         ]),
         s,
       ),
@@ -639,7 +659,7 @@ test("stale revisions, duplicate keys, missing references and cycles fail with s
     () =>
       compileSpreadsheet(
         input([
-          row("Improvements", { key: "I", title: "One" }),
+          row("Initiatives", { key: "I", title: "One" }),
           row(
             "Record Links",
             {
@@ -659,8 +679,8 @@ test("stale revisions, duplicate keys, missing references and cycles fail with s
     10,
   );
   const cycle = input([
-    row("Improvements", { key: "A", title: "One" }),
-    row("Improvements", { key: "B", title: "Two" }, 7),
+    row("Initiatives", { key: "A", title: "One" }),
+    row("Initiatives", { key: "B", title: "Two" }, 7),
     ...[
       ["A", "B"],
       ["B", "A"],
@@ -680,7 +700,7 @@ test("stale revisions, duplicate keys, missing references and cycles fail with s
   ]);
   assertInvalid(() => compileSpreadsheet(cycle, snapshot()), /cycle/);
   const badLabor = input([
-    row("Improvements", { key: "I", title: "One" }),
+    row("Initiatives", { key: "I", title: "One" }),
     row("Labor", {
       action: "Add/Update",
       record: "I",
@@ -699,19 +719,19 @@ test("typed workbook reader rejects formulas, changed headers, versions, bad fil
   await assert.rejects(readSpreadsheet(Buffer.from("x")), SpreadsheetError);
   for (const mutate of [
     (w: ExcelJS.Workbook) => {
-      w.getWorksheet("Improvements")!.getCell("E6").value = {
+      w.getWorksheet("Initiatives")!.getCell("E6").value = {
         formula: '"Bad"',
         result: "Bad",
       };
     },
     (w: ExcelJS.Workbook) => {
-      w.getWorksheet("Improvements")!.getCell("B5").value = "Changed";
+      w.getWorksheet("Initiatives")!.getCell("B5").value = "Changed";
     },
     (w: ExcelJS.Workbook) => {
       w.getWorksheet("Template")!.getCell("B2").value = 999;
     },
     (w: ExcelJS.Workbook) => {
-      w.getWorksheet("Improvements")!.getCell("AZ6").value = "Extra";
+      w.getWorksheet("Initiatives")!.getCell("AZ6").value = "Extra";
     },
   ])
     await assert.rejects(
@@ -719,8 +739,8 @@ test("typed workbook reader rejects formulas, changed headers, versions, bad fil
       SpreadsheetError,
     );
   const bytes = await editTemplate("planning", (w) => {
-    const sheet = w.getWorksheet("Improvements")!;
-    const columns = workbookSheets("planning").Improvements;
+    const sheet = w.getWorksheet("Initiatives")!;
+    const columns = workbookSheets("planning").Initiatives;
     const put = (key: string, v: ExcelJS.CellValue) => {
       sheet.getCell(6, columns.findIndex((c) => c.key === key) + 2).value = v;
     };
@@ -754,7 +774,7 @@ test("namespace identities are deterministic, distinct across workbooks and reje
   assertInvalid(
     () =>
       compileSpreadsheet(
-        input(Array.from({ length: 20001 }, () => row("Improvements", {}))),
+        input(Array.from({ length: 20001 }, () => row("Initiatives", {}))),
         snapshot(),
       ),
     /20,000/,
@@ -774,7 +794,7 @@ test("invalid worksheet, record type and relationship names return validation er
       () =>
         compileSpreadsheet(
           input([
-            row("Improvements", { key: "I", title: "Improvement" }),
+            row("Initiatives", { key: "I", title: "Initiative" }),
             row("Record Links", {
               action: "Add/Update",
               kind: "Improvement",
@@ -793,8 +813,8 @@ test("invalid worksheet, record type and relationship names return validation er
 
 test("edited-workbook annotation paths do not block typed cell import or formula rejection", async () => {
   const original = await editTemplate("planning", (w) => {
-    w.getWorksheet("Improvements")!.getCell("B6").value = "IMP-1";
-    w.getWorksheet("Improvements")!.getCell("E6").value = "Preserve this title";
+    w.getWorksheet("Initiatives")!.getCell("B6").value = "IMP-1";
+    w.getWorksheet("Initiatives")!.getCell("E6").value = "Preserve this title";
   });
   const archive = await JSZip.loadAsync(original);
   for (const entry of archive.file(/^xl\/worksheets\/_rels\/[^/]+\.rels$/)) {
@@ -826,7 +846,7 @@ test("edited-workbook annotation paths do not block typed cell import or formula
   assert.equal(parsed.rows[0].cells.key, "IMP-1");
   const w = new ExcelJS.Workbook();
   await w.xlsx.load(original as unknown as ExcelJS.Buffer);
-  w.getWorksheet("Improvements")!.getCell("E6").value = {
+  w.getWorksheet("Initiatives")!.getCell("E6").value = {
     formula: '"Bad"',
     result: "Bad",
   };

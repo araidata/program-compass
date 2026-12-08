@@ -5,11 +5,12 @@ import { useScope } from "@/components/use-scope";
 import { withScope } from "@/lib/pillars";
 import type { ProposalKind, ProposalOperation } from "@/lib/domain/assistant";
 import { asObject } from "./assistant-client";
+import { humanize } from "@/lib/presentation/labels";
 
 export const operationNames: Record<ProposalOperation["kind"], string> = {
-  capability: "Capability",
+  capability: "Domain",
   issue: "Deficiency",
-  initiative: "Improvement",
+  initiative: "Initiative",
   technology: "Technology",
   objective: "Objective",
   position: "Position",
@@ -23,8 +24,10 @@ const labels: Record<string, string> = {
   bau: "Ongoing workload",
   fte: "FTE",
   issueIds: "Deficiencies addressed",
-  enhancementCapabilityIds: "Capabilities enhanced",
-  initiativeIds: "Improvements",
+  capabilityIds: "Impacted domains",
+  capabilityId: "Domain",
+  enhancementCapabilityIds: "Domains enhanced",
+  initiativeIds: "Initiatives",
   dependencyIds: "Dependencies",
   deficiencyIds: "Deficiencies",
   endDate: "Target end date",
@@ -43,8 +46,7 @@ const labels: Record<string, string> = {
 
 export function fieldLabel(field: string): string {
   if (labels[field]) return labels[field];
-  const words = field.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+  return humanize(field);
 }
 
 export function operationTitle(
@@ -221,6 +223,19 @@ export function FieldEditor({
   onChange: (value: unknown) => void;
   operations: readonly ProposalOperation[];
 }) {
+  // Retained drafts keep their original values, but cannot expose retired planning controls.
+  if (
+    ((kind === "objective" || kind === "capability") &&
+      /^(ownerId|functionId|(?:team|role|position)(?:Id|Ids|s)?)$/.test(
+        name,
+      )) ||
+    (kind === "objective" && name === "capabilityIds") ||
+    (kind === "capability" &&
+      ["ownerPositionId", "accountableFunctionId", "objectiveIds"].includes(
+        name,
+      ))
+  )
+    return null;
   const label = fieldLabel(name);
   if (
     name === "assumptions" &&

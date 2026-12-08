@@ -669,7 +669,7 @@ test("unknown staffing finance cannot create new capacity; assumptions validate 
     false,
   );
 });
-test("hundreds of improvements and multiple resource streams remain deterministic without excess allocations", () => {
+test("hundreds of initiatives and multiple resource streams remain deterministic without excess allocations", () => {
   const input = setup();
   input.workforce.bauWork = [];
   input.workforce.positions = Array.from({ length: 12 }, (_, n) =>
@@ -690,7 +690,7 @@ test("hundreds of improvements and multiple resource streams remain deterministi
       p.months.every((m) => m.allocated <= m.productive + 1e-6),
     ),
   );
-  assert.ok(elapsed < 5000, `500 improvements took ${elapsed} ms`);
+  assert.ok(elapsed < 5000, `500 initiatives took ${elapsed} ms`);
   assert.deepEqual(
     r,
     resourceSchedule({ ...input, rows: [...input.rows].reverse() }),

@@ -12,9 +12,13 @@ export async function loadContext(
       client.organizationProfile.findUnique({ where: { id: "organization" } }),
       client.businessObjective.findMany({
         include: {
-          capabilities: true,
           deficiencies: { select: { id: true } },
-          initiatives: { select: { id: true } },
+          initiatives: {
+            select: {
+              id: true,
+              capabilities: { select: { capabilityId: true } },
+            },
+          },
         },
         orderBy: [{ priority: "desc" }, { title: "asc" }, { id: "asc" }],
       }),
@@ -54,9 +58,15 @@ export async function loadContext(
           o.lifecycleStatus as import("@/lib/domain/context").Objective["lifecycleStatus"],
         outcomeConfirmation: o.outcomeConfirmation,
         initiativeIds: o.initiatives.map((i) => i.id),
-        ownerId: o.ownerId,
+        ownerId: null,
         active: o.active,
-        capabilityIds: o.capabilities.map((c) => c.capabilityId),
+        capabilityIds: [
+          ...new Set(
+            o.initiatives.flatMap((i) =>
+              i.capabilities.map((c) => c.capabilityId),
+            ),
+          ),
+        ],
         deficiencyIds: o.deficiencies.map((d) => d.id),
       })),
       threats: threats.map((t) => ({
@@ -110,27 +120,15 @@ export async function saveContext(
         update: input.values,
       });
     } else {
-      const capabilityIds = input.values.capabilityIds;
-      if (
-        (await tx.capability.count({
-          where: { id: { in: capabilityIds } },
-        })) !== capabilityIds.length
-      )
-        throw new HttpError(400, "Capability not found");
       {
-        const {
-          capabilityIds: links,
-          deficiencyIds,
-          initiativeIds,
-          ...fields
-        } = input.values;
+        const { deficiencyIds, initiativeIds, ...fields } = input.values;
         if (
           initiativeIds &&
           (await tx.initiative.count({
             where: { id: { in: initiativeIds } },
           })) !== initiativeIds.length
         )
-          throw new HttpError(400, "Improvement not found");
+          throw new HttpError(400, "Initiative not found");
         const initiatives = initiativeIds?.map((id) => ({ id }));
         const prior = id
           ? await tx.initiative.findMany({
@@ -155,13 +153,6 @@ export async function saveContext(
           })) !== deficiencyIds.length
         )
           throw new HttpError(400, "Deficiency not found");
-        if (
-          fields.ownerId &&
-          !(await tx.position.findFirst({
-            where: { id: fields.ownerId, status: { not: "eliminated" } },
-          }))
-        )
-          throw new HttpError(400, "Choose an active owner");
         const deficiencies = deficiencyIds.map((v) => ({ id: v }));
         record = id
           ? await tx.businessObjective.update({
@@ -182,15 +173,6 @@ export async function saveContext(
                   : {}),
               },
             });
-        await tx.objectiveCapability.deleteMany({
-          where: { objectiveId: record.id },
-        });
-        await tx.objectiveCapability.createMany({
-          data: links.map((capabilityId) => ({
-            objectiveId: record.id,
-            capabilityId,
-          })),
-        });
       }
     }
     await tx.changeEvent.create({

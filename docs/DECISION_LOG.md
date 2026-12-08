@@ -1,5 +1,13 @@
 # Decision log
 
+## 2026-12-08 — Initiatives own execution relationships
+
+Aaron approved Domains/Initiatives terminology and an Initiative-centered relationship model, explicitly removing all direct Team, Role and Position associations with Domains and Objectives from active planning. Objectives contain Initiatives; impacted Domains and participating resources derive through those Initiatives. Domain advancement contributors likewise derive only through directly impacting Initiatives. Existing organization and BAU assignments remain independent and preserved.
+
+Retain internal model/route/audit identities and inactive historical associations rather than rename schema or delete records. Current write contracts reject retired associations; historical exchange still preserves them. A resource association never creates effort/FTE allocations or maturity advancement. Position membership supplies Team grouping for the same labor line; detailed labor still replaces summary hours. Objective outcome deadlines stay distinct from derived execution timing.
+
+The implementation base was fetched origin/main 16eb17d rather than stale local main cb53b71. Preserve its newer Roadmap, Capacity plan and already-retired automated maturity behavior; do not revive old forecasting interfaces as part of this bounded simplification.
+
 ## 2026-12-08 — Capacity plan beside the Roadmap
 
 The owner wants to see when work can finish by priority and team time, ignoring entered dates, and to test added headcount live, but the Roadmap must keep its planned dates. A separate Capacity plan page reuses the Roadmap views. In-progress and completed work keep recorded dates; technology funding gates are not applied; added people copy the team's most common role from a chosen month. What-if headcount is URL state only and is never saved or treated as approved hiring.

@@ -175,7 +175,7 @@ export function buildPresentation(
       : null;
   return {
     report,
-    maturityLabel: "Capability assessment",
+    maturityLabel: "Domain assessment",
     excludedImprovements: finance
       ? (data.planning?.rows ?? [])
           .filter(

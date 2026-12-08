@@ -152,7 +152,7 @@ export function SpreadsheetExchange({ canAdmin }: { canAdmin: boolean }) {
       <div>
         <h2 className="text-section">Excel templates and upload</h2>
         <p className="mt-1 max-w-[72ch] text-dense text-muted-foreground">
-          Add or update multiple deficiencies, improvements and technologies,
+          Add or update multiple deficiencies, initiatives and technologies,
           including shared links, labor and product choices. Download a template
           or export existing records for editing.
         </p>
@@ -162,7 +162,7 @@ export function SpreadsheetExchange({ canAdmin }: { canAdmin: boolean }) {
           <div className="grid grid-cols-2 gap-4">
             {(
               [
-                ["planning", "Capability Planning"],
+                ["planning", "Domain Planning"],
                 ["technology", "Technology"],
               ] as const
             ).map(([kind, title]) => (

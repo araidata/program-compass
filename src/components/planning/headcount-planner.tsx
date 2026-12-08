@@ -17,7 +17,7 @@ function pressureText(t: TeamPressure) {
   if (t.utilization != null && t.utilization >= 0.85)
     return `${Math.round(Math.min(t.utilization, 1) * 100)}% of free time used`;
   if (t.waiting > 0)
-    return `${t.waiting} late improvement${t.waiting === 1 ? "" : "s"}`;
+    return `${t.waiting} late initiative${t.waiting === 1 ? "" : "s"}`;
   if (t.utilization != null)
     return `${Math.round(t.utilization * 100)}% of free time used`;
   return "No free time recorded";
@@ -204,7 +204,7 @@ export function HeadcountPlanner({
               <span className="font-semibold text-foreground">
                 {impact.sooner}
               </span>{" "}
-              improvement{impact.sooner === 1 ? "" : "s"} finish earlier
+              initiative{impact.sooner === 1 ? "" : "s"} finish earlier
             </span>
           )}
           {impact.late.before !== impact.late.after && (

@@ -71,6 +71,9 @@ export async function loadWorkforce(
           teamId: true,
           effortHours: true,
           targetPeriod: true,
+          ownerId: true,
+          positions: { select: { id: true } },
+          capabilities: { select: { capabilityId: true } },
           teamEfforts: { include: { position: { select: { title: true } } } },
         },
       }),
@@ -200,7 +203,24 @@ export async function loadWorkforce(
         id: c.id,
         code: c.code,
         name: c.name,
-        ownerPositionId: c.ownerPositionId,
+        ownerPositionId: null,
+        positionIds: [
+          ...new Set(
+            efforts
+              .filter(
+                (i) =>
+                  !["cancelled", "deferred"].includes(i.status) &&
+                  i.capabilities.some((link) => link.capabilityId === c.id),
+              )
+              .flatMap((i) => [
+                ...(i.ownerId ? [i.ownerId] : []),
+                ...i.positions.map((p) => p.id),
+                ...i.teamEfforts.flatMap((e) =>
+                  e.positionId ? [e.positionId] : [],
+                ),
+              ]),
+          ),
+        ],
         pillarKeys: c.pillars.map((p) => p.pillar.key),
         targetDate: c.targetDate?.toISOString().slice(0, 10) ?? null,
         currentLevel: c.currentLevel,
@@ -587,18 +607,14 @@ export async function deleteWorkforce(
     } else if (kind === "bau") {
       await tx.bauWork.delete({ where: { id } });
     } else if (kind === "team") {
-      const [positions, responsibilities, capabilities, efforts] =
-        await Promise.all([
-          tx.position.count({ where: { teamId: id } }),
-          tx.responsibility.count({ where: { functionId: id } }),
-          tx.capability.count({ where: { accountableFunctionId: id } }),
-          tx.initiativeTeamEffort.count({ where: { teamId: id } }),
-        ]);
+      const [positions, responsibilities, efforts] = await Promise.all([
+        tx.position.count({ where: { teamId: id } }),
+        tx.responsibility.count({ where: { functionId: id } }),
+        tx.initiativeTeamEffort.count({ where: { teamId: id } }),
+      ]);
       if (positions) blockers.push(plural(positions, "position"));
       if (responsibilities)
         blockers.push(plural(responsibilities, "responsibility"));
-      if (capabilities)
-        blockers.push(`accountable for ${plural(capabilities, "capability")}`);
       if (efforts) blockers.push(`effort on ${plural(efforts, "initiative")}`);
       if (blockers.length)
         throw new HttpError(

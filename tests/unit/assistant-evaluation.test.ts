@@ -56,12 +56,12 @@ function snapshot(): AssistantSnapshot {
   };
 }
 
-test("draft calculations disclose improvements not evaluated by any scenario", () => {
+test("draft calculations disclose initiatives not evaluated by any scenario", () => {
   const evaluation = evaluateProposal(snapshot(), {
     version: 1,
     operations: [
       op("uncovered", "initiative", {
-        title: "Uncovered improvement",
+        title: "Uncovered initiative",
         effortHours: 100,
       }),
     ],
@@ -424,7 +424,7 @@ test("snapshots with unordered relationship reads retain one identity, changed e
   same.workforce.positions[0].productiveHours = 75;
   assert.notEqual(snapshotIdentity(s), snapshotIdentity(same));
 });
-test("native draft budget worksheet prices and funding coverage apply to the linked improvement", () => {
+test("native draft budget worksheet prices and funding coverage apply to the linked initiative", () => {
   const s = snapshot();
   s.finance.annualBudgets = {
     policy: "annual-budget-v1-fixed-fiscal",
@@ -552,7 +552,7 @@ test("evaluated plans preserve manual assessments without automated maturity for
   }
 });
 
-test("removing an objective restores the assessed capability's own timing and review provenance", () => {
+test("removing an objective restores the assessed domain's own timing and review provenance", () => {
   const s = snapshot();
   const cap = {
     id: "c",
@@ -585,21 +585,32 @@ test("removing an objective restores the assessed capability's own timing and re
     operations: [
       op("goal", "objective", {
         title: "Protect",
-        capabilityIds: ["c"],
         targetPeriod: "FY2027",
       }),
+      op(
+        "delivery",
+        "initiative",
+        {
+          title: "Delivery",
+          capabilityIds: ["c"],
+          objectiveIds: ["draft:goal"],
+        },
+        { dependsOn: ["goal"] },
+      ),
     ],
   }).snapshot;
   const goal = current.context.objectives[0];
   goal.id = "real-goal";
   goal.revision = "r1";
+  for (const r of current.planning.rows)
+    if (r.kind === "initiative") r.values.objectiveIds = [goal.id];
   const graph = {
     version: 1,
     operations: [
       op(
         "remove",
         "objective",
-        { capabilityIds: [] },
+        { initiativeIds: [] },
         { recordId: goal.id, revision: goal.revision },
       ),
       op(
@@ -744,7 +755,7 @@ function retainedWorkload() {
   bau.revision = "r1";
   return { saved, monthly };
 }
-test("a later BAU-only batch cannot duplicate monthly work retained on an accepted improvement", () => {
+test("a later BAU-only batch cannot duplicate monthly work retained on an accepted initiative", () => {
   const { saved } = retainedWorkload();
   const request = op("more-ops", "bau", {
     title: "  PILOT ",

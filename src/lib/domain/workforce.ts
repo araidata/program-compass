@@ -185,6 +185,7 @@ export type WorkforceData = {
     code: string;
     name: string;
     ownerPositionId: string | null;
+    positionIds?: string[];
     pillarKeys: string[];
     targetDate: string | null;
     currentLevel: number | null;

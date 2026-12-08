@@ -91,13 +91,13 @@ import {
 const labels: Record<PlanningKind, string> = {
   responsibility: "Responsibilities",
   issue: "Deficiencies",
-  initiative: "Improvements",
+  initiative: "Initiatives",
   technology: "Technology portfolio",
 };
 const singular: Record<PlanningKind, string> = {
   responsibility: "responsibility",
   issue: "deficiency",
-  initiative: "improvement",
+  initiative: "initiative",
   technology: "technology",
 };
 const rowState = (r: PlanningRow) =>
@@ -239,7 +239,7 @@ export function PlanningWorkspace({
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       setStatus(
-        body?.error ?? "Unable to move the improvement. Reload and retry.",
+        body?.error ?? "Unable to move the initiative. Reload and retry.",
       );
       return;
     }
@@ -460,7 +460,7 @@ export function PlanningWorkspace({
         "Title",
         "Owner",
         "State",
-        "Capabilities",
+        "Domains",
         "Planning flags",
         "Details JSON",
         "Scope",
@@ -499,7 +499,7 @@ export function PlanningWorkspace({
   const kindMetric =
     kind === "initiative"
       ? {
-          label: "Undated improvements",
+          label: "Undated initiatives",
           value: rows.filter((r) => !r.values.startDate || !r.values.endDate)
             .length,
         }
@@ -509,7 +509,7 @@ export function PlanningWorkspace({
             value: rows.filter((r) => r.values.state === "existing").length,
           }
         : {
-            label: "Capabilities linked",
+            label: "Domains linked",
             value: new Set(
               rows.flatMap((r) => r.values.capabilityIds as string[]),
             ).size,
@@ -523,7 +523,7 @@ export function PlanningWorkspace({
   const scenarioSelector = liveMode ? (
     <Toolbar>
       <Tooltip
-        content="Unstarted improvements are placed by priority, dependencies and each team's free hours. Entered start and completion dates are ignored; work in progress or completed keeps its dates. Objective targets still mark lateness. The Roadmap keeps the planned dates."
+        content="Unstarted initiatives are placed by priority, dependencies and each team's free hours. Entered start and completion dates are ignored; work in progress or completed keeps its dates. Objective targets still mark lateness. The Roadmap keeps the planned dates."
         className="max-w-80"
       >
         <span
@@ -711,7 +711,7 @@ export function PlanningWorkspace({
         )}
         {kind === "initiative" && (
           <ViewTabs
-            label="Improvement view"
+            label="Initiative view"
             value={mode === "timeline" || mode === "gaps" ? mode : "list"}
             options={[
               { value: "list", label: "List" },
@@ -726,7 +726,7 @@ export function PlanningWorkspace({
             value={isTechCoverage ? "coverage" : "list"}
             options={[
               { value: "list", label: "Portfolio" },
-              { value: "coverage", label: "Capability coverage" },
+              { value: "coverage", label: "Domain coverage" },
             ]}
             onChange={(m) => setFilters({ mode: m })}
           />
@@ -741,12 +741,12 @@ export function PlanningWorkspace({
               className={kind === "initiative" ? "w-40" : undefined}
             />
             <FilterSelect
-              label="Capability"
+              label="Domain"
               selectClassName={kind === "initiative" ? "max-w-40" : undefined}
               value={capability}
               onChange={(v) => setFilters({ capability: v })}
             >
-              <option value="">All capabilities</option>
+              <option value="">All domains</option>
               {data.options.capabilities.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label}
@@ -942,8 +942,8 @@ export function PlanningWorkspace({
           empty={
             <p className="px-4 py-12 text-center text-dense text-muted-foreground">
               {kindRows.length
-                ? "No improvements match. Adjust or clear the filters."
-                : "Add an improvement to begin the roadmap."}
+                ? "No initiatives match. Adjust or clear the filters."
+                : "Add an initiative to begin the roadmap."}
             </p>
           }
         />
@@ -954,7 +954,7 @@ export function PlanningWorkspace({
               <Th className="w-[38%]">Title</Th>
               <Th>Owner</Th>
               <Th>Status</Th>
-              <Th>Capabilities</Th>
+              <Th>Domains</Th>
               <Th className="w-[20%]">Planning flags</Th>
               {canEdit && (
                 <Th className="w-16" align="right">
@@ -1138,7 +1138,7 @@ export function PlanningWorkspace({
           draft={draft}
           saveDisabledReason={
             laborDraftOpen
-              ? "Add or cancel the labor draft before saving the improvement."
+              ? "Add or cancel the labor draft before saving the initiative."
               : undefined
           }
           fields={planningFields(draft.kind as PlanningKind, data).filter(
@@ -1187,10 +1187,10 @@ export function PlanningWorkspace({
         <SheetContent className="gap-0 p-0 data-[side=right]:w-[720px] data-[side=right]:sm:max-w-[720px]">
           <div className="border-b p-6 pr-14">
             <SheetTitle className="text-title">
-              {String(overview?.values.title ?? "Improvement")}
+              {String(overview?.values.title ?? "Initiative")}
             </SheetTitle>
             <SheetDescription className="mt-2">
-              Strategic improvement overview
+              Strategic initiative overview
             </SheetDescription>
           </div>
           <div className="overflow-y-auto p-6">

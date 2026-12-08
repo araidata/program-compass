@@ -523,9 +523,9 @@ export function AssistantWorkspace({ canWrite }: { canWrite: boolean }) {
                   </p>
                   <ul className="mt-4 max-w-[48ch] divide-y border-y">
                     {[
-                      "Review improvements for missing estimates and dependencies",
+                      "Review initiatives for missing estimates and dependencies",
                       "Compare a no-headcount plan with an additional position",
-                      "Research technology options for a capability gap",
+                      "Research technology options for a domain gap",
                     ].map((suggestion) => (
                       <li key={suggestion}>
                         <button

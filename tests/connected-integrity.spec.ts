@@ -210,7 +210,7 @@ test("Level 6 manual assessment and historical mappings remain independent of sc
     // objective lanes intentionally omit arrows across objective groupings.
     await page.goto(`/roadmap?mode=timeline&lanes=pillar&search=${run}`);
     await expect(
-      page.getByRole("heading", { name: "Improvement roadmap", exact: true }),
+      page.getByRole("heading", { name: "Initiative roadmap", exact: true }),
     ).toBeVisible();
     await expect(page.locator(`[data-roadmap-id="${id}"]`)).toBeVisible();
     await expect(
@@ -264,7 +264,7 @@ test("Level 6 manual assessment and historical mappings remain independent of sc
     await page.goto(`/capabilities?topic=${cap.id}`);
     await page
       .getByRole("dialog")
-      .getByRole("tab", { name: /^Improvements/ })
+      .getByRole("tab", { name: /^Initiatives/ })
       .click();
     await page
       .getByRole("button", { name: `Details for ${values.title}`, exact: true })

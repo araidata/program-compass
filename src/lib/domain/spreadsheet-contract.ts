@@ -80,7 +80,7 @@ export const scalarColumns: Record<RecordKind, Column[]> = {
     c("expectedMaturity", "Expected Maturity Upon Completion", {
       type: "number",
       clear: "null",
-      help: "Optional absolute level 1-6 for every linked capability; never an additive increase.",
+      help: "Optional absolute level 1-6 for every linked domain; never an additive increase.",
     }),
     text("maturityRationale", "Maturity advancement rationale"),
     number("oneTimeCost", "One-time cost"),
@@ -146,7 +146,7 @@ export const scalarColumns: Record<RecordKind, Column[]> = {
 const action = select("action", "Action *", ["Add/Update", "Remove"]);
 const recordType = select("kind", "Record type *", [
   "Deficiency",
-  "Improvement",
+  "Initiative",
   "Technology",
 ]);
 const recordRef = c("record", "Record key or ID *");
@@ -154,15 +154,15 @@ const revision = c("revision", "Revision", {
   help: "Existing record revision; may be omitted when its parent row includes the revision.",
 });
 export const detailColumns = {
-  "Capability Links": [
+  "Domain Links": [
     action,
     recordType,
     recordRef,
     revision,
-    c("capability", "Capability code *"),
+    c("capability", "Domain code *"),
     c("uplift", "Maturity uplift (0-6)", {
       type: "number",
-      help: "Historical legacy value, preserved only. Use the improvement's Expected Maturity Upon Completion for new projections.",
+      help: "Historical legacy value, preserved only. Use the initiative's Expected Maturity Upon Completion for new projections.",
     }),
     text("rationale", "Uplift rationale"),
     c("requiredForTarget", "Required for target", { type: "boolean" }),
@@ -173,9 +173,9 @@ export const detailColumns = {
     recordRef,
     revision,
     select("relationship", "Relationship *", [
-      "capability",
+      "domain",
       "deficiency",
-      "improvement",
+      "initiative",
       "objective",
       "position",
       "technology",
@@ -184,14 +184,14 @@ export const detailColumns = {
       "maturity prerequisite",
       "alternative",
     ]),
-    c("target", "Target key, ID or capability code *"),
+    c("target", "Target key, ID or domain code *"),
     c("targetRevision", "Target revision", {
-      help: "For a reciprocal link to an existing improvement, deficiency or technology unless its parent row supplies the revision.",
+      help: "For a reciprocal link to an existing initiative, deficiency or technology unless its parent row supplies the revision.",
     }),
   ],
   Labor: [
     action,
-    c("record", "Improvement key or ID *"),
+    c("record", "Initiative key or ID *"),
     revision,
     c("teamId", "Team ID *", {
       help: "Choose exactly one Team ID or Pillar ID. A team is optional when a pillar is supplied.",
@@ -215,13 +215,13 @@ export const detailColumns = {
 } satisfies Record<string, Column[]>;
 export const parentSheets = {
   Deficiencies: "issue",
-  Improvements: "initiative",
+  Initiatives: "initiative",
   Technologies: "technology",
 } as const;
 export function workbookSheets(kind: WorkbookKind): Record<string, Column[]> {
   const parents =
     kind === "planning"
-      ? (["Deficiencies", "Improvements"] as const)
+      ? (["Deficiencies", "Initiatives"] as const)
       : (["Technologies"] as const);
   return Object.fromEntries([
     ...parents.map((name) => [
@@ -230,7 +230,7 @@ export function workbookSheets(kind: WorkbookKind): Record<string, Column[]> {
     ]),
     ...(kind === "planning"
       ? [
-          ["Capability Links", detailColumns["Capability Links"]],
+          ["Domain Links", detailColumns["Domain Links"]],
           ["Record Links", detailColumns["Record Links"]],
           ["Labor", detailColumns.Labor],
         ]
@@ -242,11 +242,12 @@ export function workbookSheets(kind: WorkbookKind): Record<string, Column[]> {
 }
 export const kindLabels = {
   issue: "Deficiency",
-  initiative: "Improvement",
+  initiative: "Initiative",
   technology: "Technology",
 } as const;
 export const kindFromLabel = {
   Deficiency: "issue",
+  Initiative: "initiative",
   Improvement: "initiative",
   Technology: "technology",
 } as const;

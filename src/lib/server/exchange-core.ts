@@ -421,7 +421,7 @@ export function previewChanges(
       )
         throw new ExchangeError(
           409,
-          "Original capability identity/catalogue cannot be replaced",
+          "Original domain identity/catalogue cannot be replaced",
         );
       if (
         before &&

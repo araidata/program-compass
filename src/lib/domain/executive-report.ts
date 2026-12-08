@@ -3,7 +3,12 @@ import type { SnapshotDataset } from "../server/snapshots";
 import { Prisma } from "../../generated/prisma/browser";
 import { readScenarioAssumptions } from "./scenario-assumptions";
 import { buildPresentation, formatMoney } from "./report-presentation";
-import { objectiveDelivery, objectiveStatuses } from "./context";
+import {
+  objectiveDelivery,
+  objectiveCapabilities,
+  initiativeResources,
+  objectiveStatuses,
+} from "./context";
 import {
   improvementFromRow,
   improvementLabor,
@@ -56,7 +61,7 @@ export function executiveReport(
     : null;
   const assumptionSummary =
     financial && assumption
-      ? `${financial.scenario.source || "No scenario rationale supplied"}. Annual Budget coverage: approved, then submitted, then source estimate; productive hours/FTE: ${assumption.scheduling.productiveHours ?? "position / configured default"}; recurring workload multiplier: ${assumption.scheduling.operationalMultiplier}; ${Object.keys(assumption.scheduling.positionHours).length} position-hour overrides; ${Object.keys(assumption.scheduling.improvements).length} improvement timing/effort/priority overrides. Dated hires and acquisitions, annual limits and constraints below remain scenario assumptions.`
+      ? `${financial.scenario.source || "No scenario rationale supplied"}. Annual Budget coverage: approved, then submitted, then source estimate; productive hours/FTE: ${assumption.scheduling.productiveHours ?? "position / configured default"}; recurring workload multiplier: ${assumption.scheduling.operationalMultiplier}; ${Object.keys(assumption.scheduling.positionHours).length} position-hour overrides; ${Object.keys(assumption.scheduling.improvements).length} initiative timing/effort/priority overrides. Dated hires and acquisitions, annual limits and constraints below remain scenario assumptions.`
       : "No scenario selected";
   const moneyDisplay = (amount: string | null) =>
     formatMoney(amount, model.currency);
@@ -138,7 +143,8 @@ export function executiveReport(
     .filter(
       (o) =>
         o.active &&
-        (!options.scope || o.capabilityIds.some((id) => capIds.has(id))),
+        (!options.scope ||
+          objectiveCapabilities(o, data.planning).some((id) => capIds.has(id))),
     )
     .map((o) => {
       const delivery = objectiveDelivery(
@@ -146,6 +152,7 @@ export function executiveReport(
         data.planning ?? null,
         data.capturedAt.slice(0, 10),
         data.methods.values.fiscalStartMonth,
+        schedule?.improvements,
       );
       // Cancelled or deferred work no longer delivers the objective, as in its progress count.
       const work = delivery.direct
@@ -181,11 +188,11 @@ export function executiveReport(
             : !o.desiredOutcome
               ? "No desired outcome recorded"
               : !work.length
-                ? "No active improvements linked directly"
+                ? "No active initiatives linked directly"
                 : !dateBasis
                   ? "No delivery dates in this capture"
                   : !date
-                    ? `${undated} of ${work.length} improvement${work.length === 1 ? "" : "s"} ${dateBasis === "scenario" ? "not scheduled in this scenario" : "without an end date or forecast"}`
+                    ? `${undated} of ${work.length} initiative${work.length === 1 ? "" : "s"} ${dateBasis === "scenario" ? "not scheduled in this scenario" : "without an end date or forecast"}`
                     : target && date > target
                       ? "At risk: after target date"
                       : date > end
@@ -251,7 +258,7 @@ export function executiveReport(
       ],
       ["Scenario assumptions", assumptionSummary],
       [
-        "Excluded source improvements / known excluded effort / missing estimates",
+        "Excluded source initiatives / known excluded effort / missing estimates",
         financial
           ? `${model.excludedImprovements.length} / ${round(model.excludedImprovements.reduce((s, i) => s + (i.hours ?? 0), 0))} hours / ${model.excludedImprovements.filter((i) => i.hours === null).length}`
           : "No scenario selection",
@@ -260,14 +267,35 @@ export function executiveReport(
   );
   add(
     "capability-assessments",
-    "Capability assessments",
-    "Current and target maturity are managed manually through capability assessments.",
-    ["Capability / owner", "Assessed", "Target", "Gap", "Assessment date"],
+    "Domain assessments",
+    "Current and target maturity are managed manually through domain assessments.",
+    [
+      "Domain / initiative contributors",
+      "Assessed",
+      "Target",
+      "Gap",
+      "Assessment date",
+    ],
     data.capabilities
       .filter((c) => capIds.has(c.id))
       .map((c) => [
         {
-          label: `${c.code} · ${c.name}\n${c.ownerPositionTitle ?? c.accountableFunctionName ?? "Unassigned"}`,
+          label: `${c.code} · ${c.name}\n${
+            initiativeResources(
+              (data.planning?.rows ?? []).filter(
+                (r) =>
+                  r.kind === "initiative" &&
+                  (r.values.capabilityIds as string[]).includes(c.id),
+              ),
+              data.planning?.options.positions,
+            )
+              .positionIds.map(
+                (id) =>
+                  data.planning?.options.positions.find((p) => p.id === id)
+                    ?.label ?? id,
+              )
+              .join("; ") || "No initiative positions specified"
+          }`,
           href: `/capabilities?topic=${c.id}`,
         },
         c.currentLevel,
@@ -281,12 +309,12 @@ export function executiveReport(
   add(
     "objectives-executive",
     "Strategic objective outlook",
-    "Uses direct authoritative improvement relationships and completion dates from the selected scenario, otherwise the enterprise plan (committed date, else capacity forecast). Desired outcomes require owner confirmation; no completion percentage is inferred.",
+    "Uses direct authoritative initiative relationships and completion dates from the selected scenario, otherwise the enterprise plan (committed date, else capacity forecast). Desired outcomes require owner confirmation; no completion percentage is inferred.",
     [
       "Objective / rationale / desired outcome",
       "Status / target",
       "Calculated delivery / outlook",
-      "Supporting improvements / constraints",
+      "Supporting initiatives / constraints",
     ],
     objectives.map((o) => [
       recordLink(
@@ -327,10 +355,10 @@ export function executiveReport(
   );
   add(
     "strategic-delivery",
-    "Major improvements and recorded accomplishments",
+    "Major initiatives and recorded accomplishments",
     "Source status and authoritative planned dates are distinct from feasible scenario delivery. Completed records are accomplishments only as recorded; Direct objective links do not prove outcome achievement.",
     [
-      "Improvement / rationale / outcome",
+      "Initiative / rationale / outcome",
       "Recorded status / planned dates",
       "Calculated scenario delivery",
       "Dependencies",
@@ -363,7 +391,7 @@ export function executiveReport(
             .map(
               (id) =>
                 rows.find((p) => p.id === id)?.values.title ??
-                "Linked improvement",
+                "Linked initiative",
             )
             .join("; ") || "None recorded",
         ];
@@ -437,7 +465,7 @@ export function executiveReport(
     "Strategic demand and outstanding work",
     "Requested effort is the authoritative entered estimate. Allocated and unmet hours come from the scenario's plan allocator, including scenario effort assumptions; they are not added again to position capacity totals. Missing estimates remain unknown.",
     [
-      "Improvement",
+      "Initiative",
       "Entered effort hours",
       "Responsible position / team",
       "Allocated / unmet hours (plan schedule)",
@@ -480,10 +508,10 @@ export function executiveReport(
     "Constraints and leadership considerations",
     "Calculated evidence for consideration, not an approval request or authored recommendation. Resolve the identified funding, staffing, dependency or information assumption in its source view; no decision is automatically recorded.",
     [
-      "Improvement",
+      "Initiative",
       "Calculated timing / outstanding demand",
       "Constraint / consideration",
-      "Capabilities / objectives",
+      "Domains / objectives",
     ],
     (schedule?.improvements ?? [])
       .filter(
@@ -520,7 +548,7 @@ export function executiveReport(
       "Technology / rationale",
       "Catalogue one-time / recurring",
       "Supporting work / effort / timing",
-      "Capabilities / objectives / deferral consequence",
+      "Domains / objectives / deferral consequence",
     ],
     scoped
       .filter((r) => r.kind === "technology")
@@ -567,9 +595,9 @@ export function executiveReport(
   );
   add(
     "excluded-demand",
-    "Excluded improvement demand",
-    "These source improvements are outside the selected portfolio. Their entered effort is not counted as allocated or unmet hours inside the allocator; it remains visible for leadership scope and deferral decisions. Unknown effort stays unknown.",
-    ["Improvement", "Known entered effort hours", "Decision context"],
+    "Excluded initiative demand",
+    "These source initiatives are outside the selected portfolio. Their entered effort is not counted as allocated or unmet hours inside the allocator; it remains visible for leadership scope and deferral decisions. Unknown effort stays unknown.",
+    ["Initiative", "Known entered effort hours", "Decision context"],
     model.excludedImprovements.map((i) => [
       recordLink(i.title, "/roadmap"),
       i.hours,
@@ -654,7 +682,7 @@ export function executiveComparison(
   const metrics = (r: ExecutiveReport): [string, string | number | null][] => [
     ["Known funding requirement", r.knownTotal],
     [
-      "Excluded source improvements",
+      "Excluded source initiatives",
       r.model.report.financial ? r.model.excludedImprovements.length : null,
     ],
     [
@@ -669,7 +697,7 @@ export function executiveComparison(
         : null,
     ],
     [
-      "Excluded improvements missing effort estimates",
+      "Excluded initiatives missing effort estimates",
       r.model.report.financial
         ? r.model.excludedImprovements.filter((i) => i.hours === null).length
         : null,
@@ -750,7 +778,7 @@ export function executiveComparison(
         : null,
     ],
     [
-      "Resource-constrained improvements",
+      "Resource-constrained initiatives",
       r.schedule
         ? r.schedule.improvements.filter((i) =>
             i.constraints.some(
@@ -764,11 +792,11 @@ export function executiveComparison(
       r.schedule?.annual[horizon - 1]?.strategic ?? null,
     ],
     [
-      "Improvements completed by horizon",
+      "Initiatives completed by horizon",
       r.schedule?.annual[horizon - 1]?.completed ?? null,
     ],
     [
-      "Unscheduled / deferred improvements",
+      "Unscheduled / deferred initiatives",
       r.schedule?.improvements.filter((i) => !i.feasible).length ?? null,
     ],
     [

@@ -110,7 +110,7 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       data: {
         title: `Synthetic integrated deficiency ${run}`,
         description: "Service coverage shortfall",
-        source: "Synthetic capability assessment",
+        source: "Synthetic domain assessment",
         consequence: "Unfunded continuity work remains",
         ownerId: personId,
         openedDate: new Date("2026-01-01"),
@@ -147,7 +147,7 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       data: {
         title: `Synthetic financial initiative ${run}`,
         description: "Synthetic business investment",
-        justification: "Improve business capability",
+        justification: "Improve business domain",
         outcomes: "Close gap",
         deferral: "Gap persists",
         investmentState: "approved",
@@ -199,7 +199,7 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       startDate: "2027-01-01",
       endDate: "2027-06-30",
       source: "Synthetic schedule",
-      deferral: "Capability gap persists while deferred",
+      deferral: "Domain gap persists while deferred",
     };
     const m1 = await create("item", member);
     await create("item", {

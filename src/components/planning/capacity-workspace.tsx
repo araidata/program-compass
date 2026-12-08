@@ -308,9 +308,9 @@ export function CapacityWorkspace({
             Resource-constrained scenario capacity
           </Link>{" "}
           · Position/team productive hours, recurring BAU and strategic
-          improvement schedules are evaluated together in Planning &amp;
-          Funding. Responsibility workload below is a separate diagnostic and is
-          not added again.
+          initiative schedules are evaluated together in Planning &amp; Funding.
+          Responsibility workload below is a separate diagnostic and is not
+          added again.
         </p>
         <CompensationToggle
           visible={showCompensation}
@@ -595,7 +595,7 @@ export function CapacityWorkspace({
                               {String(r.values.title)}
                             </Link>{" "}
                             <span className="text-meta text-muted-foreground">
-                              · Capability drivers:{" "}
+                              · Domain drivers:{" "}
                               {[...(r.values.capabilityIds as string[])]
                                 .map(
                                   (id) =>

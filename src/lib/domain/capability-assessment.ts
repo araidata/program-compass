@@ -23,7 +23,7 @@ export const coverageOptions = [
   },
   {
     value: "Not Applicable",
-    definition: "Coverage is not a meaningful measurement for this capability.",
+    definition: "Coverage is not a meaningful measurement for this domain.",
   },
   {
     value: "Unknown",
@@ -34,7 +34,7 @@ export const riskOptions = [
   {
     value: "Low",
     definition:
-      "Current capability deficiencies present minimal organizational exposure.",
+      "Current domain deficiencies present minimal organizational exposure.",
   },
   {
     value: "Moderate",
@@ -59,22 +59,22 @@ export const riskOptions = [
 export const priorityOptions = [
   {
     value: "Low",
-    definition: "Improvement is desirable but can reasonably be deferred.",
+    definition: "Initiative is desirable but can reasonably be deferred.",
   },
   {
     value: "Moderate",
     definition:
-      "Improvement should be incorporated into normal strategic planning and resource allocation.",
+      "Initiative should be incorporated into normal strategic planning and resource allocation.",
   },
   {
     value: "High",
     definition:
-      "Improvement is important to organizational risk reduction, compliance, or strategic objectives and should receive prioritized resources.",
+      "Initiative is important to organizational risk reduction, compliance, or strategic objectives and should receive prioritized resources.",
   },
   {
     value: "Critical",
     definition:
-      "Improvement requires urgent attention due to significant exposure, mandatory requirements, critical dependencies, or organizational necessity.",
+      "Initiative requires urgent attention due to significant exposure, mandatory requirements, critical dependencies, or organizational necessity.",
   },
   {
     value: "Not Assigned",
@@ -84,16 +84,16 @@ export const priorityOptions = [
 export const decisionOptions = [
   {
     value: "Maintain",
-    definition: "Sustain the existing capability at an appropriate level.",
+    definition: "Sustain the existing domain at an appropriate level.",
   },
   {
     value: "Improve",
     definition:
-      "Enhance the maturity, coverage, effectiveness, or efficiency of an existing capability.",
+      "Enhance the maturity, coverage, effectiveness, or efficiency of an existing domain.",
   },
   {
     value: "Establish",
-    definition: "Create a capability that does not currently exist.",
+    definition: "Create a domain that does not currently exist.",
   },
   {
     value: "Replace",
@@ -107,12 +107,12 @@ export const decisionOptions = [
   {
     value: "Retire",
     definition:
-      "Discontinue a capability or supporting technology that is no longer required.",
+      "Discontinue a domain or supporting technology that is no longer required.",
   },
   {
     value: "Defer",
     definition:
-      "Postpone improvement or investment based on organizational priorities or constraints.",
+      "Postpone initiative or investment based on organizational priorities or constraints.",
   },
   {
     value: "Not Determined",

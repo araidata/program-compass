@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 
-test("improvement editing omits retired maturity configuration and preserves historical mappings", async ({
+test("initiative editing omits retired maturity configuration and preserves historical mappings", async ({
   page,
 }) => {
   test.setTimeout(120000);
@@ -45,7 +45,7 @@ test("improvement editing omits retired maturity configuration and preserves his
     const overview = page.getByRole("dialog");
     await expect(overview).toContainText("Meaningful outcome");
     await overview
-      .getByRole("button", { name: "Edit improvement", exact: true })
+      .getByRole("button", { name: "Edit initiative", exact: true })
       .click();
     const editor = page.getByRole("dialog");
     for (const name of [

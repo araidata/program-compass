@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 /** Capabilities skeleton: header, metric strip, toolbar and table rows. */
 export default function Loading() {
   return (
-    <div role="status" aria-label="Loading capabilities">
+    <div role="status" aria-label="Loading domains">
       <Skeleton className="h-7 w-40" />
       <Skeleton className="mt-2 h-4 w-72" />
       <Skeleton className="mt-6 h-[92px] w-full rounded-lg" />

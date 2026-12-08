@@ -671,7 +671,7 @@ export function forecastSchedule(input: ScheduleInput): Schedule {
         ...none,
         state: "unknown-capacity",
         reasons: unknownTeams.map(
-          (t) => `${t} has no known improvement capacity`,
+          (t) => `${t} has no known initiative capacity`,
         ),
       });
       continue;
@@ -1033,7 +1033,9 @@ export function parsePastedRows(text: string): string[][] {
     .filter((cells) => cells.some((c) => c));
   if (
     rows.length > 1 &&
-    /^(improvement|deficiency|name|title|description)$/i.test(rows[0][0] ?? "")
+    /^(initiative|improvement|deficiency|name|title|description)$/i.test(
+      rows[0][0] ?? "",
+    )
   )
     rows.shift();
   return rows;

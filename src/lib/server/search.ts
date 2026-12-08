@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "./db";
 
 export type SearchResult = {
-  type: "Capability" | "Initiative" | "Technology" | "Position";
+  type: "Domain" | "Initiative" | "Technology" | "Position";
   id: string;
   title: string;
   detail: string;
@@ -50,7 +50,7 @@ export async function searchRecords(query: string): Promise<SearchResult[]> {
     ]);
   return [
     ...capabilities.map((c) => ({
-      type: "Capability" as const,
+      type: "Domain" as const,
       id: c.id,
       title: c.name,
       detail: c.code,

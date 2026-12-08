@@ -26,17 +26,17 @@ import type { PlanningData } from "@/lib/domain/planning";
 
 export function ObjectivesTable({
   objectives,
-  positions,
   capabilities,
   planning,
+  timing,
   canEdit,
   onEdit,
   asOf,
 }: {
   objectives: Objective[];
-  positions: { id: string; title: string }[];
   capabilities: CapabilityView[];
   planning: PlanningData | null;
+  timing?: { id: string; start: string | null; end: string | null }[];
   canEdit: boolean;
   onEdit: (o: Objective) => void;
   asOf: string;
@@ -49,14 +49,37 @@ export function ObjectivesTable({
     withCycle(withScope(path, scope), historical?.cycleId ?? null);
   const objective = objectives.find((o) => o.id === selected);
   const delivery = (o: Objective) =>
-    objectiveDelivery(o, planning, asOf, methods.values.fiscalStartMonth);
-  const owner = (o: Objective) =>
-    positions.find((p) => p.id === o.ownerId)?.title ?? "Unassigned";
+    objectiveDelivery(
+      o,
+      planning,
+      asOf,
+      methods.values.fiscalStartMonth,
+      timing,
+    );
+  const participants = (o: Objective) => {
+    const r = delivery(o).resources;
+    return (
+      [
+        ...r.teamIds.map(
+          (id) =>
+            planning?.options.teams?.find((t) => t.id === id)?.label ??
+            planning?.options.functions.find((t) => t.id === id)?.label ??
+            id,
+        ),
+        ...r.positionIds.map(
+          (id) =>
+            planning?.options.positions.find((p) => p.id === id)?.label ?? id,
+        ),
+      ].join(" · ") || "No initiative resources specified"
+    );
+  };
   const details = objective ? (
     <ObjectiveDetails
       objective={objective}
       d={delivery(objective)}
-      caps={capabilities.filter((c) => objective.capabilityIds.includes(c.id))}
+      caps={capabilities.filter((c) =>
+        delivery(objective).capabilityIds.includes(c.id),
+      )}
       planning={planning}
       href={href}
     />
@@ -71,19 +94,19 @@ export function ObjectivesTable({
         <thead>
           <tr>
             <Th className="w-[24%]">Objective</Th>
-            <Th className="w-[14%]">Accountable position</Th>
+            <Th className="w-[14%]">Participating resources</Th>
             <Th className="w-[9%]">Target period</Th>
             <Th className="w-[13%]">Delivery status</Th>
             <Th className="w-[14%]">Progress</Th>
-            <Th className="w-[13%]">Supporting capabilities</Th>
-            <Th className="w-[13%]">Direct improvements</Th>
+            <Th className="w-[13%]">Supporting domains</Th>
+            <Th className="w-[13%]">Direct initiatives</Th>
           </tr>
         </thead>
         <tbody>
           {objectives.map((o) => {
             const d = delivery(o);
             const count = capabilities.filter((c) =>
-              o.capabilityIds.includes(c.id),
+              d.capabilityIds.includes(c.id),
             ).length;
             return (
               <Tr key={o.id} id={`objective-${o.id}`}>
@@ -99,7 +122,7 @@ export function ObjectivesTable({
                     <p className="text-meta text-muted-foreground">Archived</p>
                   )}
                 </Td>
-                <Td>{owner(o)}</Td>
+                <Td>{participants(o)}</Td>
                 <Td>{o.targetPeriod || "Not set"}</Td>
                 <Td>
                   <p>{objectiveStatuses[o.lifecycleStatus ?? "not-started"]}</p>
@@ -130,7 +153,7 @@ export function ObjectivesTable({
                   )}
                 </Td>
                 <Td>
-                  <span aria-label={count + " supporting capabilities"}>
+                  <span aria-label={count + " supporting domains"}>
                     {count}
                   </span>
                 </Td>
@@ -138,7 +161,7 @@ export function ObjectivesTable({
                   {planning ? (
                     <span
                       aria-label={
-                        d.direct.length + " directly associated improvements"
+                        d.direct.length + " directly associated initiatives"
                       }
                     >
                       {d.direct.length}
@@ -154,7 +177,7 @@ export function ObjectivesTable({
             <EmptyRow
               colSpan={7}
               title="No objectives to show"
-              description="Add a strategic outcome and its supporting capabilities to guide investment decisions."
+              description="Add a strategic outcome and its supporting domains to guide investment decisions."
             />
           )}
         </tbody>
@@ -178,7 +201,7 @@ export function ObjectivesTable({
                 </p>
                 <SheetTitle className="mt-1">{objective.title}</SheetTitle>
                 <SheetDescription className="mt-2">
-                  {owner(objective)} ·{" "}
+                  {participants(objective)} ·{" "}
                   {objective.targetPeriod || "Target period not set"} ·{" "}
                   {
                     objectiveStatuses[
@@ -224,7 +247,7 @@ export function ObjectivesTable({
             objective={objective}
             d={delivery(objective)}
             caps={capabilities.filter((c) =>
-              objective.capabilityIds.includes(c.id),
+              delivery(objective).capabilityIds.includes(c.id),
             )}
             planning={planning}
             href={href}
@@ -289,13 +312,46 @@ function ObjectiveDetails({
           </dt>
           <dd>
             {planning
-              ? `${d.knownHours.toLocaleString("en-US")} known hours · ${d.committedCount} approved direct improvements${d.missingHours ? ` · ${d.missingHours} not estimated` : ""}`
+              ? `${d.knownHours.toLocaleString("en-US")} known hours · ${d.committedCount} approved direct initiatives${d.missingHours ? ` · ${d.missingHours} not estimated` : ""}`
               : "Unavailable"}
           </dd>
         </div>
       </dl>
       <section>
-        <h3 className="font-medium">Supporting capability maturity</h3>
+        <h3 className="font-medium">
+          Initiative resource requirements and timing
+        </h3>
+        <p>
+          {d.resourceHours.toLocaleString("en-US")} known hours
+          {d.missingResourceHours
+            ? ` · ${d.missingResourceHours} initiatives not estimated`
+            : ""}
+        </p>
+        <p>
+          Initiative timing (committed, intended or forecast):{" "}
+          {d.startDate ?? "Not set"} →{" "}
+          {d.endDate ?? "Completion not fully scheduled"}
+          {d.unscheduledCount
+            ? ` · ${d.unscheduledCount} with incomplete timing`
+            : ""}
+        </p>
+        <p>
+          {[
+            ...d.resources.teamIds.map(
+              (id) =>
+                planning?.options.teams?.find((t) => t.id === id)?.label ?? id,
+            ),
+            ...d.resources.positionIds.map(
+              (id) =>
+                planning?.options.positions.find((p) => p.id === id)?.label ??
+                id,
+            ),
+            ...d.resources.roles,
+          ].join(" · ") || "No initiative resources specified"}
+        </p>
+      </section>
+      <section>
+        <h3 className="font-medium">Supporting domain maturity</h3>
         <ul className="mt-1 space-y-1">
           {caps.map((c) => (
             <li key={c.id}>
@@ -312,10 +368,10 @@ function ObjectiveDetails({
             </li>
           ))}
         </ul>
-        {!caps.length && <p>No supporting capabilities linked.</p>}
+        {!caps.length && <p>No supporting domains linked.</p>}
       </section>
       <section>
-        <h3 className="font-medium">Directly associated improvements</h3>
+        <h3 className="font-medium">Directly associated initiatives</h3>
         <ul className="mt-1 space-y-1">
           {d.direct.map((r) => (
             <li key={r.id}>
@@ -331,19 +387,19 @@ function ObjectiveDetails({
             </li>
           ))}
         </ul>
-        {!d.direct.length && <p>No direct improvements attributed.</p>}
+        {!d.direct.length && <p>No direct initiatives attributed.</p>}
       </section>
       {print ? (
         <section>
           <h3 className="font-medium">
-            Related improvements through capabilities or deficiencies
+            Related initiatives through domains or deficiencies
           </h3>
           {related}
         </section>
       ) : (
         <details className="border-t border-hairline pt-3">
           <summary className="cursor-pointer font-medium">
-            Related improvements through capabilities or deficiencies (
+            Related initiatives through domains or deficiencies (
             {d.indirect.length})
           </summary>
           {related}

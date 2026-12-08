@@ -270,7 +270,7 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
           >
             {[
               "Decision brief",
-              "Capability priorities",
+              "Domain priorities",
               "Delivery plan",
               "Investment",
               "Resources",

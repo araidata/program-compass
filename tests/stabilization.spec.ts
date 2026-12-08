@@ -49,7 +49,7 @@ test("all desktop routes work after reset and retired APIs are absent", async ({
   expect(errors).toEqual([]);
 });
 
-test("capability, deficiency, product option and position effort reconcile through funding and reports", async ({
+test("domain, deficiency, product option and position effort reconcile through funding and reports", async ({
   page,
   request,
 }, testInfo) => {
@@ -96,7 +96,7 @@ test("capability, deficiency, product option and position effort reconcile throu
       const c = await db.capability.create({
         data: {
           code: `FLOW.${n}.${run}`,
-          name: `Workflow capability ${n} ${run}`,
+          name: `Workflow domain ${n} ${run}`,
           groupCode: "PR",
           pillars: { create: { pillarId: pillar.id } },
         },
@@ -109,8 +109,6 @@ test("capability, deficiency, product option and position effort reconcile throu
         currentLevel: 0,
         targetLevel: 3,
         coverage: "Partial",
-        ownerPositionId: ids[0],
-        accountableFunctionId: teamId,
       },
     });
     expect(assessed.status(), await assessed.text()).toBe(200);
@@ -148,7 +146,7 @@ test("capability, deficiency, product option and position effort reconcile throu
       kind: "initiative",
       values: {
         ...newPlanningValues("initiative", defaultMethods.values, "2026-12-04"),
-        title: `Improvement ${run}`,
+        title: `Initiative ${run}`,
         ownerId: ids[0],
         teamId,
         status: "planned",
@@ -250,10 +248,10 @@ test("capability, deficiency, product option and position effort reconcile throu
     await page.goto(`/capabilities?topic=${capId}`);
     const panel = page.getByRole("dialog");
     await expect(panel).toContainText("0 Nonexistent");
-    await panel.getByRole("tab", { name: /^Improvements/ }).click();
-    await expect(panel).toContainText(`Improvement ${run}`);
+    await panel.getByRole("tab", { name: /^Initiatives/ }).click();
+    await expect(panel).toContainText(`Initiative ${run}`);
     await page.reload();
-    await expect(panel).toContainText(`Workflow capability 0 ${run}`);
+    await expect(panel).toContainText(`Workflow domain 0 ${run}`);
     await page.screenshot({
       path: testInfo.outputPath("connected-planning-1280.png"),
     });

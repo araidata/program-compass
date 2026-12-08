@@ -71,7 +71,7 @@ export function ImprovementForecast({
     <div className="mt-8 space-y-8">
       <Section
         title="Team demand and capacity"
-        description={`Demand follows your filters. Capacity and total team shortfall include all roadmap work. Improvement hours follow the fiscal year of desired completion. Base capacity is filled positions × productive hours − BAU. Annual shortfall also accounts for recurring operational workload once. Additional FTE uses configured productive hours per additional filled position (${n(plan.defaultHoursPerFte)} h/year). Unknown assumptions remain unknown.`}
+        description={`Demand follows your filters. Capacity and total team shortfall include all roadmap work. Initiative hours follow the fiscal year of desired completion. Base capacity is filled positions × productive hours − BAU. Annual shortfall also accounts for recurring operational workload once. Additional FTE uses configured productive hours per additional filled position (${n(plan.defaultHoursPerFte)} h/year). Unknown assumptions remain unknown.`}
       >
         {years.length > 0 && (
           <p className="mb-3 text-meta text-muted-foreground">
@@ -158,7 +158,7 @@ export function ImprovementForecast({
           </DataTable>
         ) : (
           <p className="text-dense text-muted-foreground">
-            No selected improvement has team labor estimates.
+            No selected initiative has team labor estimates.
           </p>
         )}
         {(plan.unassignedHours > 0 || plan.missingEstimates > 0) && (
@@ -167,13 +167,13 @@ export function ImprovementForecast({
             {plan.unassignedHours > 0 &&
               `${n(plan.unassignedHours)} h have no responsible team. `}
             {plan.missingEstimates > 0 &&
-              `${plan.missingEstimates} open improvement${plan.missingEstimates === 1 ? " has" : "s have"} no labor estimate and are not in these totals.`}
+              `${plan.missingEstimates} open initiative${plan.missingEstimates === 1 ? " has" : "s have"} no labor estimate and are not in these totals.`}
           </p>
         )}
       </Section>
 
       <Section
-        title="Improvement forecast"
+        title="Initiative forecast"
         description={`Quarterly forecast from priority, prerequisites, labor estimates and team capacity, starting ${quarterLabel(plan.currentQ)}. Desired periods are never changed. ${Object.entries(
           counts,
         )
@@ -183,11 +183,11 @@ export function ImprovementForecast({
           )
           .join(" · ")}`}
       >
-        <DataTable caption="Improvement forecast">
+        <DataTable caption="Initiative forecast">
           <thead>
             <tr>
-              <Th>Improvement</Th>
-              <Th>Capabilities</Th>
+              <Th>Initiative</Th>
+              <Th>Domains</Th>
               <Th>Team</Th>
               <Th align="right">Hours</Th>
               <Th>Status</Th>

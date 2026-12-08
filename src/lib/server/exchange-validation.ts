@@ -245,7 +245,7 @@ export async function validateRestoredData(
         (v) => v !== null && (v < 0 || v > MAX_LEVEL),
       )
     )
-      throw new ExchangeError(400, "Capability maturity/scope is invalid");
+      throw new ExchangeError(400, "Domain maturity/scope is invalid");
     capabilityUpdateSchema.parse({
       coverage: c.coverage,
       riskExposure: c.riskExposure,

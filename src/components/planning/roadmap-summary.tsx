@@ -107,7 +107,7 @@ export function RoadmapSummary({
   return (
     <MetricStrip columns={6} className="print-hidden">
       <Metric
-        label="Improvements"
+        label="Initiatives"
         value={active.length}
         detail={`${inProgress} in progress · ${planned} planned · ${completed} completed`}
       >
@@ -264,7 +264,7 @@ export function RoadmapSummary({
                 in {worst.year}
               </span>
             ) : lateItems ? (
-              `${plural(lateItems, "improvement")} late`
+              `${plural(lateItems, "initiative")} late`
             ) : (
               "Planned work fits known capacity"
             )

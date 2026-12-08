@@ -1,5 +1,15 @@
 # Architecture and development guide
 
+## Initiative-derived planning relationships (2026-12-08)
+
+User-facing names are Domains and Initiatives, including Domain Maturity and Domain Assessment. Internal Capability/Initiative model names, native IDs, routes, audit entity types and migrations remain stable. ObjectiveCapability and former Domain/Objective resource-owner values remain stored for historical exchange; active reads and writes do not use them as planning associations.
+
+`objectiveWriteInput` excludes direct Objective owners and Domain links while `objectiveInput` retains the archival exchange contract. `loadContext` derives impacted Domains through Initiative links; `capabilityInclude` derives Objective target inheritance through the reverse Initiative path. Domain patch validation rejects retired Team/Position fields. Existing Initiative relationships and explicit labor remain authoritative; organization membership groups Position labor without allocating new hours.
+
+`objectiveCapabilities`, `initiativeResources`, `domainResources` and `objectiveDelivery` in domain/context.ts provide the shared derived relationships, unique resource identities, breakdown-first known requirements and timing. Desired-period-only bounds are excluded from execution timing; incomplete schedules and estimates stay disclosed. Historical contributor views derive from captured Initiatives even when older snapshots lack derived resource arrays. Native assistant schemas, hypothetical evaluation and atomic acceptance share the write boundaries. New workbook labels use the new terminology; imports accept prior sheet/header/record labels.
+
+The fetched origin/main base includes the recent Roadmap/Capacity plan changes and the retirement of automated maturity projections from active functionality. This change preserves that state, manual assessment/history, BAU and the existing native scheduling, capacity and financial engines.
+
 ## Planning integrity correction authority (2026-12-07)
 
 This correction supersedes the older statement that one improvement-level expected maturity applies to every linked capability. `InitiativeCapability.expectedMaturity` is an optional absolute 1–6 outcome using the link's rationale, exposed as `PlanningRow.values.capabilityOutcomes`. Explicit mappings are validated for unique linked identities and nonblank evidence. The existing scalar remains an ambition on shared improvements, with compatibility only for a single linked capability. New saves replace explicit mappings without duplicating labor; actual assessments and frozen captures are untouched. Projection output records its intended/scenario basis, capped `targetGapClosed` and `remainingTargetGap`.

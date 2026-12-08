@@ -239,7 +239,7 @@ test("Excel preview/apply connects shared planning records and selected Technolo
     const downloadEvent = page.waitForEvent("download");
     await region
       .getByRole("link", {
-        name: "Capability Planning blank template",
+        name: "Domain Planning blank template",
         exact: true,
       })
       .click();
@@ -268,10 +268,10 @@ test("Excel preview/apply connects shared planning records and selected Technolo
       add(
         planning,
         "planning",
-        "Improvements",
+        "Initiatives",
         {
           key: `IMP-${i}`,
-          title: `Spreadsheet improvement ${i} ${run}`,
+          title: `Spreadsheet initiative ${i} ${run}`,
           teamId,
           effortHours: i === 1 ? 999 : null,
           oneTimeCost: 0,
@@ -286,7 +286,7 @@ test("Excel preview/apply connects shared planning records and selected Technolo
       add(
         planning,
         "planning",
-        "Capability Links",
+        "Domain Links",
         {
           action: "Add/Update",
           kind: "Improvement",
@@ -301,7 +301,7 @@ test("Excel preview/apply connects shared planning records and selected Technolo
       add(
         planning,
         "planning",
-        "Capability Links",
+        "Domain Links",
         {
           action: "Add/Update",
           kind: "Deficiency",
@@ -432,7 +432,7 @@ test("Excel preview/apply connects shared planning records and selected Technolo
     ).toBeVisible();
     sharedId = (
       await client.initiative.findFirstOrThrow({
-        where: { title: `Spreadsheet improvement 1 ${run}` },
+        where: { title: `Spreadsheet initiative 1 ${run}` },
       })
     ).id;
     const shared = await client.initiative.findUniqueOrThrow({
@@ -450,11 +450,11 @@ test("Excel preview/apply connects shared planning records and selected Technolo
     expect(Number(shared.effortHours)).toBe(120);
     expect(shared.capabilities[0].uplift).toBe(2);
     const dependent = await client.initiative.findFirstOrThrow({
-      where: { title: `Spreadsheet improvement 3 ${run}` },
+      where: { title: `Spreadsheet initiative 3 ${run}` },
       include: { dependencies: true },
     });
     expect(dependent.dependencies.map((d) => d.title)).toEqual([
-      `Spreadsheet improvement 2 ${run}`,
+      `Spreadsheet initiative 2 ${run}`,
     ]);
     const api = await request.get("/api/planning");
     const data = (await api.json()).data as PlanningData;
@@ -480,7 +480,7 @@ test("Excel preview/apply connects shared planning records and selected Technolo
     const current = await client.initiative.findUniqueOrThrow({
       where: { id: sharedId },
     });
-    add(update, "planning", "Improvements", {
+    add(update, "planning", "Initiatives", {
       id: sharedId,
       revision: current.updatedAt.toISOString(),
       outcomes: "Uploaded outcome",
@@ -511,7 +511,7 @@ test("Excel preview/apply connects shared planning records and selected Technolo
         where: { initiativeId: sharedId },
       }),
     ).toHaveLength(1);
-    add(update, "planning", "Improvements", {
+    add(update, "planning", "Initiatives", {
       id: sharedId,
       revision: (
         await client.initiative.findUniqueOrThrow({ where: { id: sharedId } })

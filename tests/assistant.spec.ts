@@ -177,7 +177,7 @@ test("retains an interrupted run and continues it explicitly", async ({
     checkpoints: [
       {
         kind: "progress",
-        payload: { message: "Reviewed the first 10 improvements" },
+        payload: { message: "Reviewed the first 10 initiatives" },
       },
       { kind: "model-step", payload: { model: "gpt-6.2-astra-actual" } },
       {
@@ -211,7 +211,7 @@ test("retains an interrupted run and continues it explicitly", async ({
       continued = true;
       return route.fulfill({
         contentType: "application/x-ndjson",
-        body: '{"type":"progress","message":"Reviewing remaining improvements"}\n{"type":"done"}\n',
+        body: '{"type":"progress","message":"Reviewing remaining initiatives"}\n{"type":"done"}\n',
       });
     }
     return route.fulfill({
@@ -224,7 +224,7 @@ test("retains an interrupted run and continues it explicitly", async ({
               id: "request",
               runId: "run-1",
               role: "user",
-              content: "Review all improvements",
+              content: "Review all initiatives",
             },
             {
               id: "saved",
@@ -306,7 +306,7 @@ test("retains an interrupted run and continues it explicitly", async ({
   ).toBeVisible();
   await expect(page.getByText("$0.00234", { exact: true })).toBeVisible();
   await page.getByText("Earlier runs (1)", { exact: true }).click();
-  await page.getByText(/Run 1 · Review all improvements · Dec 6, 2026/).click();
+  await page.getByText(/Run 1 · Review all initiatives · Dec 6, 2026/).click();
   await expect(
     page.getByText("gpt-6.2-astra-actual", { exact: true }),
   ).toBeVisible();
@@ -727,7 +727,7 @@ test("compares calculated alternatives and adds reference notes", async ({
                 {
                   kind: "model-step",
                   payload: {
-                    retrievedPages: ["Reviewed improvements 1–4 of 10"],
+                    retrievedPages: ["Reviewed initiatives 1–4 of 10"],
                   },
                 },
                 {
@@ -806,7 +806,7 @@ test("compares calculated alternatives and adds reference notes", async ({
     page.getByText("Initiative · Partial retrieval · 4 retrieved of 10"),
   ).toBeVisible();
   await page.getByText("Retrieved pages (1)", { exact: true }).click();
-  await expect(page.getByText("Reviewed improvements 1–4 of 10")).toBeVisible();
+  await expect(page.getByText("Reviewed initiatives 1–4 of 10")).toBeVisible();
   await page.getByRole("button", { name: "Knowledge" }).click();
   await expect(
     page.getByRole("link", { name: "Edit in Settings" }),

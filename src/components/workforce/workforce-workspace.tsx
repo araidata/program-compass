@@ -34,6 +34,8 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { useScope } from "@/components/use-scope";
+import { useHistorical } from "@/components/planning/historical-provider";
+import { domainResources } from "@/lib/domain/context";
 import {
   descendants,
   type WorkforceData,
@@ -69,6 +71,7 @@ export function WorkforceWorkspace({
   const hydrated = useHydrated();
   const router = useRouter();
   const scope = useScope();
+  const historical = useHistorical();
   const view =
     params.get("view") === "organization"
       ? "organization"
@@ -136,12 +139,24 @@ export function WorkforceWorkspace({
         )
       : new Set([positionId])
     : null;
-  const owned = data.ownership.filter(
-    (c) =>
-      (!scope || c.pillarKeys.includes(scope.id)) &&
-      (!ownerIds || (c.ownerPositionId && ownerIds.has(c.ownerPositionId))) &&
-      `${c.code} ${c.name}`.toLowerCase().includes(search.toLowerCase()),
-  );
+  const owned = data.ownership
+    .map((c) =>
+      historical
+        ? {
+            ...c,
+            positionIds: domainResources(
+              c.id,
+              historical.dataset?.planning ?? null,
+            ).positionIds,
+          }
+        : c,
+    )
+    .filter(
+      (c) =>
+        (!scope || c.pillarKeys.includes(scope.id)) &&
+        (!ownerIds || c.positionIds?.some((id) => ownerIds.has(id))) &&
+        `${c.code} ${c.name}`.toLowerCase().includes(search.toLowerCase()),
+    );
   function filter(key: string, value: string) {
     setFilters({ [key]: value });
   }
@@ -230,11 +245,20 @@ export function WorkforceWorkspace({
   function exportView() {
     if (view === "ownership")
       downloadCsv("ownership.csv", [
-        ["Capability", "Name", "Owner", "Target date", "Current", "Target"],
+        [
+          "Domain",
+          "Name",
+          "Contributing positions",
+          "Target date",
+          "Current",
+          "Target",
+        ],
         ...owned.map((c) => [
           c.code,
           c.name,
-          data.positions.find((p) => p.id === c.ownerPositionId)?.title,
+          (c.positionIds ?? [])
+            .map((id) => data.positions.find((p) => p.id === id)?.title ?? id)
+            .join("; "),
           c.targetDate,
           c.currentLevel,
           c.targetLevel,
@@ -424,7 +448,7 @@ export function WorkforceWorkspace({
               { value: "organization", label: "Organization" },
               { value: "teams", label: "Teams and capacity" },
               { value: "positions", label: "Positions" },
-              { value: "ownership", label: "Assigned capabilities" },
+              { value: "ownership", label: "Domain contributions" },
             ]}
             onChange={(v) => filter("view", v)}
           />
@@ -436,9 +460,7 @@ export function WorkforceWorkspace({
               value={search}
               onChange={(v) => filter("search", v)}
               placeholder={
-                view === "ownership"
-                  ? "Search capabilities"
-                  : "Search positions"
+                view === "ownership" ? "Search domains" : "Search positions"
               }
             />
             {view === "ownership" && (
@@ -619,11 +641,11 @@ export function WorkforceWorkspace({
         />
       ) : (
         <>
-          <DataTable caption="Assigned capabilities">
+          <DataTable caption="Domain contributions">
             <thead>
               <tr>
-                <Th className="w-[38%]">Capability</Th>
-                <Th>Owner</Th>
+                <Th className="w-[38%]">Domain</Th>
+                <Th>Contributing positions</Th>
                 <Th className="w-56">Current → target</Th>
                 <Th>Due</Th>
               </tr>
@@ -640,8 +662,12 @@ export function WorkforceWorkspace({
                     </Link>
                   </Td>
                   <Td>
-                    {data.positions.find((p) => p.id === c.ownerPositionId)
-                      ?.title ?? (
+                    {(c.positionIds ?? [])
+                      .map(
+                        (id) =>
+                          data.positions.find((p) => p.id === id)?.title ?? id,
+                      )
+                      .join(" · ") || (
                       <span className="text-subtle-foreground">Unassigned</span>
                     )}
                   </Td>
@@ -669,15 +695,15 @@ export function WorkforceWorkspace({
               {!owned.length && (
                 <EmptyRow
                   colSpan={4}
-                  title="No matching capabilities"
-                  description="Assign positions from capability details to build this worklist."
+                  title="No matching domains"
+                  description="Contributions are derived from the positions associated with initiatives that impact each domain."
                 />
               )}
             </tbody>
           </DataTable>
           <p className="text-meta text-muted-foreground">
-            Assigned record counts describe accountability, not hours or
-            staffing demand. Rollup counts each capability once across the
+            Contributions are derived through initiatives; they do not allocate
+            hours or staffing. Rollup counts each domain once across the
             reporting subtree.
           </p>
         </>

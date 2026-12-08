@@ -156,10 +156,17 @@ async function CommandContent({
       return {
         id: o.id,
         title: o.title,
-        owner: o.ownerId ? (positions.get(o.ownerId) ?? null) : null,
+        owner:
+          delivery.resources.teamIds
+            .map(
+              (id) =>
+                data?.planning?.options.teams?.find((t) => t.id === id)
+                  ?.label ?? id,
+            )
+            .join(" · ") || null,
         targetPeriod: o.targetPeriod ?? null,
         priority: o.priority,
-        capabilities: o.capabilityIds.length,
+        capabilities: delivery.capabilityIds.length,
         completed: delivery.completed,
         total: delivery.total,
         outlook: shown.label,
@@ -175,31 +182,16 @@ async function CommandContent({
     );
 
   const undated = work.filter((r) => !end(r)).length;
-  const objectivesUnowned = objectives.filter((o) => !o.owner).length;
   const decisions: Decision[] = [
     {
       label: "High exposure with nothing planned",
       count: unplanned,
-      detail: "High or critical exposure and no active improvement linked",
+      detail: "High or critical exposure and no active initiative linked",
       tone: "critical" as Tone,
       href: capabilities("filter=exposure&sort=exposure"),
     },
     {
-      label: "Objectives without an accountable position",
-      count: objectivesUnowned,
-      detail: "Assign a position title in Strategy",
-      tone: "caution" as Tone,
-      href: href("/objectives"),
-    },
-    {
-      label: "Capabilities without an accountable owner",
-      count: summary.noOwner,
-      detail: "No owner position or accountable function",
-      tone: "caution" as Tone,
-      href: capabilities(),
-    },
-    {
-      label: "Improvements without an end date",
+      label: "Initiatives without an end date",
       count: undated,
       detail: "Cannot be scheduled against capacity or budget",
       tone: "caution" as Tone,
@@ -213,7 +205,7 @@ async function CommandContent({
       href: capabilities(),
     },
     {
-      label: "Capabilities not assessed",
+      label: "Domains not assessed",
       count: summary.unassessed,
       detail: "Not assessed is tracked separately from Level 0",
       tone: "neutral" as Tone,
@@ -231,7 +223,7 @@ async function CommandContent({
       .map((i) => ({
         date: i.targetDate!.slice(0, 10),
         label: i.name,
-        detail: `Capability target date · ${i.ownerPositionTitle ?? "no accountable position"}`,
+        detail: "Domain target date",
         href: capabilities(`topic=${i.id}`),
       })),
     ...work
@@ -239,7 +231,7 @@ async function CommandContent({
       .map((r) => ({
         date: end(r)!,
         label: String(r.values.title),
-        detail: `Improvement ends · ${positions.get(String(r.values.ownerId)) ?? "no owner position"}`,
+        detail: `Initiative ends · ${positions.get(String(r.values.ownerId)) ?? "no owner position"}`,
         href: href(
           `/roadmap?search=${encodeURIComponent(String(r.values.title))}`,
         ),
@@ -254,7 +246,7 @@ async function CommandContent({
     cycle
       ? `Captured cycle · ${readableDate(cycle.createdAt.toISOString())}`
       : "Current assessment",
-    `${summary.assessed} of ${summary.applicable} capabilities assessed`,
+    `${summary.assessed} of ${summary.applicable} domains assessed`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -277,7 +269,7 @@ async function CommandContent({
               href={capabilities()}
               className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-dense font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
             >
-              Assess capabilities
+              Assess domains
             </Link>
           </>
         }
@@ -290,21 +282,21 @@ async function CommandContent({
           <EmptyState
             className="rounded-lg border bg-card"
             title="No assessments recorded yet"
-            description="Rate current and target maturity for each capability to see position, gaps and the plan here. Figures are never estimated."
+            description="Rate current and target maturity for each domain to see position, gaps and the plan here. Figures are never estimated."
             action={
               <Link
                 href={capabilities()}
                 className="text-dense font-medium text-link hover:underline"
               >
-                Start the assessment in Capabilities
+                Start the assessment in Domains
               </Link>
             }
           />
           <Section title="Planning workflow" surface bodyClassName="px-5 py-4">
             <p className="text-dense text-muted-foreground">
-              Start with a capability assessment, record its deficiencies and
-              improvements, then use position capacity and costs to plan
-              delivery and funding.
+              Start with a domain assessment, record its deficiencies and
+              initiatives, then use position capacity and costs to plan delivery
+              and funding.
             </p>
             <Link
               href={href("/guide")}
@@ -363,7 +355,7 @@ async function CommandContent({
                 unit: `of ${summary.applicable}`,
                 detail: summary.unassessed
                   ? `${summary.unassessed} not yet assessed`
-                  : "All capabilities rated",
+                  : "All domains rated",
                 href: capabilities("filter=unassessed"),
               },
             ]}
@@ -373,7 +365,7 @@ async function CommandContent({
             <div className="min-w-0 space-y-5">
               <Panel
                 title="Strategic objectives"
-                description="Outlook uses delivery health and the scheduled completion of directly linked improvements."
+                description="Outlook uses delivery health and the scheduled completion of directly linked initiatives."
                 actions={
                   <Link href={href("/objectives")} className={linkClass}>
                     Open Strategy
@@ -385,7 +377,7 @@ async function CommandContent({
                 ) : (
                   <EmptyState
                     title="No strategic objectives yet"
-                    description="Define the business outcomes the program serves, assign an accountable position, and link capabilities. Their outlook appears here."
+                    description="Define the business outcomes the program serves, assign an accountable position, and link domains. Their outlook appears here."
                     action={
                       <Link
                         href={href("/objectives")}
@@ -405,7 +397,7 @@ async function CommandContent({
                     href={capabilities("filter=exposure&sort=exposure")}
                     className={linkClass}
                   >
-                    All capabilities
+                    All domains
                   </Link>
                 }
               >
@@ -413,7 +405,7 @@ async function CommandContent({
                   <ExposureWatchlist rows={watch.slice(0, 10)} />
                 ) : (
                   <p className="px-5 py-4 text-dense text-muted-foreground">
-                    No capability is rated High or Critical exposure.
+                    No domain is rated High or Critical exposure.
                   </p>
                 )}
               </Panel>

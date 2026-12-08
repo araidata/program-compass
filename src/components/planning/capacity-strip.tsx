@@ -130,7 +130,7 @@ export function CapacityStrip({
             Team capacity
           </h3>
           <p className="mt-0.5 text-meta text-muted-foreground">
-            Planned hours as a share of hours free for improvements
+            Planned hours as a share of hours free for initiatives
           </p>
         </div>
         <div className="flex items-center justify-end gap-2 px-4 py-2.5">
@@ -296,7 +296,7 @@ function LaneDetail({
     >
       {row(
         <span className="font-medium text-foreground">
-          Free for improvements (h)
+          Free for initiatives (h)
         </span>,
         free.map(fmt),
         "text-foreground",
@@ -352,7 +352,7 @@ function LaneDetail({
           )}
           {lane.recurring.some((v) => v > 0) &&
             row(
-              "Less upkeep of finished improvements",
+              "Less upkeep of finished initiatives",
               columns.map((c) => {
                 const r = total(lane.recurring, c) ?? 0;
                 return r ? `−${fmt(r)}` : "—";
@@ -364,7 +364,7 @@ function LaneDetail({
       {lane.work.length > 0 && (
         <>
           <p className="pt-2 pb-0.5 pl-10 text-[11px] font-medium text-subtle-foreground">
-            Improvements · planned hours
+            Initiatives · planned hours
           </p>
           {lane.work.map((w) =>
             row(
@@ -378,13 +378,13 @@ function LaneDetail({
       )}
       {lane.undatedHours > 0 && (
         <p className="pt-1.5 pl-10 text-[11px] text-caution">
-          {fmt(lane.undatedHours)} h belong to improvements without dates and
-          are not placed.
+          {fmt(lane.undatedHours)} h belong to initiatives without dates and are
+          not placed.
         </p>
       )}
       {!lane.work.length && !lane.undatedHours && (
         <p className="pt-1.5 pl-10 text-[11px] text-muted-foreground">
-          No improvement hours are planned for this team in this window.
+          No initiative hours are planned for this team in this window.
         </p>
       )}
     </div>

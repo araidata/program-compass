@@ -183,10 +183,10 @@ export function InvestmentChooser({
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-6 border-b border-hairline pb-4">
         <div className="max-w-3xl space-y-1">
-          <h3 className="text-section font-semibold">Choose improvements</h3>
+          <h3 className="text-section font-semibold">Choose initiatives</h3>
           <p className="text-dense text-muted-foreground">
             Current staff, existing technology and renewals are counted
-            automatically. Each improvement brings the technology, new positions
+            automatically. Each initiative brings the technology, new positions
             and prerequisite work recorded on it.
           </p>
         </div>
@@ -203,27 +203,27 @@ export function InvestmentChooser({
             href="/roadmap"
             className="text-dense text-link underline"
           >
-            Manage improvements
+            Manage initiatives
           </ScopedLink>
         }
       >
         <SearchField
-          label="Search improvements"
+          label="Search initiatives"
           value={query}
           onChange={setQuery}
           className="w-52"
         />
         <FilterSelect
-          label="Improvement selection"
+          label="Initiative selection"
           value={selection}
           onChange={setSelection}
         >
-          <option value="">All improvements</option>
+          <option value="">All initiatives</option>
           <option value="included">In this plan</option>
           <option value="excluded">Not in this plan</option>
         </FilterSelect>
         <FilterSelect
-          label="Improvement status"
+          label="Initiative status"
           value={status}
           onChange={setStatus}
         >
@@ -267,7 +267,7 @@ export function InvestmentChooser({
         )}
       </Toolbar>
       <DataTable
-        caption="Improvements"
+        caption="Initiatives"
         minWidth={640}
         tableClassName="table-fixed"
         className="max-h-[56vh] overflow-auto overscroll-contain [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10"
@@ -277,7 +277,7 @@ export function InvestmentChooser({
             <Th className="w-12">
               <span className="sr-only">In this plan</span>
             </Th>
-            <Th className="w-[36%]">Improvement and what it needs</Th>
+            <Th className="w-[36%]">Initiative and what it needs</Th>
             <Th className="w-36">Priority</Th>
             <Th className="w-[20%]">Own costs</Th>
             <Th>Effort and delivery</Th>
@@ -290,8 +290,8 @@ export function InvestmentChooser({
           {!matches.length && (
             <EmptyRow
               colSpan={6}
-              title="No matching improvements"
-              description="Change the search or filters, or add an improvement on the Roadmap."
+              title="No matching initiatives"
+              description="Change the search or filters, or add an initiative on the Roadmap."
             />
           )}
           {matches.map((r) => {
@@ -526,7 +526,7 @@ export function InvestmentChooser({
                             {members[r.key]?.startDate ||
                             members[r.key]?.endDate
                               ? "Scenario timing override. Required technology and new positions move with it."
-                              : "Uses the improvement's own dates or target period."}
+                              : "Uses the initiative's own dates or target period."}
                           </p>
                           <Button
                             variant="ghost"
@@ -540,7 +540,7 @@ export function InvestmentChooser({
                               })
                             }
                           >
-                            Use the improvement&apos;s own dates
+                            Use the initiative&apos;s own dates
                           </Button>
                           <label className="flex items-center gap-2 text-dense">
                             <input
@@ -600,7 +600,7 @@ export function InvestmentChooser({
             Added for this plan
           </h3>
           <span className="text-meta text-muted-foreground">
-            Technology and positions the selected improvements need
+            Technology and positions the selected initiatives need
           </span>
         </div>
         {counted.length ? (
@@ -630,7 +630,7 @@ export function InvestmentChooser({
           </ul>
         ) : (
           <p className="text-dense text-muted-foreground">
-            The selected improvements use existing technology and current staff.
+            The selected initiatives use existing technology and current staff.
           </p>
         )}
       </section>

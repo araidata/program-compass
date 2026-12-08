@@ -15,6 +15,7 @@ import { useScope } from "@/components/use-scope";
 import { useMethods } from "@/components/planning/method-provider";
 import {
   objectiveDelivery,
+  objectiveCapabilities,
   objectiveStatuses,
   type ContextData,
   type Objective,
@@ -28,12 +29,14 @@ export function ContextWorkspace({
   initial,
   capabilities,
   planning,
+  timing,
   canEdit,
   asOf,
 }: {
   initial: ContextData;
   capabilities: CapabilityView[];
   planning: PlanningData | null;
+  timing?: { id: string; start: string | null; end: string | null }[];
   canEdit: boolean;
   asOf: string;
 }) {
@@ -56,7 +59,8 @@ export function ContextWorkspace({
         (!scope ||
           capabilities.some(
             (c) =>
-              o.capabilityIds.includes(c.id) && c.pillarKeys.includes(scope.id),
+              objectiveCapabilities(o, planning).includes(c.id) &&
+              c.pillarKeys.includes(scope.id),
           )),
     )
     .sort(
@@ -67,31 +71,19 @@ export function ContextWorkspace({
     { key: "title", label: "Objective", required: true },
     { key: "desiredOutcome", label: "Desired outcome", type: "textarea" },
     {
-      key: "ownerId",
-      label: "Accountable position",
-      type: "select",
-      options: data.positions.map((p) => ({ id: p.id, label: p.title })),
-    },
-    {
       key: "targetPeriod",
       label: "Target period",
       placeholder: "Q1 2027 or FY2028",
-      help: "Linked capabilities without their own timing take the earliest target of their objectives.",
-    },
-    {
-      key: "capabilityIds",
-      label: "Supporting capabilities",
-      type: "multi",
-      options: capabilities.map((c) => ({ id: c.id, label: c.name })),
+      help: "Desired deadline for this outcome. Delivery timing is derived from its initiatives.",
     },
     {
       key: "initiativeIds",
-      label: "Directly associated improvements",
+      label: "Directly associated initiatives",
       type: "multi",
       options: (planning?.rows ?? [])
         .filter((r) => r.kind === "initiative")
         .map((r) => ({ id: r.id, label: String(r.values.title) })),
-      help: "Only direct improvements contribute to delivery progress and committed effort.",
+      help: "Only direct initiatives contribute to delivery progress and committed effort.",
     },
     {
       key: "lifecycleStatus",
@@ -108,18 +100,18 @@ export function ContextWorkspace({
           ? v.lifecycleStatus
           : "not-started",
       write: (v) => ({ lifecycleStatus: v ?? "not-started" }),
-      help: "Progress is calculated from the associated improvements. Mark Achieved once the outcome is confirmed.",
+      help: "Progress is calculated from the associated initiatives. Mark Achieved once the outcome is confirmed.",
     },
     {
       key: "outcomeConfirmation",
       label: "Outcome confirmation",
       type: "textarea",
-      help: "Record how the desired outcome was confirmed before selecting Achieved. Completed improvements alone do not confirm achievement.",
+      help: "Record how the desired outcome was confirmed before selecting Achieved. Completed initiatives alone do not confirm achievement.",
     },
     {
       key: "priority",
       label: "Priority (optional, 5 highest)",
-      help: "Default priority for associated improvements in Planning & Funding; each scenario can reorder them.",
+      help: "Default priority for associated initiatives in Planning & Funding; each scenario can reorder them.",
       type: "number",
       min: 1,
       max: 5,
@@ -143,12 +135,19 @@ export function ContextWorkspace({
       deficiencyIds: [],
       initiativeIds: [],
     };
+    const {
+      ownerId: _ownerId,
+      capabilityIds: _capabilityIds,
+      ...editable
+    } = values;
+    void _ownerId;
+    void _capabilityIds;
     setDraft({
       kind: "objective",
       id: id || undefined,
       revision,
       values: {
-        ...values,
+        ...editable,
         desiredOutcome: values.desiredOutcome ?? "",
         targetPeriod: values.targetPeriod ?? null,
         lifecycleStatus: values.lifecycleStatus ?? "not-started",
@@ -184,14 +183,14 @@ export function ContextWorkspace({
         "Objective",
         "Desired outcome",
         "Business rationale",
-        "Accountable position",
+        "Participating teams and positions",
         "Target period",
         "Lifecycle",
         "Delivery health",
-        "Completed direct improvements",
+        "Completed direct initiatives",
         "Direct delivery total",
-        "Supporting capabilities",
-        "Direct improvements",
+        "Supporting domains",
+        "Direct initiatives",
       ],
       ...objectives.map((o) => {
         const d = objectiveDelivery(
@@ -199,19 +198,28 @@ export function ContextWorkspace({
           planning,
           asOf,
           methods.values.fiscalStartMonth,
+          timing,
         );
         return [
           o.title,
           o.desiredOutcome ?? "",
           o.rationale,
-          data.positions.find((p) => p.id === o.ownerId)?.title ?? "",
+          [
+            ...d.resources.teamIds.map(
+              (id) =>
+                planning?.options.teams?.find((t) => t.id === id)?.label ?? id,
+            ),
+            ...d.resources.positionIds.map(
+              (id) => data.positions.find((p) => p.id === id)?.title ?? id,
+            ),
+          ].join("; "),
           o.targetPeriod ?? "",
           objectiveStatuses[o.lifecycleStatus ?? "not-started"],
           d.health,
           d.completed,
           d.total,
           capabilities
-            .filter((c) => o.capabilityIds.includes(c.id))
+            .filter((c) => objectiveCapabilities(o, planning).includes(c.id))
             .map((c) => c.name)
             .join("; "),
           d.direct.map((r) => String(r.values.title)).join("; "),
@@ -299,17 +307,17 @@ export function ContextWorkspace({
       </p>
       <ObjectivesTable
         objectives={objectives}
-        positions={data.positions}
         capabilities={capabilities}
         planning={planning}
+        timing={timing}
         canEdit={canEdit}
         onEdit={edit}
         asOf={asOf}
       />
       <p className="text-meta text-muted-foreground">
-        Progress counts completed directly associated improvements, excluding
-        cancelled and deferred work. Capability maturity is separate.
-        Achievement requires confirmation of the desired outcome.
+        Progress counts completed directly associated initiatives, excluding
+        cancelled and deferred work. Domain maturity is separate. Achievement
+        requires confirmation of the desired outcome.
       </p>
       {draft && (
         <RecordEditor

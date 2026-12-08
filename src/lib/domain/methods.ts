@@ -81,7 +81,7 @@ export const defaultMethods: Methods = {
   id: "strategic-planning-2026-12-05-pioneering",
   values: defaultMethodValues,
   basis:
-    "Owner-approved 0–6 capability maturity scale; editable organizational planning estimates. Zero escalation means no assumed change, not a market forecast.",
+    "Owner-approved 0–6 domain maturity scale; editable organizational planning estimates. Zero escalation means no assumed change, not a market forecast.",
   effectiveDate: "2026-12-05",
   provisional: true,
   createdAt: "2026-12-05T00:00:00.000Z",

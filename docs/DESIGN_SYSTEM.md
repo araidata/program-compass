@@ -55,7 +55,7 @@ Inter Variable, bundled locally through `next/font/local`. Tabular numerals in t
 
 ## Shell and navigation
 
-- Workspace rail (`workspaces` in src/lib/navigation.ts): Command · Strategy · Capabilities · Plan · Resources · Finance, with Reports and Settings in the footer. A workspace with several pages shows them as underline tabs in the top bar (`Section navigation`); no route changed. The current page is `aria-current` in the rail, or in the tabs when present.
+- Workspace rail (`workspaces` in src/lib/navigation.ts): Command · Strategy · Domains · Plan · Resources · Finance, with Reports and Settings in the footer. A workspace with several pages shows them as underline tabs in the top bar (`Section navigation`); no route changed. The current page is `aria-current` in the rail, or in the tabs when present.
 - Top bar: workspace title and section tabs, search trigger (Ctrl/⌘K), Scope segmented links, planning-cycle select with "Capture cycle" popover, theme menu.
 - Captured cycles show a slim read-only bar below the top bar with "Return to current assessment".
 - Command palette (`src/components/shell/command-palette.tsx`): navigation plus records from the read-only `GET /api/search` (capabilities, initiatives, technologies, people, positions, requirements; 8 per type). Selecting a record opens its existing deep link with pillar and cycle preserved.
@@ -91,7 +91,7 @@ Native SVG with tokens and an accessible text label or values table:
 
 - Motion 100–160 ms ease-out; removed under `prefers-reduced-motion`.
 - Visible 2 px focus ring on every interactive element.
-- Keyboard: Ctrl/⌘K palette; `/` focuses Capabilities search; in the assessment table 0–5 sets current, Shift+0–5 sets target, ↑/↓ move rows, Backspace clears, Enter opens detail; in the panel J/K step capabilities and Esc closes.
+- Keyboard: Ctrl/⌘K palette; `/` focuses Domains search; in the assessment table 0–5 sets current, Shift+0–5 sets target, ↑/↓ move rows, Backspace clears, Enter opens detail; in the panel J/K step domains and Esc closes.
 - Clicking the selected maturity level keeps it; clearing is explicit (the "—" cell or Backspace).
 
 ## Page patterns

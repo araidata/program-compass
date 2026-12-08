@@ -211,7 +211,7 @@ export function TeamsView({
           detail={`${hours(totals.bau)} h of recurring work`}
         />
         <Metric
-          label="Committed to improvements"
+          label="Committed to initiatives"
           value={hours(totals.initiative)}
           unit="h"
           detail={`Scheduled in ${year}`}
@@ -250,7 +250,7 @@ export function TeamsView({
         <p className="text-meta text-muted-foreground">
           Capacity = filled positions × FTE × productive hours (default{" "}
           {hours(defaultHours)} h). Available = capacity − BAU. Remaining =
-          available − improvement hours scheduled this year.
+          available − initiative hours scheduled this year.
         </p>
       </Toolbar>
       <DataTable caption="Teams, BAU load and remaining capacity">
@@ -264,7 +264,7 @@ export function TeamsView({
             <Th align="right">BAU h</Th>
             <Th align="right">BAU %</Th>
             <Th align="right">Available h</Th>
-            <Th align="right">Improvements h</Th>
+            <Th align="right">Initiatives h</Th>
             <Th align="right">Remaining h</Th>
             <Th align="right">FTE needed</Th>
             {canEdit && (
@@ -974,7 +974,7 @@ function TeamRows({
                 </caption>
                 <thead className="text-meta text-muted-foreground">
                   <tr>
-                    <th className="py-1 text-left font-medium">Improvement</th>
+                    <th className="py-1 text-left font-medium">Initiative</th>
                     <th className="py-1 text-left font-medium">Status</th>
                     <th className="py-1 text-left font-medium">Dates</th>
                     <th className="py-1 text-right font-medium">Total h</th>
@@ -1014,8 +1014,8 @@ function TeamRows({
                   {!cap.efforts.length && (
                     <tr>
                       <td colSpan={5} className="py-2 text-muted-foreground">
-                        No open improvements assign hours to this team. Add team
-                        effort from the improvement editor on the Roadmap.
+                        No open initiatives assign hours to this team. Add team
+                        effort from the initiative editor on the Roadmap.
                       </td>
                     </tr>
                   )}

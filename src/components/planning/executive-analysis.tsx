@@ -248,7 +248,7 @@ export function ExecutiveAnalysis({
     )
     .filter((s): s is ReportSection => !!s && !omitted.includes(s.id));
   const context = `${history ? "Frozen historical capture" : "Current organizational data / live scenario calculations"} · ${scope?.name ?? "Enterprise"} · ${model.title} · ${model.startYear}–${model.startYear + horizon - 1} · fiscal start month ${model.report.financial?.scenario.fiscalStartMonth ?? data.methods.values.fiscalStartMonth} · ${model.currency}`;
-  const filterNote = `Maturity detail filters: ${query || "all capabilities"}; ${status || "all statuses"}; ${owner || "all owners"}. Summary totals retain full selected scope. Financial and capacity totals cover Enterprise.`;
+  const filterNote = `Maturity detail filters: ${query || "all domains"}; ${status || "all statuses"}; ${owner || "all owners"}. Summary totals retain full selected scope. Financial and capacity totals cover Enterprise.`;
   function exportCsv() {
     downloadCsv(`program-compass-${preset}-${model.startYear}.csv`, [
       [title || strategicPresets[preset]],
@@ -477,10 +477,10 @@ export function ExecutiveAnalysis({
       </header>
       {(reporting || view === "maturity") && (
         <details className="pc-disclosure print-hidden">
-          <summary>Capability matrix filters and sorting</summary>
+          <summary>Domain matrix filters and sorting</summary>
           <fieldset disabled={!hydrated} className="flex flex-wrap gap-3 p-4">
             <label>
-              Capability
+              Domain
               <input
                 className="form-input"
                 value={query}
@@ -536,7 +536,7 @@ export function ExecutiveAnalysis({
               >
                 {["capability", "current", "target", "gap"].map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {s === "capability" ? "domain" : s}
                   </option>
                 ))}
               </select>
@@ -582,7 +582,7 @@ export function ExecutiveAnalysis({
         className="print-hidden flex flex-wrap gap-4 text-dense"
       >
         {[
-          ["/capabilities", "Capability assessment"],
+          ["/capabilities", "Domain assessment"],
           ["/objectives", "Strategic Objectives"],
           ["/workforce/planning", "Workload & capacity"],
           ["/budgets", "Budget"],

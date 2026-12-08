@@ -72,7 +72,7 @@ test("timeline keeps dependency lines and shows chosen team capacity with option
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`/roadmap?mode=timeline&lanes=pillar&search=${run}`);
     const timeline = page.getByRole("region", {
-      name: "Improvement roadmap",
+      name: "Initiative roadmap",
       exact: true,
     });
     await expect(timeline).toBeVisible();
@@ -120,7 +120,7 @@ test("timeline keeps dependency lines and shows chosen team capacity with option
       .click();
     const detail = again.locator(`[data-capacity-detail="${team.id}"]`);
     await expect(detail).toBeVisible();
-    await expect(detail.getByText("Free for improvements (h)")).toBeVisible();
+    await expect(detail.getByText("Free for initiatives (h)")).toBeVisible();
     await expect(
       detail.getByText(`Synthetic capacity foundation ${run}`),
     ).toBeVisible();

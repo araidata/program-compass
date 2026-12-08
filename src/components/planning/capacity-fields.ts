@@ -54,7 +54,7 @@ export function capacityFields(
       {
         key: "workKey",
         label: "Unique activity identity",
-        help: "One business activity, regardless of how many capabilities it supports.",
+        help: "One business activity, regardless of how many domains it supports.",
       },
       responsibility,
       num("year", "Workload year", 2000, 2200),
@@ -86,7 +86,7 @@ export function capacityFields(
       ),
       {
         key: "capabilityIds",
-        label: "Capability drivers",
+        label: "Domain drivers",
         type: "multi",
         options: planning.options.capabilities,
       },

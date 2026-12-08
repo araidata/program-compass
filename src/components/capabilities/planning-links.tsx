@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useHistorical } from "@/components/planning/historical-provider";
 import { useScope } from "@/components/use-scope";
 import { withScope, withCycle } from "@/lib/pillars";
+import { domainResources } from "@/lib/domain/context";
 import type { PlanningData } from "@/lib/domain/planning";
 export function PlanningLinks({ capabilityId }: { capabilityId: string }) {
   const historical = useHistorical();
@@ -25,6 +26,7 @@ export function PlanningLinks({ capabilityId }: { capabilityId: string }) {
     return () => controller.abort();
   }, [historical, capabilityId]);
   const data = historical ? (historical.dataset?.planning ?? null) : live;
+  const resources = domainResources(capabilityId, data);
   return (
     <section className="space-y-2 border-t px-5 py-4">
       <h3 className="text-xs font-semibold text-muted-foreground">
@@ -40,6 +42,24 @@ export function PlanningLinks({ capabilityId }: { capabilityId: string }) {
         </p>
       ) : (
         <>
+          <h3 className="text-xs font-semibold">
+            Contributing teams, positions and roles through initiatives
+          </h3>
+          <p className="text-sm">
+            {[
+              ...resources.teamIds.map(
+                (id) =>
+                  data.options.teams?.find((t) => t.id === id)?.label ??
+                  data.options.functions.find((t) => t.id === id)?.label ??
+                  id,
+              ),
+              ...resources.positionIds.map(
+                (id) =>
+                  data.options.positions.find((p) => p.id === id)?.label ?? id,
+              ),
+              ...resources.roles,
+            ].join(" · ") || "No initiative resources specified"}
+          </p>
           <ul className="space-y-1">
             {data.rows
               .filter(

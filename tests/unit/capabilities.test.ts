@@ -151,7 +151,6 @@ test("summary excludes unknowns from means and reconciles counts", () => {
   assert.equal(summary.belowTarget, 1);
   assert.equal(summary.levelsToClose, 2);
   assert.equal(summary.noTarget, 1);
-  assert.equal(summary.noOwner, 1);
   assert.equal(summary.reviewDue, 1);
   assert.equal(summary.reviewOverdue, 1);
   assert.deepEqual(summary.indicators, {

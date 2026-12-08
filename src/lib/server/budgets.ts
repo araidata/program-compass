@@ -222,12 +222,12 @@ export async function saveBudgetLine(
       )
         throw new HttpError(
           400,
-          "Select an Improvement and its one-time or recurring estimate",
+          "Select an Initiative and its one-time or recurring estimate",
         );
       if (initiative && initiative.currency !== plan.currency)
         throw new HttpError(
           400,
-          "Improvement currency must match the fiscal budget; no currency conversion is inferred",
+          "Initiative currency must match the fiscal budget; no currency conversion is inferred",
         );
       const obligation = body.obligationId
         ? await tx.renewalObligation.findUnique({
@@ -250,7 +250,7 @@ export async function saveBudgetLine(
           where: { id: { in: body.improvementIds } },
         }))
       )
-        throw new HttpError(400, "Invalid improvement reference");
+        throw new HttpError(400, "Invalid initiative reference");
       if (body.departmentId !== (before?.departmentId ?? null))
         throw new HttpError(
           400,

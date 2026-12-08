@@ -3,7 +3,7 @@ import { newPlanningValues } from "../src/lib/domain/planning-defaults";
 import { defaultMethodValues } from "../src/lib/domain/methods";
 import { database } from "../scripts/database";
 
-test("ordinary improvement edits preserve retired maturity mappings, labor and assessment history", async ({
+test("ordinary initiative edits preserve retired maturity mappings, labor and assessment history", async ({
   page,
   request,
 }, info) => {
@@ -109,10 +109,10 @@ test("ordinary improvement edits preserve retired maturity mappings, labor and a
     ).toBeVisible();
     await expect(dialog.getByRole("textbox")).toHaveCount(0);
     await dialog
-      .getByRole("button", { name: "Edit improvement", exact: true })
+      .getByRole("button", { name: "Edit initiative", exact: true })
       .click();
     await expect(
-      dialog.getByRole("heading", { name: "Edit improvement", exact: true }),
+      dialog.getByRole("heading", { name: "Edit initiative", exact: true }),
     ).toBeVisible();
     await expect(
       dialog.getByLabel(
@@ -136,7 +136,7 @@ test("ordinary improvement edits preserve retired maturity mappings, labor and a
     await expect(dialog.getByText(narrative, { exact: true })).toBeVisible();
     await expect(dialog.getByRole("textbox")).toHaveCount(0);
     await dialog
-      .getByRole("button", { name: "Edit improvement", exact: true })
+      .getByRole("button", { name: "Edit initiative", exact: true })
       .click();
     await expect(
       dialog.getByRole("textbox", { name: "Title", exact: true }),

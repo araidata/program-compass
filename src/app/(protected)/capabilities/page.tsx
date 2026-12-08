@@ -14,7 +14,7 @@ import { MethodProvider } from "@/components/planning/method-provider";
 import { HistoricalProvider } from "@/components/planning/historical-provider";
 import { CycleComparison } from "@/components/capabilities/cycle-comparison";
 import { permits } from "@/lib/permissions";
-export const metadata = { title: "Capabilities" };
+export const metadata = { title: "Domains" };
 
 export default async function CapabilitiesPage({
   searchParams,
@@ -35,10 +35,10 @@ export default async function CapabilitiesPage({
   const content = (
     <div>
       <PageHeader
-        title="Capabilities"
+        title="Domains"
         meta={
           capabilities
-            ? `${capabilities.length} capabilities · ${assessed} of ${applicable.length} assessed${cycle ? ` · captured ${cycle.createdAt.toISOString().slice(0, 10)}` : ""}`
+            ? `${capabilities.length} domains · ${assessed} of ${applicable.length} assessed${cycle ? ` · captured ${cycle.createdAt.toISOString().slice(0, 10)}` : ""}`
             : undefined
         }
         actions={<SettingsLink tab="methods" label="Maturity settings" />}
@@ -54,7 +54,7 @@ export default async function CapabilitiesPage({
         <section className="rounded-lg border bg-card px-6 py-10 text-center">
           <h2>The topic catalogue is not loaded</h2>
           <p className="mx-auto mt-1 max-w-2xl text-dense text-muted-foreground">
-            The database migration establishes the standard capabilities.
+            The database migration establishes the standard domains.
             Organizational assessments remain unassessed until reviewed.
           </p>
         </section>

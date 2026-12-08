@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 
-test("pillar leader labor saves without a team and remains editable through both improvement editors", async ({
+test("pillar leader labor saves without a team and remains editable through both initiative editors", async ({
   page,
   request,
 }, testInfo) => {
@@ -55,12 +55,12 @@ test("pillar leader labor saves without a team and remains editable through both
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(`/capabilities?topic=${capabilityId}`);
     const panel = page.getByRole("dialog");
-    await panel.getByRole("tab", { name: /^Improvements/ }).click();
+    await panel.getByRole("tab", { name: /^Initiatives/ }).click();
     await panel
-      .getByRole("textbox", { name: "New improvement", exact: true })
+      .getByRole("textbox", { name: "New initiative", exact: true })
       .fill(title);
     await panel
-      .getByRole("textbox", { name: "New improvement", exact: true })
+      .getByRole("textbox", { name: "New initiative", exact: true })
       .press("Enter");
     await panel
       .getByRole("button", { name: `Details for ${title}`, exact: true })
@@ -81,9 +81,22 @@ test("pillar leader labor saves without a team and remains editable through both
       exact: true,
     });
     await expect(picker.locator(`option[value="${positions[1]}"]`)).toHaveCount(
-      0,
+      1,
     );
+    await picker.selectOption(positions[1]);
+    await expect(
+      panel.getByRole("combobox", { name: "Labor level", exact: true }),
+    ).toHaveValue("team");
+    await expect(
+      panel.getByRole("combobox", { name: "Labor team", exact: true }),
+    ).toHaveValue(teamId);
     await picker.selectOption(positions[0]);
+    await expect(
+      panel.getByRole("combobox", { name: "Labor level", exact: true }),
+    ).toHaveValue("pillar");
+    await expect(
+      panel.getByRole("combobox", { name: "Labor pillar", exact: true }),
+    ).toHaveValue(pillar.id);
     await panel
       .getByRole("spinbutton", { name: "Labor hours", exact: true })
       .fill("80");

@@ -21,7 +21,7 @@ const fieldSpec: Record<
   startYear: { label: () => "Target implementation year" },
   justification: {
     label: () => "Justification",
-    help: "Workload, capability, risk or leadership need, existing coverage, alternatives and evidence still needed.",
+    help: "Workload, domain, risk or leadership need, existing coverage, alternatives and evidence still needed.",
   },
   triggerCondition: {
     label: () => "Triggering condition",

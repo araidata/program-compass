@@ -21,7 +21,10 @@ import {
 import { capabilityUpdateSchema } from "../validation";
 import { capabilityExposure } from "./capabilities";
 import { positionCompensation } from "./compensation";
-import { objectiveInput } from "./context";
+import {
+  objectiveWriteInput as objectiveInput,
+  objectiveCapabilities,
+} from "./context";
 import { defaultFinancialDepartment } from "./financial-department";
 import {
   scenarioReport,
@@ -269,7 +272,7 @@ function applyPlanning(
     if (estimate.recurringTeam) {
       if (values.teamId && values.teamId !== estimate.recurringTeam)
         throw new Error(
-          "Ongoing work must match the improvement's responsible team",
+          "Ongoing work must match the initiative's responsible team",
         );
       values.teamId = estimate.recurringTeam;
       values.recurringHoursPerMonth = estimate.recurringHoursPerMonth;
@@ -354,7 +357,7 @@ function applyPlanning(
   }
   requireRef(s.workforce.positions, parsed.ownerId, "owner");
   requireRef(s.workforce.teams, parsed.teamId, "team");
-  requireRef(s.capabilities, parsed.capabilityIds, "capability");
+  requireRef(s.capabilities, parsed.capabilityIds, "domain");
   requireRef(s.workforce.positions, parsed.positionIds, "position");
   requireRef(s.context.objectives, parsed.objectiveIds, "objective");
   for (const [field, target] of Object.entries({
@@ -479,8 +482,6 @@ function applyObjective(
   checkRevision(o, old);
   const values = objectiveInput.parse({
     active: true,
-    capabilityIds: [],
-    ownerId: null,
     rationale: "",
     ...inputFields(old, objectiveInput.shape),
     ...o.values,
@@ -490,21 +491,15 @@ function applyObjective(
     old?.lifecycleStatus !== "achieved"
   )
     throw new Error("Objective achievement requires native confirmation");
-  requireRef(s.capabilities, values.capabilityIds, "capability");
   requireRef(
     s.planning.rows.filter((r) => r.kind === "initiative"),
     values.initiativeIds,
-    "improvement",
+    "initiative",
   );
   requireRef(
     s.planning.rows.filter((r) => r.kind === "issue"),
     values.deficiencyIds,
     "deficiency",
-  );
-  requireRef(
-    s.workforce.positions.filter((p) => p.status !== "eliminated"),
-    values.ownerId,
-    "active owner",
   );
   for (const r of s.planning.rows) {
     const refs =
@@ -522,6 +517,8 @@ function applyObjective(
   }
   upsert(s.context.objectives, {
     ...values,
+    ownerId: null,
+    capabilityIds: objectiveCapabilities({ id }, s.planning),
     id,
     revision: old?.revision ?? id,
   });
@@ -651,29 +648,19 @@ function applyCapability(
   day: string,
 ) {
   if (!o.recordId)
-    throw new Error("Choose an existing catalogue capability to assess");
+    throw new Error("Choose an existing catalogue domain to assess");
   const old = s.capabilities.find((c) => c.id === o.recordId);
   checkRevision(o, old);
-  if (!old) throw new Error("Catalogue capability not found");
+  if (!old) throw new Error("Catalogue domain not found");
   if ("revision" in o.values)
     throw new Error("Supply the source revision on the operation");
   const values = capabilityUpdateSchema.parse(o.values);
-  requireRef(
-    s.workforce.positions.filter((p) => p.status !== "eliminated"),
-    values.ownerPositionId,
-    "active owner",
-  );
-  requireRef(
-    s.workforce.teams,
-    values.accountableFunctionId,
-    "accountable team",
-  );
   if (
     values.pillarKeys?.some(
       (k) => !s.workforce.pillars.some((p) => p.key === k),
     )
   )
-    throw new Error("Unknown capability pillar");
+    throw new Error("Unknown domain pillar");
   Object.assign(old, values);
   if (values.targetPeriod !== undefined)
     old.recordedTargetPeriod = values.targetPeriod;
@@ -684,12 +671,10 @@ function applyCapability(
     old.assessedAt = old.currentLevel == null ? null : day + "T00:00:00.000Z";
     old.assessedByName = null;
   }
-  old.ownerPositionTitle =
-    s.workforce.positions.find((p) => p.id === old.ownerPositionId)?.title ??
-    null;
-  old.accountableFunctionName =
-    s.workforce.teams?.find((t) => t.id === old.accountableFunctionId)?.name ??
-    null;
+  old.ownerPositionId = null;
+  old.ownerPositionTitle = null;
+  old.accountableFunctionId = null;
+  old.accountableFunctionName = null;
   if (values.riskExposure !== undefined)
     old!.assessedRiskExposure = values.riskExposure;
   upsert(s.planning.options.capabilities, {
@@ -812,7 +797,7 @@ function mergeAssumptions(
   });
   if (!input.success)
     throw new Error(
-      "Scenarios inherit staffing, capacity and effort. Only improvement priority and deferral may change.",
+      "Scenarios inherit staffing, capacity and effort. Only initiative priority and deferral may change.",
     );
   if (input.data.horizonYears !== undefined)
     data.horizonYears = input.data.horizonYears;
@@ -830,7 +815,7 @@ function mergeAssumptions(
   requireRef(
     s.planning.rows.filter((r) => r.kind === "initiative"),
     Object.keys(changes),
-    "scenario improvement priority/deferral",
+    "scenario initiative priority/deferral",
   );
   for (const [id, patch] of Object.entries(changes)) {
     data.scheduling.improvements[id] = {
@@ -969,15 +954,15 @@ function applyDecisions(
       throw new Error("Scenario decision refers to a different scenario");
     if (!item.initiativeId)
       throw new Error(
-        "Select improvements; positions and technology follow native requirements",
+        "Select initiatives; positions and technology follow native requirements",
       );
     requireRef(
       s.planning.rows.filter((r) => r.kind === "initiative"),
       item.initiativeId,
-      "scenario improvement",
+      "scenario initiative",
     );
     if (seen.has(item.initiativeId))
-      throw new Error("Duplicate improvement decision");
+      throw new Error("Duplicate initiative decision");
     seen.add(item.initiativeId);
     const old = s.finance.rows.find(
       (r) =>
@@ -1069,7 +1054,7 @@ function applyBudget(s: AssistantSnapshot, o: ProposalOperation, id: string) {
   requireRef(
     s.planning.rows.filter((r) => r.kind === "initiative"),
     values.improvementIds,
-    "supporting improvements",
+    "supporting initiatives",
   );
   const tech = s.planning.rows.find(
     (r) => r.kind === "technology" && r.id === values.technologyId,
@@ -1094,7 +1079,7 @@ function applyBudget(s: AssistantSnapshot, o: ProposalOperation, id: string) {
       !["resource-once", "resource-recurring"].includes(values.component))
   )
     throw new Error(
-      "Choose an improvement with a matching currency and estimate component",
+      "Choose an initiative with a matching currency and estimate component",
     );
   const obligations = s.finance.renewals?.obligations ?? [];
   const obligation = obligations.find((b) => b.id === values.obligationId);
@@ -1317,7 +1302,15 @@ export function prepareProposal(
     });
   // Native reads derive effective exposure from deficiencies and desired timing
   // from linked active objectives. Rebuild both after all inverse links settle.
+  for (const o of snapshot.context.objectives) {
+    o.ownerId = null;
+    o.capabilityIds = objectiveCapabilities(o, snapshot.planning);
+  }
   for (const c of snapshot.capabilities) {
+    c.ownerPositionId = null;
+    c.ownerPositionTitle = null;
+    c.accountableFunctionId = null;
+    c.accountableFunctionName = null;
     const related = snapshot.planning.rows.filter(
       (r) =>
         r.kind === "issue" && strings(r.values.capabilityIds).includes(c.id),

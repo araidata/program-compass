@@ -294,7 +294,7 @@ test("a reported aggregate baseline on an older scenario is ignored", () => {
         annualCost: 1000,
         currency: "USD",
         startYear: 2027,
-        justification: "Capability case",
+        justification: "Domain case",
       },
     ],
   };
@@ -326,7 +326,7 @@ test("a reported aggregate baseline on an older scenario is ignored", () => {
           startDate: "2027-01-01",
           endDate: null,
           source: "Proposed",
-          deferral: "Capability delayed",
+          deferral: "Domain delayed",
         },
       },
     ],
@@ -356,7 +356,7 @@ const cap: CapabilityView = {
   id: "c",
   code: "C",
   groupCode: "G",
-  name: "Capability",
+  name: "Domain",
   description: null,
   applicable: true,
   currentLevel: 2,
@@ -634,7 +634,7 @@ test("rescheduling preserves distinct cost offsets and baseline horizon assumpti
   assert.equal(baseline.endDate, "2028-06-30");
 });
 
-test("shared investments count once per year across improvements; internal effort adds no payroll", () => {
+test("shared investments count once per year across initiatives; internal effort adds no payroll", () => {
   const s = row("shared", "scenario", scenario);
   const improvements: PlanningRow[] = ["a", "b"].map((id) => ({
     id,

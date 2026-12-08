@@ -217,12 +217,12 @@ export function RoadmapList({
   );
 
   return (
-    <section aria-label="Improvements" className="min-w-0">
+    <section aria-label="Initiatives" className="min-w-0">
       <div className="print-hidden mb-2 flex flex-wrap items-center justify-end gap-3">
         <span className="text-meta text-muted-foreground">Group</span>
         <Segmented
           size="sm"
-          label="Group improvements by"
+          label="Group initiatives by"
           value={grouping}
           onChange={onGroup}
           options={[
@@ -238,7 +238,7 @@ export function RoadmapList({
         <span className="ml-2 text-meta text-muted-foreground">Sort</span>
         <Segmented
           size="sm"
-          label="Sort improvements by"
+          label="Sort initiatives by"
           value={sort}
           onChange={onSort}
           options={[
@@ -256,9 +256,7 @@ export function RoadmapList({
           )}
         >
           <span className="pl-7">
-            {grouping === "objective"
-              ? "Objective / improvement"
-              : "Improvement"}
+            {grouping === "objective" ? "Objective / initiative" : "Initiative"}
           </span>
           <span className="flex justify-between tabular">
             <span>FY{startYear}</span>
@@ -335,7 +333,7 @@ export function RoadmapList({
                               ))}
                             </span>
                           )}
-                          {g.items.length} improvement
+                          {g.items.length} initiative
                           {g.items.length === 1 ? "" : "s"}
                         </span>
                       </span>

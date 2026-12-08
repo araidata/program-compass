@@ -18,14 +18,14 @@ export const guideTopics: GuideTopic[] = [
     area: "Planning & Funding",
     href: "/roadmap/plan",
     intro:
-      "A scenario is one version of the five-year plan: which improvements, technology and positions you fund, and when. Every scenario draws on the same shared improvement, technology and position records, so editing a scenario never changes those records or any other scenario.",
+      "A scenario is one version of the five-year plan: which initiatives, technology and positions you fund, and when. Every scenario draws on the same shared initiative, technology and position records, so editing a scenario never changes those records or any other scenario.",
     groups: [
       {
         heading: "Create and manage a scenario",
         items: [
           [
             "Create scenario",
-            "Choose a starting point. Every option except Duplicate starts with existing obligations and authorized positions (filled, vacant or approved for the future). Current Staffing and Funding and Custom Selection stop there, ready for you to add investments. All Planned Investments also includes every active improvement and technology, proposed positions and all Annual Budget lines. Approved Investments adds approved improvements and budget lines with an approved amount. Duplicate Existing Scenario copies another scenario's choices.",
+            "Choose a starting point. Every option except Duplicate starts with existing obligations and authorized positions (filled, vacant or approved for the future). Current Staffing and Funding and Custom Selection stop there, ready for you to add investments. All Planned Investments also includes every active initiative and technology, proposed positions and all Annual Budget lines. Approved Investments adds approved initiatives and budget lines with an approved amount. Duplicate Existing Scenario copies another scenario's choices.",
           ],
           [
             "Horizon and fiscal year",
@@ -33,7 +33,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Working scenario",
-            "Pick the scenario you are editing from the Working scenario list. Its menu lets you duplicate, rename, archive or restore, set it as the default, or delete it. A pillar scope filters the improvement list; plan totals stay enterprise-wide.",
+            "Pick the scenario you are editing from the Working scenario list. Its menu lets you duplicate, rename, archive or restore, set it as the default, or delete it. A pillar scope filters the initiative list; plan totals stay enterprise-wide.",
           ],
           [
             "Saving",
@@ -46,15 +46,15 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Plan",
-            "Headline figures, then What this plan needs by fiscal year: plan cost, approved and requested Annual Budget, additional funding required and FTE needed to meet target dates, with the schedule's reason for any late improvement. Below: the improvements in this plan with their priority for this scenario, requirements, effort and calculated finish, then the annual financial outlook. Current staff, existing technology and renewals are counted automatically; competing technology alternatives count once.",
+            "Headline figures, then What this plan needs by fiscal year: plan cost, approved and requested Annual Budget, additional funding required and FTE needed to meet target dates, with the schedule's reason for any late initiative. Below: the initiatives in this plan with their priority for this scenario, requirements, effort and calculated finish, then the annual financial outlook. Current staff, existing technology and renewals are counted automatically; competing technology alternatives count once.",
           ],
           [
             "Timeline and capacity",
-            "The calculated schedule and team capacity: hours available, operational work, hours planned for improvements and what remains, by year or quarter.",
+            "The calculated schedule and team capacity: hours available, operational work, hours planned for initiatives and what remains, by year or quarter.",
           ],
           [
             "Outcomes",
-            "Which improvements are selected, the objectives they support, deficiencies covered and remaining constraints. Capability maturity is managed through manual assessments.",
+            "Which initiatives are selected, the objectives they support, deficiencies covered and remaining constraints. Domain maturity is managed through manual assessments.",
           ],
           [
             "Compare",
@@ -71,11 +71,11 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "New positions",
-            "Fully burdened cost of the new positions the selected improvements need, from each position's start. This is a personnel need funded through Workforce.",
+            "Fully burdened cost of the new positions the selected initiatives need, from each position's start. This is a personnel need funded through Workforce.",
           ],
           [
             "New non-personnel spending",
-            "Purchases and services the selected improvements and their technology add. Each cost is matched to the Annual Budget plan for its fiscal year automatically and shown as approved, requested and awaiting approval, in a draft budget, or additional funding required (not yet requested). The figure used is the approved amount, then the submitted request, then the source estimate, but never less than the estimate: when the estimate is higher than what is approved or requested, the plan keeps the estimate and the difference shows as additional funding required. Renewals, personnel and existing technology are never matched, so nothing is counted twice.",
+            "Purchases and services the selected initiatives and their technology add. Each cost is matched to the Annual Budget plan for its fiscal year automatically and shown as approved, requested and awaiting approval, in a draft budget, or additional funding required (not yet requested). The figure used is the approved amount, then the submitted request, then the source estimate, but never less than the estimate: when the estimate is higher than what is approved or requested, the plan keeps the estimate and the difference shows as additional funding required. Renewals, personnel and existing technology are never matched, so nothing is counted twice.",
           ],
           [
             "Total program budget (known)",
@@ -103,14 +103,14 @@ export const guideTopics: GuideTopic[] = [
     area: "Planning & Funding",
     href: "/roadmap/plan",
     intro:
-      "Each scenario schedules its selected improvements month by month against the time its positions actually have free. Dates move when capacity or a prerequisite is not ready; funding never delays work, so the schedule shows what the plan requires. The schedule is a planning calculation; it never changes the improvement's own dates or anyone's assessment.",
+      "Each scenario schedules its selected initiatives month by month against the time its positions actually have free. Dates move when capacity or a prerequisite is not ready; funding never delays work, so the schedule shows what the plan requires. The schedule is a planning calculation; it never changes the initiative's own dates or anyone's assessment.",
     groups: [
       {
         heading: "Where capacity comes from",
         items: [
           [
             "Positions",
-            "Filled positions supply time from the start of the scenario. Vacant and approved positions supply time from their anticipated fill date in Workforce; without one they supply none. A new position needed by a selected improvement supplies time from when that improvement is requested to start, unless the position records its own start.",
+            "Filled positions supply time from the start of the scenario. Vacant and approved positions supply time from their anticipated fill date in Workforce; without one they supply none. A new position needed by a selected initiative supplies time from when that initiative is requested to start, unless the position records its own start.",
           ],
           [
             "Productive hours",
@@ -118,7 +118,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Recurring work first",
-            "Each position's ongoing operational work is taken from its hours before any improvement is scheduled. Only the remaining strategic hours are available for improvements. A vacant position's recurring work still counts, so unmet operational demand stays visible.",
+            "Each position's ongoing operational work is taken from its hours before any initiative is scheduled. Only the remaining strategic hours are available for initiatives. A vacant position's recurring work still counts, so unmet operational demand stays visible.",
           ],
           [
             "External and vendor teams",
@@ -127,11 +127,11 @@ export const guideTopics: GuideTopic[] = [
         ],
       },
       {
-        heading: "How improvements are placed",
+        heading: "How initiatives are placed",
         items: [
           [
             "Order",
-            "Committed work goes first: improvements in progress, and approved improvements with both start and end dates. The rest follow by scenario priority, highest first, then by the earlier intended or desired completion.",
+            "Committed work goes first: initiatives in progress, and approved initiatives with both start and end dates. The rest follow by scenario priority, highest first, then by the earlier intended or desired completion.",
           ],
           [
             "Earliest eligible start",
@@ -139,7 +139,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Allocation",
-            "From the earliest eligible month, the improvement uses each assigned team's or position's remaining hours until its estimated effort is met. Work that does not fit pushes the finish date later.",
+            "From the earliest eligible month, the initiative uses each assigned team's or position's remaining hours until its estimated effort is met. Work that does not fit pushes the finish date later.",
           ],
           [
             "Fixed dates",
@@ -147,7 +147,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Funding",
-            "Funding never delays the schedule. Required technology and new positions are assumed available when the selected improvements need them, so the plan shows the full funding and staffing it takes. Compare the annual totals with your funding figures in the financial outlook.",
+            "Funding never delays the schedule. Required technology and new positions are assumed available when the selected initiatives need them, so the plan shows the full funding and staffing it takes. Compare the annual totals with your funding figures in the financial outlook.",
           ],
         ],
       },
@@ -156,15 +156,15 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Target dates",
-            "Open an improvement's details to set its scenario start and target completion; its derived technology and positions move with it.",
+            "Open an initiative's details to set its scenario start and target completion; its derived technology and positions move with it.",
           ],
           [
             "Priority",
-            "Orders work in this scenario only, so alternative plans can sequence differently. Default: the improvement's recorded priority, else the highest priority of its linked objectives.",
+            "Orders work in this scenario only, so alternative plans can sequence differently. Default: the initiative's recorded priority, else the highest priority of its linked objectives.",
           ],
           [
             "Not in this plan period",
-            "Keeps the improvement selected but leaves it out of the schedule. Capacity, effort and team settings are inherited from Settings, Workforce and the Roadmap; change them there.",
+            "Keeps the initiative selected but leaves it out of the schedule. Capacity, effort and team settings are inherited from Settings, Workforce and the Roadmap; change them there.",
           ],
         ],
       },
@@ -173,15 +173,15 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Headline figures",
-            "Staffing counts, available FTE, how many improvements finish by year 3 and year 5, and how many are unscheduled or deferred.",
+            "Staffing counts, available FTE, how many initiatives finish by year 3 and year 5, and how many are unscheduled or deferred.",
           ],
           [
             "Resource capacity",
             "Compare productive capacity, BAU work, project capacity, planned projects, remaining capacity and utilization by position or team.",
           ],
           [
-            "Calculated improvement schedule",
-            "Intended or committed dates beside the earliest eligible date and the calculated start and finish. Filter by constraint, capability, objective or status.",
+            "Calculated initiative schedule",
+            "Intended or committed dates beside the earliest eligible date and the calculated start and finish. Filter by constraint, domain, objective or status.",
           ],
           [
             "Constraints",
@@ -189,11 +189,11 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Strategic objective dependencies",
-            "For each objective, how many supporting improvements are feasible by year 5, and which are outstanding and why.",
+            "For each objective, how many supporting initiatives are feasible by year 5, and which are outstanding and why.",
           ],
           [
-            "Capability assessments",
-            "Current and target maturity are maintained manually in Capabilities. Improvements identify the areas they support without advancing assessments automatically.",
+            "Domain assessments",
+            "Current and target maturity are maintained manually in Domains. Initiatives identify the areas they support without advancing assessments automatically.",
           ],
         ],
       },
@@ -205,14 +205,14 @@ export const guideTopics: GuideTopic[] = [
     area: "Roadmap",
     href: "/roadmap?mode=timeline",
     intro:
-      "On Roadmap, choose Timeline to see improvements on a calendar. By default it shows three years grouped by strategic objective. Enterprise dates come from the shared improvement records. Choose a scenario in Roadmap planning scenario to see that scenario's calculated schedule instead.",
+      "On Roadmap, choose Timeline to see initiatives on a calendar. By default it shows three years grouped by strategic objective. Enterprise dates come from the shared initiative records. Choose a scenario in Roadmap planning scenario to see that scenario's calculated schedule instead.",
     groups: [
       {
         heading: "Layout",
         items: [
           [
             "Lanes",
-            "Objective lanes show each objective and its supporting improvements. Switch to pillar lanes for an ownership view. Shared improvements retain one resource and financial total.",
+            "Objective lanes show each objective and its supporting initiatives. Switch to pillar lanes for an ownership view. Shared initiatives retain one resource and financial total.",
           ],
           [
             "Span",
@@ -220,7 +220,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Bars",
-            "Each bar runs from start to finish. Hover over a bar for its timing, status, delivery, forecast, prerequisites and the improvements that depend on it. Click it to open a read-only overview; choose Edit improvement separately.",
+            "Each bar runs from start to finish. Hover over a bar for its timing, status, delivery, forecast, prerequisites and the initiatives that depend on it. Click it to open a read-only overview; choose Edit initiative separately.",
           ],
         ],
       },
@@ -245,7 +245,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Unscheduled",
-            "None of the above. Improvements with no dates, or dates outside the span, are listed under the timeline as not shown on this view.",
+            "None of the above. Initiatives with no dates, or dates outside the span, are listed under the timeline as not shown on this view.",
           ],
         ],
       },
@@ -254,7 +254,7 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Planned",
-            "Solid, high-contrast bars show planned improvements. Funding and approval do not change their prominence.",
+            "Solid, high-contrast bars show planned initiatives. Funding and approval do not change their prominence.",
           ],
           [
             "In progress",
@@ -267,7 +267,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Depends on",
-            "Arrows run from a prerequisite to the improvement that needs it.",
+            "Arrows run from a prerequisite to the initiative that needs it.",
           ],
         ],
       },
@@ -276,11 +276,11 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Capacity cells",
-            "One row per team and one cell per timeline column: planned improvement hours as a share of the hours the team has free for improvements. The percentage is always shown; colour only reinforces it. A question mark means capacity is unknown, for example a position with no productive hours.",
+            "One row per team and one cell per timeline column: planned initiative hours as a share of the hours the team has free for initiatives. The percentage is always shown; colour only reinforces it. A question mark means capacity is unknown, for example a position with no productive hours.",
           ],
           [
             "Where the hours come from",
-            "On Enterprise planned dates, planned hours follow each bar's dates and free hours are filled positions × productive hours, less operational work and the upkeep of finished improvements. On a scenario, both come from that scenario's calculated schedule.",
+            "On Enterprise planned dates, planned hours follow each bar's dates and free hours are filled positions × productive hours, less operational work and the upkeep of finished initiatives. On a scenario, both come from that scenario's calculated schedule.",
           ],
           [
             "Teams",
@@ -288,7 +288,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Details",
-            "Open a team, or choose Show details, to see free, planned and shortfall hours (with FTE where productive hours are set), the positions supplying the hours and each improvement's hours by column. Hover a team to pick out its bars.",
+            "Open a team, or choose Show details, to see free, planned and shortfall hours (with FTE where productive hours are set), the positions supplying the hours and each initiative's hours by column. Hover a team to pick out its bars.",
           ],
         ],
       },
@@ -297,11 +297,11 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Conflict list",
-            "When an improvement's intended or committed start falls before a prerequisite finishes, it is listed above the timeline with both dates.",
+            "When an initiative's intended or committed start falls before a prerequisite finishes, it is listed above the timeline with both dates.",
           ],
           [
             "Move to",
-            "Shifts the improvement's start and end forward by whole months until it starts after the prerequisite finishes, keeping its duration. This changes the shared improvement record, which is kept in its history. You need edit access.",
+            "Shifts the initiative's start and end forward by whole months until it starts after the prerequisite finishes, keeping its duration. This changes the shared initiative record, which is kept in its history. You need edit access.",
           ],
           [
             "Timeline or scenario schedule?",

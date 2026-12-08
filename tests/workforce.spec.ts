@@ -57,7 +57,7 @@ test("captured cycles preserve scores and KPI values and remain read only", asyn
     await page.goto(`/capabilities?cycle=${cycle.id}&topic=${before.id}`);
     await expect(
       page.getByRole("combobox", { name: "Accountable position", exact: true }),
-    ).toBeDisabled();
+    ).toHaveCount(0);
     const result = await request.get(`/api/cycles/${cycle.id}`);
     expect(result.status()).toBe(200);
     await page.reload();

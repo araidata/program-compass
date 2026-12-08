@@ -25,7 +25,7 @@ const headerRow = 5;
 const firstColumn = 2;
 const parentNames = {
   issue: "Deficiencies",
-  initiative: "Improvements",
+  initiative: "Initiatives",
   technology: "Technologies",
 } as const;
 type OutputRow = Record<string, CellValue | undefined>;
@@ -190,11 +190,11 @@ export async function writeSpreadsheet(
   const instructions = [
     [
       "Using both workbooks",
-      "Import Technology first, download its updated workbook for the saved Technology IDs, then use those IDs in Capability Planning. New keys resolve only within their own workbook.",
+      "Import Technology first, download its updated workbook for the saved Technology IDs, then use those IDs in Domain Planning. New keys resolve only within their own workbook.",
     ],
     [
       "Purpose",
-      "Connect capability gaps to improvement, staffing, timing and technology investment decisions.",
+      "Connect domain gaps to initiative, staffing, timing and technology investment decisions.",
     ],
     [
       "Workflow",
@@ -218,11 +218,11 @@ export async function writeSpreadsheet(
     ],
     [
       "Multiple records",
-      "Add one row per deficiency or improvement. Link the same improvement to several deficiencies/capabilities; do not duplicate its hours or costs.",
+      "Add one row per deficiency or initiative. Link the same initiative to several deficiencies/capabilities; do not duplicate its hours or costs.",
     ],
     [
       "References",
-      "Use canonical capability codes and exact existing IDs. Labels are explanatory. Positions with identical titles remain separate.",
+      "Use canonical domain codes and exact existing IDs. Labels are explanatory. Positions with identical titles remain separate.",
     ],
     [
       "Revision checks",
@@ -230,7 +230,7 @@ export async function writeSpreadsheet(
     ],
     [
       "Labor",
-      "One contribution per position or whole team per improvement. Dates inherit the improvement when blank. Breakdown totals replace summary hours; removing the last contribution clears the summary.",
+      "One contribution per position or whole team per initiative. Dates inherit the initiative when blank. Breakdown totals replace summary hours; removing the last contribution clears the summary.",
     ],
     [
       "Products",
@@ -242,11 +242,11 @@ export async function writeSpreadsheet(
     ],
     [
       "Defaults",
-      `New deficiencies: open, Not Assessed, opened today. Improvements: proposed, no priority. Technology: proposed, inventory, unknown deployment, technology deficiency. Currency: ${snapshot.currency}. Optional numbers/dates/owners stay unknown; optional narratives are empty.`,
+      `New deficiencies: open, Not Assessed, opened today. Initiatives: proposed, no priority. Technology: proposed, inventory, unknown deployment, technology deficiency. Currency: ${snapshot.currency}. Optional numbers/dates/owners stay unknown; optional narratives are empty.`,
     ],
     [
       "Relationships",
-      "Capability Planning uses Capability Links for capability mappings. Record Links accepts deficiency→improvement/objective; improvement→deficiency/objective/position/technology/dependency. Technology uses capability/responsibility/dependency/alternative/improvement.",
+      "Domain Planning uses Domain Links for domain mappings. Record Links accepts deficiency→initiative/objective; initiative→deficiency/objective/position/technology/dependency. Technology uses domain/responsibility/dependency/alternative/initiative.",
     ],
     [
       "Safe editing",
@@ -290,7 +290,8 @@ export async function writeSpreadsheet(
         kind: kindLabels[record.kind as keyof typeof kindLabels],
         record: record.id,
         revision: record.revision,
-        relationship,
+        relationship:
+          relationship === "improvement" ? "initiative" : relationship,
         target,
         targetRevision: revision(target),
       });
@@ -318,7 +319,7 @@ export async function writeSpreadsheet(
       if (kind === "planning") {
         for (const id of ids("capabilityIds")) {
           const uplift = record.uplifts?.find((u) => u.capabilityId === id);
-          data["Capability Links"].push({
+          data["Domain Links"].push({
             action: "Add/Update",
             kind: kindLabels[rk],
             record: record.id,
@@ -366,7 +367,7 @@ export async function writeSpreadsheet(
             revision: record.revision,
             ...o,
           });
-        recordLinks(record, "capability", ids("capabilityIds").map(capCode));
+        recordLinks(record, "domain", ids("capabilityIds").map(capCode));
         for (const [relationship, field] of [
           ["responsibility", "responsibilityIds"],
           ["dependency", "dependencyIds"],
@@ -419,28 +420,28 @@ export async function writeSpreadsheet(
             "Deficiencies",
             "DEF-001",
             "Access review backlog",
-            "Link GV.01 on Capability Links.",
+            "Link GV.01 on Domain Links.",
           ],
           [
             "Deficiencies",
             "DEF-002",
             "Unclear review ownership",
-            "Link GV.01 on Capability Links.",
+            "Link GV.01 on Domain Links.",
           ],
           [
-            "Improvements",
+            "Initiatives",
             "IMP-001",
             "Automate access reviews",
             "Link GV.01; Record Links: deficiency DEF-001 and deficiency DEF-002. One shared record, one labor estimate.",
           ],
           [
-            "Improvements",
+            "Initiatives",
             "IMP-002",
             "Assign review ownership",
             "Link GV.01 and deficiency DEF-002.",
           ],
           [
-            "Improvements",
+            "Initiatives",
             "IMP-003",
             "Measure review performance",
             "Link GV.01; dependency IMP-001.",
@@ -468,8 +469,8 @@ export async function writeSpreadsheet(
           [
             "Record Links",
             "TECH-001",
-            "capability / GV.01",
-            "Add/Update; Record type Technology. Other supported links include improvement, responsibility and dependency.",
+            "domain / GV.01",
+            "Add/Update; Record type Technology. Other supported links include initiative, responsibility and dependency.",
           ],
         ];
   table(
@@ -485,7 +486,7 @@ export async function writeSpreadsheet(
   );
   const refs: OutputRow[] = [
     ...snapshot.capabilities.map((r) => ({
-      type: "Capability",
+      type: "Domain",
       id: r.code,
       label: r.name,
       context: r.id,
@@ -530,7 +531,7 @@ export async function writeSpreadsheet(
     ["Positions", snapshot.positions.map((p) => p.id)],
     ["Teams", snapshot.teams.map((t) => t.id)],
     ["Pillars", (snapshot.pillars ?? []).map((p) => p.id)],
-    ["Capabilities", snapshot.capabilities.map((c) => c.code)],
+    ["Domains", snapshot.capabilities.map((c) => c.code)],
   ] as const;
   referenceLists.forEach(([name, values], index) => {
     values.forEach((v, row) => {
@@ -553,7 +554,7 @@ export async function writeSpreadsheet(
             : column.key === "teamId"
               ? "Teams"
               : column.key === "capability"
-                ? "Capabilities"
+                ? "Domains"
                 : null;
       const values = referenceLists.find(([n]) => n === refName)?.[1];
       if (!refName || !values?.length) return;
@@ -657,8 +658,14 @@ export async function readSpreadsheet(
   ]);
   for (const sheet of workbook.worksheets) {
     if (ignored.has(sheet.name)) continue;
-    let columns = Object.hasOwn(sheets, sheet.name)
-      ? sheets[sheet.name]
+    const currentSheetName =
+      sheet.name === "Improvements"
+        ? "Initiatives"
+        : sheet.name === "Capability Links"
+          ? "Domain Links"
+          : sheet.name;
+    let columns = Object.hasOwn(sheets, currentSheetName)
+      ? sheets[currentSheetName]
       : undefined;
     if (!columns)
       invalid(
@@ -675,7 +682,15 @@ export async function readSpreadsheet(
       // Existing version-1 editing workbooks remain valid after widening the scale.
       const priorUpliftHeader =
         column.key === "uplift" && header === "Maturity uplift (0-4)";
-      if (header !== column.label && !priorUpliftHeader)
+      const currentHeader =
+        typeof header === "string"
+          ? header
+              .replaceAll("Capability", "Domain")
+              .replaceAll("capability", "domain")
+              .replaceAll("Improvement", "Initiative")
+              .replaceAll("improvement", "initiative")
+          : header;
+      if (currentHeader !== column.label && !priorUpliftHeader)
         issues.push({
           sheet: sheet.name,
           row: headerRow,
@@ -731,7 +746,8 @@ export async function readSpreadsheet(
           cells[column.key] =
             typeof v === "string" ? v.trim() : (v as CellValue);
       });
-      if (populated) rows.push({ sheet: sheet.name, row: rowIndex, cells });
+      if (populated)
+        rows.push({ sheet: currentSheetName, row: rowIndex, cells });
       if (rows.length > spreadsheetMaxRows)
         invalid("Maximum 20,000 populated import rows.");
     });

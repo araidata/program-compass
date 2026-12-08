@@ -401,7 +401,7 @@ export function ScenarioWorkspace(props: Props) {
                 <p className="text-meta text-muted-foreground">
                   Current Staffing and Funding includes baseline obligations and
                   authorized positions. Funded investment flags are unavailable.
-                  Approved Investments adds approved improvements and recorded
+                  Approved Investments adds approved initiatives and recorded
                   budget approvals; Technology has no approval flag. Approval
                   does not establish funding or delivery feasibility.
                 </p>
@@ -884,7 +884,7 @@ function ScenarioEditor({
         <>
           {scope && (
             <p className="text-meta text-muted-foreground">
-              Showing {scope.name} improvements · personnel totals use the
+              Showing {scope.name} initiatives · personnel totals use the
               scenario’s recorded workforce planning boundary
             </p>
           )}
@@ -1109,11 +1109,11 @@ function ScenarioEditor({
       )}
       {tab === "outcomes" && report && (
         <>
-          <Section title="Improvement selection">
+          <Section title="Initiative selection">
             <DataTable>
               <thead>
                 <tr>
-                  <Th>Improvement</Th>
+                  <Th>Initiative</Th>
                   <Th>Selection / timing</Th>
                   <Th>Direct objective contribution</Th>
                 </tr>
@@ -1361,7 +1361,7 @@ function ScenarioEditor({
                     </Td>
                     <Td>
                       {work.length} included /{" "}
-                      {improvements.length - work.length} excluded improvements
+                      {improvements.length - work.length} excluded initiatives
                       <br />
                       {
                         planning.rows.filter(
@@ -1818,7 +1818,7 @@ function NeedByYear({
   return (
     <Section
       title="What this plan needs"
-      description="Calculated from the selected improvements, their requirements and the schedule. Committed costs come from Workforce, Maintenance and Technology; new spending is matched to Annual Budget automatically."
+      description="Calculated from the selected initiatives, their requirements and the schedule. Committed costs come from Workforce, Maintenance and Technology; new spending is matched to Annual Budget automatically."
     >
       <DataTable caption="Need by fiscal year">
         <thead>
@@ -1854,7 +1854,7 @@ function NeedByYear({
       {attention.length > 0 && (
         <details className="pc-disclosure mt-3" open={attention.length <= 3}>
           <summary>
-            {attention.length} improvement{attention.length === 1 ? "" : "s"}{" "}
+            {attention.length} initiative{attention.length === 1 ? "" : "s"}{" "}
             need attention
           </summary>
           <ul className="space-y-1.5 p-3 text-dense">

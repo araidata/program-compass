@@ -522,7 +522,7 @@ test("scenario financial timing and personnel stay isolated while manual assessm
     {
       id: "c",
       code: "C",
-      name: "Capability",
+      name: "Domain",
       applicable: true,
       currentLevel: 4,
       targetLevel: 6,

@@ -95,7 +95,7 @@ type Tab = "assessment" | "deficiencies" | "improvements";
 const tabs: { id: Tab; label: string }[] = [
   { id: "assessment", label: "Assessment" },
   { id: "deficiencies", label: "Deficiencies" },
-  { id: "improvements", label: "Improvements" },
+  { id: "improvements", label: "Initiatives" },
 ];
 const WIDE_KEY = "pc.capabilityPanel.wide";
 
@@ -311,9 +311,6 @@ function PanelBody({
         : null,
     [data, plan, item, methodValues.fiscalStartMonth],
   );
-  const team = functions
-    .flatMap((g) => g.functions)
-    .find((f) => f.id === item.accountableFunctionId);
   const saveLabel =
     planning.saveState === "saving"
       ? "Saving…"
@@ -410,14 +407,14 @@ function PanelBody({
                 <Tooltip
                   content={
                     <>
-                      Previous capability <Kbd>K</Kbd>
+                      Previous domain <Kbd>K</Kbd>
                     </>
                   }
                 >
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label="Previous capability"
+                    aria-label="Previous domain"
                     disabled={position.index === 0}
                     onClick={() => onStep(-1)}
                   >
@@ -427,14 +424,14 @@ function PanelBody({
                 <Tooltip
                   content={
                     <>
-                      Next capability <Kbd>J</Kbd>
+                      Next domain <Kbd>J</Kbd>
                     </>
                   }
                 >
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label="Next capability"
+                    aria-label="Next domain"
                     disabled={position.index >= position.total - 1}
                     onClick={() => onStep(1)}
                   >
@@ -460,17 +457,13 @@ function PanelBody({
           <InlineRename
             key={item.id}
             value={item.name}
-            label="capability name"
+            label="domain name"
             disabled={disabled}
             onSave={(name) => onUpdate({ name })}
           />
         </SheetTitle>
         <SheetDescription render={<div />} className="mt-2 block text-meta">
-          <PanelPosture
-            item={item}
-            planned={planned}
-            team={team?.name ?? null}
-          />
+          <PanelPosture item={item} planned={planned} />
         </SheetDescription>
         {!historical && (
           <div className="mt-2">
@@ -484,7 +477,7 @@ function PanelBody({
       </header>
       <div
         role="tablist"
-        aria-label="Capability sections"
+        aria-label="Domain sections"
         className="flex shrink-0 gap-1 border-b border-hairline bg-popover px-5"
         onKeyDown={(e) => {
           if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -610,11 +603,9 @@ function Level({ value, note }: { value: number; note?: string }) {
 function PanelPosture({
   item,
   planned,
-  team,
 }: {
   item: CapabilityView;
   planned: Planned | null;
-  team: string | null;
 }) {
   const { levelName } = useMethods();
   const current = item.applicable ? item.currentLevel : null;
@@ -677,17 +668,6 @@ function PanelPosture({
           labels
         />
       ) : null}
-      <span className="grid grid-cols-[88px_1fr] gap-y-1 text-dense">
-        <span className="text-muted-foreground">Accountable</span>
-        <span
-          className={
-            item.ownerPositionTitle || team ? "text-foreground" : "text-caution"
-          }
-        >
-          {[item.ownerPositionTitle, team].filter(Boolean).join(" · ") ||
-            "Not assigned"}
-        </span>
-      </span>
     </span>
   );
 }

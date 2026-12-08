@@ -426,11 +426,11 @@ export function CalculationResults({
         <InlineNotice>
           Scenario evaluation is incomplete:{" "}
           {list(calculationCoverage.uncoveredImprovementIds).length} affected
-          improvements are outside the evaluated scenarios. Record validation
+          initiatives are outside the evaluated scenarios. Record validation
           does not establish portfolio feasibility. Current scenarios cover{" "}
           {list(calculationCoverage.evaluatedImprovementIds).length} of{" "}
           {String(calculationCoverage.portfolioImprovements ?? "unknown")}{" "}
-          portfolio improvements.
+          portfolio initiatives.
         </InlineNotice>
       )}
       {active ? (
@@ -768,7 +768,7 @@ function ScenarioResults({ value }: { value: unknown }) {
             {improvements.map((improvement, index) => (
               <li key={index} className="py-2">
                 <p className="font-medium">
-                  {text(improvement.title) ?? "Improvement"}
+                  {text(improvement.title) ?? "Initiative"}
                 </p>
                 <p className="text-meta text-muted-foreground">
                   {improvement.committed ? "Committed" : "Intended"}{" "}
@@ -801,9 +801,7 @@ function ScenarioResults({ value }: { value: unknown }) {
             {remaining.map((row, index) => {
               return (
                 <li key={index} className="py-2">
-                  <p className="font-medium">
-                    {text(row.name) ?? "Capability"}
-                  </p>
+                  <p className="font-medium">{text(row.name) ?? "Domain"}</p>
                   <p className="text-meta text-muted-foreground">
                     Assessed {String(row.actual ?? "Not Assessed")} · Target{" "}
                     {String(row.target ?? "—")}
@@ -825,7 +823,7 @@ function ScenarioResults({ value }: { value: unknown }) {
                 </p>
                 <p className="text-meta text-muted-foreground">
                   {formatNumber(objective.completed)} of{" "}
-                  {formatNumber(objective.total)} linked improvements scheduled
+                  {formatNumber(objective.total)} linked initiatives scheduled
                 </p>
                 {list(objective.outstanding).length > 0 && (
                   <p className="text-meta text-muted-foreground">

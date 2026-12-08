@@ -60,7 +60,7 @@ export const standardCapabilities = [
     code: "GV.09",
     name: "Cybersecurity Strategy & Program Management",
     description:
-      "Strategic planning, maturity management, capability development, roadmaps, program execution",
+      "Strategic planning, maturity management, domain development, roadmaps, program execution",
     pillars: ["grc"],
   },
   {

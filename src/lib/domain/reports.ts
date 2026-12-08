@@ -15,7 +15,12 @@ import {
 } from "./improvements";
 import type { SnapshotDataset } from "../server/snapshots";
 import { summarize, indicatorStatus, gap } from "./capabilities";
-import { objectiveDelivery, objectiveStatuses } from "./context";
+import {
+  objectiveDelivery,
+  objectiveCapabilities,
+  initiativeResources,
+  objectiveStatuses,
+} from "./context";
 import {
   capacityReport,
   activityDemand,
@@ -81,9 +86,9 @@ export function buildReport(
     "Scope totals exclude unknown observations from means and disclose them separately.",
     ["Measure", "Value"],
     [
-      ["Applicable capabilities", summary.applicable],
-      ["Total capabilities", summary.total],
-      ["Assessed capabilities", summary.assessed],
+      ["Applicable domains", summary.applicable],
+      ["Total domains", summary.total],
+      ["Assessed domains", summary.assessed],
       [
         "KPIs passing / at risk",
         `${summary.indicators.pass} / ${summary.indicators.atRisk}`,
@@ -112,15 +117,9 @@ export function buildReport(
   );
   add(
     "capability-planning",
-    "Capability planning decisions",
+    "Domain planning decisions",
     "Independent strategic judgments; coverage, risk and priority do not calculate maturity. No automatic staffing or financial commitments.",
-    [
-      "Capability",
-      "Gap",
-      "Coverage",
-      "Risk / priority",
-      "Decision / rationale",
-    ],
+    ["Domain", "Gap", "Coverage", "Risk / priority", "Decision / rationale"],
     caps.map((c) => [
       link(c.name, `/capabilities?topic=${c.id}`),
       !c.applicable ? "Not Applicable" : (gap(c) ?? "Not Assessed"),
@@ -149,7 +148,10 @@ export function buildReport(
           .filter(
             (o) =>
               o.active &&
-              (!options.scope || o.capabilityIds.some((id) => capIds.has(id))),
+              (!options.scope ||
+                objectiveCapabilities(o, data.planning).some((id) =>
+                  capIds.has(id),
+                )),
           )
           .map((o) => {
             const r = objectiveDelivery(
@@ -157,6 +159,9 @@ export function buildReport(
               data.planning ?? null,
               data.capturedAt.slice(0, 10),
               data.methods.values.fiscalStartMonth,
+              options.scenarioId
+                ? data.scenarioSchedules?.[options.scenarioId]?.improvements
+                : undefined,
             );
             return [
               link(
@@ -164,7 +169,7 @@ export function buildReport(
                 `/objectives?search=${encodeURIComponent(o.title)}`,
               ),
               o.rationale,
-              `${objectiveStatuses[o.lifecycleStatus ?? "not-started"]}; ${r.health}; ${r.total ? `${r.completed}/${r.total} direct improvements complete` : "no delivery basis"}`,
+              `${objectiveStatuses[o.lifecycleStatus ?? "not-started"]}; ${r.health}; ${r.total ? `${r.completed}/${r.total} direct initiatives complete` : "no delivery basis"}`,
             ];
           }),
       ],
@@ -172,19 +177,32 @@ export function buildReport(
   }
   add(
     "maturity",
-    "Capability maturity and accountability",
-    "Manual capability assessments and targets; improvement completion never changes an assessment.",
+    "Domain maturity and initiative contributions",
+    "Manual domain assessments and targets; initiative completion never changes an assessment.",
     [
-      "Capability",
+      "Domain",
       "Current → target",
-      "Owner / function",
+      "Contributing positions through initiatives",
       "Assessment date",
       "Planning rationale",
     ],
     caps.map((c) => [
       link(c.name, `/capabilities?topic=${c.id}`),
       `${c.currentLevel ?? "unknown"} → ${c.targetLevel ?? "unknown"}`,
-      c.ownerPositionTitle ?? c.accountableFunctionName ?? "Unassigned",
+      initiativeResources(
+        (data.planning?.rows ?? []).filter(
+          (r) =>
+            r.kind === "initiative" &&
+            (r.values.capabilityIds as string[]).includes(c.id),
+        ),
+        data.planning?.options.positions,
+      )
+        .positionIds.map(
+          (id) =>
+            data.planning?.options.positions.find((p) => p.id === id)?.label ??
+            id,
+        )
+        .join("; ") || "No initiative positions specified",
       c.assessedAt,
       c.rationale,
     ]),
@@ -195,7 +213,7 @@ export function buildReport(
       "Operational performance indicators",
       "Original reference KPIs and local indicators; missing measurements remain unknown.",
       [
-        "Capability / KPI",
+        "Domain / KPI",
         "Measured value",
         "Thresholds / direction",
         "Result",
@@ -224,11 +242,11 @@ export function buildReport(
     add(
       "ownership",
       "Responsibilities and ownership",
-      "Shared responsibilities are counted once across capability links.",
+      "Shared responsibilities are counted once across domain links.",
       [
         "Responsibility",
         "Team / position",
-        "Capability drivers",
+        "Domain drivers",
         "Responsible positions",
         "Source",
       ],
@@ -262,11 +280,11 @@ export function buildReport(
     );
     add(
       "deficiencies",
-      "Unresolved capability deficiencies",
-      "Specific capability gaps and the objectives or initiatives addressing them; unrelated enterprise risk/audit records are excluded.",
+      "Unresolved domain deficiencies",
+      "Specific domain gaps and the objectives or initiatives addressing them; unrelated enterprise risk/audit records are excluded.",
       [
         "Deficiency",
-        "Capability",
+        "Domain",
         "Addressed by",
         "State / due date",
         "Owner",
@@ -587,13 +605,13 @@ export function buildReport(
       "Unassigned";
     add(
       "initiatives",
-      "Improvements and operational progress",
-      "All scoped improvements, including work outside the selected funding scenario. Desired, capacity-based forecast and committed timing are separate; completion never changes assessed maturity. " +
+      "Initiatives and operational progress",
+      "All scoped initiatives, including work outside the selected funding scenario. Desired, capacity-based forecast and committed timing are separate; completion never changes assessed maturity. " +
         (!data.workforce?.teams
           ? "Historical team capacity inputs were not captured; capacity remains unknown."
           : ""),
       [
-        "Improvement",
+        "Initiative",
         "Accountability",
         "Scenario / approval / execution",
         "Desired / forecast / committed",
@@ -678,8 +696,8 @@ export function buildReport(
       );
       add(
         "improvement-technology",
-        "Improvement technology cost reconciliation",
-        "One row per linked technology, even when shared across improvements. Selected product options replace estimates; these are planning requirements, not scenario commitments.",
+        "Initiative technology cost reconciliation",
+        "One row per linked technology, even when shared across initiatives. Selected product options replace estimates; these are planning requirements, not scenario commitments.",
         ["Technology", "Selected product", "One-time", "Annual", "Currency"],
         technologies
           .filter((t) => linkedIds.has(t.id))
@@ -697,8 +715,8 @@ export function buildReport(
       );
       add(
         "improvement-team-demand",
-        "Improvement team demand and capacity",
-        "Enterprise team totals, counted once across capability mappings. Missing capacity remains unknown; BAU and recurring completed work reduce available hours.",
+        "Initiative team demand and capacity",
+        "Enterprise team totals, counted once across domain mappings. Missing capacity remains unknown; BAU and recurring completed work reduce available hours.",
         [
           "Team",
           "Fiscal year",

@@ -69,7 +69,7 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(`/roadmap?mode=timeline&search=${run}`);
     const timeline = page.getByRole("region", {
-      name: "Improvement roadmap",
+      name: "Initiative roadmap",
       exact: true,
     });
     await expect(timeline).toBeVisible();
@@ -132,10 +132,10 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     ).toBeVisible();
     await expect(dialog.getByRole("textbox")).toHaveCount(0);
     await dialog
-      .getByRole("button", { name: "Edit improvement", exact: true })
+      .getByRole("button", { name: "Edit initiative", exact: true })
       .click();
     await expect(
-      dialog.getByRole("heading", { name: "Edit improvement", exact: true }),
+      dialog.getByRole("heading", { name: "Edit initiative", exact: true }),
     ).toBeVisible();
     await expect(
       dialog.getByLabel("Committed start", { exact: true }),
@@ -184,7 +184,7 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
       page.getByRole("button", { name: "Print", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Add improvement", exact: true }),
+      page.getByRole("button", { name: "Add initiative", exact: true }),
     ).toBeVisible();
     const dates = await db.initiative.findMany({
       where: { id: { in: ids } },
@@ -231,7 +231,7 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
       .getByLabel("Roadmap planning scenario", { exact: true })
       .selectOption(s.id);
     await expect(
-      page.getByRole("region", { name: "Improvement roadmap", exact: true }),
+      page.getByRole("region", { name: "Initiative roadmap", exact: true }),
     ).toBeVisible();
     await expect(abar()).toHaveAccessibleName(new RegExp(`${year + 1}`));
     await expect(

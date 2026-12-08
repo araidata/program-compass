@@ -119,8 +119,8 @@ export function buildRoadmapItems(
         (accountable?.pillarId ? `pillar:${accountable.pillarId}` : null);
       return {
         row,
-        title: String(row.values.title ?? "Untitled improvement"),
-        short: shortTitle(String(row.values.title ?? "Untitled improvement")),
+        title: String(row.values.title ?? "Untitled initiative"),
+        short: shortTitle(String(row.values.title ?? "Untitled initiative")),
         start,
         end,
         basis,
@@ -151,7 +151,7 @@ export function buildRoadmapItems(
         teams: [...new Set(teamIds.map((id) => teams.get(id) ?? "Team"))],
         capabilities: capabilityIds.map((id) => ({
           id,
-          label: caps.get(id) ?? "Unknown capability",
+          label: caps.get(id) ?? "Unknown domain",
           uplift: row.uplifts?.find((u) => u.capabilityId === id)?.uplift ?? 0,
         })),
         forecast,

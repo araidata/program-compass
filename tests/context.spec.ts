@@ -61,15 +61,14 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
     await page
       .getByRole("textbox", { name: "Target period", exact: true })
       .fill("FY2028");
-    const caps = page.getByRole("combobox", {
-      name: "Supporting capabilities",
-      exact: true,
-    });
-    await caps.fill(cap.name);
-    await caps.press("Enter");
-    await caps.press("Escape");
+    await expect(
+      page.getByRole("combobox", {
+        name: "Supporting domains",
+        exact: true,
+      }),
+    ).toHaveCount(0);
     const direct = page.getByRole("combobox", {
-      name: "Directly associated improvements",
+      name: "Directly associated initiatives",
       exact: true,
     });
     await direct.fill("Direct delivery " + run);
@@ -104,7 +103,7 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
     const panel = page.getByRole("dialog", { name: title, exact: true });
     await expect(panel).toBeVisible();
     await expect(
-      panel.getByText("120 known hours · 1 approved direct improvements", {
+      panel.getByText("120 known hours · 1 approved direct initiatives", {
         exact: true,
       }),
     ).toBeVisible();
@@ -146,7 +145,9 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
     const obj = (await response.json()).data.objectives.find(
       (o: { id: string }) => o.id === objectiveId,
     );
-    const { id, revision, ...values } = obj;
+    const { id, revision, ownerId, capabilityIds, ...values } = obj;
+    void ownerId;
+    void capabilityIds;
     const invalid = await request.patch("/api/context/" + id, {
       data: {
         kind: "objective",

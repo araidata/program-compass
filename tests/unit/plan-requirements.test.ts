@@ -146,7 +146,7 @@ const financeOf = (items: ScenarioItem[], extra: Partial<FinanceData> = {}) =>
     ...extra,
   }) satisfies FinanceData;
 
-test("selected improvements bring their technology, new positions and unfinished prerequisites; commitments are never members", () => {
+test("selected initiatives bring their technology, new positions and unfinished prerequisites; commitments are never members", () => {
   const planning = planningOf([
     improvement("a", {
       startDate: "2027-04-01",

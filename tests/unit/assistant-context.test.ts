@@ -10,7 +10,7 @@ import {
 test("bulk pages preserve explicit coverage and never truncate silently", () => {
   const rows = Array.from({ length: 27 }, (_, i) => ({
     id: String(i),
-    title: `Improvement ${i}`,
+    title: `Initiative ${i}`,
   }));
   const first = pageRecords(rows, { offset: 0, limit: 10 });
   assert.equal(first.total, 27);

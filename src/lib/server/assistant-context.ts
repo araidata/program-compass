@@ -6,7 +6,7 @@ import type {
 import { pageRecords } from "@/lib/domain/assistant-context";
 import { maturityLevels } from "@/lib/domain/maturity";
 import { planningSchemas } from "@/lib/domain/planning";
-import { objectiveInput, profileInput } from "@/lib/domain/context";
+import { objectiveWriteInput, profileInput } from "@/lib/domain/context";
 import { jobGradeInput } from "@/lib/domain/compensation";
 import { obligationInput } from "@/lib/domain/renewals";
 import { methodValuesSchema } from "@/lib/domain/methods";
@@ -152,7 +152,7 @@ export function programIndex(s: AssistantSnapshot) {
       defaultProductiveHours: s.workforce.defaultProductiveHours ?? null,
     },
     rules:
-      "Financial totals use native Decimal calculations. Null maturity is unassessed; scale 0–6. Priorities use 1–5 with 5 highest; unset scenario priority inherits the improvement or its linked objectives. Fiscal years end in the label year (FY2027 Oct2026–Sep2027). Funding is a requirement comparison, not a scheduling gate. Detailed labor replaces summary. Scenario assumptions are inherited. Proposed source records are distinct from scenario decisions. No assistant tool can accept changes.",
+      "Financial totals use native Decimal calculations. Null maturity is unassessed; scale 0–6. Priorities use 1–5 with 5 highest; unset scenario priority inherits the initiative or its linked objectives. Fiscal years end in the label year (FY2027 Oct2026–Sep2027). Funding is a requirement comparison, not a scheduling gate. Detailed labor replaces summary. Scenario assumptions are inherited. Proposed source records are distinct from scenario decisions. No assistant tool can accept changes.",
   };
 }
 export const readRecords = (
@@ -163,7 +163,7 @@ export const readRecords = (
 export function nativeSchema(kind: string) {
   const schemas: Record<string, z.ZodType> = {
     ...planningSchemas,
-    objective: objectiveInput,
+    objective: objectiveWriteInput,
     position: positionInput,
     bau: bauInput,
     scenario: scenarioInput,

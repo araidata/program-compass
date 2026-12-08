@@ -292,7 +292,7 @@ export function MaturityChart({ model }: { model: ReportPresentation }) {
         aria-labelledby={id}
       >
         <title id={id}>
-          Current and target maturity by capability group. Circles are assessed
+          Current and target maturity by domain group. Circles are assessed
           means, diamonds are target means; denominators are disclosed in the
           table.
         </title>
@@ -396,8 +396,8 @@ export function TrajectoryChart({ model }: { model: ReportPresentation }) {
       <p className="chart-note">
         Current assessed average{" "}
         {model.summary.averageCurrent?.toFixed(1) ?? "Not assessed"} · Target
-        average {model.summary.averageTarget?.toFixed(1) ?? "Not set"}.
-        Capability assessments are updated manually.
+        average {model.summary.averageTarget?.toFixed(1) ?? "Not set"}. Domain
+        assessments are updated manually.
       </p>
     </div>
   );
@@ -426,7 +426,7 @@ export function InitiativeTimeline({
   return (
     <div className="initiative-timeline">
       <div className="timeline-years">
-        <span>Improvement / owner</span>
+        <span>Initiative / owner</span>
         <div style={{ gridTemplateColumns: `repeat(${horizon}, 1fr)` }}>
           {Array.from({ length: horizon }, (_, i) => i).map((i) => (
             <span key={i}>{model.startYear + i}</span>

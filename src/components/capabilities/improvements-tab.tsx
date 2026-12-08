@@ -153,10 +153,7 @@ export function ImprovementsTab({
           {
             ...(team
               ? {
-                  teamId:
-                    matchTeam(team, teams) ??
-                    item.accountableFunctionId ??
-                    null,
+                  teamId: matchTeam(team, teams) ?? null,
                 }
               : {}),
             effortHours: parseHours(hrs),
@@ -220,17 +217,17 @@ export function ImprovementsTab({
       <p className="px-6 py-6 text-dense text-muted-foreground">
         {planning.error ||
           (planning.readOnly
-            ? "Improvements were not captured in this cycle."
-            : "Loading improvements…")}
+            ? "Initiatives were not captured in this cycle."
+            : "Loading initiatives…")}
       </p>
     );
   const allChecked = rows.length > 0 && liveSelected.length === rows.length;
   return (
-    <section className="px-6 py-4" aria-label="Improvements">
+    <section className="px-6 py-4" aria-label="Initiatives">
       {editable && liveSelected.length > 0 ? (
         <div
           role="toolbar"
-          aria-label="Change selected improvements"
+          aria-label="Change selected initiatives"
           className="mb-2 flex flex-wrap items-center gap-2 rounded-md bg-selected px-2 py-1.5 text-meta"
         >
           <span className="font-medium">{liveSelected.length} selected</span>
@@ -282,7 +279,7 @@ export function ImprovementsTab({
               {editable && rows.length > 0 && (
                 <input
                   type="checkbox"
-                  aria-label="Select all improvements"
+                  aria-label="Select all initiatives"
                   checked={allChecked}
                   onChange={() =>
                     setSelected(
@@ -296,7 +293,7 @@ export function ImprovementsTab({
               Details
             </th>
             <th scope="col" className="py-1.5 pl-1.5 font-medium">
-              Improvement
+              Initiative
             </th>
             <th scope="col" className="py-1.5 pl-1.5 font-medium">
               Responsible team
@@ -464,7 +461,7 @@ export function ImprovementsTab({
                   <td>
                     {editable && (
                       <DeleteButton
-                        label={`Delete improvement ${imp.title}`}
+                        label={`Delete initiative ${imp.title}`}
                         onConfirm={() => planning.remove("initiative", row.id)}
                       />
                     )}
@@ -493,7 +490,7 @@ export function ImprovementsTab({
                 colSpan={8}
                 className="py-6 text-center text-muted-foreground"
               >
-                No improvements yet. Add the efforts needed to reach the target
+                No initiatives yet. Add the efforts needed to reach the target
                 state below, or paste rows from a spreadsheet.
               </td>
             </tr>
@@ -508,10 +505,10 @@ export function ImprovementsTab({
               </td>
               <td className="pt-2">
                 <input
-                  aria-label="New improvement"
+                  aria-label="New initiative"
                   value={draft.title}
                   maxLength={150}
-                  placeholder="New improvement — Enter to add, or paste rows from Excel"
+                  placeholder="New initiative — Enter to add, or paste rows from Excel"
                   className="form-input h-8 py-0 text-dense"
                   onChange={(e) =>
                     setDraft({ ...draft, title: e.target.value })
@@ -530,8 +527,8 @@ export function ImprovementsTab({
               </td>
               <td className="pt-2 pl-1">
                 <select
-                  aria-label="Team for new improvement"
-                  value={draft.team || item.accountableFunctionId || ""}
+                  aria-label="Team for new initiative"
+                  value={draft.team || ""}
                   onChange={(e) => setDraft({ ...draft, team: e.target.value })}
                   className="form-input h-8 py-0 text-dense"
                 >
@@ -545,7 +542,7 @@ export function ImprovementsTab({
               </td>
               <td className="pt-2 pl-1">
                 <input
-                  aria-label="Hours for new improvement"
+                  aria-label="Hours for new initiative"
                   value={draft.hours}
                   inputMode="decimal"
                   placeholder="h"
@@ -569,7 +566,7 @@ export function ImprovementsTab({
                   Add
                 </Button>
                 <span className="ml-2 text-meta text-muted-foreground">
-                  Paste columns: Improvement, Team, Hours, Default priority
+                  Paste columns: Initiative, Team, Hours, Default priority
                   (optional), Desired by, Status
                 </span>
               </td>
@@ -698,7 +695,7 @@ function ImprovementDetail({
           vendor: "",
           category: "",
           description: "",
-          source: `Improvement: ${imp.title}`.slice(0, 4000),
+          source: `Initiative: ${imp.title}`.slice(0, 4000),
           alternatives: "",
           decision: "acquisition",
           deploymentState: "planned",
@@ -806,7 +803,7 @@ function ImprovementDetail({
             </div>
           ) : (
             <p className="text-meta text-muted-foreground">
-              No deficiencies recorded. Improvements can stand on their own.
+              No deficiencies recorded. Initiatives can stand on their own.
             </p>
           )}
         </Sub>
@@ -849,7 +846,7 @@ function ImprovementDetail({
               ))}
               {editable && (
                 <select
-                  aria-label="Add a prerequisite improvement"
+                  aria-label="Add a prerequisite initiative"
                   value=""
                   onChange={(e) =>
                     e.target.value &&
@@ -904,7 +901,7 @@ function ImprovementDetail({
           href="/roadmap/plan?view=investments"
           className="inline-block text-dense text-link hover:underline"
         >
-          Choose a funding scenario and include this improvement
+          Choose a funding scenario and include this initiative
         </ScopedLink>
 
         <Sub
@@ -1283,7 +1280,7 @@ function TechnologyEditor({
           <button
             type="button"
             aria-label={`Unlink ${String(v.title)}`}
-            title="Unlink from this improvement (the technology record is kept)"
+            title="Unlink from this initiative (the technology record is kept)"
             className="grid size-7 shrink-0 place-items-center text-muted-foreground hover:text-foreground"
             onClick={onUnlink}
           >

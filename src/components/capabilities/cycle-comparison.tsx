@@ -24,7 +24,7 @@ export function CycleComparison({
           <thead>
             <tr>
               {[
-                "Capability",
+                "Domain",
                 "Captured current",
                 "Live current",
                 "Change",

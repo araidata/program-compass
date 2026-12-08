@@ -52,7 +52,7 @@ test("rejects duplicate IDs, duplicate native targets and explicit cycles", () =
       error,
     );
 });
-test("decision assumptions map draft improvement keys without changing evidence text", () => {
+test("decision assumptions map draft initiative keys without changing evidence text", () => {
   const op: ProposalOperation = {
     id: "choices",
     kind: "scenarioDecisions",

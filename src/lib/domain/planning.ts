@@ -32,13 +32,13 @@ export const capabilityOutcomesInput = z
       .strict()
       .refine(
         (v) => v.expectedMaturity === null || v.rationale.length > 0,
-        "Explain the capability outcome evidence",
+        "Explain the domain outcome evidence",
       ),
   )
   .max(500)
   .refine(
     (v) => new Set(v.map((x) => x.capabilityId)).size === v.length,
-    "Duplicate capability outcomes",
+    "Duplicate domain outcomes",
   );
 const id = z.string().min(1).max(100);
 /** Accountable work resolves through the authoritative position identity. */
@@ -177,14 +177,14 @@ export const planningSchemas = {
     .refine(
       (v) =>
         v.enhancementCapabilityIds.every((c) => v.capabilityIds.includes(c)),
-      "Enhancement capabilities must be linked capabilities",
+      "Enhancement domains must be linked domains",
     )
     .refine(
       (v) =>
         (v.capabilityOutcomes ?? []).every((o) =>
           v.capabilityIds.includes(o.capabilityId),
         ),
-      "Maturity outcomes must refer to linked capabilities",
+      "Maturity outcomes must refer to linked domains",
     )
     .transform((v) =>
       v.capabilityIds.length === 1 &&
@@ -305,7 +305,7 @@ export const teamEffortsInput = z
             (e.pillarId ? `pillar:${e.pillarId}` : `team:${e.teamId}`),
         ),
       ).size === v.length,
-    "Each position or whole-team estimate can appear once per improvement",
+    "Each position or whole-team estimate can appear once per initiative",
   );
 export const planningEnvelope = z
   .object({

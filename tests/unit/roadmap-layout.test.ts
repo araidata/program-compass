@@ -23,7 +23,7 @@ test("short title keeps the leading clause", () => {
   assert.equal(shortTitle(";x"), ";x");
 });
 
-test("pillar is the majority of linked capabilities, ties to the first", () => {
+test("pillar is the majority of linked domains, ties to the first", () => {
   const caps = [
     { id: "a", pillars: ["grc"] },
     { id: "b", pillars: ["sae"] },
@@ -64,7 +64,7 @@ test("team pillar prefers a team named after a pillar, else its pillar key", () 
   );
 });
 
-test("improvement lane follows the lead team before capabilities", () => {
+test("initiative lane follows the lead team before domains", () => {
   const teams = [
     { id: "t1", label: "IT Security Leadership", pillar: "infosec" },
     { id: "t2", label: "Security Architecture & Engineering", pillar: "x" },
