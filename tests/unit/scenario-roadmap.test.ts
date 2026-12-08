@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildRoadmapItems,
   objectiveLanes,
   scenarioRoadmapItems,
   type RoadmapItem,
@@ -86,14 +87,11 @@ test("scenario items take calculated dates, keep requested dates when unschedule
   );
   assert.equal(a.start, "2027-02-01");
   assert.equal(a.end, "2027-09-30");
-  assert.equal(a.basis, "Calculated scenario");
+  assert.equal(a.basis, "Scenario schedule");
   assert.equal(b.start, "2027-01-01");
   assert.equal(b.end, "2027-06-30");
-  assert.equal(b.fill, "paused");
-  assert.deepEqual(b.flags, [
-    "Not scheduled in this scenario",
-    "Over in 2 months: 4 h in total, about 2 h a month.",
-  ]);
+  assert.equal(b.fill, "proposed");
+  assert.deepEqual(b.flags, ["Internal schedule pending"]);
   assert.equal(c.start, null);
   assert.equal(c.basis, "Not in this scenario");
 });
@@ -137,4 +135,87 @@ test("objective lanes order by target, project completion from linked work and c
   );
   assert.equal(scenarioLane.completion, null);
   assert.equal(scenarioLane.undated, 1);
+});
+
+test("external participation preserves prominent internally calculated implementation dates without claiming completion", () => {
+  const [result] = scenarioRoadmapItems(
+    [item("internal")],
+    [
+      scheduled("internal", {
+        state: "unscheduled",
+        feasible: false,
+        start: null,
+        end: null,
+        internalStart: "2027-03-01",
+        internalEnd: "2027-07-31",
+        internalScheduled: true,
+        constraints: [
+          {
+            type: "external",
+            message: "Network & Telecom participation needs coordination",
+          },
+        ],
+      }),
+    ],
+  );
+  assert.equal(result.start, "2027-03-01");
+  assert.equal(result.end, "2027-07-31");
+  assert.equal(result.fill, "proposed");
+  assert.equal(result.unscheduled, true);
+  assert.match(result.forecastText, /Internal work through Jul 2027/);
+  assert.match(result.forecastText, /external coordination/);
+  assert.deepEqual(result.flags, [
+    "Network & Telecom participation needs coordination",
+  ]);
+});
+
+test("pillar grouping follows accountable ownership before the largest contributing team", () => {
+  const row = item("owned").row;
+  row.values.ownerId = "architect";
+  row.values.teamId = "operations";
+  const [result] = buildRoadmapItems(
+    [row],
+    {
+      fiscalStartMonth: 10,
+      currentQ: 0,
+      firstFy: 2027,
+      defaultHoursPerFte: 1500,
+      forecasts: {},
+      readiness: {},
+      teams: [],
+      unassignedHours: 0,
+      missingEstimates: 0,
+    },
+    {
+      rows: [row],
+      options: {
+        functions: [],
+        positions: [
+          {
+            id: "architect",
+            label: "Security Architect",
+            teamId: "architecture",
+          },
+        ],
+        teams: [
+          {
+            id: "operations",
+            label: "Security Operations",
+            active: true,
+            pillar: "secops",
+          },
+          {
+            id: "architecture",
+            label: "Security Architecture",
+            active: true,
+            pillar: "sae",
+          },
+        ],
+        capabilities: [],
+        objectives: [],
+      },
+    },
+    () => [],
+  );
+  assert.equal(result.pillar, "sae");
 });

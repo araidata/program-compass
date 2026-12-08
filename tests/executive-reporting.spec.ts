@@ -167,14 +167,16 @@ test("executive context, strategic reports and historical evidence reconcile wit
     await page.goto(
       `/reports?pack=strategic&preset=five&scenario=${scenarioIds[0]}`,
     );
-    await expect(page.locator("#strategic-forecast")).toContainText(
-      "Year 5 · 2031",
-    );
+    await expect(
+      page.locator("#strategic-capability-assessments"),
+    ).toContainText("Current and target maturity");
     await page
       .getByText("Capability matrix filters and sorting", { exact: true })
       .click();
     await page.getByLabel("Capability", { exact: true }).fill(caps[0].name);
-    await expect(page.locator("#strategic-forecast tbody tr")).toHaveCount(1);
+    await expect(
+      page.locator("#strategic-capability-assessments tbody tr"),
+    ).toHaveCount(1);
     await page.getByLabel("Capability", { exact: true }).fill("");
     await page.getByLabel("Sort maturity matrix").selectOption("gap");
     for (const theme of ["light", "dark"]) {

@@ -70,7 +70,7 @@ test("timeline keeps dependency lines and shows chosen team capacity with option
     ids.push(b.id);
 
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto(`/roadmap?mode=timeline&search=${run}`);
+    await page.goto(`/roadmap?mode=timeline&lanes=pillar&search=${run}`);
     const timeline = page.getByRole("region", {
       name: "Improvement roadmap",
       exact: true,

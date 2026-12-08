@@ -8,7 +8,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react";
-import { MaturityBar } from "@/components/analytics/visuals";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Kbd } from "@/components/ui/kbd";
@@ -34,7 +33,6 @@ import { AssessmentTab, Disclosure } from "./assessment-tab";
 import { DeficienciesTab } from "./deficiencies-tab";
 import { ImprovementsTab } from "./improvements-tab";
 import { PlanningSummary } from "./planning-summary";
-import { CapabilityMaturityProjection } from "./maturity-projection";
 import {
   rowsOf,
   useCapabilityPlanning,
@@ -579,28 +577,10 @@ function PanelBody({
             setExpanded={setExpanded}
             fiscalStartMonth={methodValues.fiscalStartMonth}
           />
-          {tab === "improvements" && (
-            <CapabilityMaturityProjection item={item} planning={data} />
-          )}
         </div>
       </div>
       <PlanningSummary summary={summary} loading={!data && !planning.error} />
     </div>
-  );
-}
-
-function Stat({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <span className="flex min-w-0 items-baseline gap-1.5">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="truncate font-medium text-foreground">{children}</span>
-    </span>
   );
 }
 

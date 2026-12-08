@@ -1,7 +1,5 @@
 "use client";
-import { CapabilityOutcomesEditor } from "@/components/planning/capability-outcomes-editor";
 import { ProductOptionsEditor } from "@/components/planning/product-options-editor";
-import { maturityLevels } from "@/lib/domain/maturity";
 import { Fragment, useMemo, useState } from "react";
 import { ChevronRight, Plus, X } from "lucide-react";
 import { TeamEffortEditor } from "@/components/planning/team-effort-editor";
@@ -688,7 +686,6 @@ function ImprovementDetail({
   const [showDeps, setShowDeps] = useState(imp.dependencyIds.length > 0);
   const [showDates, setShowDates] = useState(!!imp.startDate || !!imp.endDate);
   const [linkTech, setLinkTech] = useState(false);
-  const enhancement = imp.enhancementCapabilityIds?.includes(item.id) ?? false;
   const teamLabel = (id: string | null) =>
     teams.find((t) => t.value === id)?.label ?? "Unassigned";
 
@@ -812,24 +809,6 @@ function ImprovementDetail({
               No deficiencies recorded. Improvements can stand on their own.
             </p>
           )}
-          <label className="flex items-center gap-2 pt-1 text-meta text-muted-foreground">
-            <input
-              type="checkbox"
-              disabled={!editable}
-              checked={enhancement}
-              onChange={(e) =>
-                set({
-                  enhancementCapabilityIds: e.target.checked
-                    ? [...(imp.enhancementCapabilityIds ?? []), item.id]
-                    : (imp.enhancementCapabilityIds ?? []).filter(
-                        (c) => c !== item.id,
-                      ),
-                })
-              }
-            />
-            Longer-term enhancement — not needed to reach the current target
-            maturity
-          </label>
         </Sub>
         <Sub
           title="Prerequisites"
@@ -902,85 +881,6 @@ function ImprovementDetail({
           placeholder="Estimate basis, assumptions or constraints"
           onCommit={(justification) => set({ justification })}
         />
-        <Sub title="Expected maturity">
-          <p className="text-meta text-muted-foreground">
-            Current assessed maturity {item.currentLevel ?? "Not assessed"} ·
-            Target maturity {item.targetLevel ?? "Not set"}. This optional
-            ambition is preserved separately from justified capability outcomes.
-            Shared improvements need a separate mapping for each capability.
-          </p>
-          <label className="block text-meta">
-            Maturity ambition
-            <select
-              aria-label="Maturity ambition"
-              className="form-input mt-1"
-              disabled={!editable}
-              value={
-                v.expectedMaturity == null ? "" : String(v.expectedMaturity)
-              }
-              onChange={(e) =>
-                set({
-                  expectedMaturity: e.target.value
-                    ? Number(e.target.value)
-                    : null,
-                })
-              }
-            >
-              <option value="">Not specified</option>
-              {maturityLevels
-                .filter((l) => l.level >= 1)
-                .map((l) => (
-                  <option key={l.level} value={l.level}>
-                    {l.level} · {l.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <CapabilityOutcomesEditor
-            key={JSON.stringify([v.capabilityIds, v.capabilityOutcomes])}
-            values={v}
-            capabilities={data?.options.capabilities ?? []}
-            disabled={!editable}
-            onChange={set}
-          />
-          <details className="pc-disclosure mt-2">
-            <summary>
-              Maturity advancement prerequisites and rationale (optional)
-            </summary>
-            <div className="space-y-2 p-2">
-              <p className="text-meta text-muted-foreground">
-                These improvements defer maturity recognition, independently of
-                implementation prerequisites.
-              </p>
-              {others.map((o) => (
-                <label key={o.id} className="flex items-center gap-2 text-meta">
-                  <input
-                    type="checkbox"
-                    disabled={!editable}
-                    checked={ids(v.maturityPrerequisiteIds).includes(o.id)}
-                    onChange={(e) =>
-                      set({
-                        maturityPrerequisiteIds: e.target.checked
-                          ? [...ids(v.maturityPrerequisiteIds), o.id]
-                          : ids(v.maturityPrerequisiteIds).filter(
-                              (id) => id !== o.id,
-                            ),
-                      })
-                    }
-                  />
-                  {String(o.values.title)}
-                </label>
-              ))}
-              <TextBlock
-                label="Maturity advancement rationale (optional)"
-                value={String(v.maturityRationale ?? "")}
-                disabled={!editable}
-                placeholder="Why this absolute maturity level is expected"
-                onCommit={(maturityRationale) => set({ maturityRationale })}
-              />
-            </div>
-          </details>
-        </Sub>
       </div>
 
       <div className="space-y-4">

@@ -286,13 +286,11 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     ).toBe("1500");
     await page.getByRole("tab", { name: "Outcomes", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Scenario Maturity", exact: true }),
+      page.getByRole("heading", { name: "Improvement selection", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText(
-        /Resource-constrained projected contribution under stated scenario assumptions/,
-      ),
-    ).toBeVisible();
+      page.getByRole("heading", { name: "Scenario Maturity", exact: true }),
+    ).toHaveCount(0);
     await page.getByRole("button", { name: "Duplicate", exact: true }).click();
     await page
       .getByLabel("Scenario name", { exact: true })

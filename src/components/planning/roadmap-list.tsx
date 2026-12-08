@@ -3,22 +3,23 @@ import { Fragment, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronRight } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Segmented } from "@/components/ui/segmented";
-import { compactNumber } from "@/lib/domain/roadmap-layout";
+import { fiscalCalendarYear } from "@/lib/domain/improvements";
+import { compactNumber, fillLabels } from "@/lib/domain/roadmap-layout";
 import { pillars } from "@/lib/pillars";
 import { cn } from "@/lib/utils";
 import type { PlanningRow } from "@/lib/domain/planning";
-import { fillClass, RoadmapHoverCard } from "./roadmap-timeline";
+import { RoadmapHoverCard } from "./roadmap-timeline";
 import { dateRange, pillarColor, type RoadmapItem } from "./roadmap-model";
 
 export type RoadmapGroup = "pillar" | "priority" | "team" | "none";
 export type RoadmapSort = "start" | "priority" | "title";
 
 const sparkFill: Record<RoadmapItem["fill"], string> = {
-  funded: "bg-[var(--lane)]",
-  proposed: "bg-[color-mix(in_oklch,var(--lane)_62%,var(--card))]",
-  tentative: "roadmap-tentative",
-  complete: "bg-[color-mix(in_oklch,var(--lane)_30%,var(--card))]",
-  paused: "bg-neutral",
+  funded: "roadmap-funded",
+  proposed: "roadmap-proposed",
+  tentative: "roadmap-proposed",
+  complete: "roadmap-complete",
+  paused: "roadmap-proposed",
 };
 const laneCss = (color: string) => ({ "--lane": color }) as React.CSSProperties;
 
@@ -26,6 +27,7 @@ const laneCss = (color: string) => ({ "--lane": color }) as React.CSSProperties;
 export function RoadmapList({
   items,
   startYear,
+  fiscalStartMonth = 1,
   group,
   sort,
   onGroup,
@@ -35,9 +37,11 @@ export function RoadmapList({
   renderDetails,
   renderActions,
   empty,
+  pillarLabels = {},
 }: {
   items: RoadmapItem[];
   startYear: number;
+  fiscalStartMonth?: number;
   group: RoadmapGroup;
   sort: RoadmapSort;
   onGroup: (g: RoadmapGroup) => void;
@@ -47,10 +51,12 @@ export function RoadmapList({
   renderDetails: (row: PlanningRow) => React.ReactNode;
   renderActions?: (row: PlanningRow) => React.ReactNode;
   empty: React.ReactNode;
+  pillarLabels?: Record<string, string>;
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const from = Date.UTC(startYear, 0, 1);
-  const to = Date.UTC(startYear + 5, 0, 1);
+  const calendarStartYear = fiscalCalendarYear(startYear, fiscalStartMonth);
+  const from = Date.UTC(calendarStartYear, fiscalStartMonth - 1, 1);
+  const to = Date.UTC(calendarStartYear + 5, fiscalStartMonth - 1, 1);
   const pct = (iso: string) =>
     Math.min(
       100,
@@ -79,7 +85,7 @@ export function RoadmapList({
       ? [
           ...pillars.map((p) => ({
             key: p.id,
-            label: p.name,
+            label: pillarLabels[p.id] ?? p.name,
             color: pillarColor(p.id),
             items: sorted.filter((i) => i.pillar === p.id),
           })),
@@ -153,12 +159,12 @@ export function RoadmapList({
         />
       </div>
       <div className="overflow-clip rounded-xl border bg-card">
-        <div className="grid grid-cols-[minmax(0,1fr)_200px_220px_96px_36px_72px] items-center border-b px-4 py-2 text-meta font-medium text-muted-foreground">
+        <div className="grid grid-cols-[minmax(0,1fr)_160px_190px_94px_30px_64px] items-center border-b px-4 py-2 text-meta font-medium text-muted-foreground">
           <span className="pl-7">Improvement</span>
           <span>Delivery</span>
           <span className="flex justify-between pr-2">
-            <span>{startYear}</span>
-            <span>{startYear + 4}</span>
+            <span>FY{startYear}</span>
+            <span>FY{startYear + 4}</span>
           </span>
           <span>Status</span>
           <span />
@@ -193,7 +199,8 @@ export function RoadmapList({
                     const isOpen = open.has(item.row.id);
                     const owner = ownerOf(item.row);
                     const serious = item.flags.filter(
-                      (f) => f !== "No owner" && f !== "No committed dates",
+                      (f) =>
+                        !/owner|committed|fund|approv|past|overdue/i.test(f),
                     );
                     const left = item.start ? pct(item.start) : 0;
                     const right = item.end ? pct(item.end) : 0;
@@ -207,7 +214,7 @@ export function RoadmapList({
                           aria-hidden="true"
                           className="absolute inset-y-0 left-0 w-[3px] bg-[var(--lane)]"
                         />
-                        <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_200px_220px_96px_36px_72px] items-center px-4 py-2 transition-colors hover:bg-hover/60">
+                        <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_160px_190px_94px_30px_64px] items-center px-4 py-2 transition-colors hover:bg-hover/60">
                           <div className="flex min-w-0 items-start gap-2">
                             <button
                               type="button"
@@ -241,9 +248,9 @@ export function RoadmapList({
                                   type="button"
                                   onClick={() => onOpen(item.row)}
                                   title={item.title}
-                                  className="min-w-0 truncate text-left text-dense font-medium text-foreground hover:text-primary hover:underline"
+                                  className="min-w-0 text-left text-dense font-medium text-foreground hover:text-primary hover:underline"
                                 >
-                                  {item.short}
+                                  {item.title}
                                 </button>
                               </div>
                               {item.capabilities.length > 0 && (
@@ -274,14 +281,16 @@ export function RoadmapList({
                                 {item.hours
                                   ? `${item.hours.toLocaleString("en-US")} h`
                                   : "Not estimated"}
-                                {item.teams.length > 1
-                                  ? ` · ${item.teams.length} teams`
-                                  : ""}
                               </span>
                             </span>
                           </div>
                           <Tooltip
-                            content={<RoadmapHoverCard item={item} />}
+                            content={
+                              <RoadmapHoverCard
+                                item={item}
+                                pillarLabels={pillarLabels}
+                              />
+                            }
                             className="w-80 max-w-80 rounded-lg border bg-popover p-3 text-popover-foreground"
                           >
                             <div
@@ -320,27 +329,22 @@ export function RoadmapList({
                             <span
                               className={cn(
                                 "inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium",
-                                item.fill === "funded"
-                                  ? fillClass.funded
-                                  : item.fill === "complete"
-                                    ? "bg-positive-subtle text-positive"
-                                    : item.fill === "paused"
-                                      ? "bg-caution-subtle text-caution"
-                                      : "bg-muted text-muted-foreground",
+                                item.fill === "complete"
+                                  ? "bg-positive-subtle text-positive"
+                                  : item.fill === "funded"
+                                    ? "bg-primary/10 text-foreground"
+                                    : "bg-muted text-foreground",
                               )}
                             >
-                              {item.fill === "funded" &&
-                              item.status === "proposed"
-                                ? "Funded"
-                                : item.statusLabel}
+                              {fillLabels[item.fill]}
                             </span>
                           </span>
                           <span className="flex justify-center">
-                            {item.flags.length > 0 && (
+                            {serious.length > 0 && (
                               <Tooltip
                                 content={
                                   <ul className="space-y-0.5">
-                                    {item.flags.map((f) => (
+                                    {serious.map((f) => (
                                       <li key={f}>{f}</li>
                                     ))}
                                   </ul>
@@ -351,11 +355,7 @@ export function RoadmapList({
                                   aria-label={`${item.flags.length} planning flag${item.flags.length === 1 ? "" : "s"}: ${item.flags.join("; ")}`}
                                   className={cn(
                                     "rounded p-1 hover:bg-muted",
-                                    item.late
-                                      ? "text-critical"
-                                      : serious.length
-                                        ? "text-caution"
-                                        : "text-subtle-foreground",
+                                    "text-muted-foreground",
                                   )}
                                 >
                                   <AlertTriangle className="size-3.5" />
@@ -368,7 +368,7 @@ export function RoadmapList({
                           </span>
                         </div>
                         {isOpen && (
-                          <div className="border-t border-hairline bg-muted/30 py-5 pr-6 pl-14">
+                          <div className="border-t border-hairline bg-muted/20 py-3 pr-5 pl-12">
                             {renderDetails(item.row)}
                           </div>
                         )}

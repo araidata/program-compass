@@ -566,7 +566,7 @@ test("scenario timing and budgets are isolated; initiative completion dates do n
   assert.equal(a.annual[1].total, "1200.00");
   assert.equal(b.annual[0].total, "0.00");
   assert.equal(b.annual[1].total, "1320.00");
-  assert.equal(a.annual[0].gaps[0].projected, 3);
+  assert.equal(a.annual[0].gaps[0].projected, cap.currentLevel);
   assert.equal(b.annual[0].gaps[0].projected, 2);
   assert.equal(a.annual[0].overBudget, true);
   assert.ok(a.constraints.some((c) => c.type === "Requirement unavailable"));

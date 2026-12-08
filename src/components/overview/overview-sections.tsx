@@ -11,7 +11,6 @@ import {
   MaturityBar,
   MaturityLegend,
   StackedColumns,
-  TrendLine,
   ValuesTable,
   compactMoney,
 } from "@/components/analytics/visuals";
@@ -405,42 +404,24 @@ export function StaffingOutlook({
   );
 }
 
-/** Observed average plus scenario year-end projections; honest when sparse. */
+/** Capability maturity is maintained through manual assessment. */
 export function TrajectoryOutlook({ model }: { model: ReportPresentation }) {
-  const current = model.summary.averageCurrent;
-  const projected = model.trajectory.filter((t) => t.projected != null);
-  if (current == null || !model.cohortCount)
-    return (
-      <EmptyState
-        title="No trajectory yet"
-        description="Assess capabilities to establish the observed starting point."
-      />
-    );
-  if (!projected.length)
-    return (
-      <EmptyState
-        title="Projection not available"
-        description={`Observed average is ${current.toFixed(1)}. Planned maturity information is unavailable.`}
-      />
-    );
   return (
-    <div>
-      <TrendLine
-        title={`Observed average maturity ${current.toFixed(1)} and ${model.maturityLabel} for ${model.cohortCount} assessed capabilities`}
-        points={[
-          { label: "Now", value: current },
-          ...model.trajectory.map((t) => ({
-            label: String(t.year),
-            value: t.projected,
-            projected: true,
-          })),
-        ]}
-      />
-      <p className="mt-1 text-meta text-muted-foreground">
-        Solid point observed; dashed points show {model.maturityLabel} across{" "}
-        {model.cohortCount} assessed capabilities. Projections never change
-        observations.
-      </p>
+    <div className="flex gap-8 py-3">
+      <div>
+        <p className="text-meta text-muted-foreground">
+          Current assessed average
+        </p>
+        <p className="text-metric">
+          {model.summary.averageCurrent?.toFixed(1) ?? "Not assessed"}
+        </p>
+      </div>
+      <div>
+        <p className="text-meta text-muted-foreground">Target average</p>
+        <p className="text-metric">
+          {model.summary.averageTarget?.toFixed(1) ?? "Not set"}
+        </p>
+      </div>
     </div>
   );
 }

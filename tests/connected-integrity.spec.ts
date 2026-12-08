@@ -11,7 +11,7 @@ import type { CapabilityView } from "../src/lib/domain/capabilities";
 import { authenticationDisabled } from "../src/lib/auth-mode";
 import { loginPage } from "./helpers";
 
-test("Level 6 flows through assessment, shared improvements, scenario targets, projection and Roadmap", async ({
+test("Level 6 manual assessment and historical mappings remain independent of scenario delivery and Roadmap", async ({
   page,
   request,
 }, info) => {
@@ -193,7 +193,8 @@ test("Level 6 flows through assessment, shared improvements, scenario targets, p
       ],
       report.rows.find((r: { id: string }) => r.id === scenarioId),
     );
-    expect(projected.annual[0].gaps[0].projected).toBe(6);
+    // Historical mappings and saved scenario targets never advance assessments.
+    expect(projected.annual[0].gaps[0].projected).toBe(5);
     expect(projected.annual[0].gaps[0].target).toBe(6);
     expect(
       (await client.capability.findUniqueOrThrow({ where: { id: cap.id } }))
@@ -205,38 +206,24 @@ test("Level 6 flows through assessment, shared improvements, scenario targets, p
       ).json()
     ).data;
     expect(JSON.stringify(leadership)).toContain("Pioneering");
-    await page.goto(`/roadmap?mode=timeline&search=${run}`);
+    // Pillar lanes place this shared prerequisite and its dependent together;
+    // objective lanes intentionally omit arrows across objective groupings.
+    await page.goto(`/roadmap?mode=timeline&lanes=pillar&search=${run}`);
     await expect(
       page.getByRole("heading", { name: "Improvement roadmap", exact: true }),
     ).toBeVisible();
     await expect(page.locator(`[data-roadmap-id="${id}"]`)).toBeVisible();
     await expect(
       page.getByText("Maturity mappings", { exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await page.locator(`[data-roadmap-id="${id}"]`).hover();
-    await expect(page.getByText(/Maturity ambition: 6/)).toBeVisible();
-    await expect(
-      page.getByText(/^Intended target-gap closure by/).locator(".."),
-    ).toContainText(
-      new RegExp(
-        `\\+1\\s*of ${updatedPlanning.options.capabilities
-          .filter((c: { applicable: boolean }) => c.applicable)
-          .reduce(
-            (
-              sum: number,
-              c: { current: number | null; target: number | null },
-            ) =>
-              sum +
-              (c.current === null || c.target === null
-                ? 0
-                : Math.max(0, c.target - c.current)),
-            0,
-          )} levels`,
-      ),
+    await expect(page.getByText(/Maturity ambition: 6/)).toHaveCount(0);
+    await expect(page.getByText(/^Intended target-gap closure by/)).toHaveCount(
+      0,
     );
     await expect(
       page.getByText(/Expected maturity is an absolute level/),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(
       page.getByText(/Capacity uses a rolling current-fiscal-year window:/),
     ).toContainText(

@@ -238,7 +238,7 @@ test("connected estimates replace summary hours, preserve recurring ownership, a
   assert.equal(prepared.snapshot.workforce.positions[0].pillarId, "pillar");
   assert.equal(prepared.snapshot.workforce.bauWork?.length ?? 0, 0);
 });
-test("native report, staffing and maturity determine the FY outlook and unique requirements", () => {
+test("native report and staffing determine the FY outlook and unique requirements", () => {
   const input = snapshot();
   const result = evaluateProposal(input, batch, {
     calculatedAt: "2026-12-07T00:00:00Z",
@@ -265,10 +265,7 @@ test("native report, staffing and maturity determine the FY outlook and unique r
   assert.equal(hiring.annual[0].end, "2027-09-30");
   assert.equal(hiring.annual[0].knownCost, report.annual[0].total);
   assert.equal(hiring.annual[0].completed, schedule.annual[0].completed);
-  assert.deepEqual(
-    hiring.maturity.program.map((y) => y.projected),
-    schedule.maturity.program.map((y) => y.projected),
-  );
+  assert.equal("maturity" in hiring, false);
   assert.equal(
     hiring.requirements.filter((r) => r.id === "draft:sensor").length,
     1,
@@ -522,7 +519,7 @@ test("later inverse links do not leak forward IDs into earlier native writes", (
     ["draft:fix"],
   );
 });
-test("maturity years retain native projection values without replicating financial detail per capability", () => {
+test("evaluated plans preserve manual assessments without automated maturity forecasts", () => {
   const s = snapshot();
   s.capabilities = [
     {
@@ -548,11 +545,10 @@ test("maturity years retain native projection values without replicating financi
   ];
   const result = evaluateProposal(s, batch);
   for (const row of result.scenarios) {
-    const year = row.maturity.capabilities[0].years[0];
-    assert.equal(year.projected, 1);
-    assert.equal(year.gap, 2);
-    assert.ok(!("details" in year));
-    assert.ok(!("gaps" in row.maturity.program[0]));
+    assert.equal("maturity" in row, false);
+    assert.equal(row.annual[0].gaps[0].actual, 1);
+    assert.equal(s.capabilities[0].currentLevel, 1);
+    assert.equal(s.capabilities[0].targetLevel, 3);
   }
 });
 
@@ -1104,4 +1100,64 @@ test("replacing an accepted mixed estimate removes only the omitted package-owne
     }).operations[0].values.effortHours,
     0,
   );
+});
+
+test("AI scenario results retain calculated internal work while external delivery remains unconfirmed", () => {
+  const input = snapshot();
+  input.workforce.pillars.push({
+    id: "outside",
+    key: "outside",
+    name: "Infrastructure",
+  });
+  input.workforce.teams!.push({
+    id: "network",
+    pillarId: "outside",
+    name: "Network & Telecom",
+    active: true,
+    description: "",
+    revision: "t2",
+    responsibilityCount: 0,
+  });
+  const graph: ProposalBatch = {
+    ...batch,
+    operations: batch.operations.map((operation) =>
+      operation.id === "work"
+        ? {
+            ...operation,
+            workBreakdown: [
+              ...operation.workBreakdown!,
+              {
+                ...pack,
+                teamId: "network",
+                positionId: null,
+                deliverable: "Collaborator network validation",
+                quantity: 1,
+                hoursPerUnit: 20,
+              },
+            ],
+          }
+        : operation.id === "plan"
+          ? {
+              ...operation,
+              values: {
+                ...operation.values,
+                assumptions: JSON.stringify({
+                  planningBoundary: { kind: "pillar", id: "pillar" },
+                }),
+              },
+            }
+          : operation,
+    ),
+  };
+  const evaluation = evaluateProposal(input, graph);
+  const plan = evaluation.scenarios.find((s) => s.id === "draft:plan")!;
+  const internal = plan.improvements.find((i) => i.id === "draft:work")!;
+  assert.equal(internal.internalStart, "2027-01-01");
+  assert.equal(internal.internalEnd, "2027-01-31");
+  assert.equal(internal.internalScheduled, true);
+  assert.equal(internal.end, null);
+  assert.equal(internal.feasible, false);
+  assert.equal(internal.unmetHours, 20);
+  assert.ok(internal.constraints.some((c) => c.type === "external"));
+  assert.equal(plan.staffing[0].externalHours, 20);
 });

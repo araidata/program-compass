@@ -1409,6 +1409,9 @@ function calculateScenario(s: AssistantSnapshot, row: FinanceRow) {
     committed: i.fixed,
     start: i.start,
     end: i.end,
+    internalStart: i.internalStart,
+    internalEnd: i.internalEnd,
+    internalScheduled: i.internalScheduled,
     feasible: i.feasible,
     unmetHours: i.unmetHours,
     constraints: i.constraints,
@@ -1432,7 +1435,9 @@ function calculateScenario(s: AssistantSnapshot, row: FinanceRow) {
       ),
       ...improvements.flatMap((i) =>
         i.constraints
-          .filter((c) => ["estimate", "external", "invalid"].includes(c.type))
+          .filter((c) =>
+            ["estimate", "external", "assignment", "invalid"].includes(c.type),
+          )
           .map((c) => i.title + " — " + c.message),
       ),
       ...financial.constraints
@@ -1472,49 +1477,6 @@ function calculateScenario(s: AssistantSnapshot, row: FinanceRow) {
     annual,
     improvements,
     objectives: schedule.objectives,
-    maturity: {
-      version: schedule.maturity.version,
-      assessedCurrent: schedule.maturity.assessedCurrent,
-      capabilities: schedule.maturity.capabilities.map((cap) => ({
-        ...cap,
-        years: cap.years.map(
-          ({ year, end, projected, gap, exceedsTarget }) => ({
-            year,
-            end,
-            projected,
-            gap,
-            exceedsTarget,
-          }),
-        ),
-      })),
-      program: schedule.maturity.program.map(
-        ({
-          year,
-          end,
-          projected,
-          assessed,
-          unassessed,
-          baselineOnly,
-          atTarget,
-          aboveTarget,
-          insufficient,
-          targetGapClosed,
-          remainingTargetGap,
-        }) => ({
-          year,
-          end,
-          projected,
-          assessed,
-          unassessed,
-          baselineOnly,
-          atTarget,
-          aboveTarget,
-          insufficient,
-          targetGapClosed,
-          remainingTargetGap,
-        }),
-      ),
-    },
     requirements: financial.requirements,
     staffing,
     staffingComposition: schedule.staffing,
@@ -1648,10 +1610,7 @@ export function evaluateProposal(
       if (
         r.kind === "initiative" &&
         !affected.has(r.id) &&
-        [
-          ...strings(r.values.dependencyIds),
-          ...strings(r.values.maturityPrerequisiteIds),
-        ].some((id) => affected.has(id))
+        [...strings(r.values.dependencyIds)].some((id) => affected.has(id))
       ) {
         affected.add(r.id);
         affectedImprovementIds.push(r.id);

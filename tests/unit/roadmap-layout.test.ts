@@ -101,13 +101,16 @@ test("packing reuses tracks once an item has ended", () => {
   );
 });
 
-test("fill expresses commitment without status words", () => {
-  assert.equal(roadmapFill("completed", "approved", "Committed"), "complete");
-  assert.equal(roadmapFill("blocked", "approved", "Committed"), "paused");
-  assert.equal(roadmapFill("proposed", "proposed", "Forecast"), "tentative");
-  assert.equal(roadmapFill("proposed", "approved", "Committed"), "funded");
-  assert.equal(roadmapFill("in-progress", "proposed", "Committed"), "funded");
-  assert.equal(roadmapFill("proposed", "proposed", "Committed"), "proposed");
+test("timeline prominence follows lifecycle and ignores funding and commitment", () => {
+  for (const investment of ["approved", "proposed", "unfunded"]) {
+    for (const basis of ["Committed", "Intended", "Forecast"]) {
+      assert.equal(roadmapFill("proposed", investment, basis), "proposed");
+      assert.equal(roadmapFill("planned", investment, basis), "proposed");
+      assert.equal(roadmapFill("blocked", investment, basis), "proposed");
+      assert.equal(roadmapFill("in-progress", investment, basis), "funded");
+      assert.equal(roadmapFill("completed", investment, basis), "complete");
+    }
+  }
 });
 
 test("compact numbers for headline tiles", () => {
@@ -227,8 +230,8 @@ test("intended timing on proposed or planned work is never shown as committed or
   );
   assert.equal(roadmapFill("planned", "proposed", "Intended"), "proposed");
   assert.equal(roadmapFill("planned", "proposed", "Committed"), "proposed");
-  assert.equal(roadmapFill("planned", "approved", "Committed"), "funded");
-  assert.equal(roadmapFill("proposed", "proposed", "Forecast"), "tentative");
+  assert.equal(roadmapFill("planned", "approved", "Committed"), "proposed");
+  assert.equal(roadmapFill("proposed", "proposed", "Forecast"), "proposed");
   // Fiscal years are labelled by the year they end.
   assert.equal(fiscalYearStartIso(2027, 10), "2026-10-01");
   assert.equal(fiscalYearStartIso(2027, 1), "2027-01-01");

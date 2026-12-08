@@ -186,6 +186,17 @@ export function nativeSchema(kind: string) {
   const schema = schemas[kind];
   if (!Object.hasOwn(schemas, kind)) throw new Error("Unknown native schema");
   const json = z.toJSONSchema(schema, { io: "input", unrepresentable: "any" });
+  if (kind === "initiative" && json.properties) {
+    for (const key of [
+      "expectedMaturity",
+      "capabilityOutcomes",
+      "maturityPrerequisiteIds",
+      "maturityRationale",
+    ])
+      delete json.properties[key];
+    if (json.required)
+      json.required = json.required.filter((key) => key in json.properties!);
+  }
   return kind === "scenario" || kind === "scenarioDecisions"
     ? {
         ...json,

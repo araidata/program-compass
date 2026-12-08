@@ -796,7 +796,7 @@ function ScenarioResults({ value }: { value: unknown }) {
       )}
       {remaining.length > 0 && (
         <details className="pc-disclosure">
-          <summary>Remaining maturity gaps ({remaining.length})</summary>
+          <summary>Current assessment gaps ({remaining.length})</summary>
           <ul className="divide-y px-3 pb-2">
             {remaining.map((row, index) => {
               return (
@@ -805,7 +805,7 @@ function ScenarioResults({ value }: { value: unknown }) {
                     {text(row.name) ?? "Capability"}
                   </p>
                   <p className="text-meta text-muted-foreground">
-                    Projected {String(row.projected ?? "Not Assessed")} · Target{" "}
+                    Assessed {String(row.actual ?? "Not Assessed")} · Target{" "}
                     {String(row.target ?? "—")}
                   </p>
                 </li>

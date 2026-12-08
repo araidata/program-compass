@@ -1,6 +1,5 @@
 import { laborUnitLabel } from "./labor";
 import type { SnapshotDataset } from "../server/snapshots";
-import { mean } from "./capabilities";
 import { Prisma } from "../../generated/prisma/browser";
 import { readScenarioAssumptions } from "./scenario-assumptions";
 import { buildPresentation, formatMoney } from "./report-presentation";
@@ -223,12 +222,6 @@ export function executiveReport(
         `${model.summary.meetsTarget} / ${model.summary.exceedsTarget}`,
       ],
       [
-        "Projected at/above target / below / insufficient information",
-        projection
-          ? `${targetCount} / ${capabilities.filter((c) => c.target !== null && c.years[options.horizon - 1]?.projected !== null && c.years[options.horizon - 1].projected! < c.target).length} / ${insufficient} (information count can overlap)`
-          : "Projection unavailable",
-      ],
-      [
         "Active objectives / achieved / in progress",
         `${objectives.length} / ${objectives.filter((o) => o.objective.lifecycleStatus === "achieved").length} / ${objectives.filter((o) => o.objective.lifecycleStatus === "in-progress").length}`,
       ],
@@ -242,21 +235,6 @@ export function executiveReport(
         ).length,
       ],
       ["Known funding requirement — Enterprise", knownTotal],
-      [
-        "Projected maturity at years 1 / 3 / 5",
-        projection
-          ? [0, 2, 4]
-              .map(
-                (i) =>
-                  mean(
-                    capabilities
-                      .map((c) => c.years[i].projected)
-                      .filter((n): n is number => n !== null),
-                  )?.toFixed(2) ?? "Unknown",
-              )
-              .join(" / ")
-          : "Unavailable",
-      ],
       [
         "Objectives with late supporting delivery / constrained or incomplete basis",
         `${objectives.filter((o) => o.target && o.date && o.date > o.target).length} / ${objectives.filter((o) => !o.date || !o.objective.desiredOutcome).length}`,
@@ -281,37 +259,24 @@ export function executiveReport(
     ],
   );
   add(
-    "forecast",
-    model.maturityLabel,
-    "Absolute expected maturity outcomes. Unknown baselines are excluded from program means; known baseline-only values remain included and are not a confident prediction of no advancement. Information limitations can overlap target status. Targets are current capability targets, not annual scenario target overrides.",
-    [
-      "Capability / owner",
-      "Assessed",
-      ...Array.from(
-        { length: options.horizon },
-        (_, i) => `Year ${i + 1} · ${annual[i]?.year ?? options.year + i}`,
-      ),
-      "Target / remaining gap",
-      "Evidence",
-    ],
-    capabilities.map((c) => [
-      { label: c.name, href: `/capabilities?topic=${c.id}` },
-      c.actual,
-      ...c.years.slice(0, options.horizon).map((y) => y.projected),
-      `${c.target ?? "Unknown"} / ${c.years[options.horizon - 1]?.gap ?? "Unknown"}`,
-      [
-        c.actual === null ? "Not assessed" : null,
-        !c.outcomes.length
-          ? "No mappings; baseline only when assessed"
-          : "Mapped, unverified",
-        c.unmapped ? `${c.unmapped} unmapped improvements` : null,
-        c.outcomes.some((o) => !o.date)
-          ? "Outstanding prerequisites / schedule"
-          : null,
-      ]
-        .filter(Boolean)
-        .join("; "),
-    ]),
+    "capability-assessments",
+    "Capability assessments",
+    "Current and target maturity are managed manually through capability assessments.",
+    ["Capability / owner", "Assessed", "Target", "Gap", "Assessment date"],
+    data.capabilities
+      .filter((c) => capIds.has(c.id))
+      .map((c) => [
+        {
+          label: `${c.code} · ${c.name}\n${c.ownerPositionTitle ?? c.accountableFunctionName ?? "Unassigned"}`,
+          href: `/capabilities?topic=${c.id}`,
+        },
+        c.currentLevel,
+        c.targetLevel,
+        c.currentLevel === null || c.targetLevel === null
+          ? null
+          : Math.max(0, c.targetLevel - c.currentLevel),
+        c.assessedAt,
+      ]),
   );
   add(
     "objectives-executive",
@@ -363,12 +328,12 @@ export function executiveReport(
   add(
     "strategic-delivery",
     "Major improvements and recorded accomplishments",
-    "Source status and authoritative planned dates are distinct from feasible scenario delivery. Completed records are accomplishments only as recorded; expected maturity remains unverified until assessment. Direct objective links do not prove outcome achievement.",
+    "Source status and authoritative planned dates are distinct from feasible scenario delivery. Completed records are accomplishments only as recorded; Direct objective links do not prove outcome achievement.",
     [
       "Improvement / rationale / outcome",
       "Recorded status / planned dates",
       "Calculated scenario delivery",
-      "Expected maturity / prerequisites",
+      "Dependencies",
     ],
     scoped
       .filter(
@@ -388,13 +353,19 @@ export function executiveReport(
           ),
           `${r.values.status}; ${r.values.startDate ?? "Undated"}–${r.values.endDate ?? "Undated"}`,
           scheduled
-            ? `${scheduled.start ?? "Unavailable"}–${scheduled.end ?? "Unavailable"}; ${scheduled.state}`
+            ? scheduled.end
+              ? `${scheduled.start ?? "Unavailable"}–${scheduled.end}; ${scheduled.state}`
+              : scheduled.internalEnd
+                ? `Internal work ${scheduled.internalStart ?? "Unavailable"}–${scheduled.internalEnd}; completion unconfirmed`
+                : "Not scheduled"
             : "Calculated scenario unavailable",
-          `${r.values.expectedMaturity ?? "Not mapped"}; ${r.values.maturityRationale || "No maturity rationale supplied"}; prerequisites: ${
-            ids(r.values.maturityPrerequisiteIds)
-              .map((id) => rows.find((p) => p.id === id)?.values.title ?? id)
-              .join("; ") || "None recorded"
-          }`,
+          ids(r.values.dependencyIds)
+            .map(
+              (id) =>
+                rows.find((p) => p.id === id)?.values.title ??
+                "Linked improvement",
+            )
+            .join("; ") || "None recorded",
         ];
       }),
   );
@@ -512,7 +483,7 @@ export function executiveReport(
       "Improvement",
       "Calculated timing / outstanding demand",
       "Constraint / consideration",
-      "Capabilities / objectives / maturity",
+      "Capabilities / objectives",
     ],
     (schedule?.improvements ?? [])
       .filter(
@@ -527,7 +498,7 @@ export function executiveReport(
         const row = rows.find((r) => r.id === i.id)!;
         return [
           recordLink(i.title, "/roadmap"),
-          `${i.start ?? "Unavailable"}–${i.end ?? "Unavailable"}; ${round(i.unmetHours)} unmet hours`,
+          `${!i.end && i.internalEnd ? "Internal work " : ""}${i.start ?? i.internalStart ?? "Unavailable"}–${i.end ?? i.internalEnd ?? "Unavailable"}${!i.end && i.internalEnd ? "; completion unconfirmed" : ""}; ${round(i.unmetHours)} unmet hours`,
           i.constraints.map((c) => `${c.type}: ${c.message}`).join("\n") ||
             "Beyond selected horizon; consider timing or priority",
           `${ids(row.values.capabilityIds)
@@ -537,16 +508,14 @@ export function executiveReport(
               (id) =>
                 data.context?.objectives.find((o) => o.id === id)?.title ?? id,
             )
-            .join(
-              "; ",
-            )}\nExpected maturity: ${row.values.expectedMaturity ?? "Not mapped"}; recognition: ${projection?.capabilities.flatMap((c) => c.outcomes).find((o) => o.improvementId === i.id)?.date ?? "Unavailable"}`,
+            .join("; ")}`,
         ];
       }),
   );
   add(
     "investment-outcomes",
     "Technology investments and strategic outcomes",
-    "Catalogue estimates are context only; financial requirements above use the reconciled ledger. Maturity depends on linked improvements and all prerequisites, not the technology alone. Deferral consequences are user-authored.",
+    "Catalogue estimates are context only; financial requirements above use the reconciled ledger. Deferral consequences are user-authored.",
     [
       "Technology / rationale",
       "Catalogue one-time / recurring",
@@ -571,7 +540,7 @@ export function executiveReport(
           linked
             .map(
               (r) =>
-                `${r.values.title}: ${improvementLabor(improvementFromRow(r)).totalHours ?? "Unknown"} hours; ${workById.get(r.id)?.end ?? "No feasible date"}; expected maturity ${r.values.expectedMaturity ?? "Not mapped"}`,
+                `${r.values.title}: ${improvementLabor(improvementFromRow(r)).totalHours ?? "Unknown"} hours; ${workById.get(r.id)?.end ?? "No feasible date"}`,
             )
             .join("\n"),
           linked
@@ -604,7 +573,7 @@ export function executiveReport(
     model.excludedImprovements.map((i) => [
       recordLink(i.title, "/roadmap"),
       i.hours,
-      "Excluded from this scenario; no scenario delivery or maturity benefit asserted",
+      "Excluded from this scenario",
     ]),
   );
   return {
@@ -649,13 +618,13 @@ export function presetSections(preset: StrategicPreset) {
       ...common,
       "objectives-executive",
       "strategic-delivery",
-      "forecast",
+      "capability-assessments",
       "financial-outlook",
       "resources-executive",
     ];
   return [
     ...common,
-    "forecast",
+    "capability-assessments",
     "objectives-executive",
     "strategic-delivery",
     "financial-outlook",
@@ -756,17 +725,6 @@ export function executiveComparison(
             .reduce((s, a) => s + a.missing.length, 0)
         : null,
     ],
-    [
-      "Projected maturity",
-      r.projection
-        ? mean(
-            r.capabilities
-              .map((c) => c.years[horizon - 1]?.projected ?? null)
-              .filter((n): n is number => n !== null),
-          )
-        : null,
-    ],
-    ["Capabilities at/above target", r.projection ? r.targetCount : null],
     ["Scenario proposed positions", r.schedule?.staffing.proposed ?? null],
     ["Final year available FTE", r.schedule?.annual[horizon - 1]?.fte ?? null],
     [
@@ -847,21 +805,6 @@ export function executiveComparison(
         alternative.assumptionSummary,
         "User-authored hypothetical context",
       ],
-      ...baseline.capabilities.map((c): ReportCell[] => {
-        const before = c.years[horizon - 1]?.projected ?? null;
-        const after =
-          alternative.capabilities.find((a) => a.id === c.id)?.years[
-            horizon - 1
-          ]?.projected ?? null;
-        return [
-          `Capability projected maturity: ${c.name}`,
-          before,
-          after,
-          compatible && before !== null && after !== null
-            ? after - before
-            : "Not comparable",
-        ];
-      }),
       ...(baseline.schedule?.improvements ?? [])
         .filter((i) =>
           alternative.schedule?.improvements.some(

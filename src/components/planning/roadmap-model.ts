@@ -101,7 +101,9 @@ export function buildRoadmapItems(
       const status = String(row.values.status ?? "proposed");
       const capabilityIds = (row.values.capabilityIds as string[]) ?? [];
       const dependencyIds = (row.values.dependencyIds as string[]) ?? [];
-      const flags = flagList(row);
+      const flags = flagList(row).filter(
+        (flag) => !/maturity|fund|approv|committed|past|overdue/i.test(flag),
+      );
       const teamIds = row.teamEfforts?.length
         ? [...row.teamEfforts]
             .sort((a, b) => (b.hours ?? 0) - (a.hours ?? 0))
@@ -109,6 +111,12 @@ export function buildRoadmapItems(
         : row.values.teamId
           ? [String(row.values.teamId)]
           : [];
+      const accountable = data.options.positions.find(
+        (p) => p.id === row.values.ownerId,
+      );
+      const accountableUnit =
+        accountable?.teamId ??
+        (accountable?.pillarId ? `pillar:${accountable.pillarId}` : null);
       return {
         row,
         title: String(row.values.title ?? "Untitled improvement"),
@@ -121,7 +129,7 @@ export function buildRoadmapItems(
         statusLabel: statusLabels[status] ?? status,
         dependencyIds,
         pillar: improvementPillar(
-          teamIds,
+          accountableUnit ? [accountableUnit, ...teamIds] : teamIds,
           [
             ...(data.options.teams ?? []),
             ...(data.options.pillars ?? []).map((p) => ({
@@ -198,7 +206,7 @@ export function scenarioRoadmapItems(
         ...item,
         start: null,
         end: null,
-        fill: "paused",
+        fill: roadmapFill(item.status),
         basis: "Not in this scenario",
         forecast: undefined,
         forecastText: "Not in this scenario",
@@ -210,29 +218,31 @@ export function scenarioRoadmapItems(
       s.state !== "completed" && s.state !== "deferred" && (!s.start || !s.end);
     return {
       ...item,
-      start: s.start ?? (unscheduled ? s.requestedStart : null),
-      end: s.end ?? (unscheduled ? s.targetEnd : null),
-      fill:
-        s.state === "completed"
-          ? "complete"
-          : s.feasible
-            ? "tentative"
-            : "paused",
+      start:
+        s.start ?? s.internalStart ?? (unscheduled ? s.requestedStart : null),
+      end: s.end ?? s.internalEnd ?? (unscheduled ? s.targetEnd : null),
+      fill: roadmapFill(item.status),
       basis: unscheduled
-        ? "Requested dates; not scheduled in this scenario"
-        : s.fixed
-          ? "Committed scenario"
-          : "Calculated scenario",
+        ? s.internalEnd
+          ? "Internal work schedule"
+          : "Planned window"
+        : "Scenario schedule",
       forecast: undefined,
       // Calculated finish alongside the intended or desired completion.
       forecastText: unscheduled
-        ? "Not scheduled"
+        ? s.internalEnd
+          ? `Internal work through ${monthYear(s.internalEnd)} · external coordination required`
+          : "Internal schedule pending"
         : s.end
           ? `Finish ${s.end}${s.targetEnd ? `; target ${s.targetEnd}${s.late ? " (late)" : ""}` : ""}`
           : (statusLabels[s.state] ?? s.state),
       flags: [
-        ...(unscheduled ? ["Not scheduled in this scenario"] : []),
-        ...summarizeConstraints(s.constraints).map((c) => c.message),
+        ...(unscheduled && !s.internalStart
+          ? ["Internal schedule pending"]
+          : []),
+        ...summarizeConstraints(s.constraints)
+          .filter((c) => c.type !== "commitment" && c.type !== "funding")
+          .map((c) => c.message),
       ],
       late: s.late,
       unscheduled,

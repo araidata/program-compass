@@ -1,12 +1,11 @@
 "use client";
-import { plannedMaturity } from "@/lib/domain/maturity-projection";
 import { buildImprovementPlan } from "@/lib/domain/improvement-plan";
 import type { FinanceData } from "@/lib/domain/finance";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import { scenarioSchedule } from "@/lib/domain/scenario-schedule";
 import { InlineNotice } from "@/components/ui/states";
 import {
-  fiscalYearPeriod,
+  fiscalCalendarYear,
   improvementFromRow,
   improvementLabor,
 } from "@/lib/domain/improvements";
@@ -17,7 +16,6 @@ import {
   scheduleCapacity,
 } from "@/lib/domain/capacity-strip";
 import { RoadmapSummary } from "./roadmap-summary";
-import { GapCoverage } from "./gap-coverage";
 import {
   RoadmapList,
   type RoadmapGroup,
@@ -33,6 +31,12 @@ import {
 } from "./roadmap-model";
 import { RecordHistory } from "./record-history";
 import { ImprovementFocus } from "./improvement-focus";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
 import {
   TechnologyCoverage,
   TechnologyMetrics,
@@ -117,6 +121,7 @@ export function PlanningWorkspace({
     setPreviousInitial(initial);
     setData(initial);
   }
+  const [overview, setOverview] = useState<PlanningRow | null>(null);
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const [teamEfforts, setTeamEfforts] = useState<TeamEffort[]>([]);
   const [laborDraftOpen, setLaborDraftOpen] = useState(false);
@@ -134,7 +139,8 @@ export function PlanningWorkspace({
   const state = params.get("state") ?? "";
   const capability = params.get("capability") ?? "";
   const owner = params.get("owner") ?? "";
-  const mode = params.get("mode") ?? "list";
+  const mode =
+    params.get("mode") ?? (kind === "initiative" ? "timeline" : "list");
   const flag = params.get("flag") ?? "";
   const today = now.slice(0, 10);
   const scopedCapIds = new Set(
@@ -259,14 +265,7 @@ export function PlanningWorkspace({
       found.push("No owner");
     if (r.kind === "initiative") {
       if (!r.values.startDate || !r.values.endDate)
-        found.push("No committed dates");
-      if (
-        r.values.status !== "completed" &&
-        r.values.status !== "cancelled" &&
-        typeof r.values.endDate === "string" &&
-        r.values.endDate < today
-      )
-        found.push("Past planned finish");
+        found.push("No implementation dates");
       for (const id of r.values.dependencyIds as string[]) {
         const dep = data.rows.find((d) => d.id === id);
         if (dep && dep.values.status !== "completed")
@@ -309,12 +308,13 @@ export function PlanningWorkspace({
         ?.improvements
     : undefined;
   const roadmapItems = selectedSchedule
-    ? scenarioRoadmapItems(enterpriseItems, selectedSchedule.improvements).map(
-        (i) =>
+    ? scenarioRoadmapItems(enterpriseItems, selectedSchedule.improvements)
+        .filter((i) => i.basis !== "Not in this scenario")
+        .map((i) =>
           scenarioPriority?.[i.row.id]?.priority != null
             ? { ...i, priority: Number(scenarioPriority[i.row.id]!.priority) }
             : i,
-      )
+        )
     : enterpriseItems;
   const roadmapCapacity =
     selectedSchedule && workforce
@@ -348,104 +348,6 @@ export function PlanningWorkspace({
             timelineStartMonth: 1,
           })
         : undefined;
-  const horizonEnd = fiscalYearPeriod(
-    methods.values.planStartYear + 4,
-    methods.values.fiscalStartMonth,
-  ).end;
-  const enterpriseMaturity = plannedMaturity(
-    data.options.capabilities.map((c) => ({
-      id: c.id,
-      code: "",
-      name: c.label,
-      applicable: c.applicable,
-      currentLevel: c.current,
-      targetLevel: c.target,
-    })),
-    data.rows,
-    [{ year: methods.values.planStartYear + 4, end: horizonEnd }],
-    improvementPlan?.forecasts,
-    methods.values.fiscalStartMonth,
-  );
-  const coverageRows = data.options.capabilities
-    .filter((c) => scopedCapIds.has(c.id) && c.applicable)
-    .map((c) => {
-      // A selected scenario reports its own projection at the plan horizon.
-      const projected = selectedSchedule?.maturity
-        ? (selectedSchedule.maturity.capabilities
-            .find((p) => p.id === c.id)
-            ?.years.at(-1)?.projected ?? null)
-        : (enterpriseMaturity.capabilities.find((p) => p.id === c.id)?.years[0]
-            .projected ?? null);
-      return { capability: c, projected, potential: projected };
-    });
-  const coverage = {
-    basis: selectedSchedule ? ("scenario" as const) : ("intended" as const),
-    capabilities: coverageRows.length,
-    horizonYear:
-      selectedSchedule?.annual.at(-1)?.year ?? methods.values.planStartYear + 4,
-    openLevels: coverageRows.reduce(
-      (s, r) =>
-        s +
-        (r.capability.current === null || r.capability.target === null
-          ? 0
-          : Math.max(0, r.capability.target - r.capability.current)),
-      0,
-    ),
-    approvedLevels: coverageRows.reduce(
-      (s, r) =>
-        s +
-        (r.projected === null ||
-        r.capability.current === null ||
-        r.capability.target === null
-          ? 0
-          : Math.max(
-              0,
-              Math.min(r.capability.target, r.projected) - r.capability.current,
-            )),
-      0,
-    ),
-    potentialLevels: coverageRows.reduce(
-      (s, r) =>
-        s +
-        (r.potential === null ||
-        r.capability.current === null ||
-        r.capability.target === null
-          ? 0
-          : Math.max(
-              0,
-              Math.min(r.capability.target, r.potential) - r.capability.current,
-            )),
-      0,
-    ),
-  };
-  const kindAll = kindRows;
-  const allRoadmapItems =
-    kind === "initiative" && improvementPlan
-      ? buildRoadmapItems(kindRows, improvementPlan, data, flagList)
-      : [];
-  const qualityCheck = (label: string, key: string) => ({
-    key,
-    label,
-    count: kindAll.filter((r) => flagList(r).some((f) => f.startsWith(key)))
-      .length,
-    onSelect: () => setFilters({ flag: key, mode: "list" }),
-  });
-  const quality = [
-    qualityCheck("No accountable owner", "No owner"),
-    qualityCheck("No committed dates", "No committed dates"),
-    qualityCheck("Past planned finish", "Past planned finish"),
-    qualityCheck("Prerequisite outstanding", "Prerequisite outstanding"),
-    {
-      key: "estimate",
-      label: "No labor estimate",
-      count: allRoadmapItems.filter((i) => !i.hours).length,
-    },
-    {
-      key: "overdue",
-      label: "Overdue deficiencies",
-      count: scopedRows.filter(overdue).length,
-    },
-  ];
   const alerts = (r: PlanningRow) =>
     flagList(r).join(" · ") || "No planning flags";
   function exportRows() {
@@ -480,7 +382,7 @@ export function PlanningWorkspace({
     data.options.capabilities.find((c) => c.id === id)?.label ?? id;
   const states = [...new Set(kindRows.map(rowState))].sort();
   const isTimeline = kind === "initiative" && mode === "timeline";
-  const isGaps = kind === "initiative" && mode === "gaps";
+  const isGaps = false;
   const isTechCoverage =
     kind === "technology" && (mode === "coverage" || mode === "gaps-only");
   const techCoverage =
@@ -510,11 +412,17 @@ export function PlanningWorkspace({
             ).size,
           };
 
+  const pillarLabels = Object.fromEntries(
+    (data.options.pillars ?? [])
+      .filter((p) => p.key)
+      .map((p) => [p.key!, p.label]),
+  );
   const scenarioSelector =
     kind === "initiative" && finance ? (
       <Toolbar>
         <FilterSelect
           label="Roadmap planning scenario"
+          selectClassName="w-[360px] max-w-none"
           value={params.get("scenario") ?? ""}
           onChange={(id) => setFilters({ scenario: id, mode: "timeline" })}
         >
@@ -547,9 +455,8 @@ export function PlanningWorkspace({
               <span className="font-medium">
                 {String(selectedScenario!.values.title)}
               </span>
-              . Dates come from the scenario&apos;s capacity and funding, so the
-              timeline is read-only. Work the scenario could not schedule keeps
-              its requested dates and is flagged.{" "}
+              . Internal work dates reflect available capacity. External
+              participation remains subject to coordination.{" "}
               <Link
                 className="text-link hover:underline"
                 href={link(
@@ -571,8 +478,6 @@ export function PlanningWorkspace({
               ? roadmapItems.filter((i) => i.basis !== "Not in this scenario")
               : roadmapItems
           }
-          coverage={coverage}
-          quality={quality}
         />
       ) : kind === "technology" ? (
         <TechnologyMetrics
@@ -660,10 +565,6 @@ export function PlanningWorkspace({
             options={[
               { value: "list", label: "List" },
               { value: "timeline", label: "Timeline" },
-              // Gap coverage reflects the enterprise plan only.
-              ...(scenarioView
-                ? []
-                : [{ value: "gaps", label: "Gap coverage" }]),
             ]}
             onChange={(m) => setFilters({ mode: m })}
           />
@@ -749,23 +650,28 @@ export function PlanningWorkspace({
         As of {today}
       </p>
 
-      {isGaps ? (
-        <GapCoverage
-          rows={coverageRows}
-          totals={coverage}
-          scope={scope}
-          levelNames={methods.values.levels.map((l) => l.name)}
-          link={link}
-        />
-      ) : isTimeline ? (
+      {isTimeline ? (
         scenarioView && !selectedSchedule ? null : (
           <RoadmapTimeline
+            pillarLabels={pillarLabels}
             items={roadmapItems}
-            startYear={methods.values.planStartYear}
+            startYear={
+              selectedSchedule
+                ? Number(selectedSchedule.start.slice(0, 4))
+                : fiscalCalendarYear(
+                    methods.values.planStartYear,
+                    methods.values.fiscalStartMonth,
+                  )
+            }
+            fiscalStartMonth={
+              selectedSchedule
+                ? Number(selectedSchedule.start.slice(5, 7))
+                : methods.values.fiscalStartMonth
+            }
             today={today}
             scope={scope}
             scopedCapIds={scopedCapIds}
-            onOpen={edit}
+            onOpen={setOverview}
             onShift={canEdit && !scenarioView ? shiftDates : undefined}
             capacity={roadmapCapacity}
             capacityStorageId={
@@ -779,30 +685,17 @@ export function PlanningWorkspace({
               // Empty objective lanes are informative only when nothing is filtered out.
               (l) =>
                 l.items.length ||
-                !(scope || search || capability || state || flag),
+                !(
+                  scenarioView ||
+                  scope ||
+                  search ||
+                  capability ||
+                  state ||
+                  flag
+                ),
             )}
-            groupBy={
-              params.get("lanes") === "objective" ? "objective" : "pillar"
-            }
-            onGroupBy={(v) => setFilters({ lanes: v === "objective" ? v : "" })}
-            maturityNotes={
-              selectedSchedule
-                ? Object.fromEntries(
-                    selectedSchedule.improvements.map((i) => [
-                      i.id,
-                      (selectedSchedule.maturity?.capabilities ?? []).flatMap(
-                        (c) =>
-                          c.outcomes
-                            .filter((o) => o.improvementId === i.id)
-                            .map(
-                              (o) =>
-                                `${c.code}: projected level ${o.level} recognition ${o.date ?? "not established"}${o.issues.length ? `; ${o.issues.join("; ")}` : ""}`,
-                            ),
-                      ),
-                    ]),
-                  )
-                : undefined
-            }
+            groupBy={params.get("lanes") === "pillar" ? "pillar" : "objective"}
+            onGroupBy={(v) => setFilters({ lanes: v })}
           />
         )
       ) : isTechCoverage ? (
@@ -836,8 +729,15 @@ export function PlanningWorkspace({
         />
       ) : kind === "initiative" ? (
         <RoadmapList
+          pillarLabels={pillarLabels}
           items={roadmapItems}
-          startYear={methods.values.planStartYear}
+          startYear={Number(
+            selectedScenario?.values.startYear ?? methods.values.planStartYear,
+          )}
+          fiscalStartMonth={Number(
+            selectedScenario?.values.fiscalStartMonth ??
+              methods.values.fiscalStartMonth,
+          )}
           group={
             (["pillar", "priority", "team", "none"].includes(
               params.get("group") ?? "",
@@ -852,19 +752,17 @@ export function PlanningWorkspace({
           }
           onGroup={(g) => setFilters({ group: g })}
           onSort={(v) => setFilters({ sort: v })}
-          onOpen={edit}
+          onOpen={setOverview}
           ownerOf={(r) =>
             planningAccountability(r.values, data.options.positions) ?? null
           }
           renderDetails={(r) => (
             <ImprovementFocus
-              projection={enterpriseMaturity}
               row={r}
               data={data}
-              canEdit={canEdit}
+              item={roadmapItems.find((i) => i.row.id === r.id)}
               link={link}
               onEdit={canEdit ? () => edit(r) : undefined}
-              onSaved={() => void refresh()}
             />
           )}
           renderActions={
@@ -1057,19 +955,6 @@ export function PlanningWorkspace({
         </DataTable>
       )}
 
-      {kind === "initiative" && (
-        <p className="text-meta text-muted-foreground">
-          <Link
-            className="text-link underline"
-            href={link("/roadmap/plan?view=plan")}
-          >
-            Choose a funding scenario and include improvements
-          </Link>
-          . Improvement costs cover additional work only. Linked personnel and
-          technology costs belong to their own source records and must not be
-          entered again here.
-        </p>
-      )}
       {/* A selected scenario shows its own calculated schedule, never the
           enterprise forecast, so every section reflects the same calculation. */}
       {kind === "initiative" && selectedSchedule && workforce && (
@@ -1133,6 +1018,42 @@ export function PlanningWorkspace({
           )}
         </RecordEditor>
       )}
+      <Sheet
+        open={!!overview}
+        onOpenChange={(open) => {
+          if (!open) setOverview(null);
+        }}
+      >
+        <SheetContent className="gap-0 p-0 data-[side=right]:w-[720px] data-[side=right]:sm:max-w-[720px]">
+          <div className="border-b p-6 pr-14">
+            <SheetTitle className="text-title">
+              {String(overview?.values.title ?? "Improvement")}
+            </SheetTitle>
+            <SheetDescription className="mt-2">
+              Strategic improvement overview
+            </SheetDescription>
+          </div>
+          <div className="overflow-y-auto p-6">
+            {overview && (
+              <ImprovementFocus
+                row={overview}
+                data={data}
+                item={roadmapItems.find((i) => i.row.id === overview.id)}
+                link={link}
+                onEdit={
+                  canEdit
+                    ? () => {
+                        const row = overview;
+                        setOverview(null);
+                        edit(row);
+                      }
+                    : undefined
+                }
+              />
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
     </fieldset>
   );
 }

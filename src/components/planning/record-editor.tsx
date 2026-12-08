@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { DeleteRecordButton } from "./delete-record-button";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { ProductOptionsEditor } from "./product-options-editor";
-import { CapabilityOutcomesEditor } from "./capability-outcomes-editor";
 import { cn } from "@/lib/utils";
 import {
   Sheet,
@@ -26,9 +25,9 @@ export type FieldSpec = {
     | "multi"
     | "checkbox"
     | "date"
-    | "products"
-    | "maturity";
+    | "products";
   required?: boolean;
+  advanced?: boolean;
   min?: number;
   max?: number;
   step?: number;
@@ -63,7 +62,7 @@ const editorHelp: Record<string, string> = {
   issue:
     "Describe a specific capability gap and why it matters. Ownership comes from the capability; link the improvements that would address it.",
   initiative:
-    "Describe the work and what it needs: team effort, technology, new positions and prerequisites. Timing and priority are decided in Planning & Funding; record committed dates only for approved or in-progress work. Completion does not change assessed maturity.",
+    "Describe the improvement, its outcome and ownership. Add resource and cost details as the plan develops.",
   technology:
     "Describe a technology need or a specific product. Compare candidates, then record selection, purchase and deployment separately. Portfolio state controls baseline versus proposed spending; selecting a product does not approve funding.",
   activity:
@@ -214,7 +213,6 @@ export function RecordEditor({
     f.type === "textarea" ||
     f.type === "multi" ||
     f.type === "products" ||
-    f.type === "maturity" ||
     f.key === "title";
   const helpId = (f: FieldSpec) =>
     f.help ? `${fieldPrefix}-${f.key}-help` : undefined;
@@ -232,6 +230,156 @@ export function RecordEditor({
           ["amount", "escalationPercent"].includes(f.key)
         ),
     );
+  const renderField = (f: FieldSpec) => (
+    <Fragment key={f.key}>
+      {sections[f.key] && (
+        <h3 className="col-span-2 mt-2 border-t pt-6 text-meta font-semibold text-muted-foreground">
+          {sections[f.key]}
+        </h3>
+      )}
+      <div className={cn("min-w-0", wide(f) && "col-span-2")}>
+        {f.type === "products" ? (
+          <ProductOptionsEditor
+            options={values.productOptions}
+            selected={values.selectedOption}
+            onChange={(productOptions, selectedOption) =>
+              setValues((v) => ({
+                ...v,
+                productOptions,
+                selectedOption,
+              }))
+            }
+          />
+        ) : f.type === "multi" ? (
+          <div>
+            <FieldLabel>{f.label}</FieldLabel>
+            <MultiSelect
+              label={f.label}
+              options={f.options ?? []}
+              value={(values[f.key] as string[]) ?? []}
+              onChange={(next) => set(f.key, next)}
+              disabled={readOnly || busy}
+              describedBy={helpId(f)}
+            />
+          </div>
+        ) : f.type === "checkbox" ? (
+          <label className="flex h-full items-center gap-2.5 pt-6 text-body text-foreground">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              aria-describedby={helpId(f)}
+              checked={!!values[f.key]}
+              onChange={(e) => set(f.key, e.target.checked)}
+            />
+            {f.label}
+          </label>
+        ) : (
+          <label className="block">
+            <FieldLabel>
+              {f.label}
+              {f.required && (
+                <span aria-hidden="true" className="text-critical">
+                  {" "}
+                  *
+                </span>
+              )}
+            </FieldLabel>
+            {f.capabilityReference
+              ?.filter((c) =>
+                ((values.capabilityIds as string[]) ?? []).includes(c.id),
+              )
+              .map((c) => (
+                <span
+                  key={c.id}
+                  className="mb-1 block text-meta font-normal text-muted-foreground"
+                >
+                  {c.label}: assessed {c.current ?? "Not assessed"} (
+                  {levelName(c.current)}); target {c.target ?? "Not set"}.
+                </span>
+              ))}
+            {f.type === "textarea" ? (
+              <textarea
+                className="form-input min-h-20 resize-y leading-relaxed [field-sizing:content]"
+                aria-describedby={helpId(f)}
+                required={f.required}
+                maxLength={
+                  draft.kind === "responsibility" && f.key === "description"
+                    ? 16000
+                    : 4000
+                }
+                rows={3}
+                placeholder={f.placeholder}
+                value={String(values[f.key] ?? "")}
+                onChange={(e) => set(f.key, e.target.value || null)}
+              />
+            ) : f.type === "select" ? (
+              <select
+                className="form-input h-9"
+                aria-describedby={helpId(f)}
+                required={f.required}
+                value={String((f.read ? f.read(values) : values[f.key]) ?? "")}
+                onChange={(e) => {
+                  const value =
+                    e.target.value === ""
+                      ? null
+                      : f.numeric
+                        ? Number(e.target.value)
+                        : e.target.value;
+                  if (f.write) {
+                    const patch = f.write(value);
+                    setValues((v) => ({ ...v, ...patch }));
+                  } else set(f.key, value);
+                }}
+              >
+                <option value="">{f.placeholder ?? "Not set"}</option>
+                {f.options?.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.hint ? `${o.label} — ${o.hint}` : o.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                className="form-input h-9"
+                aria-describedby={helpId(f)}
+                type={
+                  f.type === "number"
+                    ? "number"
+                    : f.type === "date"
+                      ? "date"
+                      : "text"
+                }
+                required={f.required}
+                min={f.min}
+                max={f.max}
+                step={f.step ?? 1}
+                maxLength={f.type === "number" ? undefined : 150}
+                placeholder={f.placeholder}
+                value={String(values[f.key] ?? "")}
+                onChange={(e) =>
+                  set(
+                    f.key,
+                    f.type === "number"
+                      ? e.target.value === ""
+                        ? null
+                        : Number(e.target.value)
+                      : f.type === "date" && !e.target.value
+                        ? null
+                        : e.target.value,
+                  )
+                }
+              />
+            )}
+          </label>
+        )}
+        {f.help && (
+          <p id={helpId(f)} className="mt-1.5 text-meta text-muted-foreground">
+            {f.help}
+          </p>
+        )}
+      </div>
+    </Fragment>
+  );
   return (
     <Sheet
       open
@@ -262,185 +410,15 @@ export function RecordEditor({
               disabled={readOnly || busy}
               className="grid min-w-0 grid-cols-2 gap-x-5 gap-y-5"
             >
-              {visibleFields.map((f) => (
-                <Fragment key={f.key}>
-                  {sections[f.key] && (
-                    <h3 className="col-span-2 mt-2 border-t pt-6 text-meta font-semibold text-muted-foreground">
-                      {sections[f.key]}
-                    </h3>
-                  )}
-                  <div className={cn("min-w-0", wide(f) && "col-span-2")}>
-                    {f.type === "maturity" ? (
-                      <CapabilityOutcomesEditor
-                        key={JSON.stringify([draft.id, values.capabilityIds])}
-                        commitMode="form"
-                        values={values}
-                        capabilities={f.capabilityReference ?? []}
-                        disabled={readOnly || busy}
-                        onChange={(patch) =>
-                          setValues((v) => ({ ...v, ...patch }))
-                        }
-                      />
-                    ) : f.type === "products" ? (
-                      <ProductOptionsEditor
-                        options={values.productOptions}
-                        selected={values.selectedOption}
-                        onChange={(productOptions, selectedOption) =>
-                          setValues((v) => ({
-                            ...v,
-                            productOptions,
-                            selectedOption,
-                          }))
-                        }
-                      />
-                    ) : f.type === "multi" ? (
-                      <div>
-                        <FieldLabel>{f.label}</FieldLabel>
-                        <MultiSelect
-                          label={f.label}
-                          options={(f.options ?? []).filter(
-                            (o) =>
-                              f.key !== "maturityPrerequisiteIds" ||
-                              o.id !== draft.id,
-                          )}
-                          value={(values[f.key] as string[]) ?? []}
-                          onChange={(next) => set(f.key, next)}
-                          disabled={readOnly || busy}
-                          describedBy={helpId(f)}
-                        />
-                      </div>
-                    ) : f.type === "checkbox" ? (
-                      <label className="flex h-full items-center gap-2.5 pt-6 text-body text-foreground">
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-primary"
-                          aria-describedby={helpId(f)}
-                          checked={!!values[f.key]}
-                          onChange={(e) => set(f.key, e.target.checked)}
-                        />
-                        {f.label}
-                      </label>
-                    ) : (
-                      <label className="block">
-                        <FieldLabel>
-                          {f.label}
-                          {f.required && (
-                            <span aria-hidden="true" className="text-critical">
-                              {" "}
-                              *
-                            </span>
-                          )}
-                        </FieldLabel>
-                        {f.capabilityReference
-                          ?.filter((c) =>
-                            ((values.capabilityIds as string[]) ?? []).includes(
-                              c.id,
-                            ),
-                          )
-                          .map((c) => (
-                            <span
-                              key={c.id}
-                              className="mb-1 block text-meta font-normal text-muted-foreground"
-                            >
-                              {c.label}: assessed {c.current ?? "Not assessed"}{" "}
-                              ({levelName(c.current)}); target{" "}
-                              {c.target ?? "Not set"}.
-                            </span>
-                          ))}
-                        {f.type === "textarea" ? (
-                          <textarea
-                            className="form-input min-h-20 resize-y leading-relaxed [field-sizing:content]"
-                            aria-describedby={helpId(f)}
-                            required={f.required}
-                            maxLength={
-                              draft.kind === "responsibility" &&
-                              f.key === "description"
-                                ? 16000
-                                : 4000
-                            }
-                            rows={3}
-                            placeholder={f.placeholder}
-                            value={String(values[f.key] ?? "")}
-                            onChange={(e) => set(f.key, e.target.value || null)}
-                          />
-                        ) : f.type === "select" ? (
-                          <select
-                            aria-label={
-                              f.key === "expectedMaturity" ? f.label : undefined
-                            }
-                            className="form-input h-9"
-                            aria-describedby={helpId(f)}
-                            required={f.required}
-                            value={String(
-                              (f.read ? f.read(values) : values[f.key]) ?? "",
-                            )}
-                            onChange={(e) => {
-                              const value =
-                                e.target.value === ""
-                                  ? null
-                                  : f.numeric
-                                    ? Number(e.target.value)
-                                    : e.target.value;
-                              if (f.write) {
-                                const patch = f.write(value);
-                                setValues((v) => ({ ...v, ...patch }));
-                              } else set(f.key, value);
-                            }}
-                          >
-                            <option value="">
-                              {f.placeholder ?? "Not set"}
-                            </option>
-                            {f.options?.map((o) => (
-                              <option key={o.id} value={o.id}>
-                                {o.hint ? `${o.label} — ${o.hint}` : o.label}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <input
-                            className="form-input h-9"
-                            aria-describedby={helpId(f)}
-                            type={
-                              f.type === "number"
-                                ? "number"
-                                : f.type === "date"
-                                  ? "date"
-                                  : "text"
-                            }
-                            required={f.required}
-                            min={f.min}
-                            max={f.max}
-                            step={f.step ?? 1}
-                            maxLength={f.type === "number" ? undefined : 150}
-                            placeholder={f.placeholder}
-                            value={String(values[f.key] ?? "")}
-                            onChange={(e) =>
-                              set(
-                                f.key,
-                                f.type === "number"
-                                  ? e.target.value === ""
-                                    ? null
-                                    : Number(e.target.value)
-                                  : f.type === "date" && !e.target.value
-                                    ? null
-                                    : e.target.value,
-                              )
-                            }
-                          />
-                        )}
-                      </label>
-                    )}
-                    {f.help && (
-                      <p
-                        id={helpId(f)}
-                        className="mt-1.5 text-meta text-muted-foreground"
-                      >
-                        {f.help}
-                      </p>
-                    )}
+              {visibleFields.filter((f) => !f.advanced).map(renderField)}
+              {visibleFields.some((f) => f.advanced) && (
+                <details className="pc-disclosure col-span-2">
+                  <summary>Resources, costs and dependencies</summary>
+                  <div className="grid grid-cols-2 gap-x-5 gap-y-4 p-4">
+                    {visibleFields.filter((f) => f.advanced).map(renderField)}
                   </div>
-                </Fragment>
-              ))}
+                </details>
+              )}
               {extra && <div className="col-span-2">{extra}</div>}
             </fieldset>
           </div>

@@ -11,13 +11,11 @@ import {
 } from "@/lib/domain/executive-report";
 import { cellText, type ReportSection } from "@/lib/domain/reports";
 import { downloadCsv } from "@/lib/domain/csv";
-import { mean } from "@/lib/domain/capabilities";
 import { useScope } from "@/components/use-scope";
 import { useHydrated, useUrlFilters } from "@/components/use-url-filters";
 import { ScopedLink } from "@/components/scoped-link";
 import { Section } from "@/components/ui/section";
 import { Button } from "@/components/ui/button";
-import { TrendLine } from "@/components/analytics/visuals";
 import { InitiativeTimeline } from "@/components/analytics/decision-charts";
 import { ViewTabs } from "@/components/ui/toolbar";
 import { CompensationToggle } from "@/components/compensation-visibility";
@@ -31,18 +29,6 @@ export function StrategicTable({ section }: { section: ReportSection }) {
       <h2 className="report-heading text-section">{section.title}</h2>
       <p className="my-2 text-meta text-muted-foreground">{section.note}</p>
       <table className="pc-table">
-        {section.id === "forecast" && (
-          <colgroup>
-            {section.columns.map((c, i) => (
-              <col
-                key={c}
-                style={{
-                  width: `${i === 0 ? 22 : i === section.columns.length - 1 ? 24 : i === section.columns.length - 2 ? 12 : 42 / (section.columns.length - 3)}%`,
-                }}
-              />
-            ))}
-          </colgroup>
-        )}
         <thead>
           <tr>
             {section.columns.map((c) => (
@@ -168,30 +154,15 @@ export function ExecutiveAnalysis({
   );
   const history = !!params.get("cycle");
   const model = result.model;
-  const projection = result.projection;
-  const points = [
-    {
-      label: history ? "Assessed in capture" : "Assessed now",
-      value: model.summary.averageCurrent,
-    },
-    ...Array.from({ length: horizon }, (_, i) => ({
-      label: `${model.startYear + i}`,
-      projected: true,
-      value: projection
-        ? mean(
-            result.capabilities
-              .map((c) => c.years[i]?.projected ?? null)
-              .filter((n): n is number => n !== null),
-          )
-        : null,
-    })),
-  ];
   const query = (params.get("maturitySearch") ?? "").toLowerCase();
   const status = params.get("maturityStatus") ?? "";
   const sort = params.get("maturitySort") ?? "capability";
   const owner = params.get("maturityOwner") ?? "";
-  const maturity = result.sections.find((s) => s.id === "forecast")!;
-  const maturityRows = result.capabilities
+  const maturity = result.sections.find(
+    (s) => s.id === "capability-assessments",
+  )!;
+  const maturityRows = data.capabilities
+    .filter((c) => !scopeId || c.pillarKeys.includes(scopeId))
     .map((c, i) => ({
       c,
       row: maturity.rows[i],
@@ -201,12 +172,8 @@ export function ExecutiveAnalysis({
         "Unassigned",
     }))
     .filter(({ c, owner: responsible }) => {
-      const value = c.years[horizon - 1]?.projected;
-      const incomplete =
-        c.actual === null ||
-        !c.outcomes.length ||
-        c.unmapped > 0 ||
-        c.outcomes.some((o) => !o.date);
+      const value = c.currentLevel;
+      const incomplete = c.currentLevel === null || c.targetLevel === null;
       return (
         (!query || `${c.code} ${c.name}`.toLowerCase().includes(query)) &&
         (!owner || responsible === owner) &&
@@ -214,33 +181,39 @@ export function ExecutiveAnalysis({
           (status === "insufficient"
             ? incomplete
             : status === "below"
-              ? value !== null && c.target !== null && value < c.target
+              ? value !== null &&
+                c.targetLevel !== null &&
+                value < c.targetLevel
               : status === "exceeds"
-                ? value !== null && c.target !== null && value > c.target
-                : value !== null && c.target !== null && value >= c.target))
+                ? value !== null &&
+                  c.targetLevel !== null &&
+                  value > c.targetLevel
+                : value !== null &&
+                  c.targetLevel !== null &&
+                  value >= c.targetLevel))
       );
     })
     .sort((a, b) => {
       const key = (v: typeof a) =>
         sort === "current"
-          ? v.c.actual
+          ? v.c.currentLevel
           : sort === "target"
-            ? v.c.target
-            : sort === "projected"
-              ? v.c.years[horizon - 1]?.projected
-              : v.c.years[horizon - 1]?.gap;
+            ? v.c.targetLevel
+            : v.c.currentLevel === null || v.c.targetLevel === null
+              ? null
+              : Math.max(0, v.c.targetLevel - v.c.currentLevel);
       return sort === "capability"
         ? a.c.name.localeCompare(b.c.name)
         : (key(b) ?? -1) - (key(a) ?? -1) || a.c.name.localeCompare(b.c.name);
     });
   const sections = [
-    ...result.sections.filter((s) => s.id !== "forecast"),
+    ...result.sections.filter((s) => s.id !== "capability-assessments"),
     {
       ...maturity,
-      rows: maturityRows.map(({ row, owner }) => [
+      rows: maturityRows.map(({ row }) => [
         {
           ...(row[0] as { label: string; href: string }),
-          label: `${cellText(row[0])}\n${owner}`,
+          label: cellText(row[0]),
         },
         ...row.slice(1),
       ]),
@@ -249,7 +222,7 @@ export function ExecutiveAnalysis({
   ];
   const views = {
     summary: ["executive-summary", "strategic-constraints"],
-    maturity: ["forecast"],
+    maturity: ["capability-assessments"],
     objectives: ["objectives-executive"],
     finance: ["financial-outlook", "financial-basis"],
     resources: [
@@ -299,7 +272,11 @@ export function ExecutiveAnalysis({
       .map((p) => {
         const i = result.schedule?.improvements.find((i) => i.id === p.id);
         return result.schedule
-          ? { ...p, start: i?.start ?? null, end: i?.end ?? null }
+          ? {
+              ...p,
+              start: i?.start ?? i?.internalStart ?? null,
+              end: i?.end ?? i?.internalEnd ?? null,
+            }
           : p;
       })
       .filter((p) => p.start && p.start <= result.end),
@@ -497,33 +474,7 @@ export function ExecutiveAnalysis({
             User-authored executive narrative: {narrative}
           </p>
         )}
-        {!projection && (
-          <p className="text-dense text-caution">
-            Calculated maturity and resource evidence is unavailable in this
-            context. Select a scenario with captured schedules. Older historical
-            information is retained without current-data substitution.
-          </p>
-        )}
       </header>
-      {((!reporting && ["summary", "maturity"].includes(view)) ||
-        (reporting && ["summary", "three", "five"].includes(preset))) && (
-        <Section
-          title={model.maturityLabel}
-          description={`Overall target: ${model.summary.averageTarget?.toFixed(2) ?? "Unknown"}. Unknown baselines are excluded from the unweighted mean. Baseline-only values remain included; mapping limitations remain visible in the matrix.`}
-          surface
-          bodyClassName="p-4"
-        >
-          <TrendLine
-            title="Current assessed maturity and future projected maturity; no historical trend is inferred"
-            points={points}
-          />
-          <p className="text-meta text-muted-foreground">
-            Solid point: current assessment. Dashed: {model.maturityLabel}. No
-            historical assessment values are fabricated. Projection information
-            insufficient for {result.insufficient} capabilities in this scope.
-          </p>
-        </Section>
-      )}
       {(reporting || view === "maturity") && (
         <details className="pc-disclosure print-hidden">
           <summary>Capability matrix filters and sorting</summary>
@@ -583,13 +534,11 @@ export function ExecutiveAnalysis({
                 value={sort}
                 onChange={(e) => setFilters({ maturitySort: e.target.value })}
               >
-                {["capability", "current", "target", "projected", "gap"].map(
-                  (s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ),
-                )}
+                {["capability", "current", "target", "gap"].map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
               </select>
             </label>
           </fieldset>
@@ -609,11 +558,17 @@ export function ExecutiveAnalysis({
         <Section
           className="strategic-roadmap"
           title="Strategic Roadmap"
-          description={`${result.schedule ? "Calculated scenario dates" : "Authoritative planned dates"}; selected horizon ends ${result.end}. Open the original Roadmap for full geometry, dependencies, maturity milestones and editing.`}
+          description={`${result.schedule ? "Calculated scenario dates" : "Authoritative planned dates"}; selected horizon ends ${result.end}. Internal allocations remain visible when overall completion is unconfirmed. Open the Roadmap for full details.`}
           surface
           bodyClassName="p-4"
         >
-          <InitiativeTimeline model={timelineModel} horizon={horizon} />
+          <InitiativeTimeline
+            model={timelineModel}
+            horizon={horizon}
+            conditionalIds={result.schedule?.improvements
+              .filter((i) => !i.end && !!i.internalEnd)
+              .map((i) => i.id)}
+          />
           <ScopedLink
             className="text-link hover:underline print-hidden"
             href={`/roadmap${scenarioId ? `?scenario=${scenarioId}` : ""}`}

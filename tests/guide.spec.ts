@@ -19,7 +19,7 @@ test("guide explains scenarios, scheduling and the timeline", async ({
   for (const [title, term] of [
     ["Plan and compare funding scenarios", "Funding surplus / (shortfall)"],
     ["How the scenario schedule is calculated", "Earliest eligible start"],
-    ["Read and adjust the Roadmap timeline", "Timing not committed"],
+    ["Read and adjust the Roadmap timeline", "Planned"],
   ] as const) {
     await steps.getByRole("link", { name: title }).click();
     const section = page.getByRole("region", { name: title });

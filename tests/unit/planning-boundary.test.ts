@@ -308,6 +308,6 @@ test("excluded personnel requirements stay unavailable instead of entering the p
   );
   assert.equal(result.improvements[0].feasible, false);
   assert.ok(
-    result.improvements[0].constraints.some((c) => c.type === "capacity"),
+    result.improvements[0].constraints.some((c) => c.type === "external"),
   );
 });

@@ -87,7 +87,7 @@ function setup() {
   } satisfies Parameters<typeof resourceSchedule>[0];
 }
 
-test("external collaboration blocks delivery without becoming internal hiring demand", () => {
+test("external collaboration preserves calculated internal work without guaranteeing delivery", () => {
   const input = { ...setup(), horizonYears: 1 };
   input.rows[0].values.endDate = "2027-12-31";
   input.rows[0].teamEfforts = [
@@ -112,10 +112,18 @@ test("external collaboration blocks delivery without becoming internal hiring de
   ];
   const schedule = resourceSchedule(input);
   const need = staffingNeed(schedule, 2027)[0];
-  assert.equal(schedule.improvements[0].unmetHours, 1000);
+  assert.equal(schedule.improvements[0].unmetHours, 900);
+  assert.equal(schedule.improvements[0].internalStart, "2027-01-01");
+  assert.equal(schedule.improvements[0].internalEnd, "2027-02-28");
+  assert.equal(schedule.improvements[0].internalScheduled, true);
+  assert.equal(schedule.improvements[0].end, null);
+  assert.equal(
+    schedule.improvements[0].allocations.reduce((sum, a) => sum + a.hours, 0),
+    100,
+  );
   assert.equal(schedule.improvements[0].feasible, false);
   assert.equal(need.fte, 0);
-  assert.equal(need.unvalidatedHours, 1000);
+  assert.equal(need.unvalidatedHours, 900);
   assert.equal(need.externalHours, 900);
 });
 
@@ -196,8 +204,8 @@ test("external and unassigned ongoing operations remain visible in their actual 
       need = staffingNeed(schedule, 2027);
     assert.equal(schedule.improvements[0].feasible, false);
     assert.equal(need[0].fte, 0);
-    assert.equal(need[0].externalHours, 1320);
-    assert.equal(need[1].externalHours, 1440);
+    assert.equal(need[0].externalHours, owner ? 1320 : 0);
+    assert.equal(need[1].externalHours, owner ? 1440 : 0);
   }
 });
 
@@ -832,4 +840,113 @@ test("scenario duration validates one through five years and legacy defaults sta
       scenarioAssumptions.safeParse({ horizonYears }).success,
       false,
     );
+});
+
+test("unassigned implementation work is an assignment issue rather than external participation", () => {
+  const input = setup();
+  input.rows[0].values.teamId = null;
+  const result = resourceSchedule(input).improvements[0];
+  assert.ok(result.constraints.some((c) => c.type === "assignment"));
+  assert.ok(!result.constraints.some((c) => c.type === "external"));
+  assert.ok(!result.constraints.some((c) => c.type === "horizon"));
+  assert.equal(result.unallocated?.[0].reason, "assignment");
+  const need = staffingNeed(resourceSchedule(input), 2027)[0];
+  assert.equal(need.fte, 0);
+  assert.equal(need.externalHours, 0);
+  assert.equal(need.unvalidatedHours, 100);
+});
+
+test("external resource messages use team names and never resource identifiers", () => {
+  const input = setup();
+  input.workforce.teams = [
+    {
+      id: "outside-uuid",
+      name: "Network & Telecom",
+      pillarId: "other",
+      active: true,
+      description: "",
+      revision: "r",
+      responsibilityCount: 0,
+    },
+  ];
+  input.rows[0].values.teamId = "outside-uuid";
+  const result = resourceSchedule(input).improvements[0];
+  assert.ok(
+    result.constraints.some((c) => c.message.includes("Network & Telecom")),
+  );
+  assert.ok(
+    result.constraints.every((c) => !c.message.includes("outside-uuid")),
+  );
+});
+
+test("mixed collaboration retains a genuine internal shortage without treating collaborator hours as hires", () => {
+  const input = { ...setup(), horizonYears: 1 };
+  input.rows[0].values.endDate = "2027-12-31";
+  input.rows[0].teamEfforts = [
+    {
+      teamId: "team",
+      positionId: "p",
+      hours: 1000,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+    {
+      teamId: "external-it",
+      positionId: null,
+      hours: 900,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+  ];
+  const schedule = resourceSchedule(input),
+    work = schedule.improvements[0];
+  assert.equal(
+    work.allocations.reduce((sum, a) => sum + a.hours, 0),
+    600,
+  );
+  assert.equal(work.internalScheduled, false);
+  assert.equal(work.internalEnd, null);
+  assert.equal(work.unmetHours, 1300);
+  const need = staffingNeed(schedule, 2027)[0];
+  assert.equal(need.hours, 400);
+  assert.equal(need.externalHours, 900);
+});
+
+test("conditional ongoing demand stays visible while external delivery is unconfirmed", () => {
+  const input = { ...setup(), horizonYears: 1 };
+  input.rows[0].values.recurringHoursPerMonth = 30;
+  input.rows[0].teamEfforts = [
+    {
+      teamId: "team",
+      positionId: "p",
+      hours: 50,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+    {
+      teamId: "external-it",
+      positionId: null,
+      hours: 20,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+  ];
+  const schedule = resourceSchedule(input);
+  assert.equal(schedule.improvements[0].internalEnd, "2027-01-31");
+  assert.equal(schedule.improvements[0].end, null);
+  assert.equal(
+    schedule.unvalidatedOperations?.reduce((sum, op) => sum + op.hours, 0),
+    330,
+  );
+  assert.equal(schedule.resources[0].months[1].operational, 50);
+  assert.equal(staffingNeed(schedule, 2027)[0].externalHours, 20);
+  assert.equal(staffingNeed(schedule, 2027)[0].unvalidatedHours, 350);
 });

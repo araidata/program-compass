@@ -50,14 +50,13 @@ import { downloadCsv } from "@/lib/domain/csv";
 import { useMethods } from "./method-provider";
 import { useHistorical } from "./historical-provider";
 import { RecordEditor, type RecordDraft } from "./record-editor";
-import { financeFields, newFinanceDraft } from "./finance-fields";
+import { financeFields } from "./finance-fields";
 import { InvestmentChooser, type InvestmentMember } from "./investment-chooser";
 import {
   scenarioSchedule,
   type ScenarioSchedule,
 } from "@/lib/domain/scenario-schedule";
 import { ScheduleResults } from "./schedule-results";
-import { MaturityResults } from "./maturity-results";
 type Props = {
   initial: FinanceData;
   planning: PlanningData;
@@ -501,7 +500,6 @@ function ScenarioEditor({
   );
   const [showCompensation, setShowCompensation] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([selected.id]);
-  const [targetDraft, setTargetDraft] = useState<RecordDraft | null>(null);
   const scenario = selected.values as Scenario;
   const currentMembers = Object.fromEntries(
     data.rows
@@ -691,6 +689,7 @@ function ScenarioEditor({
       i.id,
       {
         end: i.end,
+        internalEnd: i.internalEnd,
         late: i.late,
         reason: i.late || !i.end ? reasonFor(i) : null,
       },
@@ -703,7 +702,11 @@ function ScenarioEditor({
     .map((i) => ({
       id: i.id,
       title: i.title,
-      status: i.end ? `Late · finishes ${i.end}` : "Not scheduled",
+      status: i.end
+        ? `Late · finishes ${i.end}`
+        : i.internalEnd
+          ? `Internal work through ${i.internalEnd}; completion unconfirmed`
+          : "Not scheduled",
       reason: reasonFor(i),
     }));
   const need =
@@ -849,9 +852,13 @@ function ScenarioEditor({
             detail={`${scenarioHorizon(selected.values)} years · not yet requested in Annual Budget`}
           />
           <Metric
-            label="New positions"
-            value={positions.length}
-            detail={`${positions.reduce((s, p) => s + p.fte, 0)} FTE needed by selected improvements`}
+            label="Additional internal capacity"
+            value={
+              need.length
+                ? `${Math.max(...need.map((year) => year.fte)).toLocaleString("en-US", { maximumFractionDigits: 1 })} FTE`
+                : "Not calculated"
+            }
+            detail={`Peak annual specialist shortfall · ${positions.length} proposed positions`}
           />
         </MetricStrip>
       )}
@@ -964,7 +971,6 @@ function ScenarioEditor({
               }
             />
           </fieldset>
-          <MaturityResults projection={schedule?.maturity} summaryOnly />
           {report.fundingNotices.length > 0 && (
             <InlineNotice tone="caution">
               {report.fundingNotices.join(" ")}{" "}
@@ -1103,113 +1109,6 @@ function ScenarioEditor({
       )}
       {tab === "outcomes" && report && (
         <>
-          <MaturityResults
-            projection={schedule?.maturity}
-            title="Scenario Maturity"
-          />
-          <InlineNotice>
-            {schedule
-              ? "Resource-constrained projected contribution under stated scenario assumptions. Current assessed maturity and verified achievement remain unchanged."
-              : "Historical planned contribution; this capture has no frozen resource-constrained schedule."}
-          </InlineNotice>
-          {!schedule?.maturity && (
-            <Section
-              title="Capability outcomes"
-              description="Targets are inherited; saved annual overrides remain effective. Existing strongest eligible uplift method, Level 0–6 (Pioneering)."
-            >
-              <DataTable>
-                <thead>
-                  <tr>
-                    <Th>Capability</Th>
-                    <Th>Actual</Th>
-                    <Th>Target</Th>
-                    <Th>Three-year planned</Th>
-                    <Th>Final-year planned</Th>
-                    <Th>Remaining gap</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(
-                    schedule?.annual.at(-1)?.gaps ?? report.annual.at(-1)!.gaps
-                  ).map((g) => (
-                    <Tr key={g.id}>
-                      <RowHeader>
-                        {g.code} · {g.name}
-                      </RowHeader>
-                      <Td>{g.actual ?? "Not assessed"}</Td>
-                      <Td>{g.target ?? "Unknown"}</Td>
-                      <Td>
-                        {(
-                          schedule?.annual[2]?.gaps ??
-                          report.annual[2]?.gaps ??
-                          []
-                        ).find((c) => c.id === g.id)?.projected ?? "Unknown"}
-                      </Td>
-                      <Td>
-                        {g.projected === 6
-                          ? "6 · Pioneering"
-                          : (g.projected ?? "Unknown")}
-                      </Td>
-                      <Td>
-                        {g.projected === null || g.target === null
-                          ? "Unknown"
-                          : Math.max(0, g.target - g.projected)}
-                      </Td>
-                    </Tr>
-                  ))}
-                </tbody>
-              </DataTable>
-            </Section>
-          )}
-          <details className="pc-disclosure">
-            <summary>Optional annual target overrides</summary>
-            <div className="space-y-2 p-4">
-              <p className="text-meta text-muted-foreground">
-                Capability targets are inherited unless an annual scenario
-                override exists. Overrides do not change assessments or
-                enterprise targets.
-              </p>
-              {data.rows
-                .filter(
-                  (r) =>
-                    r.kind === "target" && r.values.scenarioId === selected.id,
-                )
-                .map((r) => (
-                  <Button
-                    key={r.id}
-                    variant="outline"
-                    disabled={!editable || dirty || busy}
-                    onClick={() =>
-                      setTargetDraft({
-                        kind: r.kind,
-                        id: r.id,
-                        revision: r.revision,
-                        values: r.values,
-                      })
-                    }
-                  >
-                    {r.values.title} · {r.values.year} · Level {r.values.level}
-                  </Button>
-                ))}
-              {editable && (
-                <Button
-                  variant="outline"
-                  disabled={dirty || busy}
-                  onClick={() => {
-                    const draft = newFinanceDraft(
-                      "target",
-                      report.methods,
-                      selected.id,
-                    );
-                    draft.values.year = scenario.startYear;
-                    setTargetDraft(draft);
-                  }}
-                >
-                  Add annual target override
-                </Button>
-              )}
-            </div>
-          </details>
           <Section title="Improvement selection">
             <DataTable>
               <thead>
@@ -1321,7 +1220,7 @@ function ScenarioEditor({
       {tab === "compare" && (
         <Section
           title="Compare investment strategies"
-          description="Known costs and projected maturity; fiscal start years, currencies and horizons remain explicit."
+          description="Compare delivery, workforce and investment across plans."
         >
           <ScopedLink
             className="text-dense text-link hover:underline"
@@ -1384,9 +1283,6 @@ function ScenarioEditor({
                     r.members.some((i) => i.positionId === p.id && i.included),
                 );
                 const comparedSchedule = result.schedule;
-                const gaps =
-                  comparedSchedule?.annual.at(-1)?.gaps ??
-                  r.annual.at(-1)!.gaps;
                 const work = r.planningRows.filter(
                   (i) => i.kind === "initiative",
                 );
@@ -1464,31 +1360,6 @@ function ScenarioEditor({
                       ))}
                     </Td>
                     <Td>
-                      {comparedSchedule?.maturity && (
-                        <p className="mb-2 text-meta">
-                          Projected program maturity (1 / 3 / 5 years):{" "}
-                          {comparedSchedule.maturity.program
-                            .filter((_, n) => [0, 2, 4].includes(n))
-                            .map((p) => p.projected?.toFixed(2) ?? "Unknown")
-                            .join(" / ")}
-                          <br />
-                          {
-                            comparedSchedule.maturity.program.at(-1)!.atTarget
-                          }{" "}
-                          at/above target ·{" "}
-                          {
-                            comparedSchedule.maturity.program.at(-1)!
-                              .aboveTarget
-                          }{" "}
-                          exceed target ·{" "}
-                          {
-                            comparedSchedule.maturity.program.at(-1)!
-                              .insufficient
-                          }{" "}
-                          with unavailable/outstanding information. Baselines
-                          included; unknown assessments excluded.
-                        </p>
-                      )}
                       {work.length} included /{" "}
                       {improvements.length - work.length} excluded improvements
                       <br />
@@ -1591,34 +1462,6 @@ function ScenarioEditor({
                     </Td>
                     <Td>
                       {
-                        gaps.filter(
-                          (g) =>
-                            g.target !== null &&
-                            g.projected !== null &&
-                            g.projected >= g.target,
-                        ).length
-                      }{" "}
-                      at target
-                      <br />
-                      {gaps.filter((g) => g.projected === 6).length} Pioneering
-                      <br />
-                      {
-                        gaps.filter(
-                          (g) =>
-                            g.target !== null &&
-                            (g.projected === null || g.projected < g.target),
-                        ).length
-                      }{" "}
-                      maturity gaps
-                      <br />
-                      {
-                        gaps.filter(
-                          (g) => g.projected === null || g.target === null,
-                        ).length
-                      }{" "}
-                      unknown
-                      <br />
-                      {
                         new Set(
                           work.flatMap(
                             (i) => i.values.objectiveIds as string[],
@@ -1650,86 +1493,7 @@ function ScenarioEditor({
               })}
             </tbody>
           </DataTable>
-          <details className="pc-disclosure mt-4">
-            <summary>Capability maturity by scenario</summary>
-            <div className="p-3">
-              <DataTable caption="Projected capability maturity comparison">
-                <thead>
-                  <tr>
-                    <Th>Capability</Th>
-                    <Th>Assessed / target</Th>
-                    {compareIds.map((id) => (
-                      <Th key={id}>
-                        {String(
-                          data.rows.find((r) => r.id === id)?.values.title ??
-                            id,
-                        )}
-                      </Th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {capabilities
-                    .filter((c) => c.applicable)
-                    .map((c) => (
-                      <Tr key={c.id}>
-                        <RowHeader>
-                          {c.code} · {c.name}
-                        </RowHeader>
-                        <Td>
-                          {c.currentLevel ?? "Not assessed"} /{" "}
-                          {c.targetLevel ?? "Not set"}
-                        </Td>
-                        {compareIds.map((id) => {
-                          const p = comparisons
-                            .get(id)
-                            ?.schedule?.maturity?.capabilities.find(
-                              (p) => p.id === c.id,
-                            );
-                          return (
-                            <Td key={id}>
-                              {p ? (
-                                <>
-                                  {p.years[2]?.year}:{" "}
-                                  {p.years[2]?.projected ?? "Unknown"} ·{" "}
-                                  {p.years.at(-1)!.year}:{" "}
-                                  {p.years.at(-1)!.projected ?? "Unknown"}
-                                  <br />
-                                  Target date:{" "}
-                                  {p.targetDate ?? "Not established"}
-                                  <br />
-                                  {p.outcomes.length} mapped outcomes ·{" "}
-                                  {p.unmapped} unmapped improvements
-                                  {p.outcomes.some((o) => !o.date)
-                                    ? " · Outstanding constraints"
-                                    : ""}
-                                </>
-                              ) : (
-                                "Maturity mappings unavailable in this capture"
-                              )}
-                            </Td>
-                          );
-                        })}
-                      </Tr>
-                    ))}
-                </tbody>
-              </DataTable>
-            </div>
-          </details>
         </Section>
-      )}
-      {targetDraft && (
-        <RecordEditor
-          draft={targetDraft}
-          fields={financeFields("target", data, planning, workforce)}
-          title="Annual scenario target override"
-          endpoint="/api/finance"
-          onClose={() => setTargetDraft(null)}
-          onSaved={() => {
-            setTargetDraft(null);
-            void run(refresh);
-          }}
-        />
       )}
     </div>
   );
@@ -2091,7 +1855,7 @@ function NeedByYear({
         <details className="pc-disclosure mt-3" open={attention.length <= 3}>
           <summary>
             {attention.length} improvement{attention.length === 1 ? "" : "s"}{" "}
-            late or not scheduled
+            need attention
           </summary>
           <ul className="space-y-1.5 p-3 text-dense">
             {attention.slice(0, 12).map((a) => (

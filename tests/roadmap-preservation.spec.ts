@@ -84,12 +84,14 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     ).toBeVisible();
     await bbar().hover();
     await expect(
-      // Timing basis (the status line also names the committed fill).
       page
         .getByRole("definition")
-        .filter({ hasText: /Committed/ })
+        .filter({ hasText: /^Planned$/ })
         .first(),
     ).toBeVisible();
+    await expect(timeline.getByText("Committed", { exact: true })).toHaveCount(
+      0,
+    );
     await expect(
       page.getByRole("term").filter({ hasText: "Depends on" }),
     ).toBeVisible();
@@ -126,6 +128,13 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog");
     await expect(
+      dialog.getByRole("heading", { name: a.title, exact: true }),
+    ).toBeVisible();
+    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    await dialog
+      .getByRole("button", { name: "Edit improvement", exact: true })
+      .click();
+    await expect(
       dialog.getByRole("heading", { name: "Edit improvement", exact: true }),
     ).toBeVisible();
     await expect(
@@ -156,6 +165,10 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     await spans.getByRole("radio", { name: String(year), exact: true }).click();
     await expect(timeline.getByText("Q1", { exact: true })).toBeVisible();
     await spans.getByRole("radio", { name: "5 years", exact: true }).click();
+    await page
+      .getByRole("radiogroup", { name: "Group lanes by" })
+      .getByRole("radio", { name: "Pillar", exact: true })
+      .click();
     const lane = timeline
       .getByRole("button", { expanded: true })
       .filter({ hasText: /Security|Cross-cutting/ })
@@ -258,7 +271,7 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
         .getByLabel("Roadmap planning scenario", { exact: true })
         .selectOption("");
       await expect(timeline).toBeVisible();
-      await expect(abar()).toHaveAccessibleName(/committed timing/);
+      await expect(abar()).toHaveAccessibleName(/Planned/);
       await page.screenshot({
         path: info.outputPath(`enterprise-timeline-${theme}-1280.png`),
         fullPage: true,
@@ -287,8 +300,9 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     expect(afterBox?.width).toBeCloseTo(beforeBox!.width, 0);
     await abar().click();
     await expect(
-      dialog.getByRole("heading", { name: "Edit improvement", exact: true }),
+      dialog.getByRole("heading", { name: a.title, exact: true }),
     ).toBeVisible();
+    await expect(dialog.getByRole("textbox")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "List", exact: true }).click();
     await expect(timeline).toHaveCount(0);

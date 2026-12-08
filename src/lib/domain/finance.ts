@@ -23,7 +23,6 @@ import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
 import type { Methods } from "./methods";
 import type { PlanningData } from "./planning";
-import { projectedLevel } from "./planning";
 import type { WorkforceData } from "./workforce";
 import { costStart } from "./position-status";
 import type { CapabilityView } from "./capabilities";
@@ -911,14 +910,6 @@ export function scenarioReport(
     )
       .toISOString()
       .slice(0, 10);
-    const targets = data.rows
-      .filter(
-        (r) =>
-          r.kind === "target" &&
-          r.values.scenarioId === scenarioRow.id &&
-          r.values.year === year,
-      )
-      .map((r) => r.values as Target);
     const gaps = capabilities
       .filter((c) => c.applicable)
       .map((c) => ({
@@ -926,15 +917,8 @@ export function scenarioReport(
         code: c.code,
         name: c.name,
         actual: c.currentLevel,
-        projected: projectedLevel(
-          c.currentLevel,
-          projectedRows,
-          c.id,
-          end,
-          methods.values,
-        ),
-        target:
-          targets.find((t) => t.capabilityId === c.id)?.level ?? c.targetLevel,
+        projected: c.currentLevel,
+        target: c.targetLevel,
       }));
     return {
       year,
