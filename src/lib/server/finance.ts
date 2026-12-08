@@ -416,6 +416,7 @@ export async function createScenario(
               seeded?.assumptions ?? values.assumptions ?? "{}",
             ),
             horizonYears: input.horizonYears ?? 5,
+            fundingLimitBasis: "new-investment",
             planningBoundary: defaultPlanningBoundary(workforce!),
           });
       await tx.planningScenario.create({

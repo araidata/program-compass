@@ -60,7 +60,7 @@ test("enterprise maturity saves without scenarios and reconciles all pages again
     const dialog = page.getByRole("dialog");
     await dialog
       .getByRole("combobox", {
-        name: "Expected Maturity Upon Completion",
+        name: "Maturity ambition",
         exact: true,
       })
       .selectOption("5");
@@ -98,7 +98,7 @@ test("enterprise maturity saves without scenarios and reconciles all pages again
     ).toHaveValue("");
     const table = () =>
       page.getByRole("table", {
-        name: "Planned Maturity by planning year",
+        name: "Intended portfolio maturity by planning year",
         exact: true,
       });
     await expect(
@@ -108,13 +108,13 @@ test("enterprise maturity saves without scenarios and reconciles all pages again
       .getByRole("button", { name: `Details for ${i.title}`, exact: true })
       .click();
     await page
-      .getByLabel("Expected Maturity Upon Completion", { exact: true })
+      .getByLabel("Maturity ambition", { exact: true })
       .selectOption("4");
     await expect(
       table().getByRole("row").last().getByRole("cell").nth(1),
     ).toHaveText("4");
     await page
-      .getByLabel("Expected Maturity Upon Completion", { exact: true })
+      .getByLabel("Maturity ambition", { exact: true })
       .selectOption("5");
     const completion = page.getByLabel("Committed completion", { exact: true });
     await completion.fill("2028-09-30");

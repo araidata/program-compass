@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { DeleteRecordButton } from "./delete-record-button";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { ProductOptionsEditor } from "./product-options-editor";
+import { CapabilityOutcomesEditor } from "./capability-outcomes-editor";
 import { cn } from "@/lib/utils";
 import {
   Sheet,
@@ -25,7 +26,8 @@ export type FieldSpec = {
     | "multi"
     | "checkbox"
     | "date"
-    | "products";
+    | "products"
+    | "maturity";
   required?: boolean;
   min?: number;
   max?: number;
@@ -142,7 +144,24 @@ export function RecordEditor({
   const busy = saving || deleting;
   const [error, setError] = useState("");
   function set(key: string, value: FieldValue) {
-    setValues((v) => ({ ...v, [key]: value }));
+    setValues((v) => ({
+      ...v,
+      [key]: value,
+      ...(draft.kind === "initiative" && key === "capabilityIds"
+        ? {
+            capabilityOutcomes:
+              (
+                v.capabilityOutcomes as
+                  | import("@/lib/domain/planning").CapabilityOutcome[]
+                  | undefined
+              )?.filter((o) => (value as string[]).includes(o.capabilityId)) ??
+              [],
+            enhancementCapabilityIds: (
+              (v.enhancementCapabilityIds as string[]) ?? []
+            ).filter((id) => (value as string[]).includes(id)),
+          }
+        : {}),
+    }));
   }
   async function save() {
     if (saveDisabledReason) {
@@ -195,6 +214,7 @@ export function RecordEditor({
     f.type === "textarea" ||
     f.type === "multi" ||
     f.type === "products" ||
+    f.type === "maturity" ||
     f.key === "title";
   const helpId = (f: FieldSpec) =>
     f.help ? `${fieldPrefix}-${f.key}-help` : undefined;
@@ -250,7 +270,18 @@ export function RecordEditor({
                     </h3>
                   )}
                   <div className={cn("min-w-0", wide(f) && "col-span-2")}>
-                    {f.type === "products" ? (
+                    {f.type === "maturity" ? (
+                      <CapabilityOutcomesEditor
+                        key={JSON.stringify([draft.id, values.capabilityIds])}
+                        commitMode="form"
+                        values={values}
+                        capabilities={f.capabilityReference ?? []}
+                        disabled={readOnly || busy}
+                        onChange={(patch) =>
+                          setValues((v) => ({ ...v, ...patch }))
+                        }
+                      />
+                    ) : f.type === "products" ? (
                       <ProductOptionsEditor
                         options={values.productOptions}
                         selected={values.selectedOption}

@@ -105,7 +105,10 @@ export function buildImprovementPlan(
     return {
       id: team.id,
       name: team.name,
-      availableHours: cap.missingCapacity ? null : cap.availableHours,
+      availableHours:
+        cap.missingCapacity || cap.roles.length === 0
+          ? null
+          : cap.availableHours,
       filledFte: cap.filledFte,
     };
   });

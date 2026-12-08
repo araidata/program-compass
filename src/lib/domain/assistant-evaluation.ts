@@ -705,6 +705,7 @@ function applyCapability(
 
 const decisionOverrides = z
   .object({
+    fundingLimitBasis: z.enum(["total-plan", "new-investment"]).optional(),
     horizonYears: z.number().int().min(1).max(5).optional(),
     planningBoundary: planningBoundarySchema.optional(),
     scheduling: z
@@ -798,6 +799,9 @@ function mergeAssumptions(
     }),
   );
   const input = decisionOverrides.safeParse({
+    ...(raw.fundingLimitBasis !== undefined
+      ? { fundingLimitBasis: raw.fundingLimitBasis }
+      : {}),
     ...(raw.horizonYears !== undefined
       ? { horizonYears: raw.horizonYears }
       : {}),
@@ -812,6 +816,8 @@ function mergeAssumptions(
     );
   if (input.data.horizonYears !== undefined)
     data.horizonYears = input.data.horizonYears;
+  if (input.data.fundingLimitBasis !== undefined)
+    data.fundingLimitBasis = input.data.fundingLimitBasis;
   if (input.data.planningBoundary !== undefined) {
     const error = validatePlanningBoundary(
       s.workforce,
@@ -868,10 +874,11 @@ function applyScenario(s: AssistantSnapshot, o: ProposalOperation, id: string) {
         old?.values.assumptions ??
           (s.workforce.configuration?.defaultPlanningBoundary
             ? JSON.stringify({
+                fundingLimitBasis: "new-investment",
                 planningBoundary:
                   s.workforce.configuration.defaultPlanningBoundary,
               })
-            : undefined),
+            : JSON.stringify({ fundingLimitBasis: "new-investment" })),
         o.values.assumptions,
       ) ?? "{}",
   });
@@ -1381,6 +1388,10 @@ function calculateScenario(s: AssistantSnapshot, row: FinanceRow) {
     baselineComplete: year.baselineComplete,
     coverage: year.coverage,
     budget: year.budget,
+    fundingLimitBasis: year.fundingLimitBasis,
+    fundingRequirement: year.fundingRequirement,
+    fundingComplete: year.fundingComplete,
+    additionalFundingRequired: year.additionalFundingRequired,
     staffingNeed: staffing[i],
     completed: schedule.annual[i].completed,
     productiveHours: schedule.annual[i].productive,
@@ -1487,6 +1498,8 @@ function calculateScenario(s: AssistantSnapshot, row: FinanceRow) {
           atTarget,
           aboveTarget,
           insufficient,
+          targetGapClosed,
+          remainingTargetGap,
         }) => ({
           year,
           end,
@@ -1497,6 +1510,8 @@ function calculateScenario(s: AssistantSnapshot, row: FinanceRow) {
           atTarget,
           aboveTarget,
           insufficient,
+          targetGapClosed,
+          remainingTargetGap,
         }),
       ),
     },
@@ -1576,6 +1591,97 @@ export function evaluateProposal(
         source.finance.rows.find((v) => v.kind === "scenario" && v.id === r.id)
           ?.revision ?? null,
     }));
+  const evaluatedImprovementIds = [
+    ...new Set(scenarios.flatMap((s) => s.improvements.map((i) => i.id))),
+  ].sort();
+  const changed = new Set(
+    operations.map((o) => o.recordId ?? o.createId ?? `draft:${o.id}`),
+  );
+  const capacityUnits = new Set<string | null>();
+  for (const o of operations)
+    if (o.kind === "position" || o.kind === "bau") {
+      const id = o.recordId ?? o.createId ?? `draft:${o.id}`;
+      const ids =
+        o.kind === "position"
+          ? [id]
+          : [
+              source.workforce.bauWork?.find((b) => b.id === id)?.positionId,
+              snapshot.workforce.bauWork?.find((b) => b.id === id)?.positionId,
+            ];
+      for (const pid of ids)
+        for (const workforce of [source.workforce, snapshot.workforce]) {
+          const p = workforce.positions.find((p) => p.id === pid);
+          if (p)
+            capacityUnits.add(
+              p.teamId ?? (p.pillarId ? `pillar:${p.pillarId}` : null),
+            );
+        }
+    }
+  const affectedImprovementIds = snapshot.planning.rows
+    .filter(
+      (r) =>
+        r.kind === "initiative" &&
+        (changed.has(r.id) ||
+          capacityUnits.has(
+            typeof r.values.teamId === "string" ? r.values.teamId : null,
+          ) ||
+          r.teamEfforts?.some((e) =>
+            capacityUnits.has(
+              e.teamId ?? (e.pillarId ? `pillar:${e.pillarId}` : null),
+            ),
+          ) ||
+          [
+            "capabilityIds",
+            "technologyIds",
+            "positionIds",
+            "objectiveIds",
+            "dependencyIds",
+          ].some((k) => strings(r.values[k]).some((id) => changed.has(id))) ||
+          r.teamEfforts?.some((e) => changed.has(e.positionId ?? ""))),
+    )
+    .map((r) => r.id)
+    .sort();
+  const affected = new Set(affectedImprovementIds);
+  for (let expanded = true; expanded;) {
+    expanded = false;
+    for (const r of snapshot.planning.rows)
+      if (
+        r.kind === "initiative" &&
+        !affected.has(r.id) &&
+        [
+          ...strings(r.values.dependencyIds),
+          ...strings(r.values.maturityPrerequisiteIds),
+        ].some((id) => affected.has(id))
+      ) {
+        affected.add(r.id);
+        affectedImprovementIds.push(r.id);
+        expanded = true;
+      }
+  }
+  affectedImprovementIds.sort();
+  const uncoveredAffectedImprovementIds = affectedImprovementIds.filter(
+    (id) => !evaluatedImprovementIds.includes(id),
+  );
+  const portfolioIds = snapshot.planning.rows
+    .filter(
+      (r) =>
+        r.kind === "initiative" &&
+        !["completed", "cancelled", "deferred"].includes(
+          String(r.values.status),
+        ),
+    )
+    .map((r) => r.id);
+  const uncoveredImprovementIds = portfolioIds
+    .filter((id) => !evaluatedImprovementIds.includes(id))
+    .sort();
+  const coverage = {
+    affectedImprovementIds,
+    evaluatedImprovementIds,
+    uncoveredImprovementIds,
+    uncoveredAffectedImprovementIds,
+    portfolioImprovements: portfolioIds.length,
+    complete: scenarios.length > 0 && uncoveredImprovementIds.length === 0,
+  };
   return {
     version: batch.version,
     proposalIdentity: proposalIdentity(batch),
@@ -1591,6 +1697,7 @@ export function evaluateProposal(
     inputIdentity: snapshotIdentity(source),
     calculatedAt,
     scenarios,
+    coverage,
     comparison: scenarios.map((s) => ({
       id: s.id,
       title: s.title,

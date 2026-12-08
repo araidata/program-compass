@@ -158,7 +158,7 @@ test("absolute maturity saves, waits for outcome prerequisites, compares funding
     await expect(dialog.getByText(/assessed 2/)).toBeVisible();
     await dialog
       .getByRole("combobox", {
-        name: "Expected Maturity Upon Completion",
+        name: "Maturity ambition",
         exact: true,
       })
       .selectOption("5");
@@ -213,7 +213,7 @@ test("absolute maturity saves, waits for outcome prerequisites, compares funding
       await page.getByRole("button", { name: a.title, exact: true }).click();
       await expect(
         dialog.getByRole("combobox", {
-          name: "Expected Maturity Upon Completion",
+          name: "Maturity ambition",
           exact: true,
         }),
       ).toHaveValue("5");
@@ -227,7 +227,7 @@ test("absolute maturity saves, waits for outcome prerequisites, compares funding
     await page.getByRole("button", { name: a.title, exact: true }).click();
     await expect(
       dialog.getByRole("combobox", {
-        name: "Expected Maturity Upon Completion",
+        name: "Maturity ambition",
         exact: true,
       }),
     ).toHaveValue("5");
@@ -251,7 +251,7 @@ test("absolute maturity saves, waits for outcome prerequisites, compares funding
       .click();
     await expect(
       dialog.getByRole("combobox", {
-        name: "Expected Maturity Upon Completion",
+        name: "Maturity ambition",
         exact: true,
       }),
     ).toHaveValue("5");
@@ -297,9 +297,21 @@ test("absolute maturity saves, waits for outcome prerequisites, compares funding
         });
     await expect(row()).toContainText("2028-01-31");
     await expect(row()).toContainText("Target exceeded");
+    const unassessed = await db.capability.count({
+      where: { applicable: true, currentLevel: null },
+    });
+    const baselineOnly = await db.capability.count({
+      where: {
+        applicable: true,
+        currentLevel: { not: null },
+        id: { not: cap.id },
+      },
+    });
     await expect(
       page.getByText(
-        /0 capabilities use baseline only at year 5; 44 are unassessed/,
+        new RegExp(
+          `${baselineOnly} capabilities use baseline only at year 5; ${unassessed} are unassessed`,
+        ),
       ),
     ).toBeVisible();
     const cells = row().getByRole("cell");
@@ -357,9 +369,7 @@ test("absolute maturity saves, waits for outcome prerequisites, compares funding
     await page.goto(`/roadmap?scenario=${scenarioIds[0]}&mode=timeline`);
     const bar = page.locator(`[data-roadmap-id="${a.id}"]`);
     await bar.hover();
-    await expect(
-      page.getByText(/Expected Maturity Upon Completion: 5/),
-    ).toBeVisible();
+    await expect(page.getByText(/Maturity ambition: 5/)).toBeVisible();
     await expect(page.getByText(/recognition 2028-01-31/)).toBeVisible();
     await page.goto(`/roadmap/plan?scenario=${scenarioIds[0]}&view=outcomes`);
     for (const theme of ["light", "dark"]) {

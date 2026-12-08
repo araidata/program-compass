@@ -327,8 +327,14 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       page.getByRole("heading", { name: "Known constraints", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText(/2027: known costs.*exceed limit/),
+      page.getByText(/2027: known plan costs.*exceed limit/),
     ).toBeVisible();
+    await expect(
+      page.getByText("New spending awaiting allocation", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Additional funding required", { exact: true }),
+    ).toHaveCount(0);
     await page.getByRole("tab", { name: "Plan", exact: true }).click();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export planning CSV" }).click();

@@ -61,7 +61,7 @@ export function buildReport(
     : data.plannedMaturity;
   const maturityLabel = options.scenarioId
     ? "Scenario Maturity"
-    : "Planned Maturity";
+    : "Intended portfolio maturity";
   const caps = data.capabilities.filter(
     (c) => !options.scope || c.pillarKeys.includes(options.scope),
   );

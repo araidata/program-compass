@@ -1,4 +1,5 @@
 "use client";
+import { CapabilityOutcomesEditor } from "@/components/planning/capability-outcomes-editor";
 import { ProductOptionsEditor } from "@/components/planning/product-options-editor";
 import { maturityLevels } from "@/lib/domain/maturity";
 import { Fragment, useMemo, useState } from "react";
@@ -667,8 +668,9 @@ function ImprovementDetail({
   const v = row.values;
   const efforts: TeamEffort[] =
     row.teamEfforts?.map((e) => ({ ...e, role: e.role ?? "" })) ?? [];
-  const set = (patch: Record<string, string | number | null | string[]>) =>
-    planning.update("initiative", row.id, patch);
+  const set = (
+    patch: Record<string, import("@/lib/domain/planning").FieldValue>,
+  ) => planning.update("initiative", row.id, patch);
   const setEfforts = (next: TeamEffort[]) =>
     planning.update("initiative", row.id, {}, next);
   const deficiencies = rowsOf(data, "issue", item.id);
@@ -904,13 +906,13 @@ function ImprovementDetail({
           <p className="text-meta text-muted-foreground">
             Current assessed maturity {item.currentLevel ?? "Not assessed"} ·
             Target maturity {item.targetLevel ?? "Not set"}. This optional
-            absolute outcome applies to every capability linked to the
-            improvement; it is never added to the baseline.
+            ambition is preserved separately from justified capability outcomes.
+            Shared improvements need a separate mapping for each capability.
           </p>
           <label className="block text-meta">
-            Expected Maturity Upon Completion
+            Maturity ambition
             <select
-              aria-label="Expected Maturity Upon Completion"
+              aria-label="Maturity ambition"
               className="form-input mt-1"
               disabled={!editable}
               value={
@@ -934,6 +936,13 @@ function ImprovementDetail({
                 ))}
             </select>
           </label>
+          <CapabilityOutcomesEditor
+            key={JSON.stringify([v.capabilityIds, v.capabilityOutcomes])}
+            values={v}
+            capabilities={data?.options.capabilities ?? []}
+            disabled={!editable}
+            onChange={set}
+          />
           <details className="pc-disclosure mt-2">
             <summary>
               Maturity advancement prerequisites and rationale (optional)

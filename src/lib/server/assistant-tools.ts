@@ -681,6 +681,7 @@ function compactEvaluation(evaluation: ReturnType<typeof evaluateProposal>) {
     inputIdentity: evaluation.inputIdentity,
     proposalIdentity: evaluation.proposalIdentity,
     calculatedAt: evaluation.calculatedAt,
+    coverage: evaluation.coverage,
     comparison: evaluation.comparison
       .slice(0, 5)
       .map((c) => ({ id: c.id, title: c.title, currency: c.currency })),
@@ -700,9 +701,15 @@ function compactEvaluation(evaluation: ReturnType<typeof evaluateProposal>) {
         knownCost: a.knownCost,
         complete: a.complete,
         budget: a.budget,
+        fundingLimitBasis: a.fundingLimitBasis,
+        fundingRequirement: a.fundingRequirement,
+        fundingComplete: a.fundingComplete,
+        additionalFundingRequired: a.additionalFundingRequired,
         staffingNeed: {
           fte: a.staffingNeed.fte,
           hours: a.staffingNeed.hours,
+          unvalidatedHours: a.staffingNeed.unvalidatedHours,
+          externalHours: a.staffingNeed.externalHours,
         },
         completed: a.completed,
         productiveHours: a.productiveHours,

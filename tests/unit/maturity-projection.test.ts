@@ -75,6 +75,47 @@ test("absolute professional outcomes jump levels, never add legacy uplift, regre
   assert.equal(p.capabilities[0].years[2].exceedsTarget, true);
   assert.deepEqual(p, project([...rows].reverse()));
 });
+
+test("a shared improvement recognizes only capability-specific outcomes, never its blanket ambition", () => {
+  const shared = row("shared", 6, "2027-12-31", {
+    capabilityIds: ["c", "other"],
+    capabilityOutcomes: [
+      {
+        capabilityId: "c",
+        expectedMaturity: 3,
+        rationale: "Repeatable control ownership and review evidenced",
+      },
+    ],
+  });
+  const p = maturityProjection(
+    [cap, { ...cap, id: "other" }],
+    [shared],
+    [{ id: shared.id, end: "2027-12-31", feasible: true, constraints: [] }],
+    periods,
+  );
+  assert.equal(p.capabilities[0].years[0].projected, 3);
+  assert.equal(p.capabilities[1].years[0].projected, 2);
+  assert.equal(p.program[0].targetGapClosed, 1);
+  delete shared.values.capabilityOutcomes;
+  const legacy = maturityProjection(
+    [cap],
+    [shared],
+    [{ id: shared.id, end: "2027-12-31", feasible: true, constraints: [] }],
+    periods,
+  );
+  assert.equal(legacy.capabilities[0].years[0].projected, 2);
+});
+
+test("target gap closure excludes above-target gains", () => {
+  const p = maturityProjection(
+    [{ ...cap, targetLevel: 3 }],
+    [row("a", 6, "2027-12-31")],
+    [{ id: "a", end: "2027-12-31", feasible: true, constraints: [] }],
+    periods,
+  );
+  assert.equal(p.program[0].targetGapClosed, 1);
+  assert.equal(p.program[0].remainingTargetGap, 0);
+});
 test("unmapped improvements remain valid; baseline-only values and unknown assessments are explicitly disclosed", () => {
   const rows = [row("a", null, "2027-01-01")];
   let p = project(rows);

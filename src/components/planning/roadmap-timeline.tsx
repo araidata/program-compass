@@ -88,10 +88,10 @@ export function RoadmapHoverCard({
       </div>
       {item.row.values.expectedMaturity != null && (
         <p className="mb-2 text-meta">
-          Expected Maturity Upon Completion:{" "}
-          {Number(item.row.values.expectedMaturity)} ·{" "}
-          {levelName(Number(item.row.values.expectedMaturity))}. Absolute
-          outcome; assessment remains unverified.
+          Maturity ambition: {Number(item.row.values.expectedMaturity)} ·{" "}
+          {levelName(Number(item.row.values.expectedMaturity))}.
+          Capability-specific outcomes determine the projection; assessments
+          remain unchanged.
           {maturityNotes.map((note, n) => (
             <span key={n} className="block">
               {note}

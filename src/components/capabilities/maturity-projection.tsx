@@ -103,7 +103,7 @@ export function CapabilityMaturityProjection({
               value={scenarioId}
               onChange={(e) => setScenarioId(e.target.value)}
             >
-              <option value="">Enterprise plan</option>
+              <option value="">Intended portfolio outcomes</option>
               {scenarios.map((s) => (
                 <option key={s.id} value={s.id}>
                   {String(s.values.title)}
@@ -114,7 +114,9 @@ export function CapabilityMaturityProjection({
           <MaturityResults
             projection={projection}
             capabilityId={item.id}
-            title={scenarioId ? "Scenario Maturity" : "Planned Maturity"}
+            title={
+              scenarioId ? "Scenario Maturity" : "Intended portfolio maturity"
+            }
           />
         </>
       ) : (
