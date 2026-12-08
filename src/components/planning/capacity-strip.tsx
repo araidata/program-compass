@@ -24,9 +24,19 @@ export type StripColumn = {
 };
 
 const hours = (n: number | null) =>
-  n == null ? "Unknown" : `${Math.round(n).toLocaleString("en-US")} h`;
+  n == null
+    ? "Unknown"
+    : n > 0 && n < 1
+      ? "<1 h"
+      : `${Math.round(n).toLocaleString("en-US")} h`;
 const percent = (p: number | null) =>
-  p == null ? null : `${Math.round(p * 100)}%`;
+  p == null
+    ? null
+    : p > 0 && p < 0.001
+      ? "<0.1%"
+      : p > 0 && p < 0.1
+        ? `${(p * 100).toFixed(1)}%`
+        : `${Math.round(p * 100)}%`;
 
 const loadClass: Record<Load, string> = {
   idle: "text-subtle-foreground shadow-[inset_0_0_0_1px_var(--hairline)]",
@@ -202,7 +212,9 @@ export function CapacityStrip({
                     load === "unknown"
                       ? "?"
                       : load === "idle"
-                        ? "—"
+                        ? free != null && free > 0
+                          ? "0%"
+                          : "—"
                         : (percent(pct) ?? "No free hours");
                   return (
                     <div
@@ -223,6 +235,9 @@ export function CapacityStrip({
                       >
                         {label}
                       </div>
+                      <p className="mt-1 text-center text-[11px] text-muted-foreground tabular">
+                        {hours(planned)} planned / {hours(free)} free
+                      </p>
                     </div>
                   );
                 })}

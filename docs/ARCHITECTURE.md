@@ -289,3 +289,5 @@ resourceSchedule distinguishes external collaboration, missing internal assignme
 No schema, migration, dependency, authentication enforcement or production planning-data change is required.
 
 Roadmap unplaced initiatives remain visible below the timeline with team names, effort and forecast/scenario constraints. Dated work outside the selected fiscal window is distinguished from unscheduled work; unscheduled scenario windows retain their actual constraints. This projection creates no dates or record writes.
+
+Roadmap capacity uses the same fiscal calendar start and month as its timeline (fiscalCalendarYear plus the configured fiscalStartMonth), preserving the first quarter in the initial fiscal year. Capacity cells show planned/free hours alongside utilization; small positive loads use tenths below 10% and <0.1% below one tenth, rather than rounding to zero. Source allocations, forecasting, recurring demand and saved team selections are unchanged.

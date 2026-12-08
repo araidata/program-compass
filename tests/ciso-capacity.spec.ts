@@ -69,7 +69,7 @@ test("CISO inherits productive hours, deducts BAU and retains visible unschedule
       status: "planned",
       priority: 4,
       teamId,
-      effortHours: 100,
+      effortHours: 1,
       oneTimeCost: 0,
       recurringCost: 0,
       currency: "USD",
@@ -97,6 +97,27 @@ test("CISO inherits productive hours, deducts BAU and retains visible unschedule
     await expect(
       page.locator(`[data-roadmap-id="${scheduled.id}"]`),
     ).toBeVisible();
+    const capacityRow = page.locator(`[data-capacity-team="${teamId}"]`);
+    const firstYear = capacityRow.getByRole("img").first();
+    await expect(firstYear).toHaveAttribute(
+      "aria-label",
+      `${team.name}, 2027: 1 h planned of 500 h free, light`,
+    );
+    await expect(firstYear).toHaveText("0.2%");
+    await expect(capacityRow).toContainText("1 h planned / 500 h free");
+    const spans = page.getByRole("radiogroup", {
+      name: "Timeline span",
+      exact: true,
+    });
+    await spans.getByRole("radio", { name: "2027", exact: true }).click();
+    await expect(firstYear).toHaveAttribute(
+      "aria-label",
+      `${team.name}, Q1: 1 h planned of 125 h free, light`,
+    );
+    await expect(firstYear).toHaveText("0.8%");
+    await spans.getByRole("radio", { name: "5 years", exact: true }).click();
+    await expect(firstYear).toHaveText("0.2%");
+    await spans.getByRole("radio", { name: "3 years", exact: true }).click();
     const tray = page.getByRole("region", {
       name: "Initiatives outside the timeline",
       exact: true,

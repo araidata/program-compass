@@ -437,8 +437,11 @@ export function PlanningWorkspace({
                 .map(improvementFromRow),
               plan: improvementPlan,
               workforce,
-              startYear: methods.values.planStartYear,
-              timelineStartMonth: 1,
+              startYear: fiscalCalendarYear(
+                methods.values.planStartYear,
+                methods.values.fiscalStartMonth,
+              ),
+              timelineStartMonth: methods.values.fiscalStartMonth,
             })
           : undefined;
   const roadmapLanes =
