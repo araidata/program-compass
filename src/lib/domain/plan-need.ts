@@ -85,7 +85,8 @@ export function staffingNeed(
     const y = yearOf(operation.month);
     if (y >= 0 && y < years) {
       unvalidated[y].hours += operation.hours;
-      unvalidated[y].external += operation.hours;
+      if (!operation.reason || operation.reason === "external")
+        unvalidated[y].external += operation.hours;
     }
   }
   return need.map((teams, i) => {

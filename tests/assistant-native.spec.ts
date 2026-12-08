@@ -147,8 +147,12 @@ test("connected drafts preview and accept into native planning and survive reloa
         },
       }),
     ).toBe(1);
-    await page.goto(`/roadmap?search=${encodeURIComponent(title)}`);
-    await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+    // The accepted draft deliberately has no timing. Review it in the register;
+    // the default timeline keeps undated work in its disclosure.
+    await page.goto(`/roadmap?mode=list&search=${encodeURIComponent(title)}`);
+    await expect(
+      page.getByRole("button", { name: title, exact: true }),
+    ).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath("native-roadmap.png"),
       fullPage: false,

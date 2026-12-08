@@ -79,7 +79,8 @@ export function buildPresentation(
   options: ReportOptions & { enterpriseMaturity?: boolean },
 ) {
   const report = buildReport(data, options);
-  if (options.enterpriseMaturity) report.maturity = data.plannedMaturity;
+  // Maturity is maintained through manual capability assessments.
+  report.maturity = undefined;
   const capabilities = data.capabilities.filter(
     (c) => !options.scope || c.pillarKeys.includes(options.scope),
   );
@@ -136,47 +137,11 @@ export function buildPresentation(
       deferral: String(r.values.deferral ?? ""),
       href: `/roadmap?search=${encodeURIComponent(String(r.values.title))}`,
     }));
-  const scopedAnnual =
-    finance?.annual.map((a) => ({
-      ...a,
-      gaps: a.gaps.filter((g) => ids.has(g.id)),
-    })) ?? [];
-  const cohort = capabilities.filter(
-    (c) => c.applicable && c.currentLevel !== null,
-  );
-  const cohortIds = new Set(cohort.map((c) => c.id));
-  const trajectory =
-    report.maturity?.program.map((a, index) => {
-      const projected = report
-        .maturity!.capabilities.filter((c) => cohortIds.has(c.id))
-        .map((c) => c.years[index].projected)
-        .filter((v): v is number => v !== null);
-      return {
-        year: a.year,
-        projected:
-          projected.length === cohort.length && projected.length
-            ? projected.reduce((sum, value) => sum + value, 0) /
-              projected.length
-            : null,
-        count: projected.length,
-      };
-    }) ??
-    (options.enterpriseMaturity
-      ? []
-      : scopedAnnual.map((a) => {
-          const projected = a.gaps
-            .filter((g) => cohortIds.has(g.id))
-            .map((g) => g.projected)
-            .filter((v): v is number => v !== null);
-          return {
-            year: a.year,
-            projected:
-              projected.length === cohort.length && projected.length
-                ? projected.reduce((sum, v) => sum + v, 0) / projected.length
-                : null,
-            count: projected.length,
-          };
-        }));
+  const trajectory: {
+    year: number;
+    projected: number | null;
+    count: number;
+  }[] = [];
   const total =
     hasCosts && annual.length
       ? annual
@@ -210,10 +175,7 @@ export function buildPresentation(
       : null;
   return {
     report,
-    maturityLabel:
-      options.scenarioId && !options.enterpriseMaturity
-        ? "Scenario Maturity"
-        : "Planned Maturity",
+    maturityLabel: "Capability assessment",
     excludedImprovements: finance
       ? (data.planning?.rows ?? [])
           .filter(
@@ -237,11 +199,20 @@ export function buildPresentation(
     annual,
     priorities,
     trajectory,
-    threeYearGaps:
-      scopedAnnual[2]?.gaps.filter(
-        (g) =>
-          g.target !== null && (g.projected === null || g.projected < g.target),
-      ) ?? [],
+    threeYearGaps: capabilities
+      .filter(
+        (c) =>
+          c.applicable &&
+          c.targetLevel != null &&
+          (c.currentLevel == null || c.currentLevel < c.targetLevel),
+      )
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        actual: c.currentLevel,
+        target: c.targetLevel,
+        projected: c.currentLevel,
+      })),
     total,
     hasCosts,
     currency: finance?.scenario.currency ?? data.methods.values.currency,
@@ -250,7 +221,9 @@ export function buildPresentation(
     summary: capabilitySummary,
     capacity,
     groups: byGroup(capabilities),
-    cohortCount: cohort.length,
+    cohortCount: capabilities.filter(
+      (c) => c.applicable && c.currentLevel != null,
+    ).length,
     complete: hasCosts && annual.slice(0, 3).every((a) => !a.incomplete),
     constraints: finance?.constraints ?? [],
     missingModules: Object.entries(report.completeModules)

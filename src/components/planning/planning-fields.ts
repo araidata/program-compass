@@ -7,7 +7,6 @@ import {
   stageLabels,
   stagePatch,
 } from "@/lib/domain/improvements";
-import { maturityLevels } from "@/lib/domain/maturity";
 /** "in-progress" → "In progress"; values already in title case stay. */
 const optionLabel = (id: string) => {
   const words = id.replaceAll("-", " ");
@@ -255,39 +254,11 @@ export function planningFields(
     label: `Intended ${noun}`,
     labelFor: (v) => `${committedWork(v) ? "Committed" : "Intended"} ${noun}`,
     type: "date",
-    help: "Optional. For proposed or planned work this is the intended timing shown on the Roadmap; it does not approve or commit the work. Once approved it is the committed date. The calculated schedule is shown alongside.",
   });
-  return [
+  const fields: FieldSpec[] = [
     { key: "title", label: "Title", required: true },
     prose("description", "Description"),
     caps,
-    {
-      key: "expectedMaturity",
-      label: "Maturity ambition",
-      type: "select",
-      numeric: true,
-      capabilityReference: data.options.capabilities,
-      options: maturityLevels
-        .filter((l) => l.level >= 1)
-        .map((l) => ({ id: String(l.level), label: `${l.level} · ${l.name}` })),
-      help: "Preserved ambition. Shared improvements require separate capability outcomes below; a single-capability legacy rating remains readable until replaced.",
-    },
-    {
-      key: "capabilityOutcomes",
-      label: "Capability maturity outcomes",
-      type: "maturity",
-      capabilityReference: data.options.capabilities,
-    },
-    {
-      key: "maturityPrerequisiteIds",
-      label: "Maturity advancement prerequisites",
-      type: "multi",
-      options: data.rows
-        .filter((r) => r.kind === "initiative")
-        .map((r) => ({ id: r.id, label: String(r.values.title) })),
-      help: "Optional. Delays maturity recognition, not delivery, until these improvements are complete.",
-    },
-    prose("maturityRationale", "Maturity advancement rationale (optional)"),
     prose("outcomes", "Expected outcomes"),
     prose("deferral", "Impact if not done"),
     {
@@ -298,7 +269,6 @@ export function planningFields(
       options: improvementStages.map((id) => ({ id, label: stageLabels[id] })),
       read: (v) => improvementStage(v),
       write: (v) => stagePatch(String(v ?? "proposed")),
-      help: "Approved records the investment decision. Planned alone does not mean approved.",
     },
     {
       key: "teamId",
@@ -347,5 +317,19 @@ export function planningFields(
     },
     multi("dependencyIds", "Prerequisite improvements", "initiative"),
   ];
+  return fields.map((field) => ({
+    ...field,
+    advanced: [
+      "deferral",
+      "recurringHoursPerMonth",
+      "oneTimeCost",
+      "recurringCost",
+      "currency",
+      "issueIds",
+      "technologyIds",
+      "positionIds",
+      "dependencyIds",
+    ].includes(field.key),
+  }));
 }
 export { newPlanningValues } from "@/lib/domain/planning-defaults";

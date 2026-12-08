@@ -78,7 +78,12 @@ export function InvestmentChooser({
   /** Calculated finish and the first reason it is late or unscheduled. */
   delivery?: Record<
     string,
-    { end: string | null; late: boolean; reason: string | null }
+    {
+      end: string | null;
+      internalEnd?: string | null;
+      late: boolean;
+      reason: string | null;
+    }
   >;
   onDefer?: (initiativeId: string, value: boolean) => void;
   resources: InvestmentResource[];
@@ -435,7 +440,9 @@ export function InvestmentChooser({
                           ? "Not in this plan period"
                           : delivery[r.id].end
                             ? `Calculated finish ${delivery[r.id].end}`
-                            : "Not scheduled"}
+                            : delivery[r.id].internalEnd
+                              ? `Internal work through ${delivery[r.id].internalEnd}; completion unconfirmed`
+                              : "Not scheduled"}
                         {delivery[r.id].reason && !deferred[r.id] && (
                           <span className="block text-muted-foreground">
                             {(workforce.teams ?? []).reduce(

@@ -12,7 +12,7 @@ import {
 import { scenarioInputs } from "./scenario-workspace";
 import { resourceSchedule, type FundingGate } from "./resource-schedule";
 import type { PlanningData } from "./planning";
-import { maturityProjection } from "./maturity-projection";
+import type { MaturityProjection } from "./maturity-projection";
 import type { WorkforceData } from "./workforce";
 import type { CapabilityView } from "./capabilities";
 import { isAuthorized } from "./position-status";
@@ -31,7 +31,43 @@ export function scenarioSchedule(
 ) {
   const input = scenarioInputs(data, row),
     scenario = row.values as Scenario;
-  workforce = planningWorkforce(workforce, input.assumptions.planningBoundary);
+  const sourceWorkforce = workforce;
+  const boundary = input.assumptions.planningBoundary ?? {
+    kind: "enterprise" as const,
+  };
+  workforce = planningWorkforce(workforce, boundary);
+  // Retain organization names while only positions inside the saved boundary
+  // supply capacity. Collaborators need coordination, not a copied workforce plan.
+  const internalPillar = (id: string) =>
+    boundary.kind === "enterprise" ||
+    (boundary.kind === "pillar" && boundary.id === id) ||
+    (boundary.kind === "department" &&
+      sourceWorkforce.pillars.some(
+        (p) => p.id === id && p.departmentId === boundary.id,
+      ));
+  const resourceKinds: Record<string, "managed" | "external"> =
+    Object.fromEntries([
+      ...sourceWorkforce.pillars.map((p) => [
+        `pillar:${p.id}`,
+        internalPillar(p.id) ? "managed" : "external",
+      ]),
+      ...(sourceWorkforce.teams ?? []).map((t) => [
+        t.id,
+        boundary.kind === "team"
+          ? boundary.id === t.id
+            ? "managed"
+            : "external"
+          : internalPillar(t.pillarId)
+            ? "managed"
+            : "external",
+      ]),
+    ]);
+  for (const position of workforce.positions) {
+    const id =
+      position.teamId ||
+      (position.pillarId ? `pillar:${position.pillarId}` : null);
+    if (id) resourceKinds[id] = "managed";
+  }
   // Effective members: chosen improvements, their prerequisites and requirements.
   const members: ScenarioItem[] = financial.members;
   const start = fiscalYearStartIso(
@@ -55,7 +91,7 @@ export function scenarioSchedule(
       if (!technology || technology.values.state === "retired") {
         gates.push({
           from: null,
-          message: `Required technology ${technology?.values.title ?? technologyId} is ${technology ? "retired" : "missing"}.`,
+          message: `Required technology ${technology?.values.title ?? "not found"} is ${technology ? "retired" : "missing"}.`,
         });
         continue;
       }
@@ -121,13 +157,15 @@ export function scenarioSchedule(
     members,
     assumptions: planScheduling(input.assumptions.scheduling),
     funding: availability,
+    resourceKinds,
+    collaboratorPositions: sourceWorkforce.positions
+      .filter(
+        (p) => !workforce.positions.some((included) => included.id === p.id),
+      )
+      .map((p) => ({ id: p.id, title: p.title })),
   });
-  const maturity = maturityProjection(
-    capabilities,
-    planning.rows,
-    schedule.improvements,
-    financial.annual,
-  );
+  // Historical captures may retain projections; new plans use manual assessments.
+  const historicalMaturity: { maturity?: MaturityProjection } = {};
   const annual = financial.annual.map((a, yearIndex) => {
     const buckets = schedule.resources.flatMap((p) =>
       p.months.slice(yearIndex * 12, yearIndex * 12 + 12),
@@ -155,9 +193,7 @@ export function scenarioSchedule(
           name: c.name,
           actual: c.currentLevel,
           target: a.gaps.find((g) => g.id === c.id)?.target ?? c.targetLevel,
-          projected:
-            maturity.capabilities.find((p) => p.id === c.id)?.years[yearIndex]
-              .projected ?? null,
+          projected: c.currentLevel,
         })),
     };
   });
@@ -191,7 +227,7 @@ export function scenarioSchedule(
     .filter((o) => o.total > 0);
   return {
     ...schedule,
-    maturity,
+    ...historicalMaturity,
     annual,
     objectives,
     staffing: {

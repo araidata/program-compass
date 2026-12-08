@@ -1,4 +1,4 @@
-import { laborResourceId } from "./labor";
+import { laborResourceId, laborUnitLabel } from "./labor";
 import type { WorkforceData } from "./workforce";
 import type { PlanningRow } from "./planning";
 import {
@@ -20,6 +20,7 @@ export type ScheduleConstraint = {
     | "dependency"
     | "estimate"
     | "external"
+    | "assignment"
     | "commitment"
     | "target"
     | "invalid"
@@ -36,6 +37,10 @@ export type ScheduledImprovement = {
   earliestStart: string | null;
   start: string | null;
   end: string | null;
+  /** Calculated managed work; overall delivery can still await collaborators. */
+  internalStart?: string | null;
+  internalEnd?: string | null;
+  internalScheduled?: boolean;
   durationMonths: number | null;
   fixed: boolean;
   constraints: ScheduleConstraint[];
@@ -45,7 +50,7 @@ export type ScheduledImprovement = {
   unallocated?: {
     teamId: string | null;
     hours: number;
-    reason: "capacity" | "external" | "blocked";
+    reason: "capacity" | "external" | "assignment" | "blocked";
   }[];
   late: boolean;
   feasible: boolean;
@@ -81,6 +86,7 @@ export type ResourceSchedule = {
     teamId: string | null;
     month: number;
     hours: number;
+    reason?: "external" | "assignment" | "pending";
   }[];
 };
 export type FundingGate = {
@@ -174,6 +180,8 @@ export function resourceSchedule(input: {
   assumptions: z.infer<typeof schedulingAssumptions>;
   funding: Record<string, FundingGate>;
   resourceFunding?: Record<string, FundingGate>;
+  resourceKinds?: Record<string, "managed" | "external">;
+  collaboratorPositions?: { id: string; title: string }[];
 }): ResourceSchedule {
   const { workforce, assumptions } = input;
   const unvalidatedOperations: NonNullable<
@@ -380,7 +388,7 @@ export function resourceSchedule(input: {
       if (!dep || (!selected.has(depId) && dep.values.status !== "completed")) {
         add(
           "dependency",
-          `Required improvement ${dep?.values.title ?? depId} is omitted or missing.`,
+          `Required improvement ${dep?.values.title ?? "not found"} is omitted or missing.`,
         );
         blocked = true;
         continue;
@@ -447,14 +455,35 @@ export function resourceSchedule(input: {
             ? p.id === line.positionId && p.teamId === line.teamId
             : !!line.teamId && p.teamId === line.teamId,
         );
-        const kind = line.teamId ? assumptions.teamKinds[line.teamId] : null;
-        if (!pool.length || kind === "external" || kind === "vendor") {
+        const kind = line.teamId
+          ? (input.resourceKinds?.[line.teamId] ??
+            assumptions.teamKinds[line.teamId])
+          : null;
+        const external =
+          !!line.teamId &&
+          (kind === "external" ||
+            kind === "vendor" ||
+            (!pool.length && kind !== "managed"));
+        const assignment = !line.teamId || (!pool.length && !external);
+        const label = line.teamId?.startsWith("pillar:")
+          ? laborUnitLabel(
+              { pillarId: line.teamId.slice(7) },
+              [],
+              workforce.pillars,
+            )
+          : laborUnitLabel({ teamId: line.teamId }, workforce.teams ?? []);
+        if (external)
           add(
             "external",
-            `${kind === "vendor" ? "Vendor services" : "External or unassigned resource"}: capacity has not been validated for ${line.teamId ?? "unassigned effort"}.`,
+            `${kind === "vendor" ? "Vendor" : label}: participation needs coordination; external completion is not confirmed.`,
           );
-          blocked = true;
-        }
+        else if (assignment)
+          add(
+            "assignment",
+            line.teamId
+              ? `${label}: assign an internal delivery position.`
+              : "Assign an internal delivery team or position.",
+          );
         for (const p of pool)
           if (p.uncertainty && line.positionId) {
             add(
@@ -466,9 +495,10 @@ export function resourceSchedule(input: {
             blocked = true;
           }
         return {
-          pool,
+          pool: external || assignment ? [] : pool,
           teamId: line.teamId,
-          external: !pool.length || kind === "external" || kind === "vendor",
+          external,
+          assignment,
           from: line.startDate,
           hours: line.hours * (override?.effortMultiplier ?? 1),
         };
@@ -479,14 +509,19 @@ export function resourceSchedule(input: {
       (row.values.positionIds as string[]) ?? []
     ).filter((pid) => !row.teamEfforts?.some((e) => e.positionId === pid));
     for (const pid of explicitPositions)
-      if (
+      if (input.collaboratorPositions?.some((p) => p.id === pid)) {
+        add(
+          "external",
+          `${input.collaboratorPositions.find((p) => p.id === pid)!.title}: participation needs coordination; external completion is not confirmed.`,
+        );
+      } else if (
         !resources.some(
           (p) => p.id === pid && p.months.some((m) => m.productive > 0),
         )
       ) {
         add(
           "capacity",
-          `Required position ${workforce.positions.find((p) => p.id === pid)?.title ?? pid} has no available staffing assumption.`,
+          `Required position ${workforce.positions.find((p) => p.id === pid)?.title ?? "Unassigned role"} has no available staffing assumption.`,
         );
         blocked = true;
       } else {
@@ -511,7 +546,11 @@ export function resourceSchedule(input: {
       r.unallocated = requirements.map((l) => ({
         teamId: l.teamId,
         hours: l.hours,
-        reason: l.external ? "external" : "blocked",
+        reason: l.external
+          ? "external"
+          : l.assignment
+            ? "assignment"
+            : "blocked",
       }));
       if (fixed)
         add(
@@ -552,6 +591,14 @@ export function resourceSchedule(input: {
           (!fixed || months[m] <= r.targetEnd!),
       );
     for (const requirement of requirements) {
+      if (requirement.external || requirement.assignment) {
+        r.unallocated!.push({
+          teamId: requirement.teamId,
+          hours: requirement.hours,
+          reason: requirement.external ? "external" : "assignment",
+        });
+        continue;
+      }
       let left = requirement.hours;
       const totalWeight = eligible.reduce(
         (sum, m) =>
@@ -668,29 +715,41 @@ export function resourceSchedule(input: {
           ? earliest
           : null
         : maxDate(months[first], earliest, firstResourceDate);
+    r.internalStart = r.start;
+    const managedUnmet = r.unallocated!.some(
+      (l) => l.reason === "capacity" && l.hours > 1e-6,
+    );
+    r.internalScheduled =
+      !managedUnmet && (r.allocations.length > 0 || labor.totalHours === 0);
+    r.internalEnd = r.internalScheduled
+      ? fixed
+        ? r.targetEnd
+        : last == null
+          ? r.start
+          : iso(starts[last + 1] - day)
+      : null;
     r.end =
-      r.unmetHours > 1e-6
+      r.unmetHours > 1e-6 ||
+      r.constraints.some(
+        (c) => c.type === "external" || c.type === "assignment",
+      )
         ? null
-        : fixed
-          ? r.targetEnd
-          : last == null
-            ? r.start
-            : iso(starts[last + 1] - day);
-    if (!r.end)
-      add(
-        "horizon",
-        "Improvement cannot be completed within the planning horizon or verified funding coverage.",
-      );
+        : r.internalEnd;
+    const hasManagedWork = requirements.some(
+      (l) => !l.external && !l.assignment && l.hours > 1e-6,
+    );
+    if (!r.end && !r.internalScheduled && hasManagedWork)
+      add("horizon", "Internal work does not fit within the planning horizon.");
     r.state = r.end ? "scheduled" : "unscheduled";
     r.feasible =
       !!r.end &&
       !r.constraints.some((c) =>
-        ["commitment", "invalid", "external"].includes(c.type),
+        ["commitment", "invalid", "external", "assignment"].includes(c.type),
       );
     r.durationMonths =
       r.end && first != null && last != null ? last - first + 1 : null;
     r.late = !!r.targetEnd && (!r.end || r.end > r.targetEnd);
-    if (r.late)
+    if (r.late && (r.end || (!r.internalScheduled && hasManagedWork)))
       add(
         "target",
         `Requested completion ${r.targetEnd} is not achievable${r.end ? `; projected ${r.end}` : " within the horizon"}.`,
@@ -704,6 +763,27 @@ export function resourceSchedule(input: {
         "horizon",
         "Earliest eligible start is outside the planning horizon.",
       );
+    }
+    // Where implementation has internal dates but collaboration still prevents
+    // delivery, ongoing demand is conditional. Keep it visible without assuming
+    // a service start or crediting unverified modernization savings.
+    if (!r.end && r.internalEnd && (imp.recurringHoursPerMonth ?? 0) > 0) {
+      const owner = imp.teamId;
+      const reason = !owner
+        ? "assignment"
+        : input.resourceKinds?.[owner] === "external"
+          ? "external"
+          : "pending";
+      for (let m = 0; m < monthCount; m++)
+        if (months[m] > r.internalEnd)
+          unvalidatedOperations.push({
+            improvementId: id,
+            teamId: owner,
+            month: m,
+            hours:
+              imp.recurringHoursPerMonth! * assumptions.operationalMultiplier,
+            reason,
+          });
     }
     if (r.end && imp.recurringHoursPerMonth) {
       const pool = imp.teamId
@@ -720,10 +800,16 @@ export function resourceSchedule(input: {
                 teamId: imp.teamId,
                 month: m,
                 hours: needed,
+                reason:
+                  imp.teamId && input.resourceKinds?.[imp.teamId] !== "managed"
+                    ? "external"
+                    : "assignment",
               });
         add(
-          "external",
-          "Ongoing work or savings needs a validated operating owner and resource pool; no internal capacity or savings has been inferred.",
+          imp.teamId && input.resourceKinds?.[imp.teamId] !== "managed"
+            ? "external"
+            : "assignment",
+          "Assign an operating owner for ongoing work or savings.",
         );
         r.end = null;
         r.feasible = false;
@@ -786,6 +872,10 @@ export function resourceSchedule(input: {
               teamId,
               month: m,
               hours,
+              reason:
+                teamId && input.resourceKinds?.[teamId] !== "managed"
+                  ? "external"
+                  : "assignment",
             });
         }
       }

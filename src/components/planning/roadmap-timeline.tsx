@@ -1,6 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronDown, ChevronRight } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleDot,
+  Link2,
+} from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Segmented } from "@/components/ui/segmented";
 import {
@@ -21,7 +28,6 @@ import {
   type RoadmapItem,
 } from "./roadmap-model";
 import type { PlanningRow } from "@/lib/domain/planning";
-import { levelName } from "@/lib/domain/maturity";
 import type { CapacityView } from "@/lib/domain/capacity-strip";
 import { CapacityStrip } from "./capacity-strip";
 
@@ -33,9 +39,9 @@ export const fillClass: Record<RoadmapFill, string> = {
   paused: "roadmap-paused",
 };
 
-const RAIL = 216;
-const TRACK_H = 36;
-const BAR_H = 26;
+const RAIL = 272;
+const TRACK_H = 58;
+const BAR_H = 42;
 const DIRECTIONAL_FROM = 3;
 const laneCss = (color: string) => ({ "--lane": color }) as React.CSSProperties;
 
@@ -54,13 +60,13 @@ export function RoadmapHoverCard({
   prerequisites = [],
   dependents = [],
   conflict,
-  maturityNotes = [],
+  pillarLabels = {},
 }: {
   item: RoadmapItem;
   prerequisites?: RoadmapItem[];
   dependents?: RoadmapItem[];
   conflict?: string;
-  maturityNotes?: string[];
+  pillarLabels?: Record<string, string>;
 }) {
   const pillar = pillars.find((p) => p.id === item.pillar);
   const cost = [
@@ -79,26 +85,15 @@ export function RoadmapHoverCard({
       <div>
         <p className="flex items-center gap-1.5 text-meta font-medium text-muted-foreground">
           <span className="size-2 rounded-full bg-[var(--lane)]" />
-          {pillar?.short ?? "Cross-cutting"}
+          {(item.pillar && pillarLabels[item.pillar]) ||
+            pillar?.short ||
+            "Cross-cutting"}
           {item.priority !== null ? ` · Priority ${item.priority}` : ""}
         </p>
         <p className="mt-1 text-dense font-semibold text-foreground">
           {item.title}
         </p>
       </div>
-      {item.row.values.expectedMaturity != null && (
-        <p className="mb-2 text-meta">
-          Maturity ambition: {Number(item.row.values.expectedMaturity)} ·{" "}
-          {levelName(Number(item.row.values.expectedMaturity))}.
-          Capability-specific outcomes determine the projection; assessments
-          remain unchanged.
-          {maturityNotes.map((note, n) => (
-            <span key={n} className="block">
-              {note}
-            </span>
-          ))}
-        </p>
-      )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-meta">
         <dt className="text-muted-foreground">Timing</dt>
         <dd className="tabular">
@@ -106,15 +101,7 @@ export function RoadmapHoverCard({
           <span className="text-muted-foreground">· {item.basis}</span>
         </dd>
         <dt className="text-muted-foreground">Status</dt>
-        <dd>
-          {item.statusLabel}
-          {fillLabels[item.fill] !== item.statusLabel && (
-            <span className="text-muted-foreground">
-              {" "}
-              · {fillLabels[item.fill]}
-            </span>
-          )}
-        </dd>
+        <dd>{fillLabels[item.fill]}</dd>
         <dt className="text-muted-foreground">Delivery</dt>
         <dd>
           {item.teams.length ? item.teams.join(", ") : "No team assigned"}
@@ -142,11 +129,6 @@ export function RoadmapHoverCard({
               className="rounded-sm bg-muted px-1.5 py-0.5 text-[11px] text-foreground"
             >
               {c.label}
-              {c.uplift > 0 ? (
-                <span className="ml-1 font-semibold text-positive">
-                  +{c.uplift}
-                </span>
-              ) : null}
             </li>
           ))}
         </ul>
@@ -188,11 +170,6 @@ export function RoadmapHoverCard({
       {conflict ? (
         <p className="text-meta font-medium text-critical">{conflict}</p>
       ) : null}
-      {item.late ? (
-        <p className="text-meta font-medium text-critical">
-          Past planned finish or forecast misses the desired period
-        </p>
-      ) : null}
       {item.forecast?.reasons.length ? (
         <p className="text-[11px] leading-snug text-muted-foreground">
           {item.forecast.reasons.slice(0, 2).join(" · ")}
@@ -210,7 +187,6 @@ export function RoadmapTimeline({
   items,
   startYear,
   fiscalStartMonth = 1,
-  maturityNotes = {},
   today,
   scope,
   scopedCapIds,
@@ -219,13 +195,13 @@ export function RoadmapTimeline({
   capacity,
   capacityStorageId = "roadmap",
   objectiveLanes,
-  groupBy = "pillar",
+  groupBy = "objective",
   onGroupBy,
+  pillarLabels = {},
 }: {
   items: RoadmapItem[];
   startYear: number;
   fiscalStartMonth?: number;
-  maturityNotes?: Record<string, string[]>;
   today: string;
   scope: Pillar | null;
   scopedCapIds: Set<string>;
@@ -240,8 +216,9 @@ export function RoadmapTimeline({
   objectiveLanes?: ObjectiveLane[];
   groupBy?: "pillar" | "objective";
   onGroupBy?: (value: "pillar" | "objective") => void;
+  pillarLabels?: Record<string, string>;
 }) {
-  const [span, setSpan] = useState<"5" | "3" | "1">("5");
+  const [span, setSpan] = useState<"5" | "3" | "1">("3");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const axisRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1000);
@@ -256,6 +233,7 @@ export function RoadmapTimeline({
   }, []);
 
   const years = Number(span);
+  const firstFiscalYear = startYear + (fiscalStartMonth === 1 ? 0 : 1);
   const from = Date.UTC(startYear, fiscalStartMonth - 1, 1);
   const to = Date.UTC(startYear + years, fiscalStartMonth - 1, 1);
   const time = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
@@ -266,14 +244,14 @@ export function RoadmapTimeline({
       ? [1, 2, 3, 4].map((q) => ({
           key: `q${q}`,
           label: `Q${q}`,
-          sub: String(startYear + (fiscalStartMonth === 1 ? 0 : 1)),
+          sub: String(firstFiscalYear),
           directional: false,
           from: Date.UTC(startYear, fiscalStartMonth - 1 + (q - 1) * 3, 1),
           to: Date.UTC(startYear, fiscalStartMonth - 1 + q * 3, 1),
         }))
       : Array.from({ length: years }, (_, i) => ({
           key: String(startYear + i),
-          label: String(startYear + i + (fiscalStartMonth === 1 ? 0 : 1)),
+          label: String(firstFiscalYear + i),
           sub: i === DIRECTIONAL_FROM ? "Directional" : "",
           directional: i >= DIRECTIONAL_FROM,
           from: Date.UTC(startYear + i, fiscalStartMonth - 1, 1),
@@ -289,18 +267,18 @@ export function RoadmapTimeline({
 
   const byObjective = groupBy === "objective" && !!objectiveLanes;
   const lanes: Lane[] = byObjective
-    ? objectiveLanes.map((l) => ({
-        key: `objective:${l.key}`,
-        label: l.label,
-        color:
-          l.key === "none"
-            ? pillarColor(null)
-            : l.late
-              ? "var(--critical)"
-              : "var(--primary)",
-        items: l.items.filter(inWindow),
-        objective: l,
-      }))
+    ? objectiveLanes
+        .filter((l) => l.items.length > 0)
+        .map((l) => ({
+          key: `objective:${l.key}`,
+          label: l.label,
+          color:
+            l.key === "none"
+              ? pillarColor(null)
+              : pillarColor(l.items.find((i) => i.pillar)?.pillar ?? null),
+          items: l.items.filter(inWindow),
+          objective: l,
+        }))
     : scope
       ? Object.values(
           placed.reduce<Record<string, Lane>>((acc, item) => {
@@ -326,7 +304,7 @@ export function RoadmapTimeline({
       : [
           ...pillars.map((p) => ({
             key: p.id,
-            label: p.name,
+            label: pillarLabels[p.id] ?? p.name,
             color: pillarColor(p.id),
             items: placed.filter((i) => i.pillar === p.id),
           })),
@@ -345,16 +323,23 @@ export function RoadmapTimeline({
         const left = pct(item.start!);
         const right = Math.max(pct(item.end!), left + pxToPct(6));
         const barPx = ((right - left) / 100) * width;
-        const labelPx = item.short.length * 6.7 + 28;
-        const inside = barPx >= Math.min(labelPx, 150);
-        const reserve = inside
-          ? right
-          : right + pxToPct(10 + Math.min(labelPx, 320));
+        const labelPx = Math.max(
+          200,
+          Math.ceil(item.title.length / 2) * 6.9 + 30,
+        );
+        const inside = barPx >= Math.min(labelPx, 260);
+        const labelWidth = pxToPct(Math.min(labelPx, 320));
+        const labelBefore = !inside && right + labelWidth + pxToPct(10) > 100;
+        const labelLeft = labelBefore
+          ? Math.max(0, left - labelWidth - pxToPct(8))
+          : right + pxToPct(8);
+        const reserve =
+          inside || labelBefore ? right : right + pxToPct(10) + labelWidth;
         return {
-          item: { item, left, right, inside },
+          item: { item, left, right, inside, labelLeft, labelBefore },
           id: item.row.id,
           dependencyIds: item.dependencyIds,
-          start: left,
+          start: labelBefore ? labelLeft : left,
           end: reserve,
         };
       }),
@@ -515,31 +500,24 @@ export function RoadmapTimeline({
             {byObjective
               ? ` across ${objectiveLanes.filter((l) => l.key !== "none").length} objectives`
               : scope
-                ? ` in ${scope.name}`
+                ? ` in ${pillarLabels[scope.id] ?? scope.name}`
                 : ` across ${lanes.length} pillars`}{" "}
-            · {startYear}–{startYear + years - 1}. Hover a bar for detail.
+            · FY{firstFiscalYear}–FY{firstFiscalYear + years - 1}. Select an
+            improvement to explore.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
-            {(["funded", "proposed", "tentative", "complete"] as const).map(
-              (f) => (
-                <li
-                  key={f}
-                  className="flex items-center gap-1.5"
-                  style={laneCss("#64748b")}
-                >
-                  <span className={cn("h-3 w-6 rounded-[4px]", fillClass[f])} />
-                  {fillLabels[f]}
-                </li>
-              ),
-            )}
-            <li className="flex items-center gap-1.5">
-              <span className="relative h-3 w-6 rounded-[4px] bg-muted">
-                <span className="absolute inset-y-0.5 right-0.5 w-[3px] rounded-full bg-critical" />
-              </span>
-              Past finish
-            </li>
+            {(["proposed", "funded", "complete"] as const).map((f) => (
+              <li
+                key={f}
+                className="flex items-center gap-1.5"
+                style={laneCss("var(--pillar-secops)")}
+              >
+                <span className={cn("h-3 w-6 rounded-[4px]", fillClass[f])} />
+                {fillLabels[f]}
+              </li>
+            ))}
             {links.length > 0 && (
               <li className="flex items-center gap-1.5">
                 <svg aria-hidden="true" width="24" height="10">
@@ -579,7 +557,7 @@ export function RoadmapTimeline({
               { value: "3", label: "3 years" },
               {
                 value: "1",
-                label: String(startYear + (fiscalStartMonth === 1 ? 0 : 1)),
+                label: String(firstFiscalYear),
               },
             ]}
             className="print-hidden"
@@ -587,7 +565,7 @@ export function RoadmapTimeline({
         </div>
       </div>
 
-      {conflicts.length > 0 && (
+      {conflicts.length > 0 && onShift && (
         <div className="mb-3 rounded-lg border border-critical/25 bg-critical-subtle/60 px-4 py-3">
           <p className="text-dense font-semibold text-critical">
             {conflicts.length} improvement
@@ -612,7 +590,7 @@ export function RoadmapTimeline({
                       {item.short}
                     </button>{" "}
                     <span className="text-muted-foreground">
-                      is committed to {dateRange(item)} but depends on
+                      is planned for {dateRange(item)} and depends on
                     </span>{" "}
                     <button
                       type="button"
@@ -625,20 +603,18 @@ export function RoadmapTimeline({
                       , which ends {monthYear(prereq.end!)}.
                     </span>
                   </span>
-                  {onShift && (
-                    <button
-                      type="button"
-                      disabled={shifting !== null}
-                      onClick={() => void shift(c.id)}
-                      className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 text-meta font-medium text-foreground shadow-xs hover:bg-hover disabled:opacity-60"
-                    >
-                      {shifting === c.id ? "Moving…" : "Move to"}{" "}
-                      <span className="tabular">
-                        {monthYear(c.start)} – {monthYear(c.end)}
-                      </span>
-                      <ArrowRight aria-hidden="true" className="size-3.5" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    disabled={shifting !== null}
+                    onClick={() => void shift(c.id)}
+                    className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 text-meta font-medium text-foreground shadow-xs hover:bg-hover disabled:opacity-60"
+                  >
+                    {shifting === c.id ? "Moving…" : "Move to"}{" "}
+                    <span className="tabular">
+                      {monthYear(c.start)} – {monthYear(c.end)}
+                    </span>
+                    <ArrowRight aria-hidden="true" className="size-3.5" />
+                  </button>
                 </li>
               );
             })}
@@ -674,7 +650,7 @@ export function RoadmapTimeline({
             ))}
             {showToday && (
               <span
-                className="absolute bottom-1.5 z-10 -translate-x-1/2 rounded-full bg-critical px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white shadow-sm"
+                className="absolute bottom-1.5 z-10 -translate-x-1/2 rounded-full bg-neutral px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white shadow-sm"
                 style={{ left: `${todayPct}%` }}
               >
                 Today · {monthYear(today)}
@@ -740,7 +716,7 @@ export function RoadmapTimeline({
           {showToday && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 z-10 w-px bg-critical/70"
+              className="pointer-events-none absolute inset-y-0 z-10 w-px bg-muted-foreground/35"
               style={{
                 left: `calc(${RAIL}px + (100% - ${RAIL}px) * ${todayPct / 100})`,
               }}
@@ -751,9 +727,6 @@ export function RoadmapTimeline({
             const tracks = Math.max(1, ...packed.map((p) => p.track + 1));
             const isCollapsed = collapsed.has(lane.key);
             const hours = lane.items.reduce((s, i) => s + (i.hours ?? 0), 0);
-            const uplift = lane.items.filter(
-              (i) => i.row.values.expectedMaturity != null,
-            ).length;
             return (
               <div
                 key={lane.key}
@@ -781,7 +754,7 @@ export function RoadmapTimeline({
                     )}
                     <span className="min-w-0">{lane.label}</span>
                   </button>
-                  <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 pl-5.5 text-meta text-muted-foreground">
+                  <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 pl-5.5 text-meta text-muted-foreground">
                     <dt>Improvements</dt>
                     <dd className="text-right font-medium text-foreground tabular">
                       {lane.items.length}
@@ -799,31 +772,6 @@ export function RoadmapTimeline({
                         <dt>Target</dt>
                         <dd className="text-right font-medium text-foreground tabular">
                           {lane.objective.targetLabel ?? "Not set"}
-                        </dd>
-                        <dt>Completes</dt>
-                        <dd
-                          className={cn(
-                            "text-right font-medium tabular",
-                            lane.objective.late
-                              ? "text-critical"
-                              : lane.objective.completion
-                                ? "text-foreground"
-                                : "text-caution",
-                          )}
-                        >
-                          {lane.objective.completion
-                            ? monthYear(lane.objective.completion)
-                            : lane.objective.items.length
-                              ? `${lane.objective.undated} ${lane.objective.items.some((i) => i.unscheduled) ? "not scheduled" : "undated"}`
-                              : "No improvements"}
-                        </dd>
-                      </>
-                    )}
-                    {uplift > 0 && (
-                      <>
-                        <dt>Maturity mappings</dt>
-                        <dd className="text-right font-medium text-positive tabular">
-                          {uplift} improvements
                         </dd>
                       </>
                     )}
@@ -849,7 +797,17 @@ export function RoadmapTimeline({
                       />
                     )}
                     {packed.map(
-                      ({ item: { item, left, right, inside }, track }) => {
+                      ({
+                        item: {
+                          item,
+                          left,
+                          right,
+                          inside,
+                          labelLeft,
+                          labelBefore,
+                        },
+                        track,
+                      }) => {
                         const top =
                           10 + track * TRACK_H + (TRACK_H - BAR_H) / 2;
                         const elapsed =
@@ -865,7 +823,7 @@ export function RoadmapTimeline({
                               content={
                                 <RoadmapHoverCard
                                   item={item}
-                                  maturityNotes={maturityNotes[item.row.id]}
+                                  pillarLabels={pillarLabels}
                                   prerequisites={prerequisitesOf(item)}
                                   dependents={dependentsOf(item)}
                                   conflict={conflictText(item)}
@@ -882,19 +840,18 @@ export function RoadmapTimeline({
                                 onMouseLeave={() => setHovered(null)}
                                 onFocus={() => setHovered(item.row.id)}
                                 onBlur={() => setHovered(null)}
-                                aria-label={`${item.title}. ${dateRange(item)}, ${item.basis.toLowerCase()} timing. ${fillLabels[item.fill]}.${conflictText(item) ? ` ${conflictText(item)}.` : ""}`}
+                                aria-label={`${item.title}. ${dateRange(item)}. ${fillLabels[item.fill]}.${conflictText(item) ? ` ${conflictText(item)}.` : ""}`}
                                 className={cn(
-                                  "group absolute z-[5] flex items-center gap-1.5 overflow-hidden rounded-[7px] px-2.5 text-left text-[12.5px] leading-none font-medium whitespace-nowrap transition-[transform,box-shadow,filter,opacity] duration-150 hover:z-[15] hover:-translate-y-px hover:shadow-md hover:brightness-[1.03] focus-visible:z-[15] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                                  "group absolute z-[5] flex items-center gap-1.5 overflow-hidden rounded-[7px] px-2.5 text-left text-[13px] leading-[17px] font-semibold transition-[transform,box-shadow,filter,opacity] duration-150 hover:z-[15] hover:-translate-y-px hover:shadow-md hover:brightness-[1.03] focus-visible:z-[15] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                                   fillClass[item.fill],
-                                  conflictById.has(item.row.id) &&
-                                    "ring-2 ring-critical ring-offset-1 ring-offset-card",
-                                  dimmed(item.row.id) && "opacity-25",
+                                  dimmed(item.row.id) && "saturate-50",
                                 )}
                                 style={{
                                   top,
                                   height: BAR_H,
                                   left: `${left}%`,
                                   width: `${right - left}%`,
+                                  ...laneCss(pillarColor(item.pillar)),
                                 }}
                               >
                                 {elapsed > 0 && (
@@ -904,6 +861,12 @@ export function RoadmapTimeline({
                                     style={{ width: `${elapsed}%` }}
                                   />
                                 )}
+                                {item.fill === "funded" && (
+                                  <CircleDot
+                                    aria-hidden="true"
+                                    className="relative size-3.5 shrink-0"
+                                  />
+                                )}
                                 {item.fill === "complete" && (
                                   <Check
                                     aria-hidden="true"
@@ -911,15 +874,34 @@ export function RoadmapTimeline({
                                   />
                                 )}
                                 {inside && (
-                                  <span className="relative min-w-0 truncate">
-                                    {item.short}
+                                  <span className="relative min-w-0 line-clamp-2">
+                                    {item.title}
                                   </span>
                                 )}
-                                {item.late && (
+                                {(item.unscheduled ||
+                                  item.flags.length > 0 ||
+                                  conflictText(item)) && (
                                   <span
-                                    aria-hidden="true"
-                                    className="absolute inset-y-1 right-1 w-[3px] rounded-full bg-critical"
-                                  />
+                                    className="relative ml-auto shrink-0 rounded bg-background/90 p-0.5 text-foreground"
+                                    title={
+                                      item.flags.join(" · ") ||
+                                      "Resource coordination required"
+                                    }
+                                  >
+                                    {item.flags.some((f) =>
+                                      /external/i.test(f),
+                                    ) ? (
+                                      <Link2
+                                        className="size-3"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <CircleDot
+                                        className="size-3"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                  </span>
                                 )}
                               </button>
                             </Tooltip>
@@ -927,16 +909,18 @@ export function RoadmapTimeline({
                               <span
                                 aria-hidden="true"
                                 className={cn(
-                                  "pointer-events-none absolute z-[4] truncate text-[12.5px] leading-none font-medium text-foreground/85",
-                                  dimmed(item.row.id) && "opacity-25",
+                                  "pointer-events-none absolute z-[4] line-clamp-2 text-[13px] leading-[17px] font-semibold text-foreground",
+                                  dimmed(item.row.id) && "saturate-50",
                                 )}
                                 style={{
-                                  top: top + (BAR_H - 12) / 2,
-                                  left: `calc(${right}% + 8px)`,
-                                  maxWidth: 320,
+                                  top: top + 3,
+                                  left: `${labelLeft}%`,
+                                  maxWidth: labelBefore
+                                    ? `calc(${left - labelLeft}% - 8px)`
+                                    : `min(320px, calc(100% - ${right}% - 12px))`,
                                 }}
                               >
-                                {item.short}
+                                {item.title}
                               </span>
                             )}
                           </div>
@@ -950,7 +934,8 @@ export function RoadmapTimeline({
           })}
           {!lanes.length && (
             <p className="relative z-10 px-5 py-16 text-center text-dense text-muted-foreground">
-              No improvements fall within {startYear}–{startYear + years - 1}.
+              No improvements fall within FY{firstFiscalYear}–FY
+              {firstFiscalYear + years - 1}.
             </p>
           )}
         </div>
@@ -965,19 +950,14 @@ export function RoadmapTimeline({
           />
         )}
       </div>
-      <p className="mt-2 text-meta text-muted-foreground">
-        Expected maturity is an absolute level. Scenario recognition follows
-        feasible completion and maturity prerequisites; assessments remain
-        unchanged.
-      </p>
-
       {tray.length > 0 && (
         <details className="mt-3 rounded-lg border bg-card px-4 py-3">
           <summary className="cursor-pointer text-dense font-medium text-foreground">
             {tray.length} improvement{tray.length === 1 ? "" : "s"} not shown on
             this view
             <span className="ml-2 font-normal text-muted-foreground">
-              no dates, or outside {startYear}–{startYear + years - 1}
+              no dates, or outside FY{firstFiscalYear}–FY
+              {firstFiscalYear + years - 1}
             </span>
           </summary>
           <ul className="mt-3 divide-y divide-hairline">
@@ -1002,9 +982,9 @@ export function RoadmapTimeline({
         </details>
       )}
       <p className="print-only mt-2 text-xs">
-        Bars show committed dates, otherwise forecast or desired timing. Years{" "}
-        {startYear + DIRECTIONAL_FROM}–{startYear + 4} are directional. As of{" "}
-        {today}.
+        Bars show planned implementation windows. Years FY
+        {firstFiscalYear + DIRECTIONAL_FROM}–FY{firstFiscalYear + 4} are
+        directional. As of {today}.
       </p>
     </section>
   );
@@ -1025,28 +1005,13 @@ function ObjectiveMarkers({
       {lane.targetEnd && visible(lane.targetEnd) && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 z-[4] border-l-2 border-dashed border-caution/80"
+          className="pointer-events-none absolute inset-y-0 z-[4] border-l border-dashed border-muted-foreground/50"
           style={{ left: `${pct(lane.targetEnd)}%` }}
         >
-          <span className="absolute top-0.5 left-1 text-[10px] font-semibold whitespace-nowrap text-caution">
+          <span className="absolute top-0.5 right-1 text-[10px] font-medium whitespace-nowrap text-muted-foreground">
             Target {lane.targetLabel}
           </span>
         </div>
-      )}
-      {lane.completion && visible(lane.completion) && (
-        <Tooltip
-          content={`Projected completion ${monthYear(lane.completion)}${lane.late ? ", after the target" : ""}`}
-        >
-          <span
-            role="img"
-            aria-label={`Projected completion ${monthYear(lane.completion)}`}
-            className={cn(
-              "absolute bottom-1 z-[8] size-2.5 -translate-x-1/2 rotate-45 rounded-[2px] ring-2 ring-card",
-              lane.late ? "bg-critical" : "bg-positive",
-            )}
-            style={{ left: `${pct(lane.completion)}%` }}
-          />
-        </Tooltip>
       )}
     </>
   );

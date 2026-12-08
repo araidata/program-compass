@@ -56,12 +56,9 @@ export function buildReport(
         )?.values.assumptions,
       ).planningBoundary ?? { kind: "enterprise" as const })
     : undefined;
-  const maturity = options.scenarioId
-    ? data.scenarioSchedules?.[options.scenarioId]?.maturity
-    : data.plannedMaturity;
-  const maturityLabel = options.scenarioId
-    ? "Scenario Maturity"
-    : "Intended portfolio maturity";
+  // Historical projections remain in captures; active reports use manual assessments.
+  const maturity = undefined as
+    import("./maturity-projection").MaturityProjection | undefined;
   const caps = data.capabilities.filter(
     (c) => !options.scope || c.pillarKeys.includes(options.scope),
   );
@@ -176,14 +173,13 @@ export function buildReport(
   add(
     "maturity",
     "Capability maturity and accountability",
-    "Authoritative capability observations are shared across all mappings; initiative projections do not replace assessments.",
+    "Manual capability assessments and targets; improvement completion never changes an assessment.",
     [
       "Capability",
       "Current → target",
       "Owner / function",
       "Assessment date",
       "Planning rationale",
-      ...(maturity?.program.map((p) => `${maturityLabel} ${p.year}`) ?? []),
     ],
     caps.map((c) => [
       link(c.name, `/capabilities?topic=${c.id}`),
@@ -191,11 +187,6 @@ export function buildReport(
       c.ownerPositionTitle ?? c.accountableFunctionName ?? "Unassigned",
       c.assessedAt,
       c.rationale,
-      ...(maturity?.capabilities
-        .find((p) => p.id === c.id)
-        ?.years.map((y) => y.projected) ??
-        maturity?.program.map(() => null) ??
-        []),
     ]),
   );
   if (options.pack === "management")
@@ -503,29 +494,6 @@ export function buildReport(
         data.capabilities,
         selected,
       );
-    const maturity = data.scenarioSchedules?.[selected.id]?.maturity;
-    if (maturity) {
-      const annual = financial.annual.map((a, index) => ({
-        ...a,
-        gaps: a.gaps.map((g) => ({
-          ...g,
-          projected:
-            maturity.capabilities.find((c) => c.id === g.id)?.years[index]
-              .projected ?? null,
-        })),
-      }));
-      financial = {
-        ...financial,
-        annual,
-        remainingDeficiencies: annual
-          .at(-1)!
-          .gaps.filter(
-            (g) =>
-              g.target !== null &&
-              (g.projected === null || g.projected < g.target),
-          ),
-      };
-    }
     add(
       "finances",
       "Funding and strategic plan — Enterprise costs",
@@ -584,21 +552,6 @@ export function buildReport(
           ]),
         ),
       );
-    add(
-      "projected-gaps",
-      "Remaining capability deficiencies at plan horizon",
-      maturity
-        ? `Absolute outcomes from the saved resource/funding-constrained schedule. ${maturity.program.at(-1)!.baselineOnly} capabilities retain baseline only; ${maturity.program.at(-1)!.unassessed} unknown assessments are excluded from means. Projected outcomes remain unverified.`
-        : "Absolute maturity mappings are unavailable in this older capture; saved historical outcomes are retained where present. Unknown assessments are never zero.",
-      ["Capability", "Actual", "Projected → target"],
-      financial.remainingDeficiencies
-        .filter((g) => capIds.has(g.id))
-        .map((g) => [
-          link(g.name, `/capabilities?topic=${g.id}`),
-          g.actual,
-          `${g.projected ?? "unknown"} → ${g.target ?? "unknown"}`,
-        ]),
-    );
   }
   const improvementPlan = planning
     ? buildImprovementPlan(

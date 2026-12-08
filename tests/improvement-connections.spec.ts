@@ -261,7 +261,7 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
       },
     });
     expect(saved.ok()).toBe(true);
-    await page.goto(`/roadmap?search=${encodeURIComponent(title)}`);
+    await page.goto(`/roadmap?mode=list&search=${encodeURIComponent(title)}`);
     const forecastRow = page
       .getByRole("table", { name: "Improvement forecast" })
       .getByRole("row")

@@ -528,7 +528,7 @@ export function assistantTools(
     }),
     evaluate_plan: tool({
       description:
-        "Calculate current connected draft strategy using native financial, resource, scheduling and maturity engines. Results are authoritative computed values; missing inputs stay unknown. To compare/refine scenarios, stage scenario/scenarioDecisions records then call this again.",
+        "Calculate current connected draft strategy using native financial, resource and scheduling engines. Results are authoritative computed values; missing inputs stay unknown. To compare/refine scenarios, stage scenario/scenarioDecisions records then call this again.",
       inputSchema: z
         .object({ scenarioIds: z.array(z.string()).max(20).optional() })
         .strict(),
@@ -609,7 +609,6 @@ export function assistantTools(
           scenarioId: z.string(),
           section: z.enum([
             "improvements",
-            "maturity",
             "objectives",
             "unknowns",
             "constraints",
@@ -632,12 +631,7 @@ export function assistantTools(
           ),
           scenario = evaluation.scenarios.find((s) => s.id === scenarioId);
         if (!scenario) throw new Error("Unknown calculated scenario");
-        const detail =
-          section === "scenario"
-            ? scenario
-            : section === "maturity"
-              ? scenario.maturity.capabilities
-              : scenario[section];
+        const detail = section === "scenario" ? scenario : scenario[section];
         const rows: unknown[] = Array.isArray(detail) ? detail : [detail];
         const page = pageRecords(
           rows.map((row, index) => ({ id: String(index), detail: row })),
@@ -718,15 +712,10 @@ function compactEvaluation(evaluation: ReturnType<typeof evaluateProposal>) {
         gapCount: a.gaps.length,
         missingCount: a.missing.length,
       })),
-      maturity: {
-        assessedCurrent: s.maturity.assessedCurrent,
-        program: s.maturity.program,
-      },
       unknowns: s.unknowns.slice(0, 15),
       complete: s.complete,
       detailCoverage: {
         improvements: s.improvements.length,
-        maturity: s.maturity.capabilities.length,
         objectives: s.objectives.length,
         unknowns: s.unknowns.length,
       },

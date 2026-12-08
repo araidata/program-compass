@@ -221,16 +221,19 @@ test("presentation reconciles exact amounts with authoritative report and leaves
   }
   assert.equal(JSON.stringify(data), before);
 });
-test("projections keep a stable assessed cohort and never turn unknown maturity into zero", () => {
+test("reports keep a stable assessed cohort and never turn unknown maturity into zero", () => {
   const model = buildPresentation(fixture(), options);
   assert.equal(model.cohortCount, 1);
-  assert.equal(model.trajectory[0].projected, 3);
+  assert.equal(
+    model.trajectory.every((p) => p.projected === null),
+    true,
+  );
   assert.equal(model.summary.unassessed, 1);
   assert.equal(model.summary.averageCurrent, 2);
   assert.equal(model.priorities.length, 1);
 });
 
-test("reports reuse frozen absolute scenario outcomes without changing financial totals or original data", () => {
+test("reports preserve captured records without displaying retired maturity projections", () => {
   const data = fixture();
   const scenario = data.finance!.rows.find((r) => r.kind === "scenario")!;
   const scheduled = scenarioSchedule(
@@ -243,7 +246,10 @@ test("reports reuse frozen absolute scenario outcomes without changing financial
   data.scenarioSchedules = { [scenario.id]: scheduled };
   const before = JSON.stringify(data),
     model = buildPresentation(data, options);
-  assert.equal(model.trajectory[0].projected, 2); // Effort/capacity is missing, so the dated absolute level 3 is not feasible.
+  assert.equal(
+    model.trajectory.every((p) => p.projected === null),
+    true,
+  );
   assert.equal(model.summary.averageCurrent, 2);
   assert.equal(JSON.stringify(data), before);
 });
@@ -449,7 +455,7 @@ test("reports reconcile shared selected technology once and retain both improvem
   );
 });
 
-test("executive reporting reconciles ledger totals, selected periods and absolute maturity without source writes", async () => {
+test("executive reporting reconciles ledger totals and selected periods without maturity forecasts or source writes", async () => {
   const { executiveReport } =
     await import("../../src/lib/domain/executive-report");
   const data = fixture();
@@ -473,16 +479,16 @@ test("executive reporting reconciles ledger totals, selected periods and absolut
       horizon,
     );
     assert.equal(
-      result.sections.find((s) => s.id === "forecast")!.columns.length,
-      horizon + 4,
+      result.sections.some((s) => s.id === "forecast"),
+      false,
     );
-    assert.deepEqual(result.projection, schedule.maturity);
+    assert.equal(result.projection, undefined);
     assert.equal(result.end, financial.annual[horizon - 1].end);
     assert.deepEqual(
       result.model.report.financial!.annual.map((a) => a.total),
       financial.annual.map((a) => a.total),
     );
-    assert.ok(result.insufficient > 0);
+    assert.equal(result.model.summary.averageCurrent, 2);
   }
   assert.equal(JSON.stringify(data), before);
 });
@@ -495,8 +501,8 @@ test("executive historical evidence never substitutes missing schedules or fabri
   assert.equal(result.projection, undefined);
   assert.equal(result.schedule, undefined);
   assert.equal(
-    result.sections.find((s) => s.id === "forecast")!.rows.length,
-    0,
+    result.sections.some((s) => s.id === "forecast"),
+    false,
   );
   assert.equal(
     result.sections.find((s) => s.id === "resources-executive")!.rows.length,
@@ -677,7 +683,7 @@ test("executive staffing justification exposes excluded demand separately from a
   );
 });
 
-test("enterprise presentation and both report packs share planned maturity without a scenario or finance module", () => {
+test("enterprise reports preserve historical projections while showing manual assessments", () => {
   const data = fixture();
   delete data.finance;
   const cap = data.capabilities[0];
@@ -699,15 +705,13 @@ test("enterprise presentation and both report packs share planned maturity witho
   const opts = { ...options, scenarioId: null };
   const model = buildPresentation(data, opts);
   const report = executiveReport(data, { ...opts, horizon: 5 });
-  assert.equal(model.maturityLabel, "Planned Maturity");
-  assert.equal(model.trajectory[0].projected, 4);
-  assert.equal(report.projection, data.plannedMaturity);
   assert.equal(
-    report.projection!.capabilities.find((c) => c.id === cap.id)!.years[0]
-      .projected,
-    5,
+    model.trajectory.every((p) => p.projected === null),
+    true,
   );
-  assert.equal(buildReport(data, opts).maturity, data.plannedMaturity);
+  assert.equal(report.projection, undefined);
+  assert.equal(buildReport(data, opts).maturity, undefined);
+  assert.equal(model.summary.averageCurrent, 2.5);
   assert.equal(JSON.stringify(data), before);
   delete data.plannedMaturity;
   assert.equal(
@@ -727,8 +731,8 @@ test("executive report limits a requested five-year view to a saved three-year c
     3,
   );
   assert.equal(
-    result.sections.find((s) => s.id === "forecast")!.columns.length,
-    7,
+    result.sections.some((s) => s.id === "forecast"),
+    false,
   );
 });
 
@@ -847,4 +851,32 @@ test("presentation responsibility capacity follows saved scenario boundary inste
   assert.equal(scoped.capacity?.availableFte, 1.5);
   assert.equal(scoped.capacity?.knownCapacity, 1500);
   assert.equal(d.workforce.positions[1].fte, 1);
+});
+
+test("executive delivery shows allocated internal dates while external completion stays unconfirmed", () => {
+  const data = fixture();
+  const schedule = scenarioSchedule(
+    data.finance!,
+    data.planning!,
+    data.workforce!,
+    data.capabilities,
+    data.finance!.rows[0],
+  );
+  const work = schedule.improvements[0];
+  work.start = null;
+  work.end = null;
+  work.internalStart = "2027-02-01";
+  work.internalEnd = "2027-06-30";
+  work.internalScheduled = true;
+  work.feasible = false;
+  work.constraints = [
+    { type: "external", message: "Confirm external participation" },
+  ];
+  data.scenarioSchedules = { s1: schedule };
+  const result = executiveReport(data, { ...options, horizon: 3 });
+  const delivery = result.sections.find((s) => s.id === "strategic-delivery")!
+    .rows[0][2];
+  assert.match(String(delivery), /Internal work.*2027-02-01.*2027-06-30/);
+  assert.match(String(delivery), /completion unconfirmed/);
+  assert.equal(work.end, null);
 });

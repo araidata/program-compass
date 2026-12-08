@@ -391,106 +391,25 @@ export function MaturityChart({ model }: { model: ReportPresentation }) {
   );
 }
 export function TrajectoryChart({ model }: { model: ReportPresentation }) {
-  const id = useId();
-  const current = model.summary.averageCurrent;
-  if (!model.trajectory.length || !model.cohortCount || current === null)
-    return (
-      <ChartEmpty>
-        Select a scenario with assessed capabilities to see the projected
-        trajectory.
-      </ChartEmpty>
-    );
-  const points = [
-    { year: model.startYear - 1, projected: current },
-    ...model.trajectory,
-  ];
-  const x = (i: number) => 55 + i * 86;
-  const y = (n: number) => 180 - n * (144 / MAX_LEVEL);
   return (
     <div className="decision-chart">
-      <svg viewBox="0 0 560 235" role="img" aria-labelledby={id}>
-        <title
-          id={id}
-        >{`Current assessed maturity and year-end scenario projections for ${model.cohortCount} assessed capabilities. Projections do not change observations.`}</title>
-        {maturityTicks.map((v) => (
-          <g key={v}>
-            <line x1="45" x2="510" y1={y(v)} y2={y(v)} stroke="var(--border)" />
-            <text x="28" y={y(v) + 4} className="chart-label">
-              {v}
-            </text>
-          </g>
-        ))}
-        {points.map((p, i) => (
-          <g key={p.year}>
-            {i > 0 &&
-              p.projected !== null &&
-              points[i - 1].projected !== null && (
-                <line
-                  x1={x(i - 1)}
-                  x2={x(i)}
-                  y1={y(points[i - 1].projected!)}
-                  y2={y(p.projected)}
-                  stroke="var(--primary)"
-                  strokeWidth="2"
-                  strokeDasharray="5 4"
-                />
-              )}
-            {p.projected !== null && (
-              <>
-                <circle
-                  cx={x(i)}
-                  cy={y(p.projected)}
-                  r="5"
-                  fill={i ? "var(--card)" : "var(--primary)"}
-                  stroke="var(--primary)"
-                  strokeWidth="2"
-                />
-                <text
-                  x={x(i)}
-                  y={y(p.projected) - 13}
-                  textAnchor="middle"
-                  className="chart-value"
-                >
-                  {p.projected.toFixed(1)}
-                </text>
-              </>
-            )}
-            <text x={x(i)} y="206" textAnchor="middle" className="chart-label">
-              {i ? p.year : "Current"}
-            </text>
-          </g>
-        ))}
-      </svg>
       <p className="chart-note">
-        Observed current; dashed year-end projections · {model.cohortCount}{" "}
-        assessed capabilities · no interpolation of missing observations.
+        Current assessed average{" "}
+        {model.summary.averageCurrent?.toFixed(1) ?? "Not assessed"} · Target
+        average {model.summary.averageTarget?.toFixed(1) ?? "Not set"}.
+        Capability assessments are updated manually.
       </p>
-      <details className="chart-values">
-        <summary>Trajectory values</summary>
-        <table>
-          <tbody>
-            <tr>
-              <th>Current</th>
-              <td>{current.toFixed(2)}</td>
-            </tr>
-            {model.trajectory.map((a) => (
-              <tr key={a.year}>
-                <th>{a.year} projected</th>
-                <td>{a.projected?.toFixed(2) ?? "Unknown"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
     </div>
   );
 }
 export function InitiativeTimeline({
   model,
   horizon = 3,
+  conditionalIds = [],
 }: {
   model: ReportPresentation;
   horizon?: number;
+  conditionalIds?: string[];
 }) {
   const month =
     model.report.financial?.scenario.fiscalStartMonth ??
@@ -528,9 +447,11 @@ export function InitiativeTimeline({
                   left: `${position(p.start)}%`,
                   width: `${Math.max(1, position(p.end) - position(p.start))}%`,
                 }}
-                aria-label={`${p.title}: ${readableDate(p.start)} to ${readableDate(p.end)}`}
+                aria-label={`${p.title}: ${conditionalIds.includes(p.id) ? "Internal work " : ""}${readableDate(p.start)} to ${readableDate(p.end)}${conditionalIds.includes(p.id) ? "; completion unconfirmed" : ""}`}
               >
-                {p.state.replaceAll("-", " ")}
+                {conditionalIds.includes(p.id)
+                  ? "Internal work; completion unconfirmed"
+                  : p.state.replaceAll("-", " ")}
               </span>
             ) : (
               <small>Dates needed</small>

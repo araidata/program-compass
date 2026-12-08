@@ -89,7 +89,10 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(`/roadmap/plan?scenario=${s.id}&view=timeline`);
     await expect(
-      page.getByRole("heading", { name: "Resource capacity", exact: true }),
+      page.getByRole("heading", {
+        name: "Information Security capacity",
+        exact: true,
+      }),
     ).toBeVisible();
     const schedule = page.getByLabel("Resource-constrained schedule", {
       exact: true,
@@ -98,7 +101,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
       schedule.getByRole("row").filter({
         has: page.getByRole("rowheader", { name: i.title, exact: false }),
       });
-    await expect(work()).toContainText("2027-02-28");
+    await expect(work()).toContainText("Feb 28, 2027");
     // Capacity is inherited from Workforce: an override stored by an older scenario
     // is still readable but no longer applied, and the scenario offers none.
     await db.planningScenario.update({
@@ -117,7 +120,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
           .productiveHours,
       ),
     ).toBe(1200);
-    await expect(work()).toContainText("2027-02-28");
+    await expect(work()).toContainText("Feb 28, 2027");
     await page.getByRole("tab", { name: "Plan", exact: true }).click();
     await page
       .getByRole("link", { name: "Calculated scenario Roadmap", exact: true })
@@ -196,7 +199,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
       data: { productiveHours: 600 },
     });
     await page.reload();
-    await expect(work()).toContainText("2027-02-28");
+    await expect(work()).toContainText("Feb 28, 2027");
     expect(
       JSON.stringify(
         (await db.planningCycle.findUniqueOrThrow({ where: { id: cycleId } }))
@@ -211,7 +214,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
         .filter({
           has: page.getByRole("rowheader", { name: i.title, exact: false }),
         }),
-    ).toContainText("2027-02-28");
+    ).toContainText("Feb 28, 2027");
     const malformed = await request.patch(`/api/workforce/${b.id}`, {
       data: {
         kind: "bau",

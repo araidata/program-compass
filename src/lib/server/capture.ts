@@ -1,12 +1,10 @@
 import "server-only";
 import {
   enterpriseImprovementDates,
-  plannedMaturity,
   type EnterpriseDate,
   type MaturityProjection,
 } from "@/lib/domain/maturity-projection";
 import { buildImprovementPlan } from "@/lib/domain/improvement-plan";
-import { fiscalYearPeriod } from "@/lib/domain/improvements";
 import { loadFinance } from "./finance";
 import type { FinanceData } from "@/lib/domain/finance";
 import { scenarioReport } from "@/lib/domain/finance";
@@ -160,19 +158,6 @@ export async function captureDataset(
     methods,
     capturedAt.slice(0, 10),
   );
-  const maturity = plannedMaturity(
-    capabilityViews,
-    planning.rows,
-    Array.from({ length: 5 }, (_, n) => {
-      const year = methods.values.planStartYear + n;
-      return {
-        year,
-        end: fiscalYearPeriod(year, methods.values.fiscalStartMonth).end,
-      };
-    }),
-    plan.forecasts,
-    methods.values.fiscalStartMonth,
-  );
   return JSON.parse(
     JSON.stringify({
       version: 2,
@@ -181,7 +166,6 @@ export async function captureDataset(
       finance,
       scenarioResults,
       scenarioSchedules,
-      plannedMaturity: maturity,
       plannedDates: enterpriseImprovementDates(
         planning.rows,
         plan.forecasts,

@@ -110,7 +110,7 @@ test("pillar leader labor saves without a team and remains editable through both
       pillarId: pillar.id,
       positionId: positions[0],
     });
-    await page.goto(`/roadmap?search=${encodeURIComponent(title)}`);
+    await page.goto(`/roadmap?mode=list&search=${encodeURIComponent(title)}`);
     await page
       .getByRole("button", { name: `Edit ${title}`, exact: true })
       .click();

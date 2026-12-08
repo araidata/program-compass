@@ -453,7 +453,7 @@ test("starting points preserve approved versus funded distinctions and exclude r
   // Annual Budget coverage is automatic: no budget selection is stored.
   assert.deepEqual(readScenarioAssumptions(approved.assumptions).budgetIds, []);
 });
-test("scenario financial timing, personnel and strongest maturity outcomes remain isolated and Level 6 / unknown are preserved", () => {
+test("scenario financial timing and personnel stay isolated while manual assessments and historical mappings are preserved", () => {
   const p: PlanningData = {
     ...planning,
     rows: [
@@ -540,7 +540,8 @@ test("scenario financial timing, personnel and strongest maturity outcomes remai
   const r = scenarioReport(data, p, w, caps, row);
   assert.equal(r.annual[0].total, "1800.00");
   assert.equal(r.annual[1].total, "13900.00");
-  assert.equal(r.annual[1].gaps[0].projected, 6);
+  assert.equal(r.annual[1].gaps[0].projected, 4);
+  assert.equal(p.rows.find((r) => r.id === "i")!.values.expectedMaturity, 6);
   assert.equal(r.annual[1].gaps[1].projected, null);
   assert.equal(JSON.stringify({ data, p, w }), before);
   assert.equal(scenarioInputs(data, row).items.length, 2);

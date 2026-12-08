@@ -98,7 +98,7 @@ test("position leadership and initiative ownership persist without employee reco
       )
       .toBe(positions[0]);
     await page.goto(
-      `/roadmap?search=${encodeURIComponent(`Ownership improvement ${run}`)}`,
+      `/roadmap?mode=list&search=${encodeURIComponent(`Ownership improvement ${run}`)}`,
     );
     await page
       .getByRole("button", {

@@ -8,7 +8,6 @@ import {
   InvestmentChart,
   MaturityChart,
   InitiativeTimeline,
-  TrajectoryChart,
   ChartEmpty,
   CapacityChart,
 } from "@/components/analytics/decision-charts";
@@ -301,29 +300,20 @@ export function ExecutiveBoard({
             </h3>
             <MaturityChart model={model} />
           </div>
-          <div>
-            <h3 className="text-lg font-semibold">
-              Scenario improvement trajectory
-            </h3>
-            <TrajectoryChart model={model} />
-          </div>
         </div>
         <div className="board-note">
           {model.summary.belowTarget} assessed capabilities are below target;{" "}
-          {model.summary.unassessed} remain unassessed. Targets and scenario
-          projections are planning intentions, not new assessment observations.
+          {model.summary.unassessed} remain unassessed. Capability maturity is
+          managed through manual assessments.
         </div>
-        <h3 className="text-lg font-semibold">
-          Remaining gaps at the three-year horizon
-        </h3>
-        {model.report.financial ? (
+        <h3 className="text-lg font-semibold">Current capability gaps</h3>
+        {model.threeYearGaps.length > 0 ? (
           <>
             <table className="board-table">
               <thead>
                 <tr>
                   <th>Capability</th>
                   <th>Assessed</th>
-                  <th>{model.startYear + 2} projected</th>
                   <th>Target</th>
                 </tr>
               </thead>
@@ -336,7 +326,6 @@ export function ExecutiveBoard({
                       </ScopedLink>
                     </td>
                     <td>{g.actual ?? "Unknown"}</td>
-                    <td>{g.projected ?? "Unknown"}</td>
                     <td>{g.target ?? "Unknown"}</td>
                   </tr>
                 ))}
@@ -344,13 +333,13 @@ export function ExecutiveBoard({
             </table>
             <p className="chart-note">
               {model.threeYearGaps.length} capability gaps or unknown
-              projections remain against recorded targets. First four shown;
+              assessments remain against recorded targets. First four shown;
               full capability detail remains available.
             </p>
           </>
         ) : (
           <p className="chart-note">
-            Select a funding scenario to evaluate three-year residual gaps.
+            No assessed capability gaps remain against current targets.
           </p>
         )}
       </BoardPage>

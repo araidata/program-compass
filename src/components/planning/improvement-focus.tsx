@@ -1,278 +1,170 @@
 "use client";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
-  levelFill,
-  levelInk,
-  levelName,
-  maturityTicks,
-} from "@/lib/domain/maturity";
-import type { MaturityProjection } from "@/lib/domain/maturity-projection";
-import { expectedCapabilityOutcome } from "@/lib/domain/maturity-projection";
-import type { PlanningData, PlanningRow } from "@/lib/domain/planning";
-import { cn } from "@/lib/utils";
+  planningAccountability,
+  type PlanningData,
+  type PlanningRow,
+} from "@/lib/domain/planning";
+import {
+  improvementFromRow,
+  improvementLabor,
+} from "@/lib/domain/improvements";
+import { laborUnitLabel } from "@/lib/domain/labor";
+import { dateRange, currencyFormat, type RoadmapItem } from "./roadmap-model";
 
-const LEVELS = maturityTicks.filter((level) => level > 0);
-
-/** Existing expanded Roadmap detail, with absolute maturity judgment. */
+/** Shared read-only content for the timeline overview and compact List expansion. */
 export function ImprovementFocus({
   row,
-  projection,
   data,
-  canEdit,
+  item,
   link,
   onEdit,
 }: {
   row: PlanningRow;
-  projection: MaturityProjection;
   data: PlanningData;
-  canEdit: boolean;
+  item?: RoadmapItem;
   link: (href: string) => string;
   onEdit?: () => void;
-  onSaved: () => void;
 }) {
-  const outcome = String(row.values.outcomes ?? "").trim();
-  const expected =
-    typeof row.values.expectedMaturity === "number"
-      ? row.values.expectedMaturity
-      : null;
-  const capabilityIds = Array.isArray(row.values.capabilityIds)
-    ? row.values.capabilityIds
-    : [];
-  const rationale = String(row.values.maturityRationale ?? "").trim();
-  const prerequisiteIds = Array.isArray(row.values.maturityPrerequisiteIds)
-    ? row.values.maturityPrerequisiteIds
-    : [];
-  return (
-    <div className="grid overflow-hidden rounded-xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)] lg:grid-cols-12">
-      <section
-        aria-label="Expected outcome"
-        className="flex flex-col gap-4 border-b border-hairline p-6 lg:col-span-4 lg:border-r lg:border-b-0"
-      >
-        <Eyebrow>Expected outcome</Eyebrow>
-        {outcome ? (
-          <blockquote className="border-l-[3px] border-[var(--lane)] pl-4 text-[15px] leading-relaxed whitespace-pre-wrap text-foreground">
-            {outcome}
-          </blockquote>
-        ) : (
-          <p className="text-dense text-muted-foreground">
-            No expected outcome yet.
-          </p>
-        )}
-        <div className="rounded-lg bg-muted/50 px-3 py-2.5 text-dense">
-          <p className="text-meta text-muted-foreground">Maturity ambition</p>
-          <p className="mt-1 font-semibold">
-            {expected == null
-              ? "Not set"
-              : `${expected} · ${levelName(expected)}`}
-          </p>
-          <p className="mt-2 text-meta text-muted-foreground">
-            Capability-specific evidence determines each projected outcome. This
-            ambition does not change assessed maturity.
-          </p>
-        </div>
-        {rationale && (
-          <p className="text-dense whitespace-pre-wrap">{rationale}</p>
-        )}
-        {prerequisiteIds.length > 0 && (
-          <div className="text-meta text-muted-foreground">
-            Maturity advancement prerequisites:
-            <ul className="mt-1 list-disc pl-4">
-              {prerequisiteIds.map((id) => (
-                <li key={String(id)}>
-                  {String(
-                    data.rows.find((r) => r.id === id)?.values.title ??
-                      "Unavailable improvement",
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {canEdit && onEdit && (
-          <button
-            type="button"
-            onClick={onEdit}
-            className="self-start text-dense font-medium text-primary hover:underline"
-          >
-            Configure maturity outcome
-          </button>
-        )}
-      </section>
-      <section
-        aria-label="Maturity impact"
-        className="flex flex-col p-6 lg:col-span-8"
-      >
-        <Eyebrow>Intended portfolio maturity</Eyebrow>
-        <p className="mt-2 text-meta text-muted-foreground">
-          Conditional expected outcome, subject to completion and maturity
-          prerequisites. Select a calculated scenario for feasible recognition
-          dates. Outcomes above assessed maturity remain unverified.
-        </p>
-        {capabilityIds.length ? (
-          <ul className="mt-4 divide-y divide-hairline">
-            {capabilityIds.map((id) => {
-              const capability = data.options.capabilities.find(
-                (c) => c.id === id,
-              );
-              const current =
-                capability?.applicable !== false
-                  ? (capability?.current ?? null)
-                  : null;
-              const target =
-                capability?.applicable !== false
-                  ? (capability?.target ?? null)
-                  : null;
-              const projected =
-                projection.capabilities.find((c) => c.id === id)?.years.at(-1)
-                  ?.projected ?? null;
-              return (
-                <li
-                  key={String(id)}
-                  className="grid gap-4 py-5 first:pt-0 last:pb-0"
-                >
-                  <Link
-                    href={link(`/capabilities?topic=${id}`)}
-                    className="group inline-flex items-center gap-1 text-[15px] font-semibold text-foreground hover:text-primary"
-                  >
-                    {capability?.label ?? "Unknown capability"}
-                    <ArrowUpRight className="size-3.5 text-subtle-foreground group-hover:text-primary" />
-                  </Link>
-                  <MaturityTrack
-                    current={current}
-                    target={target}
-                    projected={projected}
-                  />
-                  {(expectedCapabilityOutcome(row, String(id))
-                    ?.expectedMaturity == null ||
-                    current == null) && (
-                    <p className="text-meta text-caution">
-                      {expectedCapabilityOutcome(row, String(id))
-                        ?.expectedMaturity == null
-                        ? "No explicit expected maturity mapping."
-                        : "Current assessment is unknown; projected maturity is unavailable."}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="mt-4 rounded-lg border border-dashed p-6 text-center text-dense text-muted-foreground">
-            Link a capability to show its expected maturity outcome.
-          </p>
-        )}
-      </section>
-    </div>
-  );
-}
-
-/** Levels 1–6 as segments: assessed, conditional expected outcome, and the target. */
-function MaturityTrack({
-  current,
-  target,
-  projected,
-}: {
-  current: number | null;
-  target: number | null;
-  projected: number | null;
-}) {
-  const marker = (level: number) =>
-    [
-      current === level && "Current",
-      projected != null &&
-        projected !== current &&
-        projected === level &&
-        "Expected",
-      target === level && "Target",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  return (
-    <div aria-label={trackLabel(current, target, projected)} role="img">
-      <div className="grid grid-cols-6 gap-1.5 pb-1.5 text-meta font-semibold">
-        {LEVELS.map((level) => (
-          <span
-            key={level}
-            className={cn(
-              "h-3.5 truncate",
-              target === level ? "text-primary" : "text-muted-foreground",
-            )}
-          >
-            {marker(level)}
-          </span>
-        ))}
-      </div>
-      <div className="grid grid-cols-6 gap-1.5">
-        {LEVELS.map((level) => {
-          const achieved = current != null && level <= current;
-          const added =
-            current != null &&
-            projected != null &&
-            level > current &&
-            level <= projected;
-          const isTarget = target === level;
-          const toTarget =
-            target != null && level <= target && !achieved && !added;
-          return (
-            <div
-              key={level}
-              className={cn(
-                "relative flex h-11 items-center justify-center rounded-md text-dense font-semibold tabular transition-colors",
-                achieved && [levelFill[level], levelInk[level]],
-                added && "maturity-added text-primary",
-                toTarget &&
-                  "border border-dashed border-primary/45 text-primary/70",
-                !achieved &&
-                  !added &&
-                  !toTarget &&
-                  "bg-track text-subtle-foreground",
-                isTarget &&
-                  "ring-2 ring-primary ring-offset-2 ring-offset-card",
-              )}
-            >
-              {level}
-            </div>
-          );
-        })}
-      </div>
-      <div className="grid grid-cols-6 gap-1.5 pt-1.5">
-        {LEVELS.map((level) => (
-          <span
-            key={level}
-            className="truncate text-[11px] text-muted-foreground"
-          >
-            {levelName(level)}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function trackLabel(
-  current: number | null,
-  target: number | null,
-  projected: number | null,
-) {
-  if (current == null) return "Maturity not assessed";
-  return [
-    `Current level ${current} ${levelName(current)}`,
-    projected != null && projected !== current
-      ? `conditional expected level ${projected} ${levelName(projected)}`
+  const text = (key: string) => String(row.values[key] ?? "").trim();
+  const ids = (key: string) =>
+    Array.isArray(row.values[key]) ? (row.values[key] as string[]) : [];
+  const labor = improvementLabor(improvementFromRow(row));
+  const owner = planningAccountability(row.values, data.options.positions);
+  const dependencies = ids("dependencyIds")
+    .map((id) => data.rows.find((r) => r.id === id))
+    .filter((r) => !!r);
+  const technologies = ids("technologyIds")
+    .map((id) => data.rows.find((r) => r.id === id))
+    .filter((r) => !!r);
+  const teamNames = [
+    ...new Set(
+      (row.teamEfforts ?? []).map((e) =>
+        laborUnitLabel(e, data.options.teams ?? [], data.options.pillars ?? []),
+      ),
+    ),
+  ];
+  const cost = [
+    item?.oneTimeCost != null
+      ? `${currencyFormat(item.oneTimeCost, item.currency)} implementation`
       : null,
-    target != null
-      ? `target level ${target} ${levelName(target)}`
-      : "no target",
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
-
-function Eyebrow({ children }: { children: React.ReactNode }) {
+    item?.recurringCost != null
+      ? `${currencyFormat(item.recurringCost, item.currency)} / year`
+      : null,
+  ].filter(Boolean);
   return (
-    <h3 className="text-meta font-semibold text-muted-foreground">
-      {children}
-    </h3>
+    <div className="space-y-5 text-dense">
+      {text("description") && (
+        <section>
+          <h3 className="mb-1 text-meta font-semibold text-muted-foreground">
+            Purpose
+          </h3>
+          <p className="whitespace-pre-wrap leading-relaxed">
+            {text("description")}
+          </p>
+        </section>
+      )}
+      {text("outcomes") && (
+        <section className="border-l-4 border-primary pl-4">
+          <h3 className="mb-1 text-meta font-semibold text-muted-foreground">
+            Expected outcome
+          </h3>
+          <p className="whitespace-pre-wrap leading-relaxed">
+            {text("outcomes")}
+          </p>
+        </section>
+      )}
+      <dl className="grid grid-cols-[130px_1fr] gap-x-4 gap-y-3 border-y py-4">
+        <dt className="text-muted-foreground">Accountable owner</dt>
+        <dd>{owner || "Owner to be assigned"}</dd>
+        <dt className="text-muted-foreground">Implementation</dt>
+        <dd>
+          {item
+            ? dateRange(item)
+            : [text("startDate"), text("endDate")]
+                .filter(Boolean)
+                .join(" – ") || "Dates to be refined"}
+          {item?.unscheduled && (
+            <p className="mt-1 text-meta text-muted-foreground">
+              {item.basis === "Internal work schedule"
+                ? "Internal work dates - overall completion unconfirmed"
+                : "Planning window - delivery depends on resolving resource needs"}
+            </p>
+          )}
+        </dd>
+        <dt className="text-muted-foreground">Delivery teams</dt>
+        <dd>
+          {(item?.teams.length ? item.teams : teamNames).join(", ") ||
+            "Assignment to be refined"}
+        </dd>
+        <dt className="text-muted-foreground">Implementation effort</dt>
+        <dd>
+          {labor.totalHours == null
+            ? "Estimate to be refined"
+            : `${labor.totalHours.toLocaleString("en-US")} hours`}
+        </dd>
+        <dt className="text-muted-foreground">Estimated cost</dt>
+        <dd>{cost.length ? cost.join(" · ") : "Cost estimate not entered"}</dd>
+      </dl>
+      {technologies.length > 0 && (
+        <section>
+          <h3 className="mb-1 text-meta font-semibold text-muted-foreground">
+            Technology
+          </h3>
+          <p>{technologies.map((r) => String(r.values.title)).join(", ")}</p>
+        </section>
+      )}
+      {dependencies.length > 0 && (
+        <section>
+          <h3 className="mb-1 text-meta font-semibold text-muted-foreground">
+            Depends on
+          </h3>
+          <ul className="space-y-1">
+            {dependencies.map((r) => (
+              <li key={r.id}>{String(r.values.title)}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!!item?.flags.length && (
+        <section>
+          <h3 className="mb-1 text-meta font-semibold text-muted-foreground">
+            Planning considerations
+          </h3>
+          <ul className="space-y-1">
+            {item.flags
+              .filter((f) => !/committ|fund|past|overdue|maturity/i.test(f))
+              .map((f, n) => (
+                <li key={n}>{f}</li>
+              ))}
+          </ul>
+        </section>
+      )}
+      {ids("capabilityIds").length > 0 && (
+        <section>
+          <h3 className="mb-2 text-meta font-semibold text-muted-foreground">
+            Supports
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {ids("capabilityIds").map((id) => (
+              <Link
+                className="rounded border px-2 py-1 text-primary hover:underline"
+                key={id}
+                href={link(`/capabilities?topic=${id}`)}
+              >
+                {data.options.capabilities.find((c) => c.id === id)?.label ??
+                  "Capability"}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      {onEdit && (
+        <Button variant="outline" size="sm" onClick={onEdit}>
+          Edit improvement
+        </Button>
+      )}
+    </div>
   );
 }

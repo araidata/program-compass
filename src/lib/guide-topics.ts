@@ -46,7 +46,7 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Plan",
-            "Headline figures, then What this plan needs by fiscal year: plan cost, approved and requested Annual Budget, additional funding required and FTE needed to meet target dates, with the schedule's reason for any late improvement. Below: the improvements in this plan with their priority for this scenario, requirements, effort and calculated finish, then Scenario Maturity and the annual financial outlook. Current staff, existing technology and renewals are counted automatically; competing technology alternatives count once.",
+            "Headline figures, then What this plan needs by fiscal year: plan cost, approved and requested Annual Budget, additional funding required and FTE needed to meet target dates, with the schedule's reason for any late improvement. Below: the improvements in this plan with their priority for this scenario, requirements, effort and calculated finish, then the annual financial outlook. Current staff, existing technology and renewals are counted automatically; competing technology alternatives count once.",
           ],
           [
             "Timeline and capacity",
@@ -54,7 +54,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Outcomes",
-            "Planned maturity for each capability at three and five years, the remaining gap, optional annual target overrides, which improvements are selected, which deficiencies the selection covers, and known constraints.",
+            "Which improvements are selected, the objectives they support, deficiencies covered and remaining constraints. Capability maturity is managed through manual assessments.",
           ],
           [
             "Compare",
@@ -177,7 +177,7 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Resource capacity",
-            "For each position or team, by year or quarter: FTE, productive hours, operational hours, strategic hours, hours planned for improvements, remaining hours and utilization.",
+            "Compare productive capacity, BAU work, project capacity, planned projects, remaining capacity and utilization by position or team.",
           ],
           [
             "Calculated improvement schedule",
@@ -185,15 +185,15 @@ export const guideTopics: GuideTopic[] = [
           ],
           [
             "Constraints",
-            "Capacity: not enough hours within five years. Funding: costs, limits or a hire are unconfirmed. Dependency: a prerequisite is missing, excluded, blocked or circular. Estimate: effort is not estimated. External: the work belongs to an external or vendor team. Commitment: fixed dates conflict with eligibility or capacity. Invalid: dates or links contradict each other.",
+            "Capacity needs identify internal shortages. Assignment needs identify unassigned internal work. External participation is shown separately and never creates an internal staffing requirement. Internal work can be allocated while external completion remains unconfirmed. Dependencies explain prerequisite work that must finish first.",
           ],
           [
             "Strategic objective dependencies",
             "For each objective, how many supporting improvements are feasible by year 5, and which are outstanding and why.",
           ],
           [
-            "Scenario Maturity",
-            "Each improvement can record the absolute maturity level it is expected to reach for a capability. That level is recognized from the improvement's feasible finish date in this scenario, and only after its maturity prerequisites are recognized too. A capability's projected level is the higher of its current level and every outcome recognized by then. Projection is not assessment: reassess the capability once the work is validated.",
+            "Capability assessments",
+            "Current and target maturity are maintained manually in Capabilities. Improvements identify the areas they support without advancing assessments automatically.",
           ],
         ],
       },
@@ -205,22 +205,22 @@ export const guideTopics: GuideTopic[] = [
     area: "Roadmap",
     href: "/roadmap?mode=timeline",
     intro:
-      "On Roadmap, choose Timeline to see improvements on a calendar. By default it shows Enterprise planned dates, the dates on the shared improvement records. Choose a scenario in Roadmap planning scenario to see that scenario's calculated schedule instead.",
+      "On Roadmap, choose Timeline to see improvements on a calendar. By default it shows three years grouped by strategic objective. Enterprise dates come from the shared improvement records. Choose a scenario in Roadmap planning scenario to see that scenario's calculated schedule instead.",
     groups: [
       {
         heading: "Layout",
         items: [
           [
             "Lanes",
-            "At Enterprise scope there is one lane per pillar, taken from the assigned team or else the linked capabilities; within a pillar, one lane per capability. Improvements with no single pillar appear under Cross-cutting.",
+            "Objective lanes show each objective and its supporting improvements. Switch to pillar lanes for an ownership view. Shared improvements retain one resource and financial total.",
           ],
           [
             "Span",
-            "Switch between 5 years, 3 years and the first fiscal year by quarter. Years 4 and 5 are shaded as directional.",
+            "Three years is the default. Switch to 5 years or the first fiscal year by quarter. Years 4 and 5 are shaded as directional.",
           ],
           [
             "Bars",
-            "Each bar runs from start to finish. Hover over a bar for its timing, status, delivery, forecast, prerequisites and the improvements that depend on it. Click it to open the improvement.",
+            "Each bar runs from start to finish. Hover over a bar for its timing, status, delivery, forecast, prerequisites and the improvements that depend on it. Click it to open a read-only overview; choose Edit improvement separately.",
           ],
         ],
       },
@@ -252,14 +252,18 @@ export const guideTopics: GuideTopic[] = [
       {
         heading: "Bar colours",
         items: [
-          ["Committed", "Committed dates on approved or in-progress work."],
-          ["Intended timing", "Intended dates on proposed or planned work."],
-          ["Timing not committed", "The bar uses forecast or desired timing."],
-          ["Complete", "The improvement is marked completed."],
-          ["Blocked or deferred", "Blocked, deferred or cancelled."],
           [
-            "Past finish",
-            "A red marker at the end of a bar: the planned finish has passed, or the forecast misses the desired period.",
+            "Planned",
+            "Solid, high-contrast bars show planned improvements. Funding and approval do not change their prominence.",
+          ],
+          [
+            "In progress",
+            "A distinct prominent appearance identifies work underway.",
+          ],
+          ["Completed", "Completed work has its own appearance."],
+          [
+            "Resource and external dependencies",
+            "Small indicators open details without dimming the work.",
           ],
           [
             "Depends on",
