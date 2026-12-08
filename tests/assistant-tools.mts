@@ -13,6 +13,7 @@ import {
 import { loadAssistantSnapshot } from "../src/lib/server/assistant-acceptance";
 import { allocateProposalIds } from "../src/lib/server/assistant-drafts";
 import { evaluateProposal } from "../src/lib/domain/assistant-evaluation";
+import { consumptionBudget } from "../src/lib/domain/assistant-policy";
 const url = process.env.DATABASE_URL;
 if (
   !url ||
@@ -71,7 +72,12 @@ try {
       events.push(event);
     },
     AbortSignal.timeout(30000),
-    { revision: 1, runId: run.id, leaseToken: run.leaseToken },
+    {
+      revision: 1,
+      runId: run.id,
+      leaseToken: run.leaseToken,
+      budget: consumptionBudget(true),
+    },
   );
   const evaluate = tools.evaluate_plan.execute as (input: {
     scenarioIds: string[];

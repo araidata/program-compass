@@ -33,6 +33,7 @@ test("reopens persisted conversations and starts only on explicit submission", a
       starts++;
       expect(route.request().postDataJSON()).toMatchObject({
         message: "Review the strategy",
+        research: false,
         scope: { kind: "scenario", recordId: "scenario-1" },
       });
       return route.fulfill({
@@ -81,6 +82,79 @@ test("reopens persisted conversations and starts only on explicit submission", a
   await page.screenshot({
     path: testInfo.outputPath("assistant-conversation.png"),
   });
+});
+
+test("research permission is explicit for each request and server policy never leaks into editable scope", async ({
+  page,
+}, testInfo) => {
+  const bodies: Record<string, unknown>[] = [];
+  await page.route("**/api/assistant", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          configured: true,
+          model: "openai/gpt-6.2-sol",
+          conversations: [{ id: "efficiency", title: "Efficient planning" }],
+        },
+      },
+    }),
+  );
+  await page.route("**/api/assistant/efficiency", (route) => {
+    if (route.request().method() === "POST") {
+      bodies.push(route.request().postDataJSON());
+      return route.fulfill({
+        contentType: "application/x-ndjson",
+        body: '{"type":"done"}\n',
+      });
+    }
+    return route.fulfill({
+      json: {
+        data: {
+          id: "efficiency",
+          title: "Efficient planning",
+          messages: [],
+          runs: [
+            {
+              id: "previous",
+              status: "completed",
+              scope: {
+                kind: "objective",
+                assistantPolicy: { version: 1, research: true },
+              },
+              checkpoints: [],
+            },
+          ],
+          references: [],
+          receipts: [],
+          revision: 0,
+          proposal: null,
+        },
+      },
+    });
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/assistant?conversation=efficiency");
+  const research = page.getByRole("checkbox", {
+    name: "Allow external research for this request",
+  });
+  await expect(research).not.toBeChecked();
+  await research.check();
+  await page
+    .getByRole("textbox", { name: "Planning request" })
+    .fill("Research the supplied technology.");
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect.poll(() => bodies.length).toBe(1);
+  await expect(research).not.toBeChecked();
+  await expect(research).toBeEnabled();
+  await page
+    .getByRole("textbox", { name: "Planning request" })
+    .fill("Update these objective fields verbatim.");
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(bodies[0].research).toBe(true);
+  expect(bodies[1].research).toBe(false);
+  expect(bodies[1].scope).toEqual({ kind: "objective" });
+  await page.screenshot({ path: testInfo.outputPath("research-control.png") });
 });
 
 test("retains an interrupted run and continues it explicitly", async ({
@@ -201,7 +275,18 @@ test("retains an interrupted run and continues it explicitly", async ({
     page.getByText("gpt-6.2-astra-actual", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("1,230", { exact: true })).toBeVisible();
-  await expect(page.getByText("70", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("heading", { name: "Main request usage", exact: true })
+      .locator("..")
+      .getByText("70", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("heading", { name: "Main and research usage", exact: true })
+      .locator("..")
+      .getByText("1,275", { exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByText("Research usage (1 search)", { exact: true }),
   ).toBeVisible();

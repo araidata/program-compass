@@ -22,6 +22,7 @@ import {
   type AssistantRun,
 } from "./assistant-client";
 import { fieldLabel, ValueSummary } from "./proposal-fields";
+import { combinedUsage } from "@/lib/domain/assistant-usage";
 
 const emptyTitles = new Map<string, string>();
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -50,6 +51,17 @@ export function RunDetails({
     (checkpoint) => checkpoint.kind === "research-usage",
   );
   const usage = asObject(run.usage);
+  const allCalls = asObject(
+    usage.allCalls ??
+      combinedUsage(
+        [usage, ...research.map((c) => asObject(asObject(c.payload).usage))],
+        [
+          ...list(usage.gatewayCostEvidence).map(asObject),
+          ...research.map((c) => asObject(c.payload)),
+        ],
+      ),
+  );
+  const submission = asObject(usage.submission);
   const evidence = list(usage.gatewayCostEvidence).map(asObject);
   const chargedCost = reportedCharge(usage.chargedCost);
   const generationIds = [
@@ -71,6 +83,23 @@ export function RunDetails({
       <summary>{label}</summary>
       <div className="space-y-3 px-3 pb-3">
         <dl className="space-y-1">
+          {typeof submission.inputTokens === "number" && (
+            <RunFact
+              label="Submission input tokens including continuations"
+              value={formatNumber(submission.inputTokens)}
+            />
+          )}
+          <RunFact
+            label="All recorded calls this run"
+            value={String(allCalls.modelCalls ?? "Not reported")}
+          />
+          <RunFact
+            label="Main and research cost"
+            value={
+              reportedCharge(allCalls.chargedCost) ??
+              `${reportedCharge(allCalls.knownCost) ?? "Not reported"} (incomplete)`
+            }
+          />
           <RunFact
             label="Configured model"
             value={run.model ?? configuredModel ?? "Not reported"}
@@ -107,6 +136,10 @@ export function RunDetails({
               </dl>
             </div>
           )}
+        <div>
+          <h3 className="font-medium">Main and research usage</h3>
+          <TokenDetails usage={allCalls} />
+        </div>
         <div>
           <h3 className="font-medium">Main request usage</h3>
           <TokenDetails usage={run.usage} />
@@ -185,10 +218,31 @@ function RunFact({ label, value }: { label: string; value: string }) {
 function TokenDetails({ usage }: { usage: unknown }) {
   const counts = asObject(usage);
   const output = asObject(counts.outputTokenDetails);
+  const input = asObject(counts.inputTokenDetails);
   return (
     <dl className="space-y-0.5">
       <RunFact
-        label="Input tokens"
+        label="Cache read tokens"
+        value={
+          typeof input.cacheReadTokens === "number"
+            ? formatNumber(input.cacheReadTokens)
+            : "Not reported"
+        }
+      />
+      <RunFact
+        label="Cache write tokens"
+        value={
+          typeof input.cacheWriteTokens === "number"
+            ? formatNumber(input.cacheWriteTokens)
+            : "Not reported"
+        }
+      />
+      <RunFact
+        label={
+          counts.tokenUsageComplete === false
+            ? "Recorded input tokens (incomplete)"
+            : "Input tokens"
+        }
         value={
           typeof counts.inputTokens === "number"
             ? formatNumber(counts.inputTokens)

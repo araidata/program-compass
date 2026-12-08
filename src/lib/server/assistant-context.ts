@@ -143,15 +143,7 @@ export function programIndex(s: AssistantSnapshot) {
       return {
         kind,
         total: rows.length,
-        index: rows.slice(0, 25).map((row) => ({
-          id: row.id,
-          title:
-            row.title ??
-            row.name ??
-            row.label ??
-            (row.values as Record<string, unknown> | undefined)?.title,
-        })),
-        hasMore: rows.length > 25,
+        detail: "Use read_records with query/IDs for this collection.",
       };
     }),
     workforceConfiguration: {
