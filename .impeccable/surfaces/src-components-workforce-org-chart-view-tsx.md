@@ -29,8 +29,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 ## Implementation and validation
 
-- [ ] Fresh source audit and backup receipts; correct only established non-security placement errors, Development before Production.
-- [ ] Test immutable chart projection, unique position placement, multiple departments, leadership, focus/collapse, reporting and missing placements. Implement deterministic layout without dependencies or persistence.
-- [ ] Add Org Chart tab with expandable groups, pillar/team focus, selected-position context, zoom/fit/drag and keyboard navigation; preserve the other views and captured read-only data.
-- [ ] Run targeted units, credential-free verify and affected/broad desktop checks. Inspect actual overview, Courts focus and team screenshots in both themes at 1280+; one bounded correction pass. Run Impeccable detector and independent finish review.
-- [ ] Record reconciliation and verification, release the matching verified UI, check live views and update concise handoff/status.
+- [x] Fresh source audit and backup receipts; correct only established non-security placement errors, Development before Production.
+- [x] Test immutable chart projection, unique position placement, multiple departments, leadership, focus/collapse, reporting and missing placements. Implement deterministic layout without dependencies or persistence.
+- [x] Add Org Chart tab with expandable groups, pillar/team focus, selected-position context, zoom/fit/drag and keyboard navigation; preserve the other views and captured read-only data.
+- [x] Run targeted units, credential-free verify and affected/broad desktop checks. Inspect actual overview, Courts focus and team screenshots in both themes at 1280+; one bounded correction pass. Run Impeccable detector and independent finish review.
+- [x] Record reconciliation and verification, release the matching verified UI, check live views and update concise handoff/status.
