@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-08 — Native Workforce Org Chart
+
+Use a transient HTML/SVG projection of existing department/pillar/team placement, leadPositionId and managerPositionId for the graphical Org Chart tab. No graph dependency, separate organization store or planning change. Default to compact executive/pillar overview; focus teams and pillars before revealing positions. Organizational connectors remain distinct from saved position-reporting links. Retain native Security and dual leadership, with a consistent position anchor for reporting. Scoped global CSS follows the established Tailwind/Turbopack pipeline. The source audit found no placement corrections necessary in either environment, so no hierarchy records were rewritten.
+
 ## 2026-12-08 — Organizational import and leadership delivery capacity
 
 Aaron directed importing remaining workbook positions into Development then Production, with all existing records, compensation, statuses, leadership, allocations and relationships preserved. New positions are Filled with empty notes. Keep native Information Security planning scope, team labor, boundaries and fractional allocations; do not introduce participation classifications or redesign scenarios. Executive and Director titles remain organizational/financial records but supply no delivery capacity. Reconcile source aliases and repeated rows one-to-one and report retained naming/placement differences. Default scope is configured using the existing boundary model; Development's legacy Security roles remain allocated through that model without moving their records.

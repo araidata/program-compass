@@ -2,6 +2,7 @@
 import { CompensationToggle } from "@/components/compensation-visibility";
 import { PositionCompensation } from "./position-compensation";
 import { OrganizationView } from "./organization-view";
+import dynamic from "next/dynamic";
 import { positionDepartmentId } from "@/lib/domain/workforce-hierarchy";
 import { TeamsView } from "./teams-view";
 import {
@@ -52,6 +53,9 @@ import {
 import { withScope } from "@/lib/pillars";
 
 type Draft = { kind: "position"; value: PositionView };
+const OrgChartView = dynamic(() =>
+  import("./org-chart-view").then((m) => m.OrgChartView),
+);
 export function WorkforceWorkspace({
   initial,
   canEdit,
@@ -73,13 +77,15 @@ export function WorkforceWorkspace({
   const scope = useScope();
   const historical = useHistorical();
   const view =
-    params.get("view") === "organization"
-      ? "organization"
-      : params.get("view") === "ownership"
-        ? "ownership"
-        : params.get("view") === "positions"
-          ? "positions"
-          : "teams";
+    params.get("view") === "chart"
+      ? "chart"
+      : params.get("view") === "organization"
+        ? "organization"
+        : params.get("view") === "ownership"
+          ? "ownership"
+          : params.get("view") === "positions"
+            ? "positions"
+            : "teams";
   const search = params.get("search") ?? "";
   const positionId = params.get("position") ?? "";
   const rollup = params.get("rollup") === "true";
@@ -319,6 +325,7 @@ export function WorkforceWorkspace({
   const unknownNote = (n: number) => (n ? ` · ${n} without a cost` : "");
   const tab = view;
   const isOrganization = view === "organization";
+  const isChart = view === "chart";
   const isTeams = view === "teams";
   const rowsShown = (view === "positions" ? visiblePositions : owned).length;
   return (
@@ -327,7 +334,7 @@ export function WorkforceWorkspace({
       aria-label="Workforce workspace"
       className="min-w-0 space-y-5"
     >
-      <div className="space-y-3">
+      <div className={isChart ? "hidden" : "space-y-3"}>
         <section aria-label="Position summary">
           <MetricStrip columns={4}>
             <Metric
@@ -411,7 +418,7 @@ export function WorkforceWorkspace({
       <div className="space-y-3">
         <Toolbar
           actions={
-            isTeams || isOrganization ? null : (
+            isTeams || isOrganization || isChart ? null : (
               <>
                 <Button variant="outline" size="sm" onClick={exportView}>
                   <Download aria-hidden="true" />
@@ -446,6 +453,7 @@ export function WorkforceWorkspace({
             value={tab}
             options={[
               { value: "organization", label: "Organization" },
+              { value: "chart", label: "Org Chart" },
               { value: "teams", label: "Teams and capacity" },
               { value: "positions", label: "Positions" },
               { value: "ownership", label: "Domain contributions" },
@@ -453,7 +461,7 @@ export function WorkforceWorkspace({
             onChange={(v) => filter("view", v)}
           />
         </Toolbar>
-        {!isTeams && !isOrganization && (
+        {!isTeams && !isOrganization && !isChart && (
           <Toolbar>
             <SearchField
               label="Search"
@@ -596,7 +604,18 @@ export function WorkforceWorkspace({
           ? ` · Position: ${data.positions.find((p) => p.id === positionId)?.title ?? "Unknown"} · ${rollup ? "Includes reports" : "Direct assignments"}`
           : ""}
       </p>
-      {isOrganization ? (
+      {isChart ? (
+        <OrgChartView
+          key={scope?.id ?? "enterprise"}
+          data={data}
+          scopeKey={scope?.id ?? null}
+          canEdit={canEdit}
+          onOpenPosition={(p) => {
+            setError("");
+            setDraft({ kind: "position", value: { ...p } });
+          }}
+        />
+      ) : isOrganization ? (
         <OrganizationView
           data={data}
           canEdit={canEdit}

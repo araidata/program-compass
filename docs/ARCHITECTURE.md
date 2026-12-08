@@ -1,5 +1,13 @@
 # Architecture and development guide
 
+## Workforce Org Chart (2026-12-08)
+
+`src/lib/domain/org-chart.ts` projects native `WorkforceData` departments, pillars, teams, positions, leadership and explicit manager relationships into deterministic HTML/SVG layout data, reusing `organizationPositions`. It returns visible placement/reporting edges, breadcrumbs and bounds; unmatched positions remain visible in an Unplaced branch. This is a transient rendering projection, with no new organization model, schema, persistence or capacity/financial/planning calculation changes.
+
+`src/components/workforce/org-chart-view.tsx` owns local focus, expansion, search, selection, zoom and pan state, and delegates editing to the existing position editor. `fitOrgChart` shares bounded viewport fitting: overview and explicit Fit use both dimensions; initial focused views use width. Saved reporting connectors are highlighted for the selected position only where both endpoints are visible.
+
+`src/app/styles/org-chart.css` uses prefixed `org-chart-*` selectors and existing Meridian tokens, imported through `src/app/globals.css`. This follows the existing global stylesheet pipeline because the custom `*.css` Tailwind Turbopack rule does not export CSS-module class mappings. Keep chart rules scoped by their prefix; the established design system remains visual authority.
+
 ## Workforce delivery capacity (2026-12-08)
 
 `isDeliveryPosition` in `domain/position-status.ts` excludes CIO/CPO/CISO and Director titles (including expanded chief titles and assistant directors) from delivery calculations only. Team/pillar capacity, monthly scheduling, capacity assignments/coverage and what-if headcount templates reuse it. Filled occupancy, source hours/BAU/allocations, compensation, financial calculations and organizational/AI records remain stored unchanged. Team-capacity rosters retain leaders with zero delivery hours. AI context states this boundary and that allocations are planning assumptions. No schema, participation classification, planning-boundary or scenario-model change.

@@ -94,6 +94,14 @@ Native SVG with tokens and an accessible text label or values table:
 - Keyboard: Ctrl/⌘K palette; `/` focuses Domains search; in the assessment table 0–5 sets current, Shift+0–5 sets target, ↑/↓ move rows, Backspace clears, Enter opens detail; in the panel J/K step domains and Esc closes.
 - Clicking the selected maturity level keeps it; clearing is explicit (the "—" cell or Backspace).
 
+## Workforce Org Chart
+
+The Org Chart extends Meridian inside Workforce: a compact department/leadership overview opens into focused pillar and team branches. Breadcrumbs, Explore and search provide direct navigation; disclosure buttons reveal or collapse children. Position selection opens organizational context and highlights saved reporting lines between visible nodes. Solid orthogonal connectors mean organizational placement; dashed accent connectors mean saved reporting. The existing position editor remains the edit destination when permitted.
+
+Use existing Inter typography and theme tokens for canvas, surfaces, borders, text, selection and focus in both themes. Diagram objects use restrained borders, with accent reserved for leadership, department outlines, selection and reporting; the search popover uses the existing floating-layer shadow. No separate chart palette or theme is introduced.
+
+Canvas navigation supports background drag, arrow-key pan, Ctrl/⌘ + scroll and +/− zoom, plus visible zoom/Fit controls. Home and Fit fit both dimensions; focused branches initially fit width to retain readable type and allow vertical scrolling. Zoom is bounded to 20–150%; Fit never enlarges above 100%. Tab reaches labelled controls and position buttons; disclosures expose expanded state, selections expose pressed state and all controls retain visible focus rings. Search Escape clears the query. State colour also has text; colour transitions run only when reduced motion is not requested. Desktop widths remain 1280 px and above.
+
 ## Page patterns
 
 - Workspace pages open with the page header (title, scope, description, related links as header actions), a `MetricStrip` of the decision figures, then one `Toolbar` with the view switch, filters and actions, then the content.
