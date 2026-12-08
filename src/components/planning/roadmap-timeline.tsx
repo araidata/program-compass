@@ -1,13 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  CircleDot,
-  Link2,
-} from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Segmented } from "@/components/ui/segmented";
 import {
@@ -40,8 +33,8 @@ export const fillClass: Record<RoadmapFill, string> = {
 };
 
 const RAIL = 272;
-const TRACK_H = 58;
-const BAR_H = 42;
+const TRACK_H = 36;
+const BAR_H = 26;
 const DIRECTIONAL_FROM = 3;
 const laneCss = (color: string) => ({ "--lane": color }) as React.CSSProperties;
 
@@ -323,11 +316,8 @@ export function RoadmapTimeline({
         const left = pct(item.start!);
         const right = Math.max(pct(item.end!), left + pxToPct(6));
         const barPx = ((right - left) / 100) * width;
-        const labelPx = Math.max(
-          200,
-          Math.ceil(item.title.length / 2) * 6.9 + 30,
-        );
-        const inside = barPx >= Math.min(labelPx, 260);
+        const labelPx = Math.max(200, item.title.length * 6.9 + 24);
+        const inside = barPx >= labelPx;
         const labelWidth = pxToPct(Math.min(labelPx, 320));
         const labelBefore = !inside && right + labelWidth + pxToPct(10) > 100;
         const labelLeft = labelBefore
@@ -842,7 +832,7 @@ export function RoadmapTimeline({
                                 onBlur={() => setHovered(null)}
                                 aria-label={`${item.title}. ${dateRange(item)}. ${fillLabels[item.fill]}.${conflictText(item) ? ` ${conflictText(item)}.` : ""}`}
                                 className={cn(
-                                  "group absolute z-[5] flex items-center gap-1.5 overflow-hidden rounded-[7px] px-2.5 text-left text-[13px] leading-[17px] font-semibold transition-[transform,box-shadow,filter,opacity] duration-150 hover:z-[15] hover:-translate-y-px hover:shadow-md hover:brightness-[1.03] focus-visible:z-[15] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                                  "group absolute z-[5] flex items-center gap-1.5 overflow-hidden rounded-[5px] px-2.5 pr-3 text-left text-[13px] leading-[17px] font-semibold transition-[transform,box-shadow,filter,opacity] duration-150 hover:z-[15] hover:-translate-y-px hover:shadow-md hover:brightness-[1.03] focus-visible:z-[15] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                                   fillClass[item.fill],
                                   dimmed(item.row.id) && "saturate-50",
                                 )}
@@ -861,20 +851,8 @@ export function RoadmapTimeline({
                                     style={{ width: `${elapsed}%` }}
                                   />
                                 )}
-                                {item.fill === "funded" && (
-                                  <CircleDot
-                                    aria-hidden="true"
-                                    className="relative size-3.5 shrink-0"
-                                  />
-                                )}
-                                {item.fill === "complete" && (
-                                  <Check
-                                    aria-hidden="true"
-                                    className="relative size-3.5 shrink-0"
-                                  />
-                                )}
                                 {inside && (
-                                  <span className="relative min-w-0 line-clamp-2">
+                                  <span className="relative min-w-0 truncate">
                                     {item.title}
                                   </span>
                                 )}
@@ -882,26 +860,13 @@ export function RoadmapTimeline({
                                   item.flags.length > 0 ||
                                   conflictText(item)) && (
                                   <span
-                                    className="relative ml-auto shrink-0 rounded bg-background/90 p-0.5 text-foreground"
+                                    aria-hidden="true"
+                                    className="absolute inset-y-1 right-0.5 w-[3px] rounded-full bg-caution"
                                     title={
                                       item.flags.join(" · ") ||
                                       "Resource coordination required"
                                     }
-                                  >
-                                    {item.flags.some((f) =>
-                                      /external/i.test(f),
-                                    ) ? (
-                                      <Link2
-                                        className="size-3"
-                                        aria-hidden="true"
-                                      />
-                                    ) : (
-                                      <CircleDot
-                                        className="size-3"
-                                        aria-hidden="true"
-                                      />
-                                    )}
-                                  </span>
+                                  />
                                 )}
                               </button>
                             </Tooltip>
@@ -909,7 +874,7 @@ export function RoadmapTimeline({
                               <span
                                 aria-hidden="true"
                                 className={cn(
-                                  "pointer-events-none absolute z-[4] line-clamp-2 text-[13px] leading-[17px] font-semibold text-foreground",
+                                  "pointer-events-none absolute z-[4] line-clamp-2 text-[13px] leading-[15px] font-semibold text-foreground",
                                   dimmed(item.row.id) && "saturate-50",
                                 )}
                                 style={{
