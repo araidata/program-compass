@@ -30,9 +30,12 @@ test("command and all workspace navigation work", async ({
     page.getByRole("heading", { name: "Command", exact: true }),
   ).toBeVisible();
   await expect(
-    page
-      .getByRole("heading", { name: "No assessments recorded yet" })
-      .or(page.getByRole("heading", { name: "Strategic objectives" })),
+    page.getByRole("heading", { name: "No assessments recorded yet" }).or(
+      page.getByRole("heading", {
+        name: "Strategic objectives",
+        exact: true,
+      }),
+    ),
   ).toBeVisible();
   for (const [title, path, heading] of workspaces) {
     await page

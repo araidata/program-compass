@@ -1,5 +1,6 @@
 import test from "node:test";
 import { defaultMethodValues } from "../../src/lib/domain/methods";
+import { newPlanningValues } from "../../src/lib/domain/planning-defaults";
 import assert from "node:assert/strict";
 import {
   dependencyCycle,
@@ -7,6 +8,22 @@ import {
   planningSchemas,
   type PlanningRow,
 } from "../../src/lib/domain/planning";
+test("clearing an explicit single-capability outcome also clears its legacy forecast fallback", () => {
+  const values = planningSchemas.initiative.parse({
+    ...newPlanningValues("initiative", defaultMethodValues, "2027-01-01"),
+    title: "Clear outcome",
+    capabilityIds: ["c"],
+    expectedMaturity: 5,
+    capabilityOutcomes: [
+      {
+        capabilityId: "c",
+        expectedMaturity: null,
+        rationale: "No forecast agreed",
+      },
+    ],
+  });
+  assert.equal(values.expectedMaturity, null);
+});
 test("dependency validation rejects self and indirect cycles", () => {
   assert.equal(
     dependencyCycle(

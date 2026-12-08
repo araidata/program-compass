@@ -6,6 +6,9 @@ export type YearNeed = {
   hours: number;
   fte: number;
   teams: TeamNeed[];
+  /** Work awaiting ownership, dependency or availability validation; never hires. */
+  unvalidatedHours: number;
+  externalHours: number;
 };
 
 /**
@@ -30,6 +33,11 @@ export function staffingNeed(
   };
   const teamOf = new Map(schedule.resources.map((r) => [r.id, r.teamId]));
   const need = Array.from({ length: years }, () => new Map<string, number>());
+  const unvalidated = Array.from({ length: years }, () => ({
+    hours: 0,
+    external: 0,
+  }));
+  const lateByMonth = new Map<string, number>();
   const add = (y: number, team: string | null, hours: number) => {
     if (y < 0 || y >= years || hours <= 0) return;
     const key = team ?? "";
@@ -38,14 +46,48 @@ export function staffingNeed(
   for (const imp of schedule.improvements) {
     if (imp.state === "deferred" || imp.state === "completed") continue;
     const target = monthOf(imp.targetEnd);
-    if (target === null) continue;
-    const y = yearOf(Math.max(0, target - 1));
+    const y = target === null ? 0 : yearOf(Math.max(0, target - 1));
     for (const a of imp.allocations)
-      if (a.month >= target) add(y, teamOf.get(a.positionId) ?? null, a.hours);
-    add(y, null, imp.unmetHours);
+      if (target !== null && a.month >= target) {
+        add(y, teamOf.get(a.positionId) ?? null, a.hours);
+        const key = `${a.positionId}:${a.month}`;
+        lateByMonth.set(key, (lateByMonth.get(key) ?? 0) + a.hours);
+      }
+    // Older captures lack attribution. Keep their unknown effort visible, without
+    // reconstructing ownership or inferring staffing from an external constraint.
+    const attributed = imp.unallocated ?? [];
+    const remainder = Math.max(
+      0,
+      imp.unmetHours - attributed.reduce((sum, l) => sum + l.hours, 0),
+    );
+    for (const line of [
+      ...attributed,
+      { teamId: null, hours: remainder, reason: "blocked" },
+    ]) {
+      if (line.reason === "capacity" && line.teamId && target !== null)
+        add(y, line.teamId, line.hours);
+      else if (y >= 0 && y < years) {
+        unvalidated[y].hours += line.hours;
+        if (line.reason === "external") unvalidated[y].external += line.hours;
+      }
+    }
   }
   for (const r of schedule.resources)
-    r.months.forEach((m, i) => add(yearOf(i), r.teamId, -m.remaining));
+    // Unstaffed service owners are external/unknown demand, never implied hires.
+    r.months.forEach((m, i) =>
+      add(
+        yearOf(i),
+        r.teamId,
+        Math.max(0, -m.remaining - (lateByMonth.get(`${r.id}:${i}`) ?? 0)),
+      ),
+    );
+  for (const operation of schedule.unvalidatedOperations ?? []) {
+    const y = yearOf(operation.month);
+    if (y >= 0 && y < years) {
+      unvalidated[y].hours += operation.hours;
+      unvalidated[y].external += operation.hours;
+    }
+  }
   return need.map((teams, i) => {
     const list = [...teams.entries()]
       .map(([teamId, hours]) => ({
@@ -55,6 +97,13 @@ export function staffingNeed(
       }))
       .sort((a, b) => b.hours - a.hours);
     const hours = list.reduce((s, t) => s + t.hours, 0);
-    return { year: startYear + i, hours, fte: hours / productive, teams: list };
+    return {
+      year: startYear + i,
+      hours,
+      fte: hours / productive,
+      teams: list,
+      unvalidatedHours: unvalidated[i].hours,
+      externalHours: unvalidated[i].external,
+    };
   });
 }

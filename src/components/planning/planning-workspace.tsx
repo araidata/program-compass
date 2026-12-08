@@ -379,6 +379,7 @@ export function PlanningWorkspace({
       return { capability: c, projected, potential: projected };
     });
   const coverage = {
+    basis: selectedSchedule ? ("scenario" as const) : ("intended" as const),
     capabilities: coverageRows.length,
     horizonYear:
       selectedSchedule?.annual.at(-1)?.year ?? methods.values.planStartYear + 4,
@@ -393,17 +394,27 @@ export function PlanningWorkspace({
     approvedLevels: coverageRows.reduce(
       (s, r) =>
         s +
-        (r.projected === null || r.capability.current === null
+        (r.projected === null ||
+        r.capability.current === null ||
+        r.capability.target === null
           ? 0
-          : r.projected - r.capability.current),
+          : Math.max(
+              0,
+              Math.min(r.capability.target, r.projected) - r.capability.current,
+            )),
       0,
     ),
     potentialLevels: coverageRows.reduce(
       (s, r) =>
         s +
-        (r.potential === null || r.capability.current === null
+        (r.potential === null ||
+        r.capability.current === null ||
+        r.capability.target === null
           ? 0
-          : r.potential - r.capability.current),
+          : Math.max(
+              0,
+              Math.min(r.capability.target, r.potential) - r.capability.current,
+            )),
       0,
     ),
   };

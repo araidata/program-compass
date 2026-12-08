@@ -41,6 +41,12 @@ export type ScheduledImprovement = {
   constraints: ScheduleConstraint[];
   allocations: { positionId: string; month: number; hours: number }[];
   unmetHours: number;
+  /** Missing labor remains visible without presenting dependencies as hires. */
+  unallocated?: {
+    teamId: string | null;
+    hours: number;
+    reason: "capacity" | "external" | "blocked";
+  }[];
   late: boolean;
   feasible: boolean;
 };
@@ -70,6 +76,12 @@ export type ResourceSchedule = {
   defaultProductiveHours: number;
   resources: ScheduleResource[];
   improvements: ScheduledImprovement[];
+  unvalidatedOperations?: {
+    improvementId: string;
+    teamId: string | null;
+    month: number;
+    hours: number;
+  }[];
 };
 export type FundingGate = {
   from: string | null;
@@ -164,6 +176,9 @@ export function resourceSchedule(input: {
   resourceFunding?: Record<string, FundingGate>;
 }): ResourceSchedule {
   const { workforce, assumptions } = input;
+  const unvalidatedOperations: NonNullable<
+    ResourceSchedule["unvalidatedOperations"]
+  > = [];
   const monthCount = (input.horizonYears ?? 5) * 12;
   const starts = Array.from({ length: monthCount + 1 }, (_, m) =>
     Date.UTC(
@@ -319,6 +334,7 @@ export function resourceSchedule(input: {
       constraints: [],
       allocations: [],
       unmetHours: 0,
+      unallocated: [],
       late: false,
       feasible: false,
     };
@@ -451,6 +467,8 @@ export function resourceSchedule(input: {
           }
         return {
           pool,
+          teamId: line.teamId,
+          external: !pool.length || kind === "external" || kind === "vendor",
           from: line.startDate,
           hours: line.hours * (override?.effortMultiplier ?? 1),
         };
@@ -490,6 +508,11 @@ export function resourceSchedule(input: {
       blocked = true;
     }
     if (blocked) {
+      r.unallocated = requirements.map((l) => ({
+        teamId: l.teamId,
+        hours: l.hours,
+        reason: l.external ? "external" : "blocked",
+      }));
       if (fixed)
         add(
           "commitment",
@@ -608,12 +631,18 @@ export function resourceSchedule(input: {
           );
         }
       }
-      if (left > 1e-6)
+      if (left > 1e-6) {
+        r.unallocated!.push({
+          teamId: requirement.teamId,
+          hours: left,
+          reason: "capacity",
+        });
         add(
           "capacity",
           `Insufficient ${requirement.pool.map((p) => p.title).join(" / ")} capacity within the planning horizon.`,
           left,
         );
+      }
     }
     const allocated = r.allocations.reduce((sum, a) => sum + a.hours, 0);
     r.unmetHours = Math.max(0, r.unmetHours - allocated);
@@ -676,10 +705,33 @@ export function resourceSchedule(input: {
         "Earliest eligible start is outside the planning horizon.",
       );
     }
-    if (r.end && imp.teamId && imp.recurringHoursPerMonth) {
-      const pool = resources.filter((p) => p.teamId === imp.teamId);
+    if (r.end && imp.recurringHoursPerMonth) {
+      const pool = imp.teamId
+        ? resources.filter((p) => p.teamId === imp.teamId)
+        : [];
       const needed =
         imp.recurringHoursPerMonth * assumptions.operationalMultiplier;
+      if (!pool.length) {
+        if (needed > 0)
+          for (let m = 0; m < monthCount; m++)
+            if (months[m] > r.end)
+              unvalidatedOperations.push({
+                improvementId: id,
+                teamId: imp.teamId,
+                month: m,
+                hours: needed,
+              });
+        add(
+          "external",
+          "Ongoing work or savings needs a validated operating owner and resource pool; no internal capacity or savings has been inferred.",
+        );
+        r.end = null;
+        r.feasible = false;
+        r.state = "unscheduled";
+        r.late = !!r.targetEnd;
+        results.set(id, r);
+        return r;
+      }
       const shortfall = Math.max(
         0,
         ...months.map((date, m) =>
@@ -692,6 +744,10 @@ export function resourceSchedule(input: {
             : 0,
         ),
       );
+      // This is the operating demand the selected plan requires after implementation,
+      // even when no sustainable service completion can yet be claimed.
+      for (let m = 0; m < monthCount; m++)
+        if (months[m] > r.end) applyOperations(pool, m, needed);
       if (shortfall > 1e-6) {
         add(
           "capacity",
@@ -701,13 +757,10 @@ export function resourceSchedule(input: {
         r.end = null;
         r.feasible = false;
         r.state = "unscheduled";
+        r.late = !!r.targetEnd;
         results.set(id, r);
         return r;
       }
-      for (let m = 0; m < monthCount; m++)
-        if (months[m] > r.end) {
-          applyOperations(pool, m, needed);
-        }
     }
     results.set(id, r);
     return r;
@@ -716,15 +769,25 @@ export function resourceSchedule(input: {
   for (const row of byId.values())
     if (
       row.values.status === "completed" &&
-      row.values.teamId &&
       Number(row.values.recurringHoursPerMonth) !== 0
     ) {
-      const pool = resources.filter((p) => p.teamId === row.values.teamId);
+      const teamId =
+        typeof row.values.teamId === "string" ? row.values.teamId : null;
+      const pool = teamId ? resources.filter((p) => p.teamId === teamId) : [];
       for (let m = 0; m < monthCount; m++) {
         const hours =
           Number(row.values.recurringHoursPerMonth) *
           assumptions.operationalMultiplier;
-        if (Number.isFinite(hours)) applyOperations(pool, m, hours);
+        if (Number.isFinite(hours)) {
+          if (pool.length) applyOperations(pool, m, hours);
+          else if (hours > 0)
+            unvalidatedOperations.push({
+              improvementId: row.id,
+              teamId,
+              month: m,
+              hours,
+            });
+        }
       }
     }
   for (const row of ordered) schedule(row.id);
@@ -735,6 +798,7 @@ export function resourceSchedule(input: {
     months,
     defaultProductiveHours,
     resources,
+    unvalidatedOperations,
     improvements: [...results.values()]
       .filter((i) => selected.has(i.id))
       .sort((a, b) => a.id.localeCompare(b.id)),

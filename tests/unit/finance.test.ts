@@ -50,6 +50,105 @@ const workforce: WorkforceData = {
   ownership: [],
   pillars: [],
 };
+
+test("new investment limits exclude existing payroll and technology but include requested headcount", () => {
+  const s = row("s", "scenario", {
+    ...scenario,
+    assumptions: JSON.stringify({ fundingLimitBasis: "new-investment" }),
+  });
+  const i: PlanningRow = {
+    id: "i",
+    kind: "initiative",
+    revision: "r",
+    values: {
+      title: "New work",
+      status: "proposed",
+      investmentState: "proposed",
+      currency: "USD",
+      oneTimeCost: 100,
+      recurringCost: 0,
+      startDate: "2027-01-01",
+      endDate: "2027-12-31",
+      capabilityIds: [],
+      positionIds: [],
+      technologyIds: [],
+      dependencyIds: [],
+    },
+  };
+  const t: PlanningRow = {
+    id: "t",
+    kind: "technology",
+    revision: "r",
+    values: {
+      title: "Existing service",
+      state: "existing",
+      currency: "USD",
+      annualLicenseCost: 600000,
+      annualOperatingCost: 0,
+      implementationCost: 0,
+    },
+  };
+  const w: WorkforceData = {
+    ...workforce,
+    positions: [
+      {
+        id: "filled",
+        title: "Current staff",
+        revision: "r",
+        pillarId: null,
+        status: "filled",
+        fte: 1,
+        annualCost: 200000,
+        currency: "USD",
+        startYear: 2020,
+        justification: null,
+      },
+    ],
+  };
+  const p: PlanningData = {
+    rows: [i, t],
+    options: { functions: [], positions: [], capabilities: [], objectives: [] },
+  };
+  const data: FinanceData = {
+    methods: [defaultMethods],
+    rows: [
+      s,
+      row("item", "item", {
+        title: "Work",
+        scenarioId: "s",
+        initiativeId: "i",
+        positionId: null,
+        technologyId: null,
+        included: true,
+        startDate: null,
+        endDate: null,
+      }),
+      row("limit", "budget", {
+        scenarioId: "s",
+        year: 2027,
+        title: "New requests",
+        amount: "150.00",
+        source: "Approved new investment only",
+      }),
+    ],
+  };
+  let a = scenarioReport(data, p, w, [], s).annual[0];
+  assert.equal(a.total, "800100.00");
+  assert.equal(a.fundingRequirement, "100.00");
+  assert.equal(a.overBudget, false);
+  w.positions.push({
+    ...w.positions[0],
+    id: "new",
+    title: "Requested hire",
+    status: "proposed",
+    annualCost: 50000,
+    startYear: 2027,
+  });
+  i.values.positionIds = ["new"];
+  a = scenarioReport(data, p, w, [], s).annual[0];
+  assert.equal(a.fundingRequirement, "50100.00");
+  assert.equal(a.overBudget, true);
+});
 test("whole-technology recurring overrides replace the split estimate regardless of line order", () => {
   const tech: PlanningRow = {
     id: "t",

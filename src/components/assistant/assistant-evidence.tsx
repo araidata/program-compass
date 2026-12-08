@@ -384,6 +384,7 @@ export function CalculationResults({
   const comparison = list(result.comparison ?? result.comparisons);
   const warnings = list(result.unknowns ?? result.warnings);
   const error = text(result.error);
+  const calculationCoverage = asObject(result.coverage);
   const aggregate = new Map<string, Record<string, unknown>>();
   const pages: string[] = [];
   for (const checkpoint of checkpoints) {
@@ -421,6 +422,17 @@ export function CalculationResults({
     );
   return (
     <div className="space-y-5 p-4">
+      {Boolean(active) && calculationCoverage.complete === false && (
+        <InlineNotice>
+          Scenario evaluation is incomplete:{" "}
+          {list(calculationCoverage.uncoveredImprovementIds).length} affected
+          improvements are outside the evaluated scenarios. Record validation
+          does not establish portfolio feasibility. Current scenarios cover{" "}
+          {list(calculationCoverage.evaluatedImprovementIds).length} of{" "}
+          {String(calculationCoverage.portfolioImprovements ?? "unknown")}{" "}
+          portfolio improvements.
+        </InlineNotice>
+      )}
       {active ? (
         <section className="space-y-3" aria-label="Calculation results">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -654,7 +666,7 @@ function ScenarioResults({ value }: { value: unknown }) {
               <Th>Fiscal year</Th>
               <Th align="right">Known cost</Th>
               <Th align="right">Additional funding</Th>
-              <Th align="right">FTE needed</Th>
+              <Th align="right">Internal FTE needed</Th>
             </Tr>
           </thead>
           <tbody>
@@ -669,6 +681,15 @@ function ScenarioResults({ value }: { value: unknown }) {
                 <Tr key={index}>
                   <RowHeader>
                     FY{String(year ?? "—")}
+                    {Number(asObject(row.staffingNeed).unvalidatedHours) >
+                      0 && (
+                      <p className="text-meta text-muted-foreground">
+                        {Number(
+                          asObject(row.staffingNeed).unvalidatedHours,
+                        ).toLocaleString()}{" "}
+                        h awaiting validation, excluded from FTE
+                      </p>
+                    )}
                     {row.detail === "Directional" && (
                       <p className="text-meta text-muted-foreground">
                         Directional
@@ -680,7 +701,9 @@ function ScenarioResults({ value }: { value: unknown }) {
                   </Td>
                   <Td align="right">
                     {formatMoney(
-                      funding.notRequested ?? row.additionalFunding,
+                      Object.hasOwn(row, "additionalFundingRequired")
+                        ? row.additionalFundingRequired
+                        : (funding.notRequested ?? row.additionalFunding),
                       currency,
                     )}
                   </Td>

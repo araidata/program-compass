@@ -8,6 +8,7 @@ import {
   maturityTicks,
 } from "@/lib/domain/maturity";
 import type { MaturityProjection } from "@/lib/domain/maturity-projection";
+import { expectedCapabilityOutcome } from "@/lib/domain/maturity-projection";
 import type { PlanningData, PlanningRow } from "@/lib/domain/planning";
 import { cn } from "@/lib/utils";
 
@@ -59,17 +60,15 @@ export function ImprovementFocus({
           </p>
         )}
         <div className="rounded-lg bg-muted/50 px-3 py-2.5 text-dense">
-          <p className="text-meta text-muted-foreground">
-            Expected Maturity Upon Completion
-          </p>
+          <p className="text-meta text-muted-foreground">Maturity ambition</p>
           <p className="mt-1 font-semibold">
             {expected == null
               ? "Not set"
               : `${expected} · ${levelName(expected)}`}
           </p>
           <p className="mt-2 text-meta text-muted-foreground">
-            One absolute judgment applies to every linked capability. It does
-            not change assessed maturity.
+            Capability-specific evidence determines each projected outcome. This
+            ambition does not change assessed maturity.
           </p>
         </div>
         {rationale && (
@@ -104,7 +103,7 @@ export function ImprovementFocus({
         aria-label="Maturity impact"
         className="flex flex-col p-6 lg:col-span-8"
       >
-        <Eyebrow>Planned Maturity</Eyebrow>
+        <Eyebrow>Intended portfolio maturity</Eyebrow>
         <p className="mt-2 text-meta text-muted-foreground">
           Conditional expected outcome, subject to completion and maturity
           prerequisites. Select a calculated scenario for feasible recognition
@@ -144,9 +143,12 @@ export function ImprovementFocus({
                     target={target}
                     projected={projected}
                   />
-                  {(expected == null || current == null) && (
+                  {(expectedCapabilityOutcome(row, String(id))
+                    ?.expectedMaturity == null ||
+                    current == null) && (
                     <p className="text-meta text-caution">
-                      {expected == null
+                      {expectedCapabilityOutcome(row, String(id))
+                        ?.expectedMaturity == null
                         ? "No explicit expected maturity mapping."
                         : "Current assessment is unknown; projected maturity is unavailable."}
                     </p>

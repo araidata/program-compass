@@ -54,6 +54,12 @@ export function fundingCoverage(
     .filter((p) => p.periodStart === periodStart && p.periodEnd === periodEnd)
     .sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3));
   const plan = plans[0];
+  if (!plan)
+    for (const other of budgets?.plans ?? [])
+      if (other.periodStart <= periodEnd && other.periodEnd >= periodStart)
+        notices.push(
+          `${other.label} covers ${other.periodStart} to ${other.periodEnd}, not ${periodStart} to ${periodEnd}. Reconcile the fiscal periods before treating this budget as funding coverage; no approval or amount has been inferred.`,
+        );
   if (plans.length > 1)
     notices.push(
       `Several Annual Budget plans cover ${periodStart} to ${periodEnd}; ${plan.label} (${plan.status}) is used.`,

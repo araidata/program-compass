@@ -263,14 +263,20 @@ export function planningFields(
     caps,
     {
       key: "expectedMaturity",
-      label: "Expected Maturity Upon Completion",
+      label: "Maturity ambition",
       type: "select",
       numeric: true,
       capabilityReference: data.options.capabilities,
       options: maturityLevels
         .filter((l) => l.level >= 1)
         .map((l) => ({ id: String(l.level), label: `${l.level} · ${l.name}` })),
-      help: "Optional absolute level (1–6) each linked capability reaches after completion and any maturity prerequisites. Blank does not advance maturity.",
+      help: "Preserved ambition. Shared improvements require separate capability outcomes below; a single-capability legacy rating remains readable until replaced.",
+    },
+    {
+      key: "capabilityOutcomes",
+      label: "Capability maturity outcomes",
+      type: "maturity",
+      capabilityReference: data.options.capabilities,
     },
     {
       key: "maturityPrerequisiteIds",

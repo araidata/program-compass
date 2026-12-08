@@ -1,5 +1,13 @@
 # Decision log
 
+## 2026-12-07 — Truthful strategic planning demand and outcomes
+
+Aaron authorized correcting the production assessment. Keep the existing platform and validated source identities; reconcile the planning layer rather than reset the database. External work and unvalidated blockers remain visible without implying Information Security hires. Retain operating requirements even when completion is infeasible. Extend the existing capability relationship with independent absolute outcomes instead of duplicating improvements and labor to express maturity.
+
+The owner clarified that existing payroll and maintenance are tracked reference costs, while the new-investment budget is the limiting comparison; requested headcount adds cost. New scenarios explicitly use that basis and old scenarios retain their recorded semantics until deliberately changed. Unknowns, conditional grant eligibility and unmeasured savings remain explicit. Source-data corrections are prepared offline for review and do not authorize a release or infer purchase approvals. Technical contracts are in ARCHITECTURE.
+
+The owner also confirmed that the 12 existing BAU entries are placeholders requiring replacement. Neither their 10,300-hour total nor the derived 6,200 strategic hours is a validated operating baseline. Preserve the records for evidence and obtain observed workloads; scenario replays remain diagnostic until that replacement is complete.
+
 ## 2026-12-07 — Efficient AI planning with explicit research and bounded context
 
 Aaron authorized three isolated remediation phases while actively populating Production. Keep one assistant, the configured model, existing data/history, native calculation engines and exact reviewed acceptance. No Production access or deployment is authorized. Use mocked/offline production-shaped fixtures and isolated PostgreSQL for validation.

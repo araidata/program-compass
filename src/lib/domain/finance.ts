@@ -882,6 +882,18 @@ export function scenarioReport(
         r.values.scenarioId === scenarioRow.id &&
         r.values.year === year,
     )?.values.amount as string | null | undefined;
+    const fundingLimitBasis =
+      readScenarioAssumptions(scenario.assumptions).fundingLimitBasis ??
+      "total-plan";
+    const limitedDetails =
+      fundingLimitBasis === "new-investment"
+        ? details.filter((d) => !d.existing && !d.renewalBasis)
+        : details;
+    const fundingRequirement = limitedDetails.reduce(
+      (sum, d) => sum.plus(d.total ?? 0),
+      new Prisma.Decimal(0),
+    );
+    const fundingComplete = limitedDetails.every((d) => d.total !== null);
     if (!baselineComplete && !missing.length)
       missing.push({
         identity: "scenario:baseline",
@@ -933,10 +945,24 @@ export function scenarioReport(
       incremental: moneyString(total.minus(baseline)),
       total: moneyString(total),
       budget: budget ?? null,
+      fundingLimitBasis,
+      fundingRequirement: moneyString(fundingRequirement),
+      fundingComplete,
+      additionalFundingRequired:
+        budget == null ||
+        (!fundingComplete && !fundingRequirement.greaterThan(budget))
+          ? null
+          : moneyString(
+              Prisma.Decimal.max(0, fundingRequirement.minus(budget)),
+            ),
       overBudget:
         budget === null || budget === undefined
           ? null
-          : total.greaterThan(budget),
+          : !fundingComplete &&
+              !fundingRequirement.greaterThan(budget) &&
+              fundingLimitBasis === "new-investment"
+            ? null
+            : fundingRequirement.greaterThan(budget),
       missing,
       details,
       coverage,
@@ -983,7 +1009,7 @@ export function scenarioReport(
       constraints.push({
         type: "Budget exceeded",
         recordId: scenarioRow.id,
-        message: `${a.year}: known costs ${a.total} exceed limit ${a.budget} ${scenario.currency}`,
+        message: `${a.year}: known ${a.fundingLimitBasis === "new-investment" ? "new investment and requested headcount" : "plan"} costs ${a.fundingRequirement} exceed limit ${a.budget} ${scenario.currency}`,
       });
     if (a.missing.length)
       constraints.push({
@@ -995,6 +1021,13 @@ export function scenarioReport(
   return {
     scenario,
     methods,
+    budgetReferences: {
+      year: workforce.configuration?.budget.fiscal_year ?? null,
+      salary: workforce.configuration?.budget.security_salary ?? null,
+      maintenance: workforce.configuration?.budget.security_maintenance ?? null,
+      newInvestment:
+        workforce.configuration?.budget.security_new_budget ?? null,
+    },
     annual,
     lines,
     members,

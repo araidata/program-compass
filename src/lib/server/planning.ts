@@ -120,9 +120,17 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
           uplift: number;
           rationale: string;
           requiredForTarget: boolean;
+          expectedMaturity: number | null;
         }[])
       : undefined;
   if (uplifts) {
+    values.capabilityOutcomes = uplifts
+      .filter((u) => u.expectedMaturity !== null)
+      .map((u) => ({
+        capabilityId: u.capabilityId,
+        expectedMaturity: u.expectedMaturity,
+        rationale: u.rationale,
+      }));
     values.capabilityIds = uplifts.map((u) => u.capabilityId);
     values.enhancementCapabilityIds = uplifts
       .filter((u) => !u.requiredForTarget)
@@ -389,7 +397,9 @@ export async function savePlanningInTransaction(
         [id ? "set" : "connect"]: keys.map((id) => ({ id })),
       };
     } else if (
-      (key === "capabilityIds" || key === "enhancementCapabilityIds") &&
+      (key === "capabilityIds" ||
+        key === "enhancementCapabilityIds" ||
+        key === "capabilityOutcomes") &&
       kind === "initiative"
     )
       continue;
@@ -455,15 +465,24 @@ export async function savePlanningInTransaction(
     await tx.initiativeCapability.createMany({
       data: ids.map((capabilityId) => {
         const prior = old.find((v) => v.capabilityId === capabilityId);
+        const outcome = (
+          values.capabilityOutcomes as
+            import("@/lib/domain/planning").CapabilityOutcome[] | undefined
+        )?.find((o) => o.capabilityId === capabilityId);
         return {
           initiativeId: recordId,
           capabilityId,
+          expectedMaturity:
+            values.capabilityOutcomes !== undefined
+              ? (outcome?.expectedMaturity ?? null)
+              : (prior?.expectedMaturity ?? null),
           uplift:
             options.uplifts?.find((u) => u.capabilityId === capabilityId)
               ?.uplift ??
             prior?.uplift ??
             0,
           rationale:
+            outcome?.rationale ??
             options.uplifts?.find((u) => u.capabilityId === capabilityId)
               ?.rationale ??
             prior?.rationale ??

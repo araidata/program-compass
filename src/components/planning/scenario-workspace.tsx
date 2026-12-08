@@ -836,7 +836,7 @@ function ScenarioEditor({
             detail={`${scenario.startYear}–${scenario.startYear + scenarioHorizon(scenario) - 1} · ${scenario.currency}`}
           />
           <Metric
-            label="Additional funding required"
+            label="New spending awaiting allocation"
             value={
               report.annual.some((a) => a.coverage.notRequested === null)
                 ? "Unknown"
@@ -1440,7 +1440,9 @@ function ScenarioEditor({
                               r.annual.map((a) =>
                                 Prisma.Decimal.max(
                                   0,
-                                  new Prisma.Decimal(a.total).minus(a.budget!),
+                                  new Prisma.Decimal(
+                                    a.fundingRequirement ?? a.total,
+                                  ).minus(a.budget!),
                                 ).toFixed(2),
                               ),
                             ),
@@ -1453,7 +1455,9 @@ function ScenarioEditor({
                             : m(
                                 Prisma.Decimal.max(
                                   0,
-                                  new Prisma.Decimal(a.total).minus(a.budget),
+                                  new Prisma.Decimal(
+                                    a.fundingRequirement ?? a.total,
+                                  ).minus(a.budget),
                                 ).toFixed(2),
                               )}
                         </p>
@@ -1824,7 +1828,7 @@ function FinancialTable({
     },
     { label: "In a draft Annual Budget", sub: true, values: covered("draft") },
     {
-      label: "Additional funding required (not yet requested)",
+      label: "New spending awaiting budget allocation",
       sub: true,
       values: covered("notRequested"),
     },
@@ -1849,12 +1853,41 @@ function FinancialTable({
       values: report.annual.map((a) =>
         a.budget === null ||
         (a.missing.length > 0 &&
-          !new Prisma.Decimal(a.total).greaterThan(a.budget))
+          !new Prisma.Decimal(a.fundingRequirement ?? a.total).greaterThan(
+            a.budget,
+          ))
           ? null
-          : delta(a.budget, a.total),
+          : delta(a.budget, a.fundingRequirement ?? a.total),
       ),
     },
   ];
+  if (report.budgetReferences) {
+    const refs = report.budgetReferences;
+    const reference = (value: unknown) =>
+      report.annual.map((a) =>
+        Number(refs.year) === a.year &&
+        (typeof value === "string" || typeof value === "number") &&
+        /^\d+(\.\d+)?$/.test(String(value))
+          ? String(value)
+          : null,
+      );
+    categories.unshift(
+      {
+        label: "Salary budget reference (not a funding limit)",
+        personnel: true,
+        values: reference(refs.salary),
+      },
+      {
+        label: "Maintenance budget reference (not a funding limit)",
+        values: reference(refs.maintenance),
+      },
+      {
+        label: "Approved new budget reference",
+        values: reference(refs.newInvestment),
+      },
+    );
+  }
+
   return (
     <DataTable tableClassName="table-fixed">
       <thead>
@@ -1894,7 +1927,11 @@ function FinancialTable({
           </Tr>
         ))}
         <Tr>
-          <RowHeader>Funding target (optional, comparison only)</RowHeader>
+          <RowHeader>
+            {report.annual[0]?.fundingLimitBasis === "new-investment"
+              ? "New investment funding limit (excludes existing payroll and renewals)"
+              : "Total plan funding limit (legacy comparison)"}
+          </RowHeader>
           {report.annual.map((a) => (
             <Td key={a.year}>
               {editable ? (
@@ -1967,12 +2004,17 @@ function NeedByYear({
     ["Approved in Annual Budget", (a) => money(a.coverage.approved)],
     ["Requested or in draft", (a) => money(requested(a))],
     [
-      "Additional funding required",
+      "New spending awaiting budget allocation",
       (a) => money(a.coverage.notRequested),
-      "Not yet requested, including estimates above approved or requested amounts.",
+      "Not yet linked to a covering budget request. This is not the additional cash needed above the available new budget.",
     ],
     [
-      "FTE needed to meet target dates",
+      "Additional new funding required",
+      (a) => money(a.additionalFundingRequired ?? null),
+      "Known requirement above the applicable funding limit. Unknown requirements remain provisional; existing payroll and renewals are tracked separately for new-investment plans.",
+    ],
+    [
+      "Additional internal FTE needed",
       (_a, i) => {
         const y = need[i];
         if (!y) return "—";
@@ -1988,7 +2030,25 @@ function NeedByYear({
           </>
         );
       },
-      "Hours that fall after their target date, or exceed available hours, ÷ productive hours per FTE.",
+      "Validated internal capacity gaps and ongoing operating shortfalls, ÷ productive hours per FTE. External dependencies and work awaiting validation are excluded.",
+    ],
+    [
+      "Work awaiting validation (hours)",
+      (_a, i) => {
+        const y = need[i];
+        return y?.unvalidatedHours ? (
+          <>
+            {Math.round(y.unvalidatedHours).toLocaleString()}
+            <span className="block text-meta text-muted-foreground">
+              {Math.round(y.externalHours).toLocaleString()} external; remaining
+              work blocked or unassigned
+            </span>
+          </>
+        ) : (
+          "—"
+        );
+      },
+      "These hours remain in the plan, but do not establish an Information Security hiring requirement.",
     ],
   ];
   return (

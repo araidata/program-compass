@@ -31,7 +31,13 @@ export function MaturityResults({
   return (
     <Section
       title={title}
-      description="Absolute expected levels become eligible after feasible implementation and all maturity prerequisites. Projections are unverified planning outcomes; assessed and target maturity remain unchanged."
+      description={
+        !projection.basis
+          ? "Historical projection: this capture did not record whether its dates established resource feasibility. Original results remain frozen; current assumptions are not substituted."
+          : projection.basis === "planned"
+            ? "Intended portfolio outcomes use entered dates and explicit maturity prerequisites. They do not establish resource or funding feasibility. Select a scenario for calculated feasibility; assessments remain unchanged."
+            : "Absolute capability outcomes become eligible after feasible implementation and all maturity prerequisites. Missing mappings remain unknown; assessed and target maturity remain unchanged."
+      }
     >
       {!capabilityId && (
         <>
@@ -45,14 +51,20 @@ export function MaturityResults({
               .join(" · ")}
           </p>
           <p className="mb-3 text-meta text-muted-foreground">
-            Unknown baselines are excluded from the mean. Assessed baselines
-            without eligible mappings remain included, not confident forecasts
-            of no advancement. {projection.program.at(-1)?.baselineOnly}{" "}
-            capabilities use baseline only at year 5;{" "}
-            {projection.program.at(-1)?.unassessed} are unassessed;{" "}
-            {projection.program.at(-1)?.insufficient} have unavailable or
-            outstanding projection information. A mapping is not required for
-            every improvement.
+            Target-gap levels closed:{" "}
+            {projection.program.at(-1)?.targetGapClosed ??
+              "Unavailable in this capture"}
+            . Remaining target gap:{" "}
+            {projection.program.at(-1)?.remainingTargetGap ??
+              "Unavailable in this capture"}
+            . Above-target gains are excluded from gap closure. Unknown
+            baselines are excluded from the mean. Assessed baselines without
+            eligible mappings remain included, not confident forecasts of no
+            advancement. {projection.program.at(-1)?.baselineOnly} capabilities
+            use baseline only at year 5; {projection.program.at(-1)?.unassessed}{" "}
+            are unassessed; {projection.program.at(-1)?.insufficient} have
+            unavailable or outstanding projection information. A mapping is not
+            required for every improvement.
           </p>
         </>
       )}
@@ -100,7 +112,7 @@ export function MaturityResults({
                       ? "Already assessed at/above target"
                       : (c.targetDate ?? "Not established")}
                     <br />
-                    Year 5 gap: {c.years.at(-1)?.gap ?? "Unknown"}
+                    Final-period gap: {c.years.at(-1)?.gap ?? "Unknown"}
                   </Td>
                 </Tr>
               ))}

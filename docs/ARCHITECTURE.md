@@ -1,5 +1,15 @@
 # Architecture and development guide
 
+## Planning integrity correction authority (2026-12-07)
+
+This correction supersedes the older statement that one improvement-level expected maturity applies to every linked capability. `InitiativeCapability.expectedMaturity` is an optional absolute 1–6 outcome using the link's rationale, exposed as `PlanningRow.values.capabilityOutcomes`. Explicit mappings are validated for unique linked identities and nonblank evidence. The existing scalar remains an ambition on shared improvements, with compatibility only for a single linked capability. New saves replace explicit mappings without duplicating labor; actual assessments and frozen captures are untouched. Projection output records its intended/scenario basis, capped `targetGapClosed` and `remainingTargetGap`.
+
+`resourceSchedule` retains `unallocated` implementation hours by team/cause and monthly `unvalidatedOperations` when an operating owner has no resource pool. Known post-implementation operations consume resource buckets even when their shortfall prevents feasible service completion. `staffingNeed` includes only validated internal capacity deficits in FTE; unattributed/blocked work and external operations remain separate disclosed hours, including remainder hours from early exits. Team pools without recorded positions remain unknown in enterprise forecasts.
+
+Scenario assumptions optionally select `fundingLimitBasis` total-plan/new-investment. New UI/AI scenarios explicitly select new-investment; absent legacy values retain total-plan semantics. Annual `fundingRequirement`, `fundingComplete` and `additionalFundingRequired` use the selected basis. New investment excludes existing costs and renewal obligations but includes requested new headcount. Total native costs remain intact. Workforce configuration may supply year-specific salary/maintenance/new-budget references; references are informational and never additive resource costs. Funding coverage notices expose overlapping nonmatching fiscal periods; requests are not promoted to approvals.
+
+AI evaluation coverage separately identifies evaluated portfolio improvements, uncovered work and affected-operation omissions. Position/BAU changes follow team capacity and transitive implementation/maturity dependencies. Calculation/validation is not a claim that all strategic outcomes or missing costs have been resolved. See PLANNING_INTEGRITY_REMEDIATION for the correction/release boundary.
+
 ## Authority and boundaries
 
 The 2026-12-04 owner correction replaces framework/compliance management and employee-based planning with capability improvement and position-based strategic planning. PROJECT_SCOPE owns scope; FUNCTIONAL_REQUIREMENTS owns behavior; this file owns technical decisions. PROJECT_STATUS records actual delivery and checks. Earlier architecture is historical, not an active compatibility contract.

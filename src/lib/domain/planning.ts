@@ -9,7 +9,37 @@ import {
 } from "./improvements";
 import { z } from "zod";
 export type FieldValue =
-  string | number | boolean | null | string[] | ProductOption[];
+  | string
+  | number
+  | boolean
+  | null
+  | string[]
+  | ProductOption[]
+  | CapabilityOutcome[];
+export type CapabilityOutcome = {
+  capabilityId: string;
+  expectedMaturity: number | null;
+  rationale: string;
+};
+export const capabilityOutcomesInput = z
+  .array(
+    z
+      .object({
+        capabilityId: z.string().min(1).max(100),
+        expectedMaturity: z.number().int().min(1).max(MAX_LEVEL).nullable(),
+        rationale: z.string().trim().max(4000),
+      })
+      .strict()
+      .refine(
+        (v) => v.expectedMaturity === null || v.rationale.length > 0,
+        "Explain the capability outcome evidence",
+      ),
+  )
+  .max(500)
+  .refine(
+    (v) => new Set(v.map((x) => x.capabilityId)).size === v.length,
+    "Duplicate capability outcomes",
+  );
 const id = z.string().min(1).max(100);
 /** Accountable work resolves through the authoritative position identity. */
 export function planningAccountability(
@@ -124,6 +154,7 @@ export const planningSchemas = {
         .nullable()
         .optional(),
       maturityRationale: optionalText.optional(),
+      capabilityOutcomes: capabilityOutcomesInput.optional(),
       maturityPrerequisiteIds: ids.optional(),
       startDate: date,
       endDate: date,
@@ -147,6 +178,22 @@ export const planningSchemas = {
       (v) =>
         v.enhancementCapabilityIds.every((c) => v.capabilityIds.includes(c)),
       "Enhancement capabilities must be linked capabilities",
+    )
+    .refine(
+      (v) =>
+        (v.capabilityOutcomes ?? []).every((o) =>
+          v.capabilityIds.includes(o.capabilityId),
+        ),
+      "Maturity outcomes must refer to linked capabilities",
+    )
+    .transform((v) =>
+      v.capabilityIds.length === 1 &&
+      v.capabilityOutcomes?.some(
+        (o) =>
+          o.capabilityId === v.capabilityIds[0] && o.expectedMaturity === null,
+      )
+        ? { ...v, expectedMaturity: null }
+        : v,
     ),
   technology: z
     .object({

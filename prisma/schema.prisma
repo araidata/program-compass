@@ -621,6 +621,7 @@ model InitiativeCapability {
   capabilityId      String
   capability        Capability @relation(fields: [capabilityId], references: [id], onDelete: Restrict)
   uplift            Int        @default(0)
+  expectedMaturity  Int?
   rationale         String
   // False marks a longer-term enhancement not needed to reach the current target.
   requiredForTarget Boolean    @default(true)

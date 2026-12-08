@@ -16,6 +16,7 @@ import { fillClass } from "./roadmap-timeline";
 import { currencyFormat, pillarColor, type RoadmapItem } from "./roadmap-model";
 
 export type CoverageTotals = {
+  basis?: "scenario" | "intended";
   openLevels: number;
   approvedLevels: number;
   potentialLevels: number;
@@ -107,7 +108,9 @@ export function RoadmapSummary({
               : "costs not yet entered"}
           </Caption>
         </Tile>
-        <Tile label={`Planned Maturity gap change by ${coverage.horizonYear}`}>
+        <Tile
+          label={`${coverage.basis === "scenario" ? "Scenario" : "Intended"} target-gap closure by ${coverage.horizonYear}`}
+        >
           <Value className={cn(uplift > 0 && "text-positive")}>
             +{uplift}
             <span className="ml-1 text-dense font-medium text-muted-foreground">

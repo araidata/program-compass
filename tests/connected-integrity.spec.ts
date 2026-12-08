@@ -214,12 +214,26 @@ test("Level 6 flows through assessment, shared improvements, scenario targets, p
       page.getByText("Maturity mappings", { exact: true }),
     ).toBeVisible();
     await page.locator(`[data-roadmap-id="${id}"]`).hover();
+    await expect(page.getByText(/Maturity ambition: 6/)).toBeVisible();
     await expect(
-      page.getByText(/Expected Maturity Upon Completion: 6/),
-    ).toBeVisible();
-    await expect(
-      page.getByText(/^Planned Maturity gap change by/).locator(".."),
-    ).toContainText(/\+1\s*of 1 levels/);
+      page.getByText(/^Intended target-gap closure by/).locator(".."),
+    ).toContainText(
+      new RegExp(
+        `\\+1\\s*of ${updatedPlanning.options.capabilities
+          .filter((c: { applicable: boolean }) => c.applicable)
+          .reduce(
+            (
+              sum: number,
+              c: { current: number | null; target: number | null },
+            ) =>
+              sum +
+              (c.current === null || c.target === null
+                ? 0
+                : Math.max(0, c.target - c.current)),
+            0,
+          )} levels`,
+      ),
+    );
     await expect(
       page.getByText(/Expected maturity is an absolute level/),
     ).toBeVisible();

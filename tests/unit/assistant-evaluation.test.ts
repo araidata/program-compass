@@ -56,6 +56,64 @@ function snapshot(): AssistantSnapshot {
   };
 }
 
+test("draft calculations disclose improvements not evaluated by any scenario", () => {
+  const evaluation = evaluateProposal(snapshot(), {
+    version: 1,
+    operations: [
+      op("uncovered", "initiative", {
+        title: "Uncovered improvement",
+        effortHours: 100,
+      }),
+    ],
+  });
+  assert.equal(evaluation.coverage.affectedImprovementIds.length, 1);
+  assert.equal(evaluation.coverage.uncoveredImprovementIds.length, 1);
+  assert.equal(evaluation.coverage.complete, false);
+});
+
+test("empty Test scenarios and BAU changes cannot certify an uncovered portfolio", () => {
+  const source = prepareProposal(snapshot(), {
+    version: 1,
+    operations: [
+      op(
+        "person",
+        "position",
+        { title: "Proposed specialist", teamId: "unit", fte: 1 },
+        { createId: "5f27adad-1f27-4c87-8e88-20d2dbd22501" },
+      ),
+      op(
+        "saved",
+        "initiative",
+        { title: "Existing work", teamId: "unit", effortHours: 100 },
+        { createId: "5f27adad-1f27-4c87-8e88-20d2dbd22502" },
+      ),
+    ],
+  }).snapshot;
+  const work = source.planning.rows.find((r) => r.kind === "initiative")!;
+  const person = source.workforce.positions[0];
+  const empty = evaluateProposal(source, {
+    version: 1,
+    operations: [op("test", "scenario", { title: "Test" })],
+  });
+  assert.equal(empty.coverage.complete, false);
+  const changed = evaluateProposal(source, {
+    version: 1,
+    operations: [
+      op("test", "scenario", { title: "Test" }),
+      op("bau", "bau", {
+        positionId: person.id,
+        title: "New BAU",
+        hoursPerYear: 1200,
+        active: true,
+        notes: "Measured annual work",
+      }),
+    ],
+  });
+  assert.ok(changed.coverage.affectedImprovementIds.includes(work.id));
+  assert.ok(changed.coverage.uncoveredImprovementIds.includes(work.id));
+  assert.equal(changed.coverage.complete, false);
+});
+
 test("AI scenarios honor an explicit three-year October planning period", () => {
   const input = snapshot();
   const result = evaluateProposal(input, {
@@ -456,7 +514,7 @@ test("later inverse links do not leak forward IDs into earlier native writes", (
     JSON.parse(
       String(prepared.operations.find((o) => o.id === "s")!.values.assumptions),
     ),
-    {},
+    { fundingLimitBasis: "new-investment" },
   );
   assert.deepEqual(
     prepared.snapshot.planning.rows.find((r) => r.id === "draft:issue")!.values
