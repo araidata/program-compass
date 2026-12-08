@@ -1,12 +1,16 @@
 # Program planning with Assistant
 
-Assistant reads the current program, researches public sources, prepares connected records and evaluates draft strategies with Program Compass calculations. Ordinary application navigation and reports never call a model.
+Assistant reads the current program, researches public sources when explicitly enabled, prepares connected records and evaluates draft strategies with Program Compass calculations. Ordinary application navigation and reports never call a model.
 
 ## Start a planning session
 
 Scenarios can calculate one through five fiscal years. Ask for the actual duration, for example a three-year FY2027–FY2029 strategy. New scenarios inherit the latest configured methodology and the default workforce planning boundary in Settings. The boundary selects actual department, pillar or team membership and explicitly allocated shared positions; reporting relationships and financial rollups do not allocate staff.
 
 For an existing unsaved strategy, open **Draft changes**, choose **Planning years**, then **Refresh draft planning settings**. This explicitly recalculates draft scenarios with the current methodology, fiscal calendar, boundary and selected duration. Draft IDs, links, estimates, narratives, conversation messages and previous proposal versions are retained. Nothing is accepted into business records. Review preserved narrative calendar caveats against the new calculated results, then continue the same conversation. Saved scenarios keep their recorded method/calendar and legacy enterprise/five-year behavior until separately edited.
+
+External research is off by default. Check **Allow external research for this request** only when public research is useful. Permission resets after sending and must be enabled again for a later request or continuation. Routine creation, exact field updates and native calculations use existing application facts without web research. Previously saved sources remain available.
+
+External research is off by default. Check **Allow external research for this request** only when public research is useful. Permission resets after sending and must be enabled again for a later request or continuation. Routine creation, exact field updates and native calculations use existing application facts without web research. Previously saved sources remain available.
 
 Open **Assistant**, start a conversation and describe the outcome or planning decision. **Ask Assistant** on a capability, improvement, objective or scenario brings that record into the same workspace. Conversations, completed tool steps, research sources and drafts survive reloads. Historical captures remain read-only and do not become live assistant inputs.
 
@@ -41,15 +45,15 @@ Implementation work packages populate detailed native labor instead of adding a 
 
 ## Runs, interruptions and cost
 
-Progress identifies tools and retrieval coverage. Coverage distinguishes filtered records from enterprise totals; retrieval alone does not establish completed analysis. **Stop** retains completed steps and pending drafts. **Continue** resumes an interrupted task with its original request, scope and completed evidence. It does not automatically retry an uncertain paid generation.
+Progress identifies tools and retrieval coverage. Coverage distinguishes filtered records from enterprise totals; retrieval alone does not establish completed analysis. **Stop** retains completed steps and pending drafts. **Continue** resumes an interrupted task with its original request, scope and completed evidence. It does not automatically retry an uncertain paid generation. Historical data-heavy tool results are retrieved selectively rather than replayed; pending operations and exact historical evidence remain stored. A submission consumption limit retains completed work and requires a new explicit request for further expenditure. Historical data-heavy tool results are retrieved selectively rather than replayed; pending operations and exact historical evidence remain stored. A submission consumption limit retains completed work and requires a new explicit request for further expenditure.
 
 Runs are bounded to 12 SDK steps and approximately four minutes per request, with resumable checkpoints. At most two runs may be active across the workspace, and at most 30 may start in ten minutes. These are server-enforced limits, not staffing or application-login rules.
 
-**Run details** shows the configured and actual reported models, available main-request token counts, separate research usage and cost evidence when reported. An unreported price remains unreported. AI Gateway also supplies account-level observability and spend controls; the application does not change team billing settings automatically.
+**Run details** shows the configured and actual reported models, combined main/research token counts, cache reads/writes, submission input totals across continuations, separate research usage and cost evidence when reported. An unreported price remains unreported. AI Gateway also supplies account-level observability and spend controls; the application does not change team billing settings automatically.
 
 ## Configuration and release
 
-The primary model is server-configurable through `AI_GATEWAY_MODEL`, initially `openai/gpt-6.2-astra` with high reasoning. No silent downgrade is configured. Hosted Vercel uses OIDC; a valid local linked-project OIDC token or ignored `AI_GATEWAY_API_KEY` can authenticate local requests. Never use a public-prefixed key or paste a secret into a conversation.
+The primary model is server-configurable through `AI_GATEWAY_MODEL`, with the existing `openai/gpt-6.2-astra` code fallback. Supplied record edits use low reasoning; strategy development and scenario optimization retain high reasoning. Research uses that same configured model, without a separate model selection. No silent downgrade is configured. Hosted Vercel uses OIDC; a valid local linked-project OIDC token or ignored `AI_GATEWAY_API_KEY` can authenticate local requests. Never use a public-prefixed key or paste a secret into a conversation.
 
 For local OIDC renewal, confirm `vercel project inspect` identifies Program Compass and its owning team. Pull Development variables into an ignored temporary file and merge only the required OIDC value, preserving local overrides and database variables. The Phase 5 worktree was linked and authenticated this way without a new API key.
 

@@ -1,5 +1,13 @@
 # Decision log
 
+## 2026-12-07 — Efficient AI planning with explicit research and bounded context
+
+Aaron authorized three isolated remediation phases while actively populating Production. Keep one assistant, the configured model, existing data/history, native calculation engines and exact reviewed acceptance. No Production access or deployment is authorized. Use mocked/offline production-shaped fixtures and isolated PostgreSQL for validation.
+
+Research is a per-submission, default-off server permission. Use the same model’s native web search through Gateway Responses with a native call limit: the installed SDK drops inputSchema overrides for provider-executed Perplexity tools, so those overrides cannot enforce retrieval controls. Declare the existing transitive OIDC helper explicitly for fresh authentication. Apply output/source/URL caps and shared submission counters to nested calls and continuations; record incomplete billing honestly.
+
+Replace raw conversation payload replay with the current task, quoted durable guidance and retrievable historical evidence. Apply bounded complete tool pairs before every step; retrieve compact fields and exact detail pages. Validate pending graph edits natively without automatic scenario analysis, and reuse calculations only for identical inputs/full graphs. Supplied-record work receives a compact low-reasoning policy; sophisticated planning retains the complete high-reasoning toolset. These are execution policies, not separate agents or reduced planning functionality. See ARCHITECTURE for implementation details.
+
 ## 2026-12-07 — Fiscal calendar, scenario duration and workforce planning boundary
 
 Aaron authorized correcting Production's inherited January methodology through a new audited October–September version, with fiscal years named by ending year, and implementing a real three-year calculation horizon. Preserve prior methods, dated budgets, saved scenarios and all Assistant history. Store optional duration and workforce boundary in existing scenario assumptions; missing values retain legacy five-year/enterprise semantics. New scenarios inherit the configured default boundary, while duplicates retain their source.

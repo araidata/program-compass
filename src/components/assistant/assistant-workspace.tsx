@@ -77,6 +77,7 @@ export function AssistantWorkspace({ canWrite }: { canWrite: boolean }) {
   const [conversation, setConversation] =
     useState<AssistantConversation | null>(null);
   const [retry, setRetry] = useState(0);
+  const [researchEnabled, setResearchEnabled] = useState(false);
   const [indexError, setIndexError] = useState("");
   const [detailError, setDetailError] = useState("");
   const [composer, setComposer] = useState(prompt?.slice(0, 12000) ?? "");
@@ -121,8 +122,13 @@ export function AssistantWorkspace({ canWrite }: { canWrite: boolean }) {
     ...sourcesFrom(checkpoints),
     ...transientSources,
   ];
-  const scope = {
-    ...(asObject(latestRun?.scope) as AssistantScope),
+  const savedScope = asObject(latestRun?.scope);
+  const scope: AssistantScope = {
+    ...Object.fromEntries(
+      ["kind", "recordId", "query", "pillar"].flatMap((key) =>
+        typeof savedScope[key] === "string" ? [[key, savedScope[key]]] : [],
+      ),
+    ),
     ...(contextualKind ? { kind: contextualKind, recordId, query } : {}),
     ...(pillar ? { pillar: pillar.id } : { pillar: undefined }),
   };
@@ -205,6 +211,7 @@ export function AssistantWorkspace({ canWrite }: { canWrite: boolean }) {
     setError("");
     setDetailError("");
     setComposer("");
+    setResearchEnabled(false);
     setPendingMessage("");
     setStreamText("");
     setProgress("");
@@ -217,6 +224,7 @@ export function AssistantWorkspace({ canWrite }: { canWrite: boolean }) {
   function newConversation() {
     if (busy) return;
     setStartedNew(true);
+    setResearchEnabled(false);
     setDetailError("");
     setError("");
     setComposer("");
@@ -240,6 +248,8 @@ export function AssistantWorkspace({ canWrite }: { canWrite: boolean }) {
       detailError
     )
       return;
+    const allowResearch = researchEnabled;
+    setResearchEnabled(false);
     const controller = new AbortController();
     stream.current = controller;
     setPhase(currentId ? "running" : "creating");
@@ -279,6 +289,7 @@ export function AssistantWorkspace({ canWrite }: { canWrite: boolean }) {
       const response = await fetch(`/api/assistant/${encodeURIComponent(id)}`, {
         ...jsonRequest("POST", {
           ...(continueRun ? { continueRun } : { message }),
+          research: allowResearch,
           scope,
         }),
         signal: controller.signal,
@@ -661,7 +672,17 @@ export function AssistantWorkspace({ canWrite }: { canWrite: boolean }) {
                 />
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-meta text-muted-foreground">
-                    Ctrl or ⌘ + Enter to send
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={researchEnabled}
+                        disabled={busy}
+                        onChange={(event) =>
+                          setResearchEnabled(event.target.checked)
+                        }
+                      />
+                      Allow external research for this request
+                    </label>
                   </span>
                   <Button
                     type="submit"

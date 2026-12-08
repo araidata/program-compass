@@ -103,7 +103,7 @@ test("connected drafts preview and accept into native planning and survive reloa
     await expect(
       page.getByRole("heading", { name: "Draft changes", exact: true }),
     ).toBeVisible();
-    const checks = page.getByRole("checkbox");
+    const checks = page.getByRole("checkbox", { name: /^Select / });
     await expect(checks).toHaveCount(6);
     for (let i = 0; i < 6; i++) await checks.nth(i).check();
     await page.getByRole("button", { name: "Review selected effects" }).click();

@@ -81,6 +81,7 @@ export const POST = (request: Request, context: Context) =>
         .object({
           message: z.string().trim().min(1).max(16000).optional(),
           continueRun: z.string().min(1).max(120).optional(),
+          research: z.boolean().optional(),
           scope: z
             .object({
               kind: z.string().max(50).nullish(),
