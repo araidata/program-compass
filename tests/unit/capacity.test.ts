@@ -162,7 +162,7 @@ test("mapping counts do not multiply workload; vacancy and proposal capacity sta
   assert.equal(capacityReport(incomplete, workforce, 2027).shortfall, null);
 });
 
-test("executive and director assignments retain records without supplying delivery coverage", () => {
+test("CISO supplies assigned coverage while other executive and director records remain excluded", () => {
   const c: Constraint = {
     title: "Coverage",
     source: "Synthetic",
@@ -182,10 +182,13 @@ test("executive and director assignments retain records without supplying delive
       ...workforce,
       positions: workforce.positions.map((p) => ({ ...p, title })),
     };
-    assert.equal(capacityReport(data(), leadership, 2027).knownCapacity, 0);
+    assert.equal(
+      capacityReport(data(), leadership, 2027).knownCapacity,
+      title === "CISO" ? 500 : 0,
+    );
     assert.equal(
       constraintStatus(c, data(), leadership, "2027-03-01").people,
-      0,
+      title === "CISO" ? 1 : 0,
     );
     assert.equal(leadership.positions[0].status, "filled");
     assert.equal(data().rows.filter((r) => r.kind === "assignment").length, 1);

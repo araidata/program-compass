@@ -95,9 +95,9 @@ export function isAuthorized(p: StatusInput, asOf: string) {
 export const providesCapacity = (p: Pick<StatusInput, "status">) =>
   p.status === "filled";
 
-/** Leadership remains in the organization and financial plan, not delivery pools. */
+/** CISO participates in normal capacity/BAU planning; other executives and directors remain excluded. */
 export const isDeliveryPosition = (p: { title: string }) =>
-  !/\b(?:CIO|CPO|CISO|director)\b|\bchief (?:information(?: security)?|privacy) officer\b/i.test(
+  !/\b(?:CIO|CPO|director)\b|\bchief (?:information|privacy) officer\b/i.test(
     p.title,
   );
 

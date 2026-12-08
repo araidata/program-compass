@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import {
   currencyFormat,
   dateRange,
+  roadmapScheduleReason,
   deliveredShare,
   monthYear,
   monthsLate,
@@ -1081,35 +1082,40 @@ export function RoadmapTimeline({
         )}
       </div>
       {tray.length > 0 && (
-        <details className="mt-3 rounded-lg border bg-card px-4 py-3">
-          <summary className="cursor-pointer text-dense font-medium text-foreground">
-            {tray.length} initiative{tray.length === 1 ? "" : "s"} not shown on
-            this view
-            <span className="ml-2 font-normal text-muted-foreground">
-              no dates, or outside FY{firstFiscalYear}
-              {years > 1 ? `–FY${firstFiscalYear + years - 1}` : ""}
-            </span>
-          </summary>
+        <section
+          aria-label="Initiatives outside the timeline"
+          className="mt-3 rounded-lg border bg-card px-4 py-3"
+        >
+          <h3 className="text-dense font-medium text-foreground">
+            {tray.length} initiative{tray.length === 1 ? "" : "s"} awaiting a
+            schedule or outside this window
+          </h3>
           <ul className="mt-3 divide-y divide-hairline">
             {tray.map((item) => (
-              <li
-                key={item.row.id}
-                className="flex items-center justify-between gap-4 py-2"
-              >
+              <li key={item.row.id} className="grid grid-cols-2 gap-4 py-3">
                 <button
                   type="button"
                   onClick={() => onOpen(item.row)}
-                  className="min-w-0 truncate text-left text-dense font-medium hover:text-primary hover:underline"
+                  className="min-w-0 text-left text-dense font-medium hover:text-primary hover:underline"
                 >
-                  {item.short}
+                  {item.title}
+                  <span className="mt-1 block text-meta font-normal text-muted-foreground">
+                    {item.teams.join(", ")}
+                    {item.hours != null
+                      ? ` · ${compactNumber(item.hours)} h`
+                      : ""}
+                  </span>
                 </button>
-                <span className="shrink-0 text-meta text-muted-foreground tabular">
-                  {item.start && item.end ? dateRange(item) : "Needs dates"}
+                <span className="text-meta text-muted-foreground">
+                  {roadmapScheduleReason(
+                    item,
+                    `FY${firstFiscalYear}${years > 1 ? `–FY${firstFiscalYear + years - 1}` : ""}`,
+                  )}
                 </span>
               </li>
             ))}
           </ul>
-        </details>
+        </section>
       )}
       <p className="print-only mt-2 text-xs">
         Bars show planned implementation windows; summary lines show each
@@ -1253,7 +1259,7 @@ export function LaneLine({
             ) : objective.completion && objective.targetEnd ? (
               <span>· On target</span>
             ) : objective.undated ? (
-              <span>· {objective.undated} awaiting dates</span>
+              <span>· {objective.undated} awaiting schedule</span>
             ) : null)}
         </span>
       )}

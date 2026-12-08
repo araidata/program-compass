@@ -62,7 +62,7 @@ const workforce: WorkforceData = {
   ],
 };
 
-test("executives and directors retain occupancy and finances but supply no delivery hours", () => {
+test("CISO supplies standard capacity less BAU while other executives remain excluded", () => {
   const before = structuredClone(workforce);
   const cap = teamCapacity(
     { id: "team" },
@@ -76,10 +76,16 @@ test("executives and directors retain occupancy and finances but supply no deliv
   );
   assert.equal(cap.filledRoles, 6);
   assert.equal(cap.openRoles, 0);
-  assert.equal(cap.capacityHours, 1500);
-  assert.equal(cap.availableHours, 1500);
-  assert.equal(cap.filledFte, 1);
-  for (const r of cap.roles.filter((r) => r.positionId !== "engineer")) {
+  assert.equal(cap.capacityHours, 3000);
+  assert.ok(Math.abs(cap.bauHours - 1000) < 1e-9);
+  assert.equal(cap.availableHours, 2000);
+  assert.equal(cap.filledFte, 2);
+  const ciso = cap.roles.find((r) => r.positionId === "ciso")!;
+  assert.equal(ciso.productiveHours, 1500);
+  assert.ok(Math.abs(ciso.availableHours - 500) < 1e-9);
+  for (const r of cap.roles.filter(
+    (r) => !["engineer", "ciso"].includes(r.positionId),
+  )) {
     assert.equal(r.capacityHours, 0);
     assert.equal(r.availableHours, 0);
   }
@@ -91,7 +97,7 @@ test("executives and directors retain occupancy and finances but supply no deliv
   assert.deepEqual(workforce, before);
 });
 
-test("native scheduler and headcount templates cannot turn leadership into delivery capacity", () => {
+test("native scheduler counts CISO once and deducts its BAU from inherited hours", () => {
   const schedule = resourceSchedule({
     startYear: 2027,
     fiscalStartMonth: 10,
@@ -101,30 +107,42 @@ test("native scheduler and headcount templates cannot turn leadership into deliv
     selectedIds: [],
     members: [],
     funding: {},
-    assumptions: schedulingAssumptions.parse({ positionHours: { ciso: 2000 } }),
+    assumptions: schedulingAssumptions.parse({}),
   });
   assert.deepEqual(
     schedule.resources.map((p) => p.id),
-    ["engineer"],
+    ["ciso", "engineer"],
   );
   assert.equal(
     schedule.resources[0].months.reduce((n, m) => n + m.productive, 0),
     1500,
   );
-  assert.equal(headcountTemplates(workforce).get("team")?.id, "engineer");
+  const ciso = schedule.resources.find((r) => r.id === "ciso")!;
+  assert.ok(
+    Math.abs(ciso.months.reduce((n, m) => n + m.operational, 0) - 1000) < 1e-9,
+  );
+  assert.equal(schedule.resources.filter((r) => r.id === "ciso").length, 1);
+  assert.equal(
+    headcountTemplates({
+      ...workforce,
+      positions: positions.filter((p) => p.id === "ciso"),
+    }).get("team")?.id,
+    "ciso",
+  );
 });
 
 test("leadership matching supports expanded titles without excluding ordinary officers", () => {
   for (const title of [
     "Chief Information Officer",
     "Chief Privacy Officer",
-    "Chief Information Security Officer",
     "Assistant Director",
     "director, systems",
   ]) {
     assert.equal(isDeliveryPosition({ title }), false, title);
   }
   for (const title of [
+    "CISO",
+    "Chief Information Security Officer",
     "Security Officer",
     "Directorate Analyst",
     "Senior Security Engineer",

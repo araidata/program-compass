@@ -6,10 +6,10 @@
 **Constraints:** No new dependencies, teams, pillars or external-resource support; no provenance in application records; exact source IDs and values; additive migration only.
 **Review focus:** explicit zero overrides; mixed legacy/new records; completed and blocked operating demand; stale/duplicate import; scoped collaborator demand must remain visible without inventing capacity.
 
-- [ ] Allocation/schema tests RED, additive migration/contracts/native persistence and editor GREEN.
-- [ ] Monthly multi-team scheduling tests RED, shared operation adapter and all calculation consumers GREEN.
-- [ ] Objective fields save/load/editor/exports and relational preservation.
-- [ ] Validate cleaned workbook and build exact native import plan with team reconciliation.
-- [ ] Full verify, isolated migration/restore/import/repeat/rollback tests and desktop routes/navigation; independent final review.
-- [ ] Back up both databases, apply/verify Development first, then Production; deploy verified code and reconcile live APIs and unrelated rows.
-- [ ] Record completion and remaining limitations in current handoff/status.
+- [x] Allocation/schema tests RED, additive migration/contracts/native persistence and editor GREEN.
+- [x] Monthly multi-team scheduling tests RED, shared operation adapter and all calculation consumers GREEN.
+- [x] Objective fields save/load/editor/exports and relational preservation.
+- [x] Validate cleaned workbook and build exact native import plan with team reconciliation.
+- [x] Full verify, isolated migration/restore/import/repeat/rollback tests and desktop routes/navigation; independent final review.
+- [x] Back up both databases, apply/verify Development first, then Production; deploy verified code and reconcile live APIs and unrelated rows.
+- [x] Record completion and remaining limitations in current handoff/status.

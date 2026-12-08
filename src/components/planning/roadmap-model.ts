@@ -191,6 +191,20 @@ export const currencyFormat = (value: number, currency: string) =>
     maximumFractionDigits: value >= 100_000 ? 1 : 0,
   }).format(value);
 
+/** Explain work outside the plotted window without implying dates are the blocker. */
+export function roadmapScheduleReason(item: RoadmapItem, window: string) {
+  const outside =
+    item.start && item.end ? `Outside ${window} · ${dateRange(item)}` : "";
+  if (outside && !item.unscheduled) return outside;
+  const reasons = item.forecast?.reasons.length
+    ? item.forecast.reasons
+    : item.flags;
+  const reason = reasons.length
+    ? [...new Set(reasons)].join(" ")
+    : item.forecastText || "Schedule not yet calculated";
+  return outside ? `${reason} ${outside}` : reason;
+}
+
 /** Replace enterprise timing with a scenario's calculated schedule. Work the scenario
  * could not schedule keeps its requested window, drawn as paused and flagged; work the
  * scenario does not include has no dates and goes to the tray. */

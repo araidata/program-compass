@@ -154,7 +154,7 @@ export function RoadmapSummary({
               mo
             </span>
           ) : pending ? (
-            `${pending} awaiting dates`
+            `${pending} awaiting schedule`
           ) : (
             "All on target"
           )

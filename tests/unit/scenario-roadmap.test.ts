@@ -7,9 +7,41 @@ import {
   monthsLate,
   objectiveLanes,
   scenarioRoadmapItems,
+  roadmapScheduleReason,
   workSpan,
   type RoadmapItem,
 } from "../../src/components/planning/roadmap-model";
+
+test("unplaced work explains actual constraints separately from dates outside the window", () => {
+  assert.equal(
+    roadmapScheduleReason(item("outside"), "FY2028"),
+    "Outside FY2028 · Jan 2027 – Jun 2027",
+  );
+  assert.equal(
+    roadmapScheduleReason(
+      item("pending", {
+        unscheduled: true,
+        flags: ["Insufficient team capacity"],
+      }),
+      "FY2028",
+    ),
+    "Insufficient team capacity Outside FY2028 · Jan 2027 – Jun 2027",
+  );
+  const waiting = item("waiting", {
+    start: null,
+    end: null,
+    forecastText: "Waiting on prerequisite",
+    flags: ["Prerequisite cannot be scheduled within the planning horizon."],
+  });
+  assert.equal(
+    roadmapScheduleReason(waiting, "FY2027"),
+    "Prerequisite cannot be scheduled within the planning horizon.",
+  );
+  assert.equal(
+    roadmapScheduleReason(item("empty", { start: null, end: null }), "FY2027"),
+    "Schedule not yet calculated",
+  );
+});
 import type { ScheduledImprovement } from "../../src/lib/domain/resource-schedule";
 
 function item(
