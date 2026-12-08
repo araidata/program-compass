@@ -1,5 +1,11 @@
 # Current continuation
 
+Roadmap presentation redesign (2026-12-08; Aaron approved the mockup and authorized build, commit and push to main). Branch claude/roadmap-objective-redesign in C:/Users/Aaron/Projects/program-compass-roadmap, from origin/main 0ea9732. Approved mockup and screenshots: ignored outputs/roadmap-redesign in the original checkout.
+
+Delivered: six-figure leadership summary (improvements by state, objectives on target, delivering this fiscal year, effort with FTE/year, known cost, capacity shortfalls by team and fiscal year). The wordy calculated-schedule notice became a "Capacity-based schedule" chip with its explanation in a tooltip and a Capacity details link. Timeline: objective (or pillar/capability) summary lines show delivered share, target flag and amber hatched overrun, and expand into one named 12 px bar per improvement in a fixed 360 px name column. List: same grouping (objective default), mini summary lines, Target, Finish, Effort and Status. Objective grouping is the default only when improvements are linked to objectives; otherwise pillar. Ownership/funding flags no longer print a caution on every bar. Maturity is not shown. Light pillars are now violet #7c5cf0, cyan-blue #1ea5c4 and pink #e0559a (no maroon/green); new roadmap tokens --roadmap-progress/track/done/overrun.
+
+No schema, migration, calculation or data change. Previous handoff (thin-bar refinement) is superseded: bars are now 12 px by owner request. Earlier executive-remediation notes below remain valid.
+
 Roadmap bar refinement (2026-12-08): Aaron requested the original thin density and subtle end lines. Restored 26 px bars / 36 px tracks, removed bar icons and replaced resource/coordination badges with a 3 px end line. Long labels use outside placement where needed. Follow-up work is in codex/roadmap-bar-refinement in the same isolated checkout, based on deployed b0144da; no data or scheduling calculation changes. Verification/release receipt: outputs/executive-remediation/thin-bars-release.json.
 
 Executive Roadmap remediation (2026-12-07; Aaron authorized implementation, commit, merge and production deployment). Work is in codex/executive-roadmap-remediation at C:/Users/Aaron/.codex/worktrees/executive-roadmap/program-compass, based on origin/main 9355531. Original checkout edits, workbooks and private artifacts remain untouched.

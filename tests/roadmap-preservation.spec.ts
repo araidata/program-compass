@@ -235,10 +235,7 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     ).toBeVisible();
     await expect(abar()).toHaveAccessibleName(new RegExp(`${year + 1}`));
     await expect(
-      page.getByRole("heading", {
-        name: "Calculated improvement schedule",
-        exact: true,
-      }),
+      page.getByText("Capacity-based schedule", { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /^Move to/ })).toHaveCount(0);
     // The scenario's capacity strip uses the schedule's own allocations,

@@ -1,22 +1,24 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Segmented } from "@/components/ui/segmented";
 import {
   compactNumber,
   dependencyConflicts,
   fillLabels,
-  packWithDependencies,
-  type RoadmapFill,
 } from "@/lib/domain/roadmap-layout";
 import { pillars, type Pillar } from "@/lib/pillars";
 import { cn } from "@/lib/utils";
 import {
   currencyFormat,
   dateRange,
+  deliveredShare,
   monthYear,
+  monthsLate,
   pillarColor,
+  workSpan,
   type ObjectiveLane,
   type RoadmapItem,
 } from "./roadmap-model";
@@ -24,19 +26,14 @@ import type { PlanningRow } from "@/lib/domain/planning";
 import type { CapacityView } from "@/lib/domain/capacity-strip";
 import { CapacityStrip } from "./capacity-strip";
 
-export const fillClass: Record<RoadmapFill, string> = {
-  funded: "roadmap-funded",
-  proposed: "roadmap-proposed",
-  tentative: "roadmap-tentative",
-  complete: "roadmap-complete",
-  paused: "roadmap-paused",
-};
-
-const RAIL = 272;
-const TRACK_H = 36;
-const BAR_H = 26;
+/** Name column, lane header, improvement row and bar heights. */
+const RAIL = 360;
+const HEAD_H = 54;
+const ROW_H = 38;
+const BAR_H = 12;
 const DIRECTIONAL_FROM = 3;
-const laneCss = (color: string) => ({ "--lane": color }) as React.CSSProperties;
+export const laneCss = (color: string) =>
+  ({ "--lane": color }) as React.CSSProperties;
 
 type Lane = {
   key: string;
@@ -175,7 +172,58 @@ export function RoadmapHoverCard({
 const hoverCardClass =
   "w-80 max-w-80 rounded-lg border bg-popover p-3 text-popover-foreground";
 
-/** Executive roadmap: pillar swimlanes of packed, named bars. */
+/** Bar treatment shared by the timeline and the list: the pillar colour carries
+ * ownership and the fill carries state: solid when planned, a darker track
+ * with the elapsed share for work in progress, stripes for work awaiting a
+ * schedule and neutral grey once complete. */
+export function barLook(item: RoadmapItem): {
+  className: string;
+  style: React.CSSProperties;
+  inProgress: boolean;
+} {
+  const lane = laneCss(pillarColor(item.pillar));
+  if (item.fill === "complete")
+    return {
+      className: "bg-[var(--roadmap-done)]",
+      style: lane,
+      inProgress: false,
+    };
+  if (item.unscheduled || item.fill === "paused")
+    return {
+      className: "",
+      style: {
+        ...lane,
+        backgroundImage:
+          "repeating-linear-gradient(135deg, var(--lane) 0 4px, color-mix(in srgb, var(--lane) 35%, var(--card)) 4px 8px)",
+      },
+      inProgress: false,
+    };
+  if (item.status === "in-progress")
+    return {
+      className: "bg-[color-mix(in_srgb,var(--lane)_38%,var(--card))]",
+      style: lane,
+      inProgress: true,
+    };
+  return { className: "bg-[var(--lane)]", style: lane, inProgress: false };
+}
+
+/** The short caution shown after a bar, if any. */
+export function barCaution(item: RoadmapItem, conflict?: string) {
+  if (conflict) return "Starts before its prerequisite";
+  if (item.late) return "Late vs target";
+  if (item.unscheduled) return "Coordination required";
+  // Accountability and funding gaps belong to the list and hover card, not
+  // to every bar on a presentation view.
+  const serious = item.flags.filter(
+    (f) => !/owner|committed|fund|approv|past|overdue/i.test(f),
+  );
+  if (serious.length === 1) return serious[0];
+  if (serious.length > 1) return `${serious.length} planning flags`;
+  return null;
+}
+
+/** Executive roadmap: objective (or pillar) summary lines that expand into the
+ * improvements that deliver them, one named row per improvement. */
 export function RoadmapTimeline({
   items,
   startYear,
@@ -232,12 +280,13 @@ export function RoadmapTimeline({
   const time = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
   const pct = (iso: string) =>
     Math.min(100, Math.max(0, ((time(iso) - from) / (to - from)) * 100));
+  const visible = (iso: string) => time(iso) >= from && time(iso) <= to;
   const columns =
     years === 1
       ? [1, 2, 3, 4].map((q) => ({
           key: `q${q}`,
           label: `Q${q}`,
-          sub: String(firstFiscalYear),
+          sub: `FY${firstFiscalYear}`,
           directional: false,
           from: Date.UTC(startYear, fiscalStartMonth - 1 + (q - 1) * 3, 1),
           to: Date.UTC(startYear, fiscalStartMonth - 1 + q * 3, 1),
@@ -254,24 +303,23 @@ export function RoadmapTimeline({
   const showToday = time(today) > from && time(today) < to;
 
   const inWindow = (i: RoadmapItem) =>
-    i.start && i.end && time(i.start) < to && time(i.end) > from;
-  const placed = items.filter(inWindow);
+    !!(i.start && i.end && time(i.start) < to && time(i.end) > from);
+  const byStart = (a: RoadmapItem, b: RoadmapItem) =>
+    a.start!.localeCompare(b.start!) || a.end!.localeCompare(b.end!);
+  const placed = items.filter(inWindow).sort(byStart);
   const tray = items.filter((i) => !inWindow(i));
 
   const byObjective = groupBy === "objective" && !!objectiveLanes;
   const lanes: Lane[] = byObjective
     ? objectiveLanes
-        .filter((l) => l.items.length > 0)
         .map((l) => ({
           key: `objective:${l.key}`,
           label: l.label,
-          color:
-            l.key === "none"
-              ? pillarColor(null)
-              : pillarColor(l.items.find((i) => i.pillar)?.pillar ?? null),
-          items: l.items.filter(inWindow),
+          color: pillarColor(null),
+          items: l.items.filter(inWindow).sort(byStart),
           objective: l,
         }))
+        .filter((l) => l.items.length > 0)
     : scope
       ? Object.values(
           placed.reduce<Record<string, Lane>>((acc, item) => {
@@ -290,8 +338,7 @@ export function RoadmapTimeline({
           }, {}),
         ).sort(
           (a, b) =>
-            Math.min(...a.items.map((i) => time(i.start!))) -
-              Math.min(...b.items.map((i) => time(i.start!))) ||
+            time(a.items[0].start!) - time(b.items[0].start!) ||
             a.label.localeCompare(b.label),
         )
       : [
@@ -309,33 +356,6 @@ export function RoadmapTimeline({
           },
         ].filter((l) => l.items.length);
 
-  const pxToPct = (px: number) => (px / width) * 100;
-  const layout = (lane: Lane) =>
-    packWithDependencies(
-      lane.items.map((item) => {
-        const left = pct(item.start!);
-        const right = Math.max(pct(item.end!), left + pxToPct(6));
-        const barPx = ((right - left) / 100) * width;
-        const labelPx = Math.max(200, item.title.length * 6.9 + 24);
-        const inside = barPx >= labelPx;
-        const labelWidth = pxToPct(Math.min(labelPx, 320));
-        const labelBefore = !inside && right + labelWidth + pxToPct(10) > 100;
-        const labelLeft = labelBefore
-          ? Math.max(0, left - labelWidth - pxToPct(8))
-          : right + pxToPct(8);
-        const reserve =
-          inside || labelBefore ? right : right + pxToPct(10) + labelWidth;
-        return {
-          item: { item, left, right, inside, labelLeft, labelBefore },
-          id: item.row.id,
-          dependencyIds: item.dependencyIds,
-          start: labelBefore ? labelLeft : left,
-          end: reserve,
-        };
-      }),
-      pxToPct(6),
-    );
-
   const itemById = new Map(items.map((i) => [i.row.id, i]));
   const conflicts = dependencyConflicts(
     items.map((i) => ({
@@ -348,7 +368,7 @@ export function RoadmapTimeline({
   );
   const conflictById = new Map(conflicts.map((c) => [c.id, c]));
   const placedIds = new Set(placed.map((i) => i.row.id));
-  const links = (byObjective ? [] : placed).flatMap((item) =>
+  const links = placed.flatMap((item) =>
     item.dependencyIds
       .filter((id) => placedIds.has(id))
       .map((from) => ({
@@ -384,7 +404,7 @@ export function RoadmapTimeline({
   >([]);
   const [shifting, setShifting] = useState<string | null>(null);
   const linkKey = links.map((l) => `${l.from}>${l.to}:${l.conflict}`).join("|");
-  const layoutKey = `${linkKey}#${width}#${span}#${[...collapsed].join(",")}#${placed
+  const layoutKey = `${linkKey}#${width}#${span}#${groupBy}#${[...collapsed].join(",")}#${placed
     .map((i) => `${i.row.id}${i.start}${i.end}${i.pillar}`)
     .join(",")}`;
   useEffect(() => {
@@ -411,18 +431,11 @@ export function RoadmapTimeline({
           const a = box(l.from);
           const b = box(l.to);
           if (!a || !b) return [];
-          // Drop from the underside of the prerequisite near its end, run
-          // along the empty gap between rows, then into the dependent's
-          // leading edge, so the line never crosses an unrelated bar.
-          const x1 = Math.max(a.left + 6, Math.min(a.right - 10, b.left - 14));
-          const x2 = b.left;
-          const below = b.mid > a.mid;
-          const y1 = below ? a.bottom : a.top;
-          const gutter = below ? b.top - 5 : b.bottom + 5;
-          const d =
-            Math.abs(gutter - y1) < 2 || x2 - 8 === x1
-              ? `M${x1} ${y1} V${b.mid} H${x2 - 2}`
-              : `M${x1} ${y1} V${gutter} H${x2 - 8} V${b.mid} H${x2 - 2}`;
+          // Leave the prerequisite near its end, drop to the dependent's row,
+          // then run into its leading edge.
+          const x1 = Math.max(a.left + 4, Math.min(a.right - 6, b.left - 12));
+          const y1 = b.mid > a.mid ? a.bottom : a.top;
+          const d = `M${x1} ${y1} V${b.mid} H${b.left - 2}`;
           return [{ key: `${l.from}>${l.to}`, d, ...l }];
         }),
       );
@@ -450,33 +463,24 @@ export function RoadmapTimeline({
       else next.add(key);
       return next;
     });
+  const allCollapsed =
+    lanes.length > 0 && lanes.every((l) => collapsed.has(l.key));
 
-  const gridOverlay = (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-y-0 right-0 flex"
-      style={{ left: RAIL }}
-    >
-      {columns.map((c) => (
-        <div
-          key={c.key}
-          className={cn(
-            "relative flex-1 border-l border-border/60",
-            c.directional && "directional-wash",
-          )}
-        >
-          {years > 1 &&
-            [25, 50, 75].map((q) => (
-              <span
-                key={q}
-                className="absolute inset-y-0 border-l border-dashed border-hairline"
-                style={{ left: `${q}%` }}
-              />
-            ))}
-        </div>
-      ))}
-    </div>
-  );
+  const legendPillars = [
+    ...pillars
+      .filter((p) => placed.some((i) => i.pillar === p.id))
+      .map((p) => ({
+        key: p.id,
+        label: pillarLabels[p.id] ?? p.short,
+        color: pillarColor(p.id),
+      })),
+    ...(placed.some((i) => !i.pillar)
+      ? [{ key: "cross", label: "Cross-cutting", color: pillarColor(null) }]
+      : []),
+  ];
+  const objectiveCount = lanes.filter(
+    (l) => l.objective && l.objective.key !== "none",
+  ).length;
 
   return (
     <section aria-labelledby="initiative-timeline" className="min-w-0">
@@ -485,46 +489,20 @@ export function RoadmapTimeline({
           <h2 id="initiative-timeline" className="text-section font-semibold">
             Improvement roadmap
           </h2>
-          <p className="mt-0.5 text-dense text-muted-foreground">
-            {placed.length} improvements
+          <p className="mt-0.5 text-dense text-muted-foreground tabular">
+            {placed.length} improvement{placed.length === 1 ? "" : "s"}
             {byObjective
-              ? ` across ${objectiveLanes.filter((l) => l.key !== "none").length} objectives`
+              ? objectiveCount
+                ? ` across ${objectiveCount} objective${objectiveCount === 1 ? "" : "s"}`
+                : " · none linked to an objective"
               : scope
                 ? ` in ${pillarLabels[scope.id] ?? scope.name}`
-                : ` across ${lanes.length} pillars`}{" "}
-            · FY{firstFiscalYear}–FY{firstFiscalYear + years - 1}. Select an
-            improvement to explore.
+                : ` across ${lanes.length} pillar${lanes.length === 1 ? "" : "s"}`}{" "}
+            · FY{firstFiscalYear}
+            {years > 1 ? `–FY${firstFiscalYear + years - 1}` : ""}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
-            {(["proposed", "funded", "complete"] as const).map((f) => (
-              <li
-                key={f}
-                className="flex items-center gap-1.5"
-                style={laneCss("var(--pillar-secops)")}
-              >
-                <span className={cn("h-3 w-6 rounded-[4px]", fillClass[f])} />
-                {fillLabels[f]}
-              </li>
-            ))}
-            {links.length > 0 && (
-              <li className="flex items-center gap-1.5">
-                <svg aria-hidden="true" width="24" height="10">
-                  <path
-                    d="M1 5 H19"
-                    stroke="var(--muted-foreground)"
-                    strokeWidth="1.5"
-                  />
-                  <path
-                    d="M17 1 L23 5 L17 9 z"
-                    fill="var(--muted-foreground)"
-                  />
-                </svg>
-                Depends on
-              </li>
-            )}
-          </ul>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {objectiveLanes && onGroupBy && (
             <Segmented
               size="sm"
@@ -532,8 +510,8 @@ export function RoadmapTimeline({
               value={groupBy}
               onChange={onGroupBy}
               options={[
-                { value: "pillar", label: scope ? "Capability" : "Pillar" },
                 { value: "objective", label: "Objective" },
+                { value: "pillar", label: scope ? "Capability" : "Pillar" },
               ]}
             />
           )}
@@ -543,15 +521,26 @@ export function RoadmapTimeline({
             value={span}
             onChange={setSpan}
             options={[
-              { value: "5", label: "5 years" },
+              { value: "1", label: String(firstFiscalYear) },
               { value: "3", label: "3 years" },
-              {
-                value: "1",
-                label: String(firstFiscalYear),
-              },
+              { value: "5", label: "5 years" },
             ]}
             className="print-hidden"
           />
+          {lanes.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="print-hidden"
+              onClick={() =>
+                setCollapsed(
+                  allCollapsed ? new Set() : new Set(lanes.map((l) => l.key)),
+                )
+              }
+            >
+              {allCollapsed ? "Expand all" : "Collapse all"}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -612,38 +601,124 @@ export function RoadmapTimeline({
         </div>
       )}
 
-      <div className="relative overflow-clip rounded-xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+      <div className="relative overflow-clip rounded-xl border bg-card">
+        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-hairline px-5 py-2.5 text-meta text-muted-foreground">
+          {legendPillars.map((p) => (
+            <li key={p.key} className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-2 w-4 rounded-full"
+                style={{ background: p.color }}
+              />
+              {p.label}
+            </li>
+          ))}
+          <li aria-hidden="true" className="h-3.5 w-px bg-border" />
+          <li
+            className="flex items-center gap-1.5"
+            style={laneCss(pillarColor("secops"))}
+          >
+            <span
+              aria-hidden="true"
+              className="relative h-2 w-4 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--lane)_38%,var(--card))]"
+            >
+              <span className="absolute inset-y-0 left-0 w-1/2 bg-[var(--lane)]" />
+            </span>
+            In progress
+          </li>
+          <li className="flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="h-2 w-4 rounded-full bg-[var(--roadmap-done)]"
+            />
+            Completed
+          </li>
+          {byObjective && (
+            <>
+              <li className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="relative h-2 w-5 overflow-hidden rounded-full bg-[var(--roadmap-track)]"
+                >
+                  <span className="absolute inset-y-0 left-0 w-2 bg-[var(--roadmap-progress)]" />
+                </span>
+                Objective progress
+              </li>
+              <li className="flex items-center gap-1.5">
+                <TargetFlag height={14} />
+                Target
+              </li>
+            </>
+          )}
+          {links.length > 0 && (
+            <li className="flex items-center gap-1.5">
+              <svg aria-hidden="true" width="22" height="10">
+                <path
+                  d="M1 5 H17"
+                  stroke="var(--muted-foreground)"
+                  strokeWidth="1.25"
+                />
+                <path
+                  d="M15 1.5 L20 5 L15 8.5"
+                  fill="none"
+                  stroke="var(--muted-foreground)"
+                  strokeWidth="1.25"
+                />
+              </svg>
+              Depends on
+            </li>
+          )}
+        </ul>
+
         {/* Axis */}
         <div
-          className="sticky top-12 z-20 grid rounded-t-xl border-b bg-card/95 backdrop-blur"
+          className="sticky top-12 z-20 grid border-b bg-card/95 backdrop-blur"
           style={{ gridTemplateColumns: `${RAIL}px 1fr` }}
         >
-          <div className="flex items-end px-5 pb-2.5 text-meta font-medium text-muted-foreground">
-            {byObjective ? "Objective" : scope ? "Capability" : "Pillar"}
+          <div className="flex items-end border-r border-border/70 px-5 pb-2.5 text-meta font-medium text-muted-foreground">
+            {byObjective
+              ? "Objective / improvement"
+              : scope
+                ? "Capability / improvement"
+                : "Pillar / improvement"}
           </div>
           <div ref={axisRef} className="relative flex">
             {columns.map((c) => (
               <div
                 key={c.key}
                 className={cn(
-                  "flex-1 border-l border-border/60 px-3 pt-3 pb-2",
+                  "flex-1 border-l border-border/70 px-2.5 pt-2.5 pb-1.5",
                   c.directional && "directional-wash",
                 )}
               >
-                <span className="block text-section font-semibold text-foreground tabular">
-                  {c.label}
+                <span className="block text-dense font-semibold text-foreground tabular">
+                  <span>{years > 1 ? `FY${c.label}` : c.label}</span>
+                  {c.sub && (
+                    <span className="ml-1.5 text-meta font-medium text-subtle-foreground">
+                      {c.sub}
+                    </span>
+                  )}
                 </span>
-                <span className="block h-4 text-meta font-medium text-subtle-foreground">
-                  {c.sub}
-                </span>
+                {years === 3 ? (
+                  <span
+                    aria-hidden="true"
+                    className="mt-1 grid grid-cols-4 text-[11px] text-subtle-foreground"
+                  >
+                    {["Q1", "Q2", "Q3", "Q4"].map((q) => (
+                      <span key={q}>{q}</span>
+                    ))}
+                  </span>
+                ) : (
+                  <span aria-hidden="true" className="mt-1 block h-[15px]" />
+                )}
               </div>
             ))}
             {showToday && (
               <span
-                className="absolute bottom-1.5 z-10 -translate-x-1/2 rounded-full bg-neutral px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white shadow-sm"
+                className="absolute -bottom-2.5 z-10 -translate-x-1/2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-primary-foreground"
                 style={{ left: `${todayPct}%` }}
               >
-                Today · {monthYear(today)}
+                Today
               </span>
             )}
           </div>
@@ -651,7 +726,30 @@ export function RoadmapTimeline({
 
         {/* Lanes */}
         <div className="relative" ref={canvasRef}>
-          {gridOverlay}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 flex"
+            style={{ left: RAIL }}
+          >
+            {columns.map((c) => (
+              <div
+                key={c.key}
+                className={cn(
+                  "relative flex-1 border-l border-border/70",
+                  c.directional && "directional-wash",
+                )}
+              >
+                {years === 3 &&
+                  [25, 50, 75].map((q) => (
+                    <span
+                      key={q}
+                      className="absolute inset-y-0 border-l border-hairline"
+                      style={{ left: `${q}%` }}
+                    />
+                  ))}
+              </div>
+            ))}
+          </div>
           {paths.length > 0 && (
             <svg
               aria-hidden="true"
@@ -665,8 +763,8 @@ export function RoadmapTimeline({
                     viewBox="0 0 8 8"
                     refX="6"
                     refY="4"
-                    markerWidth="7"
-                    markerHeight="7"
+                    markerWidth="6"
+                    markerHeight="6"
                     orient="auto"
                   >
                     <path
@@ -692,11 +790,11 @@ export function RoadmapTimeline({
                     stroke={
                       p.conflict ? "var(--critical)" : "var(--muted-foreground)"
                     }
-                    strokeWidth={active && hovered ? 2 : 1.5}
+                    strokeWidth={active && hovered ? 1.75 : 1.1}
                     strokeDasharray={p.conflict ? "4 3" : undefined}
                     strokeLinejoin="round"
                     markerEnd={`url(#roadmap-arrow-${p.conflict ? "conflict" : "link"})`}
-                    opacity={active ? 0.9 : 0.15}
+                    opacity={active ? (hovered ? 0.85 : 0.45) : 0.12}
                     className="transition-opacity duration-150"
                   />
                 );
@@ -706,201 +804,235 @@ export function RoadmapTimeline({
           {showToday && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 z-10 w-px bg-muted-foreground/35"
+              className="pointer-events-none absolute inset-y-0 z-10 w-[1.5px] bg-primary/70"
               style={{
                 left: `calc(${RAIL}px + (100% - ${RAIL}px) * ${todayPct / 100})`,
               }}
             />
           )}
           {lanes.map((lane) => {
-            const packed = layout(lane);
-            const tracks = Math.max(1, ...packed.map((p) => p.track + 1));
             const isCollapsed = collapsed.has(lane.key);
             const hours = lane.items.reduce((s, i) => s + (i.hours ?? 0), 0);
+            const objective =
+              lane.objective && lane.objective.key !== "none"
+                ? lane.objective
+                : undefined;
+            const lanePillars = [
+              ...new Set(lane.items.map((i) => pillarColor(i.pillar))),
+            ];
             return (
-              <div
-                key={lane.key}
-                className="relative grid border-b border-border/70 last:border-b-0"
-                style={{
-                  gridTemplateColumns: `${RAIL}px 1fr`,
-                  ...laneCss(lane.color),
-                }}
-              >
-                <div className="relative z-10 border-r border-border/60 bg-card px-5 py-4">
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-y-0 left-0 w-1 bg-[var(--lane)]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => toggle(lane.key)}
-                    aria-expanded={!isCollapsed}
-                    className="flex w-full items-start gap-1.5 text-left text-dense font-semibold text-foreground hover:text-primary"
-                  >
-                    {isCollapsed ? (
-                      <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                    ) : (
-                      <ChevronDown className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                    )}
-                    <span className="min-w-0">{lane.label}</span>
-                  </button>
-                  <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 pl-5.5 text-meta text-muted-foreground">
-                    <dt>Improvements</dt>
-                    <dd className="text-right font-medium text-foreground tabular">
-                      {lane.items.length}
-                    </dd>
-                    {hours > 0 && (
-                      <>
-                        <dt>Effort</dt>
-                        <dd className="text-right font-medium text-foreground tabular">
-                          {compactNumber(hours)} h
-                        </dd>
-                      </>
-                    )}
-                    {lane.objective && lane.objective.key !== "none" && (
-                      <>
-                        <dt>Target</dt>
-                        <dd className="text-right font-medium text-foreground tabular">
-                          {lane.objective.targetLabel ?? "Not set"}
-                        </dd>
-                      </>
-                    )}
-                  </dl>
-                </div>
-                {isCollapsed ? (
-                  <DensityStrip
-                    items={lane.items}
-                    from={from}
-                    to={to}
-                    buckets={years * 4}
-                  />
-                ) : (
-                  <div
-                    className="relative"
-                    style={{ height: tracks * TRACK_H + 20 }}
-                  >
-                    {lane.objective && (
-                      <ObjectiveMarkers
-                        lane={lane.objective}
-                        pct={pct}
-                        visible={(iso) => time(iso) >= from && time(iso) <= to}
-                      />
-                    )}
-                    {packed.map(
-                      ({
-                        item: {
-                          item,
-                          left,
-                          right,
-                          inside,
-                          labelLeft,
-                          labelBefore,
-                        },
-                        track,
-                      }) => {
-                        const top =
-                          10 + track * TRACK_H + (TRACK_H - BAR_H) / 2;
-                        const elapsed =
-                          item.status === "in-progress" &&
-                          showToday &&
-                          todayPct > left &&
-                          todayPct < right
-                            ? ((todayPct - left) / (right - left)) * 100
-                            : 0;
-                        return (
-                          <div key={item.row.id}>
-                            <Tooltip
-                              content={
-                                <RoadmapHoverCard
-                                  item={item}
-                                  pillarLabels={pillarLabels}
-                                  prerequisites={prerequisitesOf(item)}
-                                  dependents={dependentsOf(item)}
-                                  conflict={conflictText(item)}
+              <div key={lane.key} className="relative">
+                <div
+                  className="relative grid border-b border-border/70 bg-muted/40"
+                  style={{
+                    gridTemplateColumns: `${RAIL}px 1fr`,
+                    height: HEAD_H,
+                  }}
+                >
+                  <div className="relative z-10 flex min-w-0 items-center border-r border-border/70 bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))] px-3">
+                    <button
+                      type="button"
+                      onClick={() => toggle(lane.key)}
+                      aria-expanded={!isCollapsed}
+                      className="flex w-full min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      {isCollapsed ? (
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      ) : (
+                        <ChevronDown
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      )}
+                      <span className="min-w-0">
+                        <span
+                          className="block truncate text-dense font-semibold text-foreground"
+                          title={lane.label}
+                        >
+                          {lane.label}
+                        </span>
+                        <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-subtle-foreground tabular">
+                          {byObjective && (
+                            <span aria-hidden="true" className="flex gap-0.5">
+                              {lanePillars.map((c) => (
+                                <span
+                                  key={c}
+                                  className="size-1.5 rounded-full"
+                                  style={{ background: c }}
                                 />
-                              }
-                              className={hoverCardClass}
-                              side="top"
-                            >
-                              <button
-                                type="button"
-                                data-roadmap-id={item.row.id}
-                                onClick={() => onOpen(item.row)}
-                                onMouseEnter={() => setHovered(item.row.id)}
-                                onMouseLeave={() => setHovered(null)}
-                                onFocus={() => setHovered(item.row.id)}
-                                onBlur={() => setHovered(null)}
-                                aria-label={`${item.title}. ${dateRange(item)}. ${fillLabels[item.fill]}.${conflictText(item) ? ` ${conflictText(item)}.` : ""}`}
-                                className={cn(
-                                  "group absolute z-[5] flex items-center gap-1.5 overflow-hidden rounded-[5px] px-2.5 pr-3 text-left text-[13px] leading-[17px] font-semibold transition-[transform,box-shadow,filter,opacity] duration-150 hover:z-[15] hover:-translate-y-px hover:shadow-md hover:brightness-[1.03] focus-visible:z-[15] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                                  fillClass[item.fill],
-                                  dimmed(item.row.id) && "saturate-50",
-                                )}
-                                style={{
-                                  top,
-                                  height: BAR_H,
-                                  left: `${left}%`,
-                                  width: `${right - left}%`,
-                                  ...laneCss(pillarColor(item.pillar)),
-                                }}
-                              >
-                                {elapsed > 0 && (
-                                  <span
-                                    aria-hidden="true"
-                                    className="absolute inset-y-0 left-0 bg-black/12"
-                                    style={{ width: `${elapsed}%` }}
-                                  />
-                                )}
-                                {inside && (
-                                  <span className="relative min-w-0 truncate">
-                                    {item.title}
-                                  </span>
-                                )}
-                                {(item.unscheduled ||
-                                  item.flags.length > 0 ||
-                                  conflictText(item)) && (
-                                  <span
-                                    aria-hidden="true"
-                                    className="absolute inset-y-1 right-0.5 w-[3px] rounded-full bg-caution"
-                                    title={
-                                      item.flags.join(" · ") ||
-                                      "Resource coordination required"
-                                    }
-                                  />
-                                )}
-                              </button>
-                            </Tooltip>
-                            {!inside && (
-                              <span
-                                aria-hidden="true"
-                                className={cn(
-                                  "pointer-events-none absolute z-[4] line-clamp-2 text-[13px] leading-[15px] font-semibold text-foreground",
-                                  dimmed(item.row.id) && "saturate-50",
-                                )}
-                                style={{
-                                  top: top + 3,
-                                  left: `${labelLeft}%`,
-                                  maxWidth: labelBefore
-                                    ? `calc(${left - labelLeft}% - 8px)`
-                                    : `min(320px, calc(100% - ${right}% - 12px))`,
-                                }}
-                              >
-                                {item.title}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      },
-                    )}
+                              ))}
+                            </span>
+                          )}
+                          <span className="truncate">
+                            {lane.items.length} improvement
+                            {lane.items.length === 1 ? "" : "s"}
+                            {hours > 0 ? ` · ${compactNumber(hours)} h` : ""}
+                            {objective
+                              ? ` · Target ${objective.targetLabel ?? "not set"}`
+                              : ""}
+                          </span>
+                        </span>
+                      </span>
+                    </button>
                   </div>
-                )}
+                  <LaneLine
+                    items={lane.items}
+                    objective={objective}
+                    color={byObjective ? undefined : lane.color}
+                    pct={pct}
+                    visible={visible}
+                    today={today}
+                  />
+                </div>
+                {!isCollapsed &&
+                  lane.items.map((item, index) => {
+                    const left = pct(item.start!);
+                    const right = Math.max(pct(item.end!), left + 0.6);
+                    const look = barLook(item);
+                    const elapsed =
+                      look.inProgress && showToday && todayPct > left
+                        ? Math.min(
+                            100,
+                            ((todayPct - left) / (right - left)) * 100,
+                          )
+                        : 0;
+                    const caution = barCaution(item, conflictText(item));
+                    const end = monthYear(item.end!);
+                    const labelAfter = right <= 80;
+                    const labelBefore = !labelAfter && left >= 22;
+                    const endText =
+                      item.fill === "complete" ? `Completed ${end}` : end;
+                    const last = index === lane.items.length - 1;
+                    return (
+                      <div
+                        key={item.row.id}
+                        className={cn(
+                          "relative grid",
+                          last
+                            ? "border-b border-border/70"
+                            : "border-b border-hairline",
+                        )}
+                        style={{
+                          gridTemplateColumns: `${RAIL}px 1fr`,
+                          height: ROW_H,
+                        }}
+                      >
+                        <div className="relative z-10 flex min-w-0 flex-col justify-center border-r border-border/70 bg-card pr-4 pl-10">
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "absolute left-[21px] w-px bg-border",
+                              last ? "top-0 h-1/2" : "inset-y-0",
+                            )}
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-1/2 left-[21px] h-px w-3 bg-border"
+                          />
+                          <span className="flex min-w-0 items-center gap-1.5 text-dense leading-tight font-medium text-foreground">
+                            <span
+                              aria-hidden="true"
+                              className="size-[7px] shrink-0 rounded-full"
+                              style={{ background: pillarColor(item.pillar) }}
+                            />
+                            <span className="truncate" title={item.title}>
+                              {item.title}
+                            </span>
+                          </span>
+                          <span className="truncate pl-[13px] text-[11.5px] leading-tight text-subtle-foreground tabular">
+                            {item.teams[0] ?? "No team assigned"}
+                            {item.teams.length > 1
+                              ? ` +${item.teams.length - 1}`
+                              : ""}
+                            {item.hours
+                              ? ` · ${compactNumber(item.hours)} h`
+                              : ""}
+                            {!labelAfter && !labelBefore ? ` · ${endText}` : ""}
+                          </span>
+                        </div>
+                        <div className="relative">
+                          <Tooltip
+                            content={
+                              <RoadmapHoverCard
+                                item={item}
+                                pillarLabels={pillarLabels}
+                                prerequisites={prerequisitesOf(item)}
+                                dependents={dependentsOf(item)}
+                                conflict={conflictText(item)}
+                              />
+                            }
+                            className={hoverCardClass}
+                            side="top"
+                          >
+                            <button
+                              type="button"
+                              data-roadmap-id={item.row.id}
+                              onClick={() => onOpen(item.row)}
+                              onMouseEnter={() => setHovered(item.row.id)}
+                              onMouseLeave={() => setHovered(null)}
+                              onFocus={() => setHovered(item.row.id)}
+                              onBlur={() => setHovered(null)}
+                              aria-label={`${item.title}. ${dateRange(item)}. ${fillLabels[item.fill]}.${conflictText(item) ? ` ${conflictText(item)}.` : ""}`}
+                              className={cn(
+                                "absolute z-[5] overflow-hidden rounded-full transition-[box-shadow,opacity] duration-150 hover:z-[15] hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--lane)_30%,transparent)] focus-visible:z-[15] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                                look.className,
+                                dimmed(item.row.id) && "opacity-30",
+                              )}
+                              style={{
+                                ...look.style,
+                                top: (ROW_H - BAR_H) / 2,
+                                height: BAR_H,
+                                left: `${left}%`,
+                                width: `${right - left}%`,
+                              }}
+                            >
+                              {elapsed > 0 && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute inset-y-0 left-0 rounded-full bg-[var(--lane)]"
+                                  style={{ width: `${elapsed}%` }}
+                                />
+                              )}
+                            </button>
+                          </Tooltip>
+                          {(labelAfter || labelBefore) && (
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "pointer-events-none absolute top-1/2 z-[4] flex max-w-[45%] -translate-y-1/2 items-center gap-1.5 text-[11.5px] whitespace-nowrap text-muted-foreground tabular",
+                                dimmed(item.row.id) && "opacity-30",
+                              )}
+                              style={
+                                labelAfter
+                                  ? { left: `calc(${right}% + 8px)` }
+                                  : { right: `calc(${100 - left}% + 8px)` }
+                              }
+                            >
+                              <span>{endText}</span>
+                              {caution && (
+                                <span
+                                  className="truncate font-medium text-caution"
+                                  title={caution}
+                                >
+                                  ▲ {caution}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
               </div>
             );
           })}
           {!lanes.length && (
             <p className="relative z-10 px-5 py-16 text-center text-dense text-muted-foreground">
-              No improvements fall within FY{firstFiscalYear}–FY
-              {firstFiscalYear + years - 1}.
+              No improvements fall within FY{firstFiscalYear}
+              {years > 1 ? `–FY${firstFiscalYear + years - 1}` : ""}.
             </p>
           )}
         </div>
@@ -921,8 +1053,8 @@ export function RoadmapTimeline({
             {tray.length} improvement{tray.length === 1 ? "" : "s"} not shown on
             this view
             <span className="ml-2 font-normal text-muted-foreground">
-              no dates, or outside FY{firstFiscalYear}–FY
-              {firstFiscalYear + years - 1}
+              no dates, or outside FY{firstFiscalYear}
+              {years > 1 ? `–FY${firstFiscalYear + years - 1}` : ""}
             </span>
           </summary>
           <ul className="mt-3 divide-y divide-hairline">
@@ -947,7 +1079,8 @@ export function RoadmapTimeline({
         </details>
       )}
       <p className="print-only mt-2 text-xs">
-        Bars show planned implementation windows. Years FY
+        Bars show planned implementation windows; summary lines show each
+        objective&apos;s delivered share and target. Years FY
         {firstFiscalYear + DIRECTIONAL_FROM}–FY{firstFiscalYear + 4} are
         directional. As of {today}.
       </p>
@@ -955,66 +1088,142 @@ export function RoadmapTimeline({
   );
 }
 
-/** Target-period line and projected completion point for an objective lane. */
-function ObjectiveMarkers({
-  lane,
-  pct,
-  visible,
-}: {
-  lane: ObjectiveLane;
-  pct: (iso: string) => number;
-  visible: (iso: string) => boolean;
-}) {
+/** Target marker: a short staff with a pennant. */
+export function TargetFlag({ height = 16 }: { height?: number }) {
   return (
-    <>
-      {lane.targetEnd && visible(lane.targetEnd) && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 z-[4] border-l border-dashed border-muted-foreground/50"
-          style={{ left: `${pct(lane.targetEnd)}%` }}
-        >
-          <span className="absolute top-0.5 right-1 text-[10px] font-medium whitespace-nowrap text-muted-foreground">
-            Target {lane.targetLabel}
-          </span>
-        </div>
-      )}
-    </>
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 10 16"
+      height={height}
+      width={(height * 10) / 16}
+      className="block shrink-0 overflow-visible"
+    >
+      <path d="M1 0.5 V16" stroke="var(--target)" strokeWidth="1.5" />
+      <path d="M1.75 0.75 L9.5 4 L1.75 7.25 z" fill="var(--target)" />
+    </svg>
   );
 }
 
-/** Collapsed lane: how much work is active in each quarter. */
-function DensityStrip({
+/** A lane's summary line: from its first start to its last finish, filled by
+ * the share delivered, with the objective's target and any overrun. */
+export function LaneLine({
   items,
-  from,
-  to,
-  buckets,
+  objective,
+  color,
+  pct,
+  visible,
+  today,
+  compact = false,
 }: {
   items: RoadmapItem[];
-  from: number;
-  to: number;
-  buckets: number;
+  objective?: ObjectiveLane;
+  /** Pillar lanes draw the line in their own colour. */
+  color?: string;
+  pct: (iso: string) => number;
+  visible: (iso: string) => boolean;
+  today: string;
+  /** List view: a smaller line without its text label. */
+  compact?: boolean;
 }) {
-  const size = (to - from) / buckets;
-  const counts = Array.from({ length: buckets }, (_, b) => {
-    const s = from + b * size;
-    const e = s + size;
-    return items.filter(
-      (i) =>
-        Date.parse(`${i.start}T00:00:00Z`) < e &&
-        Date.parse(`${i.end}T00:00:00Z`) > s,
-    ).length;
-  });
-  const max = Math.max(1, ...counts);
+  const span = workSpan(items);
+  if (!span)
+    return compact ? (
+      <div className="h-7" />
+    ) : (
+      <div className="flex items-center px-3 text-meta text-subtle-foreground">
+        No dated work in this view
+      </div>
+    );
+  const left = pct(span.start);
+  const right = Math.max(pct(span.end), left + 0.8);
+  const share = deliveredShare(items, today);
+  const target =
+    objective?.targetEnd && visible(objective.targetEnd)
+      ? pct(objective.targetEnd)
+      : null;
+  const late =
+    objective?.late && objective.completion && objective.targetEnd
+      ? monthsLate(objective.completion, objective.targetEnd)
+      : 0;
+  const overrunFrom =
+    late && target != null && target > left && target < right
+      ? ((target - left) / (right - left)) * 100
+      : null;
+  const anchor = Math.max(right, target ?? 0);
+  const after = anchor <= 76;
+  const finish = objective ? objective.completion : span.end;
+  const barTop = compact ? 10 : 22;
   return (
-    <div className="relative flex items-center gap-[2px] px-1 py-4">
-      {counts.map((c, i) => (
+    <div className={cn("relative", compact ? "h-7" : "h-full")}>
+      <div
+        className={cn(
+          "absolute h-2.5 overflow-hidden rounded-full bg-[var(--roadmap-track)]",
+        )}
+        style={{
+          top: barTop,
+          left: `${left}%`,
+          width: `${right - left}%`,
+        }}
+      >
         <span
-          key={i}
-          title={`${c} active`}
-          className="h-6 flex-1 rounded-[3px] bg-[var(--lane)]"
-          style={{ opacity: c ? 0.15 + (c / max) * 0.85 : 0.05 }}
+          className="absolute inset-y-0 left-0 rounded-full"
+          style={{
+            width: `${share > 0 ? Math.max(share * 100, 3) : 0}%`,
+            background: color ?? "var(--roadmap-progress)",
+          }}
         />
-      ))}
+        {overrunFrom != null && (
+          <span
+            className="absolute inset-y-0 right-0"
+            style={{
+              left: `${overrunFrom}%`,
+              backgroundImage:
+                "repeating-linear-gradient(135deg, var(--roadmap-overrun) 0 4px, color-mix(in srgb, var(--roadmap-overrun) 35%, var(--card)) 4px 8px)",
+            }}
+          />
+        )}
+      </div>
+      {target != null && (
+        <span
+          className="absolute"
+          style={{
+            left: `${target}%`,
+            top: barTop - (compact ? 8 : 10),
+          }}
+        >
+          <TargetFlag height={compact ? 22 : 26} />
+          <span className="sr-only">Target {objective?.targetLabel}</span>
+        </span>
+      )}
+      {!compact && (
+        <span
+          className={cn(
+            "absolute flex items-center gap-1.5 text-meta whitespace-nowrap text-muted-foreground tabular",
+          )}
+          style={
+            after
+              ? { left: `calc(${anchor}% + 14px)`, top: barTop - 4 }
+              : { right: `calc(${100 - anchor}% + 4px)`, top: 3 }
+          }
+        >
+          {finish ? (
+            <span className="font-semibold text-foreground">
+              {objective ? "" : "Finish "}
+              {monthYear(finish)}
+            </span>
+          ) : null}
+          {objective &&
+            (late ? (
+              <span className="font-medium text-caution">
+                ▲ {late} mo past target
+              </span>
+            ) : objective.completion && objective.targetEnd ? (
+              <span>· On target</span>
+            ) : objective.undated ? (
+              <span>· {objective.undated} awaiting dates</span>
+            ) : null)}
+        </span>
+      )}
     </div>
   );
 }

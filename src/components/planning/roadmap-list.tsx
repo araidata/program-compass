@@ -8,22 +8,69 @@ import { compactNumber, fillLabels } from "@/lib/domain/roadmap-layout";
 import { pillars } from "@/lib/pillars";
 import { cn } from "@/lib/utils";
 import type { PlanningRow } from "@/lib/domain/planning";
-import { RoadmapHoverCard } from "./roadmap-timeline";
-import { dateRange, pillarColor, type RoadmapItem } from "./roadmap-model";
+import { LaneLine, RoadmapHoverCard, barLook } from "./roadmap-timeline";
+import {
+  dateRange,
+  monthYear,
+  monthsLate,
+  pillarColor,
+  workSpan,
+  type ObjectiveLane,
+  type RoadmapItem,
+} from "./roadmap-model";
 
-export type RoadmapGroup = "pillar" | "priority" | "team" | "none";
+export type RoadmapGroup =
+  "objective" | "pillar" | "priority" | "team" | "none";
 export type RoadmapSort = "start" | "priority" | "title";
 
-const sparkFill: Record<RoadmapItem["fill"], string> = {
-  funded: "roadmap-funded",
-  proposed: "roadmap-proposed",
-  tentative: "roadmap-proposed",
-  complete: "roadmap-complete",
-  paused: "roadmap-proposed",
-};
-const laneCss = (color: string) => ({ "--lane": color }) as React.CSSProperties;
+const COLS =
+  "grid-cols-[minmax(0,1fr)_minmax(160px,240px)_76px_76px_64px_112px_28px_56px]";
+const pill =
+  "inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium whitespace-nowrap";
 
-/** Portfolio list: one line per improvement; everything else in a drawer. */
+type Group = {
+  key: string;
+  label: string;
+  color?: string;
+  items: RoadmapItem[];
+  objective?: ObjectiveLane;
+};
+
+/** Objective status in words, shared by the header pill and screen readers. */
+function objectiveStatus(o: ObjectiveLane) {
+  if (o.late && o.completion && o.targetEnd)
+    return {
+      text: `${monthsLate(o.completion, o.targetEnd)} mo late`,
+      className: "bg-caution-subtle text-caution",
+    };
+  if (o.completion && o.targetEnd)
+    return { text: "On target", className: "bg-primary/10 text-foreground" };
+  if (!o.targetEnd)
+    return { text: "No target", className: "bg-muted text-muted-foreground" };
+  return {
+    text: o.undated ? "Awaiting dates" : "Not scheduled",
+    className: "bg-muted text-muted-foreground",
+  };
+}
+
+function itemStatus(item: RoadmapItem) {
+  if (item.late)
+    return {
+      text: "Late vs target",
+      className: "bg-caution-subtle text-caution",
+    };
+  if (item.status === "in-progress")
+    return { text: "In progress", className: "bg-primary/10 text-foreground" };
+  if (item.fill === "complete")
+    return {
+      text: fillLabels.complete,
+      className: "bg-muted text-muted-foreground",
+    };
+  return { text: fillLabels[item.fill], className: "bg-muted text-foreground" };
+}
+
+/** Portfolio list: objectives (or another grouping) with a summary line each,
+ * then one line per improvement; everything else in a drawer. */
 export function RoadmapList({
   items,
   startYear,
@@ -37,6 +84,8 @@ export function RoadmapList({
   renderDetails,
   renderActions,
   empty,
+  objectiveLanes,
+  today,
   pillarLabels = {},
 }: {
   items: RoadmapItem[];
@@ -51,21 +100,23 @@ export function RoadmapList({
   renderDetails: (row: PlanningRow) => React.ReactNode;
   renderActions?: (row: PlanningRow) => React.ReactNode;
   empty: React.ReactNode;
+  /** Enables grouping by strategic objective. */
+  objectiveLanes?: ObjectiveLane[];
+  today: string;
   pillarLabels?: Record<string, string>;
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const calendarStartYear = fiscalCalendarYear(startYear, fiscalStartMonth);
   const from = Date.UTC(calendarStartYear, fiscalStartMonth - 1, 1);
   const to = Date.UTC(calendarStartYear + 5, fiscalStartMonth - 1, 1);
+  const time = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
   const pct = (iso: string) =>
-    Math.min(
-      100,
-      Math.max(
-        0,
-        ((Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) - from) / (to - from)) *
-          100,
-      ),
-    );
+    Math.min(100, Math.max(0, ((time(iso) - from) / (to - from)) * 100));
+  const visible = (iso: string) => time(iso) >= from && time(iso) <= to;
+  const todayPct = pct(today);
+  const showToday = time(today) > from && time(today) < to;
+
   const sorted = [...items].sort((a, b) =>
     sort === "priority"
       ? (b.priority ?? 0) - (a.priority ?? 0) ||
@@ -75,59 +126,92 @@ export function RoadmapList({
         : (a.start ?? "9999").localeCompare(b.start ?? "9999") ||
           (b.priority ?? 0) - (a.priority ?? 0),
   );
-  const groups: {
-    key: string;
-    label: string;
-    color?: string;
-    items: RoadmapItem[];
-  }[] =
-    group === "pillar"
-      ? [
-          ...pillars.map((p) => ({
-            key: p.id,
-            label: pillarLabels[p.id] ?? p.name,
-            color: pillarColor(p.id),
-            items: sorted.filter((i) => i.pillar === p.id),
-          })),
-          {
-            key: "cross",
-            label: "Cross-cutting",
-            color: pillarColor(null),
-            items: sorted.filter((i) => !i.pillar),
-          },
-        ]
-      : group === "priority"
+  const order = new Map(sorted.map((i, n) => [i.row.id, n]));
+  const grouping: RoadmapGroup =
+    group === "objective" && !objectiveLanes ? "pillar" : group;
+
+  const groups: Group[] =
+    grouping === "objective"
+      ? objectiveLanes!.map((l) => ({
+          key: `objective:${l.key}`,
+          label: l.label,
+          objective: l.key === "none" ? undefined : l,
+          items: l.items
+            .filter((i) => order.has(i.row.id))
+            .sort((a, b) => order.get(a.row.id)! - order.get(b.row.id)!),
+        }))
+      : grouping === "pillar"
         ? [
-            ...[5, 4, 3, 2, 1].map((p) => ({
-              key: String(p),
-              label: `Priority ${p}${p === 5 ? " · highest" : p === 1 ? " · lowest" : ""}`,
-              items: sorted.filter((i) => i.priority === p),
+            ...pillars.map((p) => ({
+              key: p.id,
+              label: pillarLabels[p.id] ?? p.name,
+              color: pillarColor(p.id),
+              items: sorted.filter((i) => i.pillar === p.id),
             })),
             {
-              key: "none",
-              label: "No priority set",
-              items: sorted.filter((i) => i.priority === null),
+              key: "cross",
+              label: "Cross-cutting",
+              color: pillarColor(null),
+              items: sorted.filter((i) => !i.pillar),
             },
           ]
-        : group === "team"
-          ? Object.entries(
-              sorted.reduce<Record<string, RoadmapItem[]>>((acc, i) => {
-                const k = i.teams[0] ?? "No team assigned";
-                (acc[k] ??= []).push(i);
-                return acc;
-              }, {}),
-            )
-              .sort(([a], [b]) => a.localeCompare(b))
-              .map(([k, v]) => ({ key: k, label: k, items: v }))
-          : [{ key: "all", label: "", items: sorted }];
+        : grouping === "priority"
+          ? [
+              ...[5, 4, 3, 2, 1].map((p) => ({
+                key: String(p),
+                label: `Priority ${p}${p === 5 ? " · highest" : p === 1 ? " · lowest" : ""}`,
+                items: sorted.filter((i) => i.priority === p),
+              })),
+              {
+                key: "none",
+                label: "No priority set",
+                items: sorted.filter((i) => i.priority === null),
+              },
+            ]
+          : grouping === "team"
+            ? Object.entries(
+                sorted.reduce<Record<string, RoadmapItem[]>>((acc, i) => {
+                  const k = i.teams[0] ?? "No team assigned";
+                  (acc[k] ??= []).push(i);
+                  return acc;
+                }, {}),
+              )
+                .sort(([a], [b]) => a.localeCompare(b))
+                .map(([k, v]) => ({ key: k, label: k, items: v }))
+            : [{ key: "all", label: "", items: sorted }];
 
-  const toggle = (id: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const toggleIn =
+    (set: typeof setOpen) =>
+    (id: string): void =>
+      set((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+  const toggle = toggleIn(setOpen);
+  const toggleGroup = toggleIn(setCollapsed);
+
+  const ticks = [20, 40, 60, 80];
+  const timelineGuides = (
+    <>
+      {ticks.map((t) => (
+        <span
+          key={t}
+          aria-hidden="true"
+          className="absolute inset-y-0 w-px bg-hairline"
+          style={{ left: `${t}%` }}
+        />
+      ))}
+      {showToday && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-0 w-[1.5px] bg-primary/70"
+          style={{ left: `${todayPct}%` }}
+        />
+      )}
+    </>
+  );
 
   return (
     <section aria-label="Improvements" className="min-w-0">
@@ -136,9 +220,12 @@ export function RoadmapList({
         <Segmented
           size="sm"
           label="Group improvements by"
-          value={group}
+          value={grouping}
           onChange={onGroup}
           options={[
+            ...(objectiveLanes
+              ? [{ value: "objective" as const, label: "Objective" }]
+              : []),
             { value: "pillar", label: "Pillar" },
             { value: "priority", label: "Priority" },
             { value: "team", label: "Team" },
@@ -159,13 +246,24 @@ export function RoadmapList({
         />
       </div>
       <div className="overflow-clip rounded-xl border bg-card">
-        <div className="grid grid-cols-[minmax(0,1fr)_160px_190px_94px_30px_64px] items-center border-b px-4 py-2 text-meta font-medium text-muted-foreground">
-          <span className="pl-7">Improvement</span>
-          <span>Delivery</span>
-          <span className="flex justify-between pr-2">
+        <div
+          className={cn(
+            "grid items-end gap-x-3 border-b px-4 py-2 text-meta font-medium text-muted-foreground",
+            COLS,
+          )}
+        >
+          <span className="pl-7">
+            {grouping === "objective"
+              ? "Objective / improvement"
+              : "Improvement"}
+          </span>
+          <span className="flex justify-between tabular">
             <span>FY{startYear}</span>
             <span>FY{startYear + 4}</span>
           </span>
+          <span>Target</span>
+          <span>Finish</span>
+          <span className="text-right">Effort</span>
           <span>Status</span>
           <span />
           <span />
@@ -174,208 +272,277 @@ export function RoadmapList({
           .filter((g) => g.items.length)
           .map((g) => {
             const hours = g.items.reduce((s, i) => s + (i.hours ?? 0), 0);
+            const isCollapsed = collapsed.has(g.key);
+            const o = g.objective;
+            const status = o ? objectiveStatus(o) : null;
+            const span = workSpan(g.items);
+            const finish = o ? o.completion : (span?.end ?? null);
+            const groupPillars = [
+              ...new Set(g.items.map((i) => pillarColor(i.pillar))),
+            ];
             return (
               <Fragment key={g.key}>
                 {g.label && (
                   <div
-                    className="flex items-center gap-2 border-b bg-muted/40 px-4 py-2"
-                    style={g.color ? laneCss(g.color) : undefined}
-                  >
-                    {g.color && (
-                      <span className="size-2 rounded-full bg-[var(--lane)]" />
+                    className={cn(
+                      "grid min-h-12 items-center gap-x-3 border-b bg-muted/40 px-4 py-1.5",
+                      COLS,
                     )}
-                    <span className="text-dense font-semibold text-foreground">
-                      {g.label}
-                    </span>
-                    <span className="text-meta text-muted-foreground tabular">
-                      {g.items.length} improvement
-                      {g.items.length === 1 ? "" : "s"}
-                      {hours ? ` · ${compactNumber(hours)} h` : ""}
-                    </span>
-                  </div>
-                )}
-                <ul className="divide-y divide-hairline border-b border-border/70 last:border-b-0">
-                  {g.items.map((item) => {
-                    const isOpen = open.has(item.row.id);
-                    const owner = ownerOf(item.row);
-                    const serious = item.flags.filter(
-                      (f) =>
-                        !/owner|committed|fund|approv|past|overdue/i.test(f),
-                    );
-                    const left = item.start ? pct(item.start) : 0;
-                    const right = item.end ? pct(item.end) : 0;
-                    return (
-                      <li
-                        key={item.row.id}
-                        style={laneCss(pillarColor(item.pillar))}
-                        className="relative"
-                      >
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(g.key)}
+                      aria-expanded={!isCollapsed}
+                      className="flex min-w-0 items-center gap-2 rounded-md py-0.5 text-left hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      {isCollapsed ? (
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      ) : (
+                        <ChevronDown
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      )}
+                      {g.color && (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-y-0 left-0 w-[3px] bg-[var(--lane)]"
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ background: g.color }}
                         />
-                        <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_160px_190px_94px_30px_64px] items-center px-4 py-2 transition-colors hover:bg-hover/60">
-                          <div className="flex min-w-0 items-start gap-2">
-                            <button
-                              type="button"
-                              onClick={() => toggle(item.row.id)}
-                              aria-expanded={isOpen}
-                              aria-label={`${isOpen ? "Hide" : "Show"} details for ${item.title}`}
-                              className="mt-0.5 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                            >
-                              {isOpen ? (
-                                <ChevronDown className="size-4" />
-                              ) : (
-                                <ChevronRight className="size-4" />
-                              )}
-                            </button>
-                            <div className="min-w-0">
-                              <div className="flex min-w-0 items-center gap-2">
-                                {item.priority !== null && (
-                                  <span
-                                    title={`Priority ${item.priority}`}
-                                    className={cn(
-                                      "shrink-0 rounded px-1 text-[10px] leading-4 font-semibold tabular",
-                                      item.priority >= 4
-                                        ? "bg-foreground text-background"
-                                        : "bg-muted text-muted-foreground",
-                                    )}
-                                  >
-                                    P{item.priority}
-                                  </span>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => onOpen(item.row)}
-                                  title={item.title}
-                                  className="min-w-0 text-left text-dense font-medium text-foreground hover:text-primary hover:underline"
-                                >
-                                  {item.title}
-                                </button>
-                              </div>
-                              {item.capabilities.length > 0 && (
-                                <p className="mt-1 flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
-                                  {item.capabilities.slice(0, 2).map((c) => (
-                                    <span
-                                      key={c.id}
-                                      className="max-w-56 truncate rounded-sm bg-muted px-1.5 py-px"
-                                    >
-                                      {c.label}
-                                    </span>
-                                  ))}
-                                  {item.capabilities.length > 2 && (
-                                    <span className="tabular">
-                                      +{item.capabilities.length - 2}
-                                    </span>
-                                  )}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex min-w-0 items-center gap-2 pr-3">
-                            <span className="min-w-0">
-                              <span className="block truncate text-meta text-foreground">
-                                {owner ?? item.teams[0] ?? "No team assigned"}
-                              </span>
-                              <span className="block text-[11px] text-muted-foreground tabular">
-                                {item.hours
-                                  ? `${item.hours.toLocaleString("en-US")} h`
-                                  : "Not estimated"}
-                              </span>
+                      )}
+                      <span className="min-w-0">
+                        <span
+                          className="block truncate text-dense font-semibold text-foreground"
+                          title={g.label}
+                        >
+                          {g.label}
+                        </span>
+                        <span className="flex items-center gap-1.5 text-[11.5px] text-subtle-foreground tabular">
+                          {grouping === "objective" && (
+                            <span aria-hidden="true" className="flex gap-0.5">
+                              {groupPillars.map((c) => (
+                                <span
+                                  key={c}
+                                  className="size-1.5 rounded-full"
+                                  style={{ background: c }}
+                                />
+                              ))}
                             </span>
-                          </div>
-                          <Tooltip
-                            content={
-                              <RoadmapHoverCard
-                                item={item}
-                                pillarLabels={pillarLabels}
-                              />
-                            }
-                            className="w-80 max-w-80 rounded-lg border bg-popover p-3 text-popover-foreground"
+                          )}
+                          {g.items.length} improvement
+                          {g.items.length === 1 ? "" : "s"}
+                        </span>
+                      </span>
+                    </button>
+                    <div className="relative">
+                      {timelineGuides}
+                      <LaneLine
+                        compact
+                        items={g.items}
+                        objective={o}
+                        color={grouping === "objective" ? undefined : g.color}
+                        pct={pct}
+                        visible={visible}
+                        today={today}
+                      />
+                    </div>
+                    <span className="text-meta text-foreground tabular">
+                      {o?.targetLabel ?? (o ? "Not set" : "")}
+                    </span>
+                    <span className="text-meta font-semibold text-foreground tabular">
+                      {finish ? monthYear(finish) : "—"}
+                    </span>
+                    <span className="text-right text-meta text-foreground tabular">
+                      {hours ? `${compactNumber(hours)} h` : "—"}
+                    </span>
+                    <span>
+                      {status && (
+                        <span className={cn(pill, status.className)}>
+                          {status.text}
+                        </span>
+                      )}
+                    </span>
+                    <span />
+                    <span />
+                  </div>
+                )}
+                {!isCollapsed && (
+                  <ul className="divide-y divide-hairline border-b border-border/70 last:border-b-0">
+                    {g.items.map((item) => {
+                      const isOpen = open.has(item.row.id);
+                      const owner = ownerOf(item.row);
+                      const serious = item.flags.filter(
+                        (f) =>
+                          !/owner|committed|fund|approv|past|overdue/i.test(f),
+                      );
+                      const left = item.start ? pct(item.start) : 0;
+                      const right = item.end ? pct(item.end) : 0;
+                      const look = barLook(item);
+                      const elapsed =
+                        look.inProgress &&
+                        showToday &&
+                        todayPct > left &&
+                        right > left
+                          ? Math.min(
+                              100,
+                              ((todayPct - left) / (right - left)) * 100,
+                            )
+                          : 0;
+                      const st = itemStatus(item);
+                      return (
+                        <li key={item.row.id} className="relative">
+                          <div
+                            className={cn(
+                              "grid min-h-12 items-center gap-x-3 px-4 py-1.5 transition-colors hover:bg-hover/60",
+                              COLS,
+                            )}
                           >
-                            <div
-                              className="pr-4"
-                              tabIndex={0}
-                              aria-label={dateRange(item)}
-                            >
-                              <div className="relative h-2 rounded-full bg-track">
-                                {[20, 40, 60, 80].map((t) => (
+                            <div className="flex min-w-0 items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => toggle(item.row.id)}
+                                aria-expanded={isOpen}
+                                aria-label={`${isOpen ? "Hide" : "Show"} details for ${item.title}`}
+                                className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                              >
+                                {isOpen ? (
+                                  <ChevronDown className="size-4" />
+                                ) : (
+                                  <ChevronRight className="size-4" />
+                                )}
+                              </button>
+                              <div className="min-w-0">
+                                <div className="flex min-w-0 items-center gap-1.5">
                                   <span
-                                    key={t}
                                     aria-hidden="true"
-                                    className="absolute inset-y-0 w-px bg-card"
-                                    style={{ left: `${t}%` }}
-                                  />
-                                ))}
-                                {item.start && item.end && right > left && (
-                                  <span
-                                    className={cn(
-                                      "absolute inset-y-0 rounded-full",
-                                      sparkFill[item.fill],
-                                    )}
+                                    className="size-[7px] shrink-0 rounded-full"
                                     style={{
-                                      left: `${left}%`,
-                                      width: `${Math.max(right - left, 2)}%`,
+                                      background: pillarColor(item.pillar),
                                     }}
                                   />
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpen(item.row)}
+                                    title={item.title}
+                                    className="min-w-0 truncate text-left text-dense font-medium text-foreground hover:text-primary hover:underline"
+                                  >
+                                    {item.title}
+                                  </button>
+                                  {item.priority !== null && (
+                                    <span
+                                      title={`Priority ${item.priority}`}
+                                      className="shrink-0 rounded bg-muted px-1 text-[10px] leading-4 font-semibold text-muted-foreground tabular"
+                                    >
+                                      P{item.priority}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="truncate pl-[13px] text-[11.5px] text-subtle-foreground">
+                                  {owner ?? item.teams[0] ?? "No team assigned"}
+                                  {item.capabilities.length
+                                    ? ` · ${item.capabilities[0].label}`
+                                    : ""}
+                                  {item.capabilities.length > 1
+                                    ? ` +${item.capabilities.length - 1}`
+                                    : ""}
+                                </p>
+                              </div>
+                            </div>
+                            <Tooltip
+                              content={
+                                <RoadmapHoverCard
+                                  item={item}
+                                  pillarLabels={pillarLabels}
+                                />
+                              }
+                              className="w-80 max-w-80 rounded-lg border bg-popover p-3 text-popover-foreground"
+                            >
+                              <div
+                                className="relative h-7 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                tabIndex={0}
+                                aria-label={dateRange(item)}
+                              >
+                                {timelineGuides}
+                                {item.start && item.end && right > left ? (
+                                  <span
+                                    className={cn(
+                                      "absolute top-[9px] h-2.5 overflow-hidden rounded-full",
+                                      look.className,
+                                    )}
+                                    style={{
+                                      ...look.style,
+                                      left: `${left}%`,
+                                      width: `${Math.max(right - left, 1.5)}%`,
+                                    }}
+                                  >
+                                    {elapsed > 0 && (
+                                      <span
+                                        className="absolute inset-y-0 left-0 rounded-full bg-[var(--lane)]"
+                                        style={{ width: `${elapsed}%` }}
+                                      />
+                                    )}
+                                  </span>
+                                ) : (
+                                  <span className="absolute inset-0 flex items-center text-[11px] text-subtle-foreground">
+                                    {item.start && item.end
+                                      ? "Outside this window"
+                                      : "Needs dates"}
+                                  </span>
                                 )}
                               </div>
-                              <span className="mt-1 block text-[11px] text-muted-foreground tabular">
-                                {dateRange(item)}
-                              </span>
-                            </div>
-                          </Tooltip>
-                          <span>
-                            <span
-                              className={cn(
-                                "inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium",
-                                item.fill === "complete"
-                                  ? "bg-positive-subtle text-positive"
-                                  : item.fill === "funded"
-                                    ? "bg-primary/10 text-foreground"
-                                    : "bg-muted text-foreground",
-                              )}
-                            >
-                              {fillLabels[item.fill]}
+                            </Tooltip>
+                            <span />
+                            <span className="text-meta text-foreground tabular">
+                              {item.end ? monthYear(item.end) : "—"}
                             </span>
-                          </span>
-                          <span className="flex justify-center">
-                            {serious.length > 0 && (
-                              <Tooltip
-                                content={
-                                  <ul className="space-y-0.5">
-                                    {serious.map((f) => (
-                                      <li key={f}>{f}</li>
-                                    ))}
-                                  </ul>
-                                }
-                              >
-                                <button
-                                  type="button"
-                                  aria-label={`${item.flags.length} planning flag${item.flags.length === 1 ? "" : "s"}: ${item.flags.join("; ")}`}
-                                  className={cn(
-                                    "rounded p-1 hover:bg-muted",
-                                    "text-muted-foreground",
-                                  )}
+                            <span className="text-right text-meta text-muted-foreground tabular">
+                              {item.hours
+                                ? `${compactNumber(item.hours)} h`
+                                : "—"}
+                            </span>
+                            <span>
+                              <span className={cn(pill, st.className)}>
+                                {st.text}
+                              </span>
+                            </span>
+                            <span className="flex justify-center">
+                              {serious.length > 0 && (
+                                <Tooltip
+                                  content={
+                                    <ul className="space-y-0.5">
+                                      {serious.map((f) => (
+                                        <li key={f}>{f}</li>
+                                      ))}
+                                    </ul>
+                                  }
                                 >
-                                  <AlertTriangle className="size-3.5" />
-                                </button>
-                              </Tooltip>
-                            )}
-                          </span>
-                          <span className="flex justify-end">
-                            {renderActions?.(item.row)}
-                          </span>
-                        </div>
-                        {isOpen && (
-                          <div className="border-t border-hairline bg-muted/20 py-3 pr-5 pl-12">
-                            {renderDetails(item.row)}
+                                  <button
+                                    type="button"
+                                    aria-label={`${item.flags.length} planning flag${item.flags.length === 1 ? "" : "s"}: ${item.flags.join("; ")}`}
+                                    className="rounded p-1 text-muted-foreground hover:bg-muted"
+                                  >
+                                    <AlertTriangle className="size-3.5" />
+                                  </button>
+                                </Tooltip>
+                              )}
+                            </span>
+                            <span className="flex justify-end">
+                              {renderActions?.(item.row)}
+                            </span>
                           </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
+                          {isOpen && (
+                            <div className="border-t border-hairline bg-muted/20 py-3 pr-5 pl-12">
+                              {renderDetails(item.row)}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </Fragment>
             );
           })}

@@ -132,10 +132,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
       }),
     ).toHaveValue(s.id);
     await expect(
-      page.getByRole("heading", {
-        name: "Calculated improvement schedule",
-        exact: true,
-      }),
+      page.getByText("Capacity-based schedule", { exact: true }),
     ).toBeVisible();
     await page
       .getByLabel("Capacity quarter", { exact: true })
@@ -166,10 +163,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
       .getByLabel("Roadmap planning scenario", { exact: true })
       .selectOption("");
     await expect(
-      page.getByRole("heading", {
-        name: "Calculated improvement schedule",
-        exact: true,
-      }),
+      page.getByText("Capacity-based schedule", { exact: true }),
     ).toHaveCount(0);
     expect(
       (await db.initiative.findUniqueOrThrow({ where: { id: i.id } }))

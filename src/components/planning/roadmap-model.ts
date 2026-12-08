@@ -323,3 +323,60 @@ export function objectiveLanes(
       ]
     : lanes;
 }
+
+const INACTIVE_STATES = ["cancelled", "deferred"];
+const dayMs = 86400000;
+const at = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+
+/** Ending-year fiscal year of a date: with an October start, Nov 2026 is FY2027. */
+export function fiscalYearOf(iso: string, fiscalStartMonth = 1) {
+  const year = Number(iso.slice(0, 4));
+  const month = Number(iso.slice(5, 7));
+  return fiscalStartMonth > 1 && month >= fiscalStartMonth ? year + 1 : year;
+}
+
+/** Whole months by which a finish overruns its target; 0 when on time. */
+export function monthsLate(finish: string, target: string) {
+  if (finish <= target) return 0;
+  return Math.max(1, Math.round((at(finish) - at(target)) / (30.44 * dayMs)));
+}
+
+/** Earliest start and latest finish among dated, active work. */
+export function workSpan(items: RoadmapItem[]) {
+  const dated = items.filter(
+    (i) => i.start && i.end && !INACTIVE_STATES.includes(i.status),
+  );
+  if (!dated.length) return null;
+  return {
+    start: dated.map((i) => i.start!.slice(0, 10)).sort()[0],
+    end: dated
+      .map((i) => i.end!.slice(0, 10))
+      .sort()
+      .at(-1)!,
+  };
+}
+
+/** Share of the work already delivered, weighted by estimated hours: completed
+ * work counts in full, work in progress by the elapsed share of its window, and
+ * everything else not at all. Unestimated items weigh as one average item. */
+export function deliveredShare(items: RoadmapItem[], today: string) {
+  const active = items.filter((i) => !INACTIVE_STATES.includes(i.status));
+  if (!active.length) return 0;
+  const known = active.filter((i) => i.hours && i.hours > 0);
+  const average = known.length
+    ? known.reduce((s, i) => s + i.hours!, 0) / known.length
+    : 1;
+  let total = 0;
+  let done = 0;
+  for (const i of active) {
+    const weight = i.hours && i.hours > 0 ? i.hours : average;
+    total += weight;
+    if (i.status === "completed") done += weight;
+    else if (i.status === "in-progress" && i.start && i.end) {
+      const span = at(i.end) - at(i.start);
+      const elapsed = span > 0 ? (at(today) - at(i.start)) / span : 0;
+      done += weight * Math.min(1, Math.max(0, elapsed));
+    }
+  }
+  return total ? done / total : 0;
+}

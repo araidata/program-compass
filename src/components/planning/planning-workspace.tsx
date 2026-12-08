@@ -325,7 +325,7 @@ export function PlanningWorkspace({
             workforce.pillars.find((x) => `pillar:${x.id}` === teamId)?.name ??
             "Positions without a team",
         )
-      : kind === "initiative" && mode === "timeline" && improvementPlan
+      : kind === "initiative" && improvementPlan
         ? enterpriseCapacity({
             items: buildRoadmapItems(
               data.rows.filter((r) => r.kind === "initiative"),
@@ -348,6 +348,16 @@ export function PlanningWorkspace({
             timelineStartMonth: 1,
           })
         : undefined;
+  const roadmapLanes =
+    kind === "initiative"
+      ? objectiveLanes(
+          roadmapItems,
+          data.options.objectives,
+          methods.values.fiscalStartMonth,
+        )
+      : [];
+  /** Objective grouping is the default once improvements serve objectives. */
+  const hasObjectives = roadmapLanes.some((l) => l.key !== "none");
   const alerts = (r: PlanningRow) =>
     flagList(r).join(" · ") || "No planning flags";
   function exportRows() {
@@ -424,17 +434,44 @@ export function PlanningWorkspace({
           label="Roadmap planning scenario"
           selectClassName="w-[360px] max-w-none"
           value={params.get("scenario") ?? ""}
-          onChange={(id) => setFilters({ scenario: id, mode: "timeline" })}
+          onChange={(id) => setFilters({ scenario: id })}
         >
           <option value="">Enterprise planned dates</option>
           {finance.rows
             .filter((r) => r.kind === "scenario")
             .map((r) => (
               <option key={r.id} value={r.id}>
-                {String(r.values.title)} · calculated scenario
+                {String(r.values.title)}
               </option>
             ))}
         </FilterSelect>
+        {scenarioView && selectedSchedule && (
+          <>
+            <Tooltip
+              content={`Dates for ${String(selectedScenario!.values.title)} are calculated from available team capacity. External participation remains subject to coordination.`}
+              className="max-w-80"
+            >
+              <span
+                tabIndex={0}
+                className="inline-flex h-6 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 text-meta font-medium text-primary"
+              >
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-current"
+                />
+                Capacity-based schedule
+              </span>
+            </Tooltip>
+            <Link
+              className="text-meta text-link hover:underline"
+              href={link(
+                `/roadmap/plan?scenario=${selectedScenario!.id}&view=plan`,
+              )}
+            >
+              Capacity details
+            </Link>
+          </>
+        )}
       </Toolbar>
     ) : null;
   return (
@@ -447,28 +484,10 @@ export function PlanningWorkspace({
       aria-label="Planning workspace"
     >
       {scenarioSelector}
-      {scenarioView && (
+      {scenarioView && !selectedSchedule && (
         <InlineNotice>
-          {selectedSchedule ? (
-            <>
-              Showing calculated dates from{" "}
-              <span className="font-medium">
-                {String(selectedScenario!.values.title)}
-              </span>
-              . Internal work dates reflect available capacity. External
-              participation remains subject to coordination.{" "}
-              <Link
-                className="text-link hover:underline"
-                href={link(
-                  `/roadmap/plan?scenario=${selectedScenario!.id}&view=plan`,
-                )}
-              >
-                Resource capacity and full schedule
-              </Link>
-            </>
-          ) : (
-            "This historical capture predates frozen resource schedules. Select Enterprise planned dates to view its original Roadmap."
-          )}
+          This historical capture predates frozen resource schedules. Select
+          Enterprise planned dates to view its original Roadmap.
         </InlineNotice>
       )}
       {kind === "initiative" ? (
@@ -477,6 +496,14 @@ export function PlanningWorkspace({
             scenarioView
               ? roadmapItems.filter((i) => i.basis !== "Not in this scenario")
               : roadmapItems
+          }
+          lanes={roadmapLanes}
+          capacity={roadmapCapacity}
+          today={today}
+          fiscalStartMonth={
+            selectedSchedule
+              ? Number(selectedSchedule.start.slice(5, 7))
+              : methods.values.fiscalStartMonth
           }
         />
       ) : kind === "technology" ? (
@@ -677,11 +704,7 @@ export function PlanningWorkspace({
             capacityStorageId={
               scenarioView ? "scenario-schedule" : "roadmap-enterprise"
             }
-            objectiveLanes={objectiveLanes(
-              roadmapItems,
-              data.options.objectives,
-              methods.values.fiscalStartMonth,
-            ).filter(
+            objectiveLanes={roadmapLanes.filter(
               // Empty objective lanes are informative only when nothing is filtered out.
               (l) =>
                 l.items.length ||
@@ -694,7 +717,12 @@ export function PlanningWorkspace({
                   flag
                 ),
             )}
-            groupBy={params.get("lanes") === "pillar" ? "pillar" : "objective"}
+            groupBy={
+              (params.get("lanes") ??
+                (hasObjectives ? "objective" : "pillar")) === "pillar"
+                ? "pillar"
+                : "objective"
+            }
             onGroupBy={(v) => setFilters({ lanes: v })}
           />
         )
@@ -739,12 +767,16 @@ export function PlanningWorkspace({
               methods.values.fiscalStartMonth,
           )}
           group={
-            (["pillar", "priority", "team", "none"].includes(
+            (["objective", "pillar", "priority", "team", "none"].includes(
               params.get("group") ?? "",
             )
               ? params.get("group")
-              : "pillar") as RoadmapGroup
+              : hasObjectives
+                ? "objective"
+                : "pillar") as RoadmapGroup
           }
+          objectiveLanes={roadmapLanes}
+          today={today}
           sort={
             (["start", "priority", "title"].includes(params.get("sort") ?? "")
               ? params.get("sort")

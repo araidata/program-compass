@@ -172,9 +172,15 @@
   --neutral: #8796ab;
   --neutral-subtle: #eef1f6;
 
-  --pillar-secops: #6d4ad8;
-  --pillar-sae: #0e8a83;
-  --pillar-grc: #b4407a;
+  --pillar-secops: #7c5cf0;
+  --pillar-sae: #1ea5c4;
+  --pillar-grc: #e0559a;
+
+  /* Roadmap: objective progress, summary-line track and finished work. */
+  --roadmap-progress: #e0559a;
+  --roadmap-track: #cfd6e3;
+  --roadmap-done: #a7b1c2;
+  --roadmap-overrun: #e39a1f;
 
   --level-0: #e3eef0;
   --level-1: #bfe0e5;
@@ -257,6 +263,11 @@
   --pillar-secops: #a08bf0;
   --pillar-sae: #4cc4bc;
   --pillar-grc: #e07aae;
+
+  --roadmap-progress: #e07aae;
+  --roadmap-track: #3a4766;
+  --roadmap-done: #4a566c;
+  --roadmap-overrun: #f2a93b;
 
   --level-0: #12202f;
   --level-1: #133b4a;
@@ -484,6 +495,13 @@
     --hairline: #e6e9ee;
     --track: #e9edf2;
     --target: #111827;
+    --pillar-secops: #7c5cf0;
+    --pillar-sae: #1ea5c4;
+    --pillar-grc: #e0559a;
+    --roadmap-progress: #e0559a;
+    --roadmap-track: #cfd6e3;
+    --roadmap-done: #a7b1c2;
+    --roadmap-overrun: #e39a1f;
   }
   *,
   *::before,

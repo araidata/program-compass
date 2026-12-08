@@ -2,8 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildRoadmapItems,
+  deliveredShare,
+  fiscalYearOf,
+  monthsLate,
   objectiveLanes,
   scenarioRoadmapItems,
+  workSpan,
   type RoadmapItem,
 } from "../../src/components/planning/roadmap-model";
 import type { ScheduledImprovement } from "../../src/lib/domain/resource-schedule";
@@ -218,4 +222,48 @@ test("pillar grouping follows accountable ownership before the largest contribut
     () => [],
   );
   assert.equal(result.pillar, "sae");
+});
+
+test("fiscal years take their ending year and lateness counts whole months", () => {
+  assert.equal(fiscalYearOf("2026-11-15", 10), 2027);
+  assert.equal(fiscalYearOf("2027-09-30", 10), 2027);
+  assert.equal(fiscalYearOf("2027-03-01", 1), 2027);
+  assert.equal(monthsLate("2028-06-30", "2028-06-30"), 0);
+  assert.equal(monthsLate("2028-10-31", "2028-06-30"), 4);
+  assert.equal(monthsLate("2028-07-05", "2028-06-30"), 1);
+});
+
+test("work span and delivered share follow active work and hours", () => {
+  const items = [
+    item("done", {
+      status: "completed",
+      hours: 300,
+      start: "2026-01-01",
+      end: "2026-06-30",
+    }),
+    item("half", {
+      status: "in-progress",
+      hours: 600,
+      start: "2027-01-01",
+      end: "2027-12-31",
+    }),
+    item("later", {
+      status: "planned",
+      hours: 300,
+      start: "2028-01-01",
+      end: "2028-09-30",
+    }),
+    item("gone", {
+      status: "cancelled",
+      hours: 900,
+      start: "2025-01-01",
+      end: "2030-01-01",
+    }),
+  ];
+  assert.deepEqual(workSpan(items), { start: "2026-01-01", end: "2028-09-30" });
+  // 300 done + about half of 600 out of 1,200 active hours.
+  const share = deliveredShare(items, "2027-07-02");
+  assert.ok(share > 0.49 && share < 0.51, String(share));
+  assert.equal(workSpan([]), null);
+  assert.equal(deliveredShare([], "2027-01-01"), 0);
 });

@@ -18,16 +18,17 @@ Quiet, analytical enterprise software. Hierarchy comes from typography, spacing 
 
 shadcn token names are kept so existing components resolve: `background`, `card`, `popover`, `muted`, `primary`, `accent`, `border`, `input`, `ring`, `sidebar-*`.
 
-| Token family                                                  | Purpose                                                         |
-| ------------------------------------------------------------- | --------------------------------------------------------------- |
-| `primary`, `primary-hover`                                    | The accent: #0A7C8C light, #22C7D9 dark fill                    |
-| `foreground`, `muted-foreground`, `subtle-foreground`         | Text: primary, secondary (AA), tertiary                         |
-| `hairline`, `border`, `hover`, `selected`                     | Rules, boundaries, row hover, selected row/nav                  |
-| `positive` / `caution` / `critical` / `neutral` (+ `-subtle`) | Status only; `status-*` are aliases                             |
-| `level-0…6`, `level-ink-0…6`                                  | Single-hue teal maturity ramp and readable ink on each step     |
-| `target`                                                      | Target marker (near-black light, near-white dark)               |
-| `chart-1…6`, `chart-investment-1…7`                           | Ordered categorical series; fixed investment mapping            |
-| Pillar colours                                                | SecOps violet, SA&E teal, GRC rose; pillar tags and series only |
+| Token family                                                           | Purpose                                                                                    |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `primary`, `primary-hover`                                             | The accent: #0A7C8C light, #22C7D9 dark fill                                               |
+| `foreground`, `muted-foreground`, `subtle-foreground`                  | Text: primary, secondary (AA), tertiary                                                    |
+| `hairline`, `border`, `hover`, `selected`                              | Rules, boundaries, row hover, selected row/nav                                             |
+| `positive` / `caution` / `critical` / `neutral` (+ `-subtle`)          | Status only; `status-*` are aliases                                                        |
+| `level-0…6`, `level-ink-0…6`                                           | Single-hue teal maturity ramp and readable ink on each step                                |
+| `target`                                                               | Target marker (near-black light, near-white dark)                                          |
+| `chart-1…6`, `chart-investment-1…7`                                    | Ordered categorical series; fixed investment mapping                                       |
+| Pillar colours                                                         | SecOps violet, SA&E teal, GRC rose; pillar tags and series only                            |
+| `roadmap-progress`, `roadmap-track`, `roadmap-done`, `roadmap-overrun` | Roadmap summary-line progress (pink), solid track, completed work and amber target overrun |
 
 No component uses hex values, `bg-white` or light-only utilities. Every route is on the component system; the former `.legacy-workspace` wrapper is retired. `src/app/styles/pages.css` keeps only tokenised page-specific styles that have no shared component: page guidance, record-editor footers and the print-first leadership report pages (`.board-*`, `.report-*`).
 
@@ -97,6 +98,7 @@ Native SVG with tokens and an accessible text label or values table:
 
 - Workspace pages open with the page header (title, scope, description, related links as header actions), a `MetricStrip` of the decision figures, then one `Toolbar` with the view switch, filters and actions, then the content.
 - Roadmap shows a true timeline (bars across five years, directional years shaded) alongside the list and gap-coverage views. Technology adds an alternatives comparison and an existing coverage/overlap matrix.
+- Roadmap (2026-12-08): a six-metric summary strip; objective summary lines (solid track, pink delivered share, target flag, amber hatched overrun) that expand into one named 12 px bar per improvement; pillar colour carries ownership, fill carries state (solid planned, darker track with elapsed share in progress, stripes awaiting schedule, grey complete). Light pillars are violet #7c5cf0, cyan-blue #1ea5c4, pink #e0559a; dark pillars are #a08bf0 / #4cc4bc / #e07aae. Pink is limited to objective progress and GRC; no green status text on Roadmap.
 - Leadership reports restyle screen chrome only. The print layout (`.board-page`, executive board brief) is unchanged; report table cells break long tokens (source hashes) so no section scrolls horizontally at 1280 px.
 
 ## Phase status

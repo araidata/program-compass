@@ -326,3 +326,51 @@ export function loadOf(planned: number, available: number | null) {
             : "light";
   return { pct, load };
 }
+
+export type CapacityShortfall = {
+  id: string;
+  name: string;
+  /** Planned improvement hours above free hours in the worst fiscal year. */
+  hours: number;
+  fte: number | null;
+  /** Ending-year fiscal label of that year, e.g. "FY2028". */
+  year: string;
+};
+
+/** Teams whose planned improvement hours exceed their free hours in some fiscal
+ * year of the view, worst first. Years with unknown capacity are skipped, never
+ * treated as a shortfall. Fiscal years are consecutive 12-month blocks from the
+ * view's first month and take the calendar year in which they end. */
+export function capacityShortfalls(view: CapacityView): CapacityShortfall[] {
+  const years: { from: number; to: number; label: string }[] = [];
+  for (let i = 0; i + 12 <= view.months.length; i += 12)
+    years.push({
+      from: time(view.months[i]),
+      to: time(view.months[i + 11]) + 28 * day,
+      label: `FY${view.months[i + 11].slice(0, 4)}`,
+    });
+  return view.lanes
+    .flatMap((lane) => {
+      let worst: { hours: number; year: string } | null = null;
+      for (const y of years) {
+        const free = columnTotal(lane.available, view.months, y.from, y.to);
+        if (free == null) continue;
+        const short =
+          (columnTotal(lane.planned, view.months, y.from, y.to) ?? 0) - free;
+        if (short > 0.5 && (!worst || short > worst.hours))
+          worst = { hours: short, year: y.label };
+      }
+      return worst
+        ? [
+            {
+              id: lane.id,
+              name: lane.name,
+              hours: worst.hours,
+              fte: view.hoursPerFte ? worst.hours / view.hoursPerFte : null,
+              year: worst.year,
+            },
+          ]
+        : [];
+    })
+    .sort((a, b) => b.hours - a.hours);
+}

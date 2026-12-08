@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  capacityShortfalls,
   columnTotal,
   enterpriseCapacity,
   horizonMonths,
@@ -307,4 +308,51 @@ test("enterprise capacity detail keeps configured shared allocations", () => {
     ["shared"],
   );
   assert.equal(view.lanes[0].positions[0].available[0], 25);
+});
+
+test("capacity shortfalls report the worst fiscal year per team and skip unknown capacity", () => {
+  const months = horizonMonths(2026, 10, 36);
+  const lane = (
+    id: string,
+    available: (number | null)[],
+    planned: number[],
+  ) => ({
+    id,
+    name: id,
+    available,
+    planned,
+    work: [],
+    positions: [],
+    recurring: months.map(() => 0),
+    undatedHours: 0,
+  });
+  const view = {
+    months,
+    basis: "test",
+    hoursPerFte: 1500,
+    lanes: [
+      // 100 h/month free; 300 h/month planned in the second fiscal year only.
+      lane(
+        "architecture",
+        months.map(() => 100),
+        months.map((_, i) => (i >= 12 && i < 24 ? 300 : 50)),
+      ),
+      lane(
+        "unknown",
+        months.map(() => null),
+        months.map(() => 500),
+      ),
+      lane(
+        "within",
+        months.map(() => 100),
+        months.map(() => 90),
+      ),
+    ],
+  };
+  const result = capacityShortfalls(view);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, "architecture");
+  assert.equal(result[0].year, "FY2028");
+  assert.equal(Math.round(result[0].hours), 2400);
+  assert.equal(result[0].fte, 1.6);
 });

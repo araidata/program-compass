@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-08 — Roadmap as the leadership presentation view
+
+Aaron chose the dark palette direction and objective-based schedule lines after reviewing mockups. Maturity is removed from Roadmap entirely; the summary shows only figures calculated from the plan (counts, objectives on target, this fiscal year's deliveries, effort/FTE, entered costs, capacity shortfalls). A staff-addition what-if was prototyped and then dropped at the owner's request. Light-mode maroon and green-teal pillars were replaced app-wide with violet, cyan-blue and pink; pink is limited to objective progress and GRC. Faded fills were rejected, so tracks are solid. The schedule explanation moved into a tooltip on a short chip.
+
 ## 2026-12-07 — Truthful strategic planning demand and outcomes
 
 Aaron authorized correcting the production assessment. Keep the existing platform and validated source identities; reconcile the planning layer rather than reset the database. External work and unvalidated blockers remain visible without implying Information Security hires. Retain operating requirements even when completion is infeasible. Extend the existing capability relationship with independent absolute outcomes instead of duplicating improvements and labor to express maturity.
