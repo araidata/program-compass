@@ -149,7 +149,7 @@ test("equal objective ranks use initiative priority and prerequisites still prec
   assert.ok(byId.get("z-high")!.start! < byId.get("a-low")!.start!);
 });
 
-test("an objective waits for all its contributing teams instead of starting on one team's spare hours", () => {
+test("objective priority reserves scarce capacity while independent teams proceed without a common start", () => {
   const data = planning([
     improvement("high", 1, { objectiveIds: ["first"] }),
     improvement("low-eng", 5, { objectiveIds: ["later"], effortHours: 100 }),
@@ -173,17 +173,23 @@ test("an objective waits for all its contributing teams instead of starting on o
     },
   };
   const before = priorityCapacitySchedule(input);
-  for (const id of ["low-eng", "low-arch"])
-    assert.equal(
-      before.improvements.find((i) => i.id === id)!.start,
-      "2028-01-01",
-    );
+  assert.equal(
+    before.improvements.find((i) => i.id === "low-eng")!.start,
+    "2028-01-01",
+  );
+  assert.equal(
+    before.improvements.find((i) => i.id === "low-arch")!.start,
+    "2027-01-01",
+  );
   const after = priorityCapacitySchedule({ ...input, added: { eng: 1 } });
-  for (const id of ["low-eng", "low-arch"])
-    assert.equal(
-      after.improvements.find((i) => i.id === id)!.start,
-      "2027-07-01",
-    );
+  assert.equal(
+    after.improvements.find((i) => i.id === "low-eng")!.start,
+    "2027-07-01",
+  );
+  assert.equal(
+    after.improvements.find((i) => i.id === "low-arch")!.start,
+    "2027-01-01",
+  );
   assert.equal(
     before.improvements.reduce(
       (n, i) => n + i.allocations.reduce((h, a) => h + a.hours, 0),
@@ -682,11 +688,96 @@ test("post-delivery operating shortfalls are conditional without erasing impleme
   assert.equal(i.conditional, true);
   assert.equal(i.feasible, false);
   assert.equal(s.resources[0].months[0].operational, 0);
-  assert.equal(s.resources[0].months[1].operational, 120);
+  assert.equal(s.resources[0].months[1].operational, 100);
+  assert.equal(
+    s
+      .unvalidatedOperations!.filter((o) => o.month === 1)
+      .reduce((n, o) => n + o.hours, 0),
+    20,
+  );
   assert.equal(deliveryOutcome(s).allComplete, null);
   assert.ok(
     i.constraints.some(
       (c) => c.type === "capacity" && c.message.includes("Ongoing operations"),
     ),
   );
+});
+
+test("new operating demand cannot displace an earlier objective's reserved implementation", () => {
+  const prerequisite = improvement("prerequisite", 1, {
+    teamId: "arch",
+    effortHours: 100,
+  });
+  const high = improvement("high", 1, {
+    objectiveIds: ["first"],
+    effortHours: 1100,
+    dependencyIds: ["prerequisite"],
+  });
+  const low = improvement("low", 5, {
+    objectiveIds: ["later"],
+    teamId: "arch",
+    effortHours: 100,
+  });
+  low.teamEfforts = [
+    {
+      teamId: "arch",
+      hours: 100,
+      recurringHoursPerMonth: 0,
+      role: "",
+      notes: "",
+      startDate: null,
+      endDate: null,
+    },
+    {
+      teamId: "eng",
+      hours: 0,
+      recurringHoursPerMonth: 10,
+      role: "",
+      notes: "",
+      startDate: null,
+      endDate: null,
+    },
+  ];
+  const data = planning([low, high, prerequisite]);
+  data.options.objectives = [
+    { id: "first", label: "First", priority: 5 },
+    { id: "later", label: "Later", priority: 2 },
+  ];
+  const original = structuredClone(data);
+  const s = priorityCapacitySchedule({
+    ...base,
+    horizonYears: 1,
+    planning: data,
+    workforce: {
+      ...workforce,
+      positions: [
+        position("eng"),
+        position("arch", { teamId: "arch", productiveHours: 2400 }),
+      ],
+    },
+  });
+  const highResult = s.improvements.find((i) => i.id === "high")!;
+  assert.equal(highResult.start, "2027-02-01");
+  assert.equal(highResult.end, "2027-12-31");
+  assert.equal(highResult.feasible, true);
+  assert.equal(
+    highResult.allocations.reduce((n, a) => n + a.hours, 0),
+    1100,
+  );
+  assert.equal(s.improvements.find((i) => i.id === "low")!.conditional, true);
+  assert.equal(
+    s.unvalidatedOperations!.reduce((n, o) => n + o.hours, 0),
+    110,
+  );
+  assert.equal(
+    s.resourceRequirements!.teams.find((t) => t.teamId === "eng")!
+      .ongoingHoursPerMonth,
+    10,
+  );
+  for (const resource of s.resources)
+    for (const m of resource.months)
+      assert.ok(
+        m.allocated <= Math.max(0, m.productive - m.operational) + 1e-6,
+      );
+  assert.deepEqual(data, original);
 });

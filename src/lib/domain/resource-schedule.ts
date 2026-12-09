@@ -119,6 +119,7 @@ function applyOperations(
   pool: ScheduleResource[],
   month: number,
   hours: number,
+  allowOverload = true,
 ) {
   if (hours < 0) {
     let savings = -hours;
@@ -129,7 +130,7 @@ function applyOperations(
       bucket.remaining += take;
       savings -= take;
     }
-    return;
+    return 0;
   }
   let left = hours;
   for (const p of pool) {
@@ -139,10 +140,12 @@ function applyOperations(
     bucket.remaining -= take;
     left -= take;
   }
-  if (left > 0 && pool[0]) {
+  if (left > 0 && pool[0] && allowOverload) {
     pool[0].months[month].operational += left;
     pool[0].months[month].remaining -= left;
+    left = 0;
   }
+  return left;
 }
 
 /** Monthly strategic allocation, independent resource streams, stable priority and IDs.
@@ -353,28 +356,6 @@ export function resourceSchedule(input: {
         a.id.localeCompare(b.id)
       );
     });
-  const objectiveTeams = new Map<string, Set<string>>();
-  const objectiveStarts = new Map<string, string>();
-  for (const row of ordered) {
-    const group = input.objectiveGroups?.[row.id];
-    if (
-      !group ||
-      ["completed", "deferred", "cancelled"].includes(String(row.values.status))
-    )
-      continue;
-    const teams = objectiveTeams.get(group) ?? new Set<string>();
-    for (const line of improvementLabor(improvementFromRow(row)).lines) {
-      if (!line.teamId || line.hours <= 0) continue;
-      const pool = resources.filter((p) => p.teamId === line.teamId);
-      if (
-        input.resourceKinds?.[line.teamId] !== "external" &&
-        (input.resourceKinds?.[line.teamId] === "managed" ||
-          pool.some((p) => p.productiveHours !== null))
-      )
-        teams.add(line.teamId);
-    }
-    objectiveTeams.set(group, teams);
-  }
   function schedule(id: string): ScheduledImprovement {
     const existing = results.get(id);
     if (existing) return existing;
@@ -481,25 +462,6 @@ export function resourceSchedule(input: {
       }
     }
     visiting.delete(id);
-    const group = input.objectiveGroups?.[id];
-    if (group && !fixed) {
-      if (!objectiveStarts.has(group)) {
-        const teams = objectiveTeams.get(group) ?? new Set<string>();
-        const start = months.find((_, m) =>
-          [...teams].every(
-            (team) =>
-              resources
-                .filter((p) => p.teamId === team)
-                .reduce(
-                  (sum, p) => sum + Math.max(0, p.months[m].remaining),
-                  0,
-                ) > 1e-7,
-          ),
-        );
-        objectiveStarts.set(group, start ?? nextDay(horizonEnd));
-      }
-      earliest = maxDate(earliest, objectiveStarts.get(group));
-    }
     const gate = input.funding[id];
     if (gate) {
       if (!gate.from) {
@@ -937,20 +899,23 @@ export function resourceSchedule(input: {
           operatingFailure = true;
           continue;
         }
-        const shortfall = Math.max(
-          0,
-          ...months.map((date, m) =>
-            date > completion
-              ? needed -
-                pool.reduce(
-                  (sum, p) => sum + Math.max(0, p.months[m].remaining),
-                  0,
-                )
-              : 0,
-          ),
-        );
+        let shortfall = 0;
         for (let m = 0; m < monthCount; m++)
-          if (months[m] > completion) applyOperations(pool, m, needed);
+          if (months[m] > completion) {
+            // New operations cannot displace implementation already reserved.
+            // Keep unmet demand explicit, rather than creating negative capacity.
+            const unmet = applyOperations(pool, m, needed, false);
+            if (unmet > 1e-6) {
+              shortfall = Math.max(shortfall, unmet);
+              unvalidatedOperations.push({
+                improvementId: id,
+                teamId,
+                month: m,
+                hours: unmet,
+                reason: "pending",
+              });
+            }
+          }
         if (shortfall > 1e-6) {
           add(
             "capacity",

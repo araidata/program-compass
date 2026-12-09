@@ -187,11 +187,17 @@ test("planned recurring support demand survives an owner operating shortfall", (
   assert.equal(result.improvements[0].feasible, false);
   assert.equal(
     result.resources.find((r) => r.id === "p")!.months[1].operational,
-    120,
+    100,
   );
   assert.equal(
     result.resources.find((r) => r.id === "support")!.months[1].operational,
     25,
+  );
+  assert.equal(
+    result.unvalidatedOperations!.find(
+      (o) => o.teamId === "team" && o.month === 1,
+    )!.hours,
+    20,
   );
 });
 
@@ -276,7 +282,7 @@ test("known internal unmet capacity remains attributed to its actual team", () =
   assert.equal(need.unvalidatedHours, 0);
 });
 
-test("infeasible ongoing operations retain demand and reveal the annual staffing deficit", () => {
+test("infeasible ongoing operations retain unplaced demand and full-plan staffing requirements without overbooking", () => {
   const input = { ...setup(), horizonYears: 1 };
   input.rows[0].values.effortHours = 1;
   input.rows[0].values.recurringHoursPerMonth = 120;
@@ -285,9 +291,14 @@ test("infeasible ongoing operations retain demand and reveal the annual staffing
   assert.equal(schedule.improvements[0].end, null);
   assert.equal(schedule.improvements[0].feasible, false);
   assert.equal(schedule.improvements[0].unmetHours, 0);
-  assert.equal(schedule.resources[0].months[1].operational, 170);
-  assert.equal(schedule.resources[0].months[1].remaining, -70);
-  assert.equal(staffingNeed(schedule, 2027)[0].hours, 770);
+  assert.equal(schedule.resources[0].months[1].operational, 100);
+  assert.equal(schedule.resources[0].months[1].remaining, 0);
+  assert.equal(staffingNeed(schedule, 2027)[0].unvalidatedHours, 770);
+  assert.equal(
+    schedule.unvalidatedOperations!.reduce((n, o) => n + o.hours, 0),
+    770,
+  );
+  assert.equal(schedule.resourceRequirements!.teams[0].additionalHours, 841);
 });
 
 test("external and unassigned ongoing operations remain visible in their actual years without internal hires", () => {
@@ -734,14 +745,12 @@ test("resource availability and retirement limit eligibility; infeasible operati
   r = resourceSchedule(input);
   assert.equal(r.improvements[0].feasible, false);
   assert.ok(r.improvements[0].constraints.some((c) => c.type === "capacity"));
-  assert.equal(
-    r.resources.find((p) => p.id === "p")!.months[1].remaining,
-    -100,
-  );
+  assert.equal(r.resources.find((p) => p.id === "p")!.months[1].remaining, 0);
   assert.equal(
     r.resources.find((p) => p.id === "p")!.months[1].operational,
-    200,
+    100,
   );
+  assert.equal(r.unvalidatedOperations!.find((o) => o.month === 1)!.hours, 100);
   assert.equal(
     r.improvements[0].allocations.reduce((s, a) => s + a.hours, 0),
     50,
@@ -1088,5 +1097,9 @@ test("ongoing capacity failures keep prerequisites blocked without dropping depe
   );
   assert.equal(s.resourceRequirements?.implementationHours, 200);
   assert.equal(child.start, null);
-  assert.ok(s.resources.some((r) => r.months.some((m) => m.remaining < 0)));
+  assert.ok(s.resources.every((r) => r.months.every((m) => m.remaining >= 0)));
+  assert.equal(
+    s.unvalidatedOperations!.reduce((n, o) => n + o.hours, 0),
+    1100,
+  );
 });
