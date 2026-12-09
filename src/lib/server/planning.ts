@@ -92,7 +92,11 @@ function include(kind: PlanningKind) {
       : []),
   ]);
 }
-function view(kind: PlanningKind, raw: Raw): PlanningRow {
+function view(
+  kind: PlanningKind,
+  raw: Raw,
+  roleSource: "current" | "stored" = "current",
+): PlanningRow {
   const values: Record<string, FieldValue> = {};
   const joins = new Set(Object.values(relations[kind]).map((r) => r.relation));
   for (const [key, v] of Object.entries(raw)) {
@@ -173,7 +177,7 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
             teamId: e.teamId,
             pillarId: e.pillarId,
             positionId: e.positionId,
-            role: e.position?.title ?? "",
+            role: roleSource === "stored" ? e.role : (e.position?.title ?? ""),
             hours: Number(e.hours),
             recurringHoursPerMonth:
               e.recurringHoursPerMonth == null
@@ -201,6 +205,21 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
     };
   return row;
 }
+/** Audit final values after all relationship and labor writes, including the role saved on each line. */
+export async function readPlanningAuditRows(
+  tx: Prisma.TransactionClient,
+  kind: PlanningKind,
+  ids: string[],
+) {
+  const records = await store(tx, models[kind]).findMany({
+    where: { id: { in: ids } },
+    include: include(kind),
+  });
+  if (records.length !== ids.length)
+    throw new HttpError(409, "Saved planning record unavailable");
+  return records.map((record) => view(kind, record, "stored"));
+}
+
 export async function loadPlanning(
   tx: Prisma.TransactionClient = db(),
 ): Promise<PlanningData> {
@@ -639,20 +658,7 @@ export async function savePlanningInTransaction(
       });
   }
   if (options.audit !== false) {
-    const persisted = await target.findUnique({
-      where: { id: recordId },
-      include: include(kind),
-    });
-    if (!persisted)
-      throw new HttpError(409, "Saved planning record unavailable");
-    const after = view(kind, persisted);
-    // The planning view shows current position titles. Audit the role text actually stored on each line.
-    const storedEfforts = persisted.teamEfforts as
-      { role: string }[] | undefined;
-    const auditedEfforts = storedEfforts?.map((line, i) => ({
-      ...after.teamEfforts![i],
-      role: line.role,
-    }));
+    const [after] = await readPlanningAuditRows(tx, kind, [recordId]);
     await tx.changeEvent.create({
       data: {
         actorId,
@@ -662,7 +668,7 @@ export async function savePlanningInTransaction(
         details: {
           before: before ? view(kind, before).values : null,
           after: after.values,
-          ...(auditedEfforts ? { teamEfforts: auditedEfforts } : {}),
+          ...(after.teamEfforts ? { teamEfforts: after.teamEfforts } : {}),
         } as Prisma.InputJsonObject,
       },
     });

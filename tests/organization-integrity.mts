@@ -12,6 +12,13 @@ import {
   savePlanningInTransaction,
 } from "../src/lib/server/planning";
 import { readBundle } from "../src/lib/server/exchange-core";
+import { persistSpreadsheetPlan } from "../src/lib/server/spreadsheet-persistence";
+import { compileSpreadsheet } from "../src/lib/domain/spreadsheet-import";
+import {
+  spreadsheetFormat,
+  spreadsheetVersion,
+  type SpreadsheetRow,
+} from "../src/lib/domain/spreadsheet-contract";
 import { validateRestoredData } from "../src/lib/server/exchange-validation";
 
 import { emptyWorkforceConfiguration } from "../src/lib/domain/workforce-configuration";
@@ -332,6 +339,82 @@ test("initiative audit stores the persisted reconciled labor summary and normali
     });
     assert.equal(renamed?.teamEfforts[0].role, persisted.role);
   }));
+
+for (const mixed of [false, true]) {
+  test(`spreadsheet ${mixed ? "mixed" : "create-only"} audit uses each final persisted record without changing the reviewed preview`, () =>
+    isolated(async (tx) => {
+      const { team, person, old, initiative } = await hierarchy(tx);
+      const saved = (await loadPlanning(tx)).rows.find(
+        (r) => r.id === initiative.id,
+      )!;
+      const rows: SpreadsheetRow[] = [
+        {
+          sheet: "Initiatives",
+          row: 6,
+          cells: { key: "added", title: "Imported work" },
+        },
+        {
+          sheet: "Labor",
+          row: 6,
+          cells: {
+            record: "added",
+            action: "Add/Update",
+            teamId: team.id,
+            positionId: person.id,
+            hours: 5,
+          },
+        },
+      ];
+      if (mixed)
+        rows.push({
+          sheet: "Initiatives",
+          row: 7,
+          cells: {
+            id: initiative.id,
+            revision: saved.revision,
+            title: "Updated work",
+          },
+        });
+      const plan = compileSpreadsheet(
+        {
+          format: spreadsheetFormat,
+          version: spreadsheetVersion,
+          kind: "planning",
+          namespace: randomUUID(),
+          rows,
+        },
+        {
+          rows: [saved],
+          capabilities: [],
+          positions: [person],
+          teams: [team],
+          pillars: [old],
+          objectives: [],
+          currency: "USD",
+        },
+      );
+      const reviewed = structuredClone(plan);
+      await persistSpreadsheetPlan(tx, plan, null);
+      assert.deepEqual(plan, reviewed);
+      const actual = (await loadPlanning(tx)).rows;
+      for (const change of plan.changes) {
+        const action = change.action === "create" ? "created" : "updated";
+        const record = actual.find((r) => r.id === change.id)!;
+        const event = await tx.changeEvent.findFirstOrThrow({
+          where: { entityId: change.id, action: "initiative." + action },
+        });
+        const details = event.details as {
+          after: unknown;
+          before: unknown;
+          source: string;
+        };
+        assert.equal(details.source, "spreadsheet");
+        assert.deepEqual(details.before, change.before);
+        assert.deepEqual(details.after, record);
+        if (action === "updated") assert.equal(record.values.effortHours, 104);
+      }
+    }));
+}
 
 test("team, position and department deletion protects live references and planning assumptions", async () => {
   const old = await client.pillar.create({
