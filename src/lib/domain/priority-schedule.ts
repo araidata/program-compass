@@ -1,6 +1,9 @@
 import { laborResourceId } from "./labor";
 import { isDeliveryPosition } from "./position-status";
-import { planningWorkforce } from "./planning-boundary";
+import {
+  defaultPlanningBoundary,
+  planningWorkforce,
+} from "./planning-boundary";
 import { withInheritedPriority, type PlanningData } from "./planning";
 import {
   resourceSchedule,
@@ -39,26 +42,27 @@ export function formatHeadcount(added: AddedHeadcount) {
     .join(",");
 }
 
-/** A typical role for each delivery team: its most common position title,
- * whose hours, grade and cost a what-if addition copies. */
+/** A filled eligible role, then native identity: titles never determine staffing assumptions. */
 export function headcountTemplates(workforce: WorkforceData) {
   const byTeam = new Map<string, PositionView[]>();
   for (const p of workforce.positions) {
-    if (p.status === "eliminated" || !isDeliveryPosition(p)) continue;
+    if (
+      p.status === "eliminated" ||
+      !isDeliveryPosition(p) ||
+      (p.productiveHours ?? workforce.defaultProductiveHours ?? 0) <= 0
+    )
+      continue;
     const team = laborResourceId(p);
     if (!team) continue;
     byTeam.set(team, [...(byTeam.get(team) ?? []), p]);
   }
   return new Map(
     [...byTeam].map(([team, list]) => {
-      const counts = new Map<string, number>();
-      for (const p of list) counts.set(p.title, (counts.get(p.title) ?? 0) + 1);
-      const title = [...counts]
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .at(0)![0];
-      const template =
-        list.find((p) => p.title === title && p.status === "filled") ??
-        list.find((p) => p.title === title)!;
+      const template = list.toSorted(
+        (a, b) =>
+          Number(b.status === "filled") - Number(a.status === "filled") ||
+          a.id.localeCompare(b.id),
+      )[0];
       return [team, template];
     }),
   );
@@ -79,7 +83,10 @@ export function priorityCapacitySchedule(input: {
   /** First day added people supply hours, ISO yyyy-mm-dd. */
   hireFrom: string;
 }): ResourceSchedule {
-  const base = planningWorkforce(input.workforce);
+  const base = planningWorkforce(
+    input.workforce,
+    defaultPlanningBoundary(input.workforce),
+  );
   const templates = headcountTemplates(base);
   const extra: PositionView[] = Object.entries(input.added ?? {}).flatMap(
     ([team, count]) => {

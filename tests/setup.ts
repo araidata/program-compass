@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { database } from "../scripts/database";
 import { seedFoundation } from "../scripts/seed-foundation";
+import domainMembership from "./domain-membership-fixture.json";
 import { standardCapabilities } from "../src/lib/domain/capability-catalogue";
 import { seedReferences } from "../scripts/seed-references";
 
@@ -53,7 +54,9 @@ export default async function setup() {
     for (const topic of standardCapabilities) {
       await client.capabilityPillar.createMany({
         data: pillars
-          .filter((p) => (topic.pillars as readonly string[]).includes(p.key))
+          .filter((p) =>
+            (domainMembership[topic.code] as readonly string[]).includes(p.key),
+          )
           .map((p) => ({
             capabilityId: `capability:${topic.code}`,
             pillarId: p.id,

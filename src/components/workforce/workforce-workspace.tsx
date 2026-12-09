@@ -872,7 +872,7 @@ export function WorkforceWorkspace({
                   Productive hours per year at 1.0 FTE
                   <input
                     type="number"
-                    min="1"
+                    min="0"
                     max="8784"
                     step="1"
                     placeholder={`Default ${data.defaultProductiveHours ?? "unknown; configure in Settings"}`}
@@ -893,7 +893,7 @@ export function WorkforceWorkspace({
                   />
                   <span className="mt-1 block font-normal text-meta text-muted-foreground">
                     Paid hours minus holidays, leave, training and admin. Leave
-                    blank to use the default.
+                    blank to use the default. Enter 0 for no delivery capacity.
                   </span>
                 </label>
                 <label className="block">

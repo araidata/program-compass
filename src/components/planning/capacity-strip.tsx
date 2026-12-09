@@ -356,7 +356,8 @@ function LaneDetail({
             row(
               <span title={p.title}>{p.title}</span>,
               columns.map((c) => {
-                const a = total(p.available, c) ?? 0;
+                const a = total(p.available, c);
+                if (a === null) return "Unknown";
                 if (!p.planned) return fmt(a);
                 const u = total(p.planned, c) ?? 0;
                 return a || u ? `${fmt(u)} / ${fmt(a)}` : "—";

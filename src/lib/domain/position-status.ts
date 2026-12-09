@@ -95,11 +95,11 @@ export function isAuthorized(p: StatusInput, asOf: string) {
 export const providesCapacity = (p: Pick<StatusInput, "status">) =>
   p.status === "filled";
 
-/** CISO participates in normal capacity/BAU planning; other executives and directors remain excluded. */
-export const isDeliveryPosition = (p: { title: string }) =>
-  !/\b(?:CIO|CPO|director)\b|\bchief (?:information|privacy) officer\b/i.test(
-    p.title,
-  );
+/** Explicit zero hours excludes delivery; missing hours still inherit the configured default. */
+export const isDeliveryPosition = (p: {
+  title?: string;
+  productiveHours?: number | null;
+}) => p.productiveHours !== 0;
 
 /** Not discontinued: still appears in team rosters and the reporting structure. */
 export const isActivePosition = (p: Pick<StatusInput, "status">) =>

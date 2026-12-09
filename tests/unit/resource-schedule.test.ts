@@ -556,6 +556,7 @@ test("dates on proposed or planned work are desired, not commitments", () => {
 test("priority, in-progress reservations, defaults, dated BAU and scenario workload overrides use existing records", () => {
   const input = setup();
   input.workforce.positions[0].productiveHours = null;
+  input.workforce.defaultProductiveHours = 1500;
   input.workforce.bauWork![0].startDate = "2027-07-01";
   input.assumptions.operationalMultiplier = 0.5;
   input.rows = [

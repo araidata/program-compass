@@ -6,7 +6,10 @@ import { schedulingAssumptions } from "../../src/lib/domain/scenario-assumptions
 import { headcountTemplates } from "../../src/lib/domain/priority-schedule";
 import { planningWorkforce } from "../../src/lib/domain/planning-boundary";
 import { isDeliveryPosition } from "../../src/lib/domain/position-status";
+import { scheduleCapacity } from "../../src/lib/domain/capacity-strip";
+import { staffingNeed } from "../../src/lib/domain/plan-need";
 import { costLines } from "../../src/lib/domain/finance";
+import { positionInput } from "../../src/lib/domain/workforce";
 import type {
   PositionView,
   WorkforceData,
@@ -26,11 +29,14 @@ const role = (id: string, title: string): PositionView => ({
   justification: null,
 });
 const positions = [
-  role("cio", "CIO"),
-  role("cpo", "CPO"),
+  { ...role("cio", "CIO"), productiveHours: 0 },
+  { ...role("cpo", "CPO"), productiveHours: 0 },
   role("ciso", "CISO"),
-  role("director", "IT Director, Infrastructure & Operations"),
-  role("assistant", "Asst. Director, Data + AI"),
+  {
+    ...role("director", "IT Director, Infrastructure & Operations"),
+    productiveHours: 0,
+  },
+  { ...role("assistant", "Asst. Director, Data + AI"), productiveHours: 0 },
   role("engineer", "Senior Security Engineer"),
 ];
 const workforce: WorkforceData = {
@@ -62,7 +68,7 @@ const workforce: WorkforceData = {
   ],
 };
 
-test("CISO supplies standard capacity less BAU while other executives remain excluded", () => {
+test("CISO supplies standard capacity less BAU while explicit zero positions remain excluded", () => {
   const before = structuredClone(workforce);
   const cap = teamCapacity(
     { id: "team" },
@@ -131,24 +137,64 @@ test("native scheduler counts CISO once and deducts its BAU from inherited hours
   );
 });
 
-test("leadership matching supports expanded titles without excluding ordinary officers", () => {
+test("delivery eligibility follows explicit hours and is invariant under title changes", () => {
   for (const title of [
+    "CIO",
+    "CPO",
     "Chief Information Officer",
-    "Chief Privacy Officer",
     "Assistant Director",
-    "director, systems",
+    "Director",
+    "Engineer",
   ]) {
-    assert.equal(isDeliveryPosition({ title }), false, title);
+    assert.equal(isDeliveryPosition({ title, productiveHours: 0 }), false);
+    assert.equal(isDeliveryPosition({ title, productiveHours: null }), true);
   }
-  for (const title of [
-    "CISO",
-    "Chief Information Security Officer",
-    "Security Officer",
-    "Directorate Analyst",
-    "Senior Security Engineer",
-  ]) {
-    assert.equal(isDeliveryPosition({ title }), true, title);
-  }
+});
+
+test("zero is accepted while null inherits defaults and unknown hours preserve filled FTE", () => {
+  const p = { ...role("p", "Director"), productiveHours: 0 };
+  const { id: _id, revision: _revision, ...input } = p;
+  assert.equal(positionInput.safeParse(input).success, true);
+  assert.equal(
+    positionInput.safeParse({ ...input, productiveHours: -1 }).success,
+    false,
+  );
+  const calculate = (hours: number | null) =>
+    teamCapacity(
+      { id: "team" },
+      {
+        positions: [{ ...p, productiveHours: null }],
+        bauWork: [],
+        efforts: [],
+        defaultProductiveHours: hours,
+      },
+      2027,
+    );
+  assert.equal(calculate(1500).capacityHours, 1500);
+  assert.equal(calculate(null).missingCapacity, 1);
+  assert.equal(calculate(null).filledFte, 1);
+  assert.equal(calculate(null).roles[0].capacityKnown, false);
+});
+
+test("legacy scenario overrides cannot restore explicit zero capacity", () => {
+  const schedule = resourceSchedule({
+    startYear: 2027,
+    fiscalStartMonth: 1,
+    horizonYears: 1,
+    workforce,
+    rows: [],
+    selectedIds: [],
+    members: [],
+    funding: {},
+    assumptions: schedulingAssumptions.parse({
+      productiveHours: 2000,
+      positionHours: { cio: 2500 },
+    }),
+  });
+  assert.equal(
+    schedule.resources.some((p) => p.id === "cio"),
+    false,
+  );
 });
 
 test("native personnel cost lines retain excluded leaders and their exact compensation", () => {
@@ -179,4 +225,37 @@ test("native personnel cost lines retain excluded leaders and their exact compen
   for (const p of positions) {
     assert.equal(lines.find((l) => l.positionId === p.id)?.amount, "123456.78");
   }
+});
+
+test("scheduler exposes missing hours as unknown without manufacturing supply", () => {
+  const schedule = resourceSchedule({
+    startYear: 2027,
+    fiscalStartMonth: 1,
+    horizonYears: 1,
+    workforce: {
+      ...workforce,
+      defaultProductiveHours: null,
+      positions: [role("unknown", "Director")],
+    },
+    rows: [],
+    selectedIds: [],
+    members: [],
+    funding: {},
+    assumptions: schedulingAssumptions.parse({}),
+  });
+  assert.equal(
+    scheduleCapacity(schedule, () => "Team").lanes[0].available[0],
+    null,
+  );
+  assert.equal(staffingNeed(schedule, 2027)[0].fte, null);
+  assert.equal(schedule.defaultProductiveHours, null);
+  assert.equal(schedule.resources[0].productiveHours, null);
+  assert.match(
+    schedule.resources[0].uncertainty!,
+    /productive hours.*unknown/i,
+  );
+  assert.equal(
+    schedule.resources[0].months.reduce((sum, m) => sum + m.productive, 0),
+    0,
+  );
 });

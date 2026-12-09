@@ -85,7 +85,7 @@ export function ScheduleResults({
       previous.remaining += m.remaining;
       previous.fte += m.fte / values.length;
     }
-    previous.productiveHours += p.productiveHours;
+    previous.productiveHours += p.productiveHours ?? 0;
     previous.unknown ||= !!p.uncertainty;
     groups.set(key, previous);
   }
@@ -113,7 +113,7 @@ export function ScheduleResults({
     <div className="space-y-4" aria-label="Resource-constrained schedule">
       <MetricStrip columns={4}>
         <Metric
-          label="Staffing"
+          label="Planning boundary staffing"
           value={`${schedule.staffing.filled} filled / ${schedule.staffing.authorized} authorized`}
           detail={`${schedule.staffing.vacant} vacant · ${schedule.staffing.proposed} scenario proposed`}
         />
@@ -233,7 +233,7 @@ export function ScheduleResults({
         </FilterSelect>
       </Toolbar>
       <Section
-        title="Information Security capacity"
+        title="Planning boundary capacity"
         description={`${hours(sum("productive"))} productive hours · ${hours(sum("operational"))} BAU · ${hours(sum("allocated"))} projects · ${hours(sum("remaining"))} remaining. Capacity is specific to each team and skill.`}
       >
         <DataTable>
@@ -391,7 +391,7 @@ export function ScheduleResults({
         </FilterSelect>
       </Toolbar>
       <Section
-        title="Calculated initiative schedule"
+        title="Full scenario schedule"
         description="Internal work uses available team capacity. External participation is coordinated separately; completion remains conditional where dependencies are unresolved."
       >
         <DataTable>

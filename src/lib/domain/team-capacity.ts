@@ -135,7 +135,16 @@ export function teamCapacity(
     roles,
     filledRoles: filled.length,
     openRoles: roles.length - filled.length,
-    filledFte: sum(filled.filter(isDeliveryPosition).map((r) => r.fte)),
+    filledFte: sum(
+      input.positions
+        .filter(
+          (p) =>
+            p.teamId === team.id &&
+            providesCapacity(p) &&
+            isDeliveryPosition(p),
+        )
+        .map((p) => p.fte),
+    ),
     capacityHours,
     vacantHours: sum(
       roles.filter((r) => !r.filled).map((r) => r.capacityHours),

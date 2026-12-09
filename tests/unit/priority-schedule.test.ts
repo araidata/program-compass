@@ -127,3 +127,103 @@ test("headcount URL value round-trips and ignores malformed parts", () => {
   assert.deepEqual(value, { eng: 2, "pillar:grc": 1 });
   assert.equal(formatHeadcount(value), "eng:2,pillar:grc:1");
 });
+
+test("Capacity Plan applies the saved boundary once with shared fractions and internal precedence", () => {
+  const scoped: WorkforceData = {
+    ...workforce,
+    pillars: [
+      { id: "internal", key: "internal", name: "Internal" },
+      { id: "outside", key: "outside", name: "Outside" },
+    ],
+    positions: [
+      position("internal", { pillarId: "internal", productiveHours: 1500 }),
+      position("shared", { pillarId: "outside", productiveHours: 1500 }),
+      position("excluded", { pillarId: "outside", productiveHours: 1500 }),
+    ],
+    configuration: {
+      defaultPlanningBoundary: {
+        kind: "pillar",
+        id: "internal",
+        sharedPositions: [
+          { positionId: "internal", allocation: 0.25 },
+          { positionId: "shared", allocation: 0.25 },
+        ],
+      },
+    } as WorkforceData["configuration"],
+  };
+  const before = structuredClone(scoped);
+  const schedule = priorityCapacitySchedule({
+    ...base,
+    workforce: scoped,
+    horizonYears: 1,
+    planning: planning([]),
+  });
+  assert.deepEqual(
+    schedule.resources.map((p) => p.id),
+    ["internal", "shared"],
+  );
+  assert.equal(
+    schedule.resources
+      .flatMap((p) => p.months)
+      .reduce((s, m) => s + m.productive, 0),
+    1875,
+  );
+  assert.equal(
+    schedule.resources.find((p) => p.id === "shared")!.months[0].fte,
+    0.25,
+  );
+  assert.deepEqual(scoped, before);
+});
+
+test("what-if templates prefer filled stable native identity regardless of titles or array order", () => {
+  const positions = [
+    position("z", { title: "Popular" }),
+    position("b", { title: "Popular" }),
+    position("a", { title: "Zebra" }),
+    position("0", { status: "vacant" }),
+    position("zero", { productiveHours: 0 }),
+    position("unknown", { productiveHours: null }),
+  ];
+  const w = { ...workforce, positions };
+  assert.equal(headcountTemplates(w).get("eng")?.id, "a");
+  assert.equal(
+    headcountTemplates({
+      ...w,
+      positions: positions
+        .toReversed()
+        .map((p) => ({ ...p, title: "Director" })),
+    }).get("eng")?.id,
+    "a",
+  );
+  assert.deepEqual(headcountTemplates(w).get("eng"), positions[2]);
+});
+
+test("Capacity Plan corrects 177000 enterprise hours to the configured 16500 boundary", () => {
+  const scoped: WorkforceData = {
+    ...workforce,
+    pillars: [
+      { id: "security", key: "security", name: "Security" },
+      { id: "other", key: "other", name: "Other" },
+    ],
+    positions: Array.from({ length: 118 }, (_, i) =>
+      position(`p${i}`, {
+        pillarId: i < 11 ? "security" : "other",
+        productiveHours: 1500,
+      }),
+    ),
+    configuration: {
+      defaultPlanningBoundary: { kind: "pillar", id: "security" },
+    } as WorkforceData["configuration"],
+  };
+  const sum = (w: WorkforceData) =>
+    priorityCapacitySchedule({
+      ...base,
+      workforce: w,
+      horizonYears: 1,
+      planning: planning([]),
+    })
+      .resources.flatMap((p) => p.months)
+      .reduce((s, m) => s + m.productive, 0);
+  assert.equal(sum({ ...scoped, configuration: undefined }), 177000);
+  assert.equal(sum(scoped), 16500);
+});

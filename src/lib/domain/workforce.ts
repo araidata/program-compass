@@ -25,7 +25,7 @@ export const positionInput = z
     startYear: z.number().int().min(2000).max(2200).nullable(),
     justification: z.string().trim().max(4000).nullable(),
     teamId: id.nullable().optional(),
-    productiveHours: z.number().finite().gt(0).max(8784).nullable().optional(),
+    productiveHours: z.number().finite().min(0).max(8784).nullable().optional(),
   })
   .strict();
 /** A team is an organizational function under a pillar; positions roll up to it. */

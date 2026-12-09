@@ -357,12 +357,15 @@ export function constraintStatus(
   data: CapacityData,
   workforce: WorkforceData,
   asOf: string,
+  boundary: PlanningBoundary = defaultPlanningBoundary(workforce),
 ) {
+  const allocations = planningPositionAllocations(workforce, boundary);
   const assignments = data.rows
     .filter((r) => r.kind === "assignment" && r.values.active)
     .map((r) => r.values as Assignment)
     .filter(
       (a) =>
+        allocations.has(a.positionId) &&
         a.startDate <= asOf &&
         (!a.endDate || a.endDate >= asOf) &&
         workforce.positions.some(
@@ -377,7 +380,10 @@ export function constraintStatus(
   );
   // Coverage counts distinct filled positions; positions, not employees, are tracked.
   const people = [...new Set(applicable.map((a) => a.positionId))];
-  const fte = applicable.reduce((s, a) => s + a.allocatedFte, 0);
+  const fte = applicable.reduce(
+    (s, a) => s + a.allocatedFte * allocations.get(a.positionId)!,
+    0,
+  );
   if (v.kind === "separation-of-duties") {
     const shared = people.filter((id) =>
       assignments.some(
@@ -410,7 +416,7 @@ export function constraintStatus(
       : people;
   const qualifiedFte = applicable
     .filter((a) => qualified.includes(a.positionId))
-    .reduce((s, a) => s + a.allocatedFte, 0);
+    .reduce((s, a) => s + a.allocatedFte * allocations.get(a.positionId)!, 0);
   const met =
     (v.minimumPeople === null || qualified.length >= v.minimumPeople) &&
     (v.minimumFte === null || qualifiedFte >= v.minimumFte);

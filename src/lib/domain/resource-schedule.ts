@@ -69,7 +69,7 @@ export type ScheduleResource = {
   title: string;
   teamId: string | null;
   status: string;
-  productiveHours: number;
+  productiveHours: number | null;
   availableFrom: string | null;
   availableThrough: string | null;
   uncertainty: string | null;
@@ -80,7 +80,7 @@ export type ResourceSchedule = {
   start: string;
   end: string;
   months: string[];
-  defaultProductiveHours: number;
+  defaultProductiveHours: number | null;
   resources: ScheduleResource[];
   improvements: ScheduledImprovement[];
   unvalidatedOperations?: {
@@ -200,7 +200,7 @@ export function resourceSchedule(input: {
   const months = starts.slice(0, monthCount).map(iso),
     horizonEnd = iso(starts[monthCount] - day);
   const defaultProductiveHours =
-    assumptions.productiveHours ?? workforce.defaultProductiveHours ?? 1500;
+    assumptions.productiveHours ?? workforce.defaultProductiveHours ?? null;
   const resources: ScheduleResource[] = workforce.positions
     .filter((p) => p.status !== "eliminated" && isDeliveryPosition(p))
     .sort((a, b) => a.id.localeCompare(b.id))
@@ -236,7 +236,7 @@ export function resourceSchedule(input: {
         assumptions.productiveHours ??
         p.productiveHours ??
         workforce.defaultProductiveHours ??
-        1500;
+        null;
       return {
         id: p.id,
         title: p.title,
@@ -246,14 +246,17 @@ export function resourceSchedule(input: {
         availableFrom: available ? from : null,
         availableThrough: member?.endDate ?? null,
         uncertainty:
-          resourceGate?.from === null
-            ? (resourceGate.message ??
-              "Scenario staffing funding is unverified")
-            : (p.status === "vacant" || p.status === "approved_future") && !hire
-              ? "No anticipated fill date in Workforce; this vacancy supplies no hours."
-              : p.status !== "filled" && member?.included && !member.startDate
-                ? "A selected proposed position requires a scenario hiring date."
-                : null,
+          hours === null
+            ? "Productive hours are unknown; configure the position or default before confirming capacity."
+            : resourceGate?.from === null
+              ? (resourceGate.message ??
+                "Scenario staffing funding is unverified")
+              : (p.status === "vacant" || p.status === "approved_future") &&
+                  !hire
+                ? "No anticipated fill date in Workforce; this vacancy supplies no hours."
+                : p.status !== "filled" && member?.included && !member.startDate
+                  ? "A selected proposed position requires a scenario hiring date."
+                  : null,
         months: months.map((_, m) => {
           const lo = Math.max(starts[m], Date.parse(from)),
             hi = Math.min(
@@ -265,7 +268,7 @@ export function resourceSchedule(input: {
           const fraction = available
             ? Math.max(0, hi - lo) / (starts[m + 1] - starts[m])
             : 0;
-          const productive = ((p.fte * hours) / 12) * fraction;
+          const productive = ((p.fte * (hours ?? 0)) / 12) * fraction;
           // BAU belongs to the role, including vacant roles: unmet operational demand is visible.
           const operational =
             (workforce.bauWork ?? [])

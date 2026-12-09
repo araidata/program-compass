@@ -404,14 +404,14 @@ test("the same position-owned operation cannot be both a recurring package and B
     /ongoing|recurring|BAU/i,
   );
 });
-test("native capacity defaults are visible when organization inputs are unknown", () => {
+test("unknown organization capacity stays unvalidated", () => {
   const s = snapshot();
   s.workforce.defaultProductiveHours = null;
   const result = evaluateProposal(s, batch);
   assert.ok(
     result.scenarios
       .find((r) => r.id === "draft:plan")!
-      .unknowns.some((m) => m.includes("1,500") || m.includes("1500")),
+      .unknowns.some((m) => m.includes("Capacity remains unknown")),
   );
 });
 test("snapshots with unordered relationship reads retain one identity, changed estimates invalidate it", () => {
@@ -1191,4 +1191,18 @@ test("AI scenario results retain calculated internal work while external deliver
   assert.equal(internal.unmetHours, 20);
   assert.ok(internal.constraints.some((c) => c.type === "external"));
   assert.equal(plan.staffing[0].externalHours, 20);
+});
+
+test("AI position proposals preserve explicit zero productive hours", () => {
+  const prepared = prepareProposal(snapshot(), {
+    version: 1,
+    operations: [
+      op("zero", "position", {
+        title: "Director",
+        teamId: "unit",
+        productiveHours: 0,
+      }),
+    ],
+  });
+  assert.equal(prepared.snapshot.workforce.positions[0].productiveHours, 0);
 });

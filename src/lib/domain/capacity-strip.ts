@@ -23,7 +23,7 @@ export type CapacityWork = { id: string; title: string; hours: number[] };
 export type CapacityPosition = {
   id: string;
   title: string;
-  available: number[];
+  available: (number | null)[];
   /** Null where work is assigned to the team rather than to a position. */
   planned: number[] | null;
 };
@@ -253,7 +253,9 @@ export function scheduleCapacity(
     const positions = members.map((r) => ({
       id: r.id,
       title: r.title,
-      available: r.months.map((m) => m.productive - m.operational),
+      available: r.months.map((m) =>
+        r.productiveHours === null ? null : m.productive - m.operational,
+      ),
       planned: r.months.map((m) => m.allocated),
     }));
     const work = schedule.improvements
@@ -268,7 +270,11 @@ export function scheduleCapacity(
     return {
       id: teamId ?? "unassigned",
       name: teamName(teamId),
-      available: positions.reduce((s, p) => add(s, p.available), zero()),
+      available: months.map((_, i) =>
+        positions.some((p) => p.available[i] === null)
+          ? null
+          : positions.reduce((sum, p) => sum + (p.available[i] ?? 0), 0),
+      ),
       planned: positions.reduce((s, p) => add(s, p.planned), zero()),
       work: work.sort((a, b) => firstMonth(a.hours) - firstMonth(b.hours)),
       positions,

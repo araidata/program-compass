@@ -1,10 +1,14 @@
 import type { ResourceSchedule } from "./resource-schedule";
 
-export type TeamNeed = { teamId: string | null; hours: number; fte: number };
+export type TeamNeed = {
+  teamId: string | null;
+  hours: number;
+  fte: number | null;
+};
 export type YearNeed = {
   year: number;
   hours: number;
-  fte: number;
+  fte: number | null;
   teams: TeamNeed[];
   /** Work awaiting ownership, dependency or availability validation; never hires. */
   unvalidatedHours: number;
@@ -22,7 +26,7 @@ export function staffingNeed(
   startYear: number,
   years = Math.ceil(schedule.months.length / 12),
 ): YearNeed[] {
-  const productive = schedule.defaultProductiveHours || 1;
+  const productive = schedule.defaultProductiveHours;
   const yearOf = (monthIndex: number) => Math.floor(monthIndex / 12);
   const monthOf = (date: string | null) => {
     if (!date) return null;
@@ -32,6 +36,11 @@ export function staffingNeed(
     return i < 0 ? schedule.months.length : i;
   };
   const teamOf = new Map(schedule.resources.map((r) => [r.id, r.teamId]));
+  const unknownTeams = new Set(
+    schedule.resources
+      .filter((r) => r.productiveHours === null)
+      .map((r) => r.teamId),
+  );
   const need = Array.from({ length: years }, () => new Map<string, number>());
   const unvalidated = Array.from({ length: years }, () => ({
     hours: 0,
@@ -64,7 +73,12 @@ export function staffingNeed(
       ...attributed,
       { teamId: null, hours: remainder, reason: "blocked" },
     ]) {
-      if (line.reason === "capacity" && line.teamId && target !== null)
+      if (
+        line.reason === "capacity" &&
+        line.teamId &&
+        target !== null &&
+        !unknownTeams.has(line.teamId)
+      )
         add(y, line.teamId, line.hours);
       else if (y >= 0 && y < years) {
         unvalidated[y].hours += line.hours;
@@ -74,13 +88,17 @@ export function staffingNeed(
   }
   for (const r of schedule.resources)
     // Unstaffed service owners are external/unknown demand, never implied hires.
-    r.months.forEach((m, i) =>
+    r.months.forEach((m, i) => {
+      if (r.productiveHours === null) {
+        unvalidated[yearOf(i)].hours += Math.max(0, -m.remaining);
+        return;
+      }
       add(
         yearOf(i),
         r.teamId,
         Math.max(0, -m.remaining - (lateByMonth.get(`${r.id}:${i}`) ?? 0)),
-      ),
-    );
+      );
+    });
   for (const operation of schedule.unvalidatedOperations ?? []) {
     const y = yearOf(operation.month);
     if (y >= 0 && y < years) {
@@ -94,14 +112,19 @@ export function staffingNeed(
       .map(([teamId, hours]) => ({
         teamId: teamId || null,
         hours,
-        fte: hours / productive,
+        fte: productive != null && productive > 0 ? hours / productive : null,
       }))
       .sort((a, b) => b.hours - a.hours);
     const hours = list.reduce((s, t) => s + t.hours, 0);
     return {
       year: startYear + i,
       hours,
-      fte: hours / productive,
+      fte:
+        hours === 0 && unknownTeams.size === 0
+          ? 0
+          : productive != null && productive > 0
+            ? hours / productive
+            : null,
       teams: list,
       unvalidatedHours: unvalidated[i].hours,
       externalHours: unvalidated[i].external,

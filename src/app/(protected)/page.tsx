@@ -21,6 +21,7 @@ import { readableDate } from "@/lib/domain/report-presentation";
 import { executiveReport } from "@/lib/domain/executive-report";
 import { summarize } from "@/lib/domain/capabilities";
 import type { PlanningRow } from "@/lib/domain/planning";
+import { initiativeInScope } from "@/lib/domain/context";
 import {
   DecisionList,
   ExposureWatchlist,
@@ -137,6 +138,9 @@ async function CommandContent({
   const work = (data?.planning?.rows ?? []).filter(
     (r) => r.kind === "initiative" && !INACTIVE.has(String(r.values.status)),
   );
+  const scopedWork = work.filter((row) =>
+    initiativeInScope(row, data?.planning, scope?.id ?? null),
+  );
   const nextWork = (capabilityId: string) =>
     work
       .filter((r) => ids(r.values.capabilityIds).includes(capabilityId))
@@ -174,14 +178,11 @@ async function CommandContent({
       return {
         id: o.id,
         title: o.title,
-        owner:
-          delivery.resources.teamIds
-            .map(
-              (id) =>
-                data?.planning?.options.teams?.find((t) => t.id === id)
-                  ?.label ?? id,
-            )
-            .join(" · ") || null,
+        owner: o.responsibleTeamId
+          ? (data?.planning?.options.teams?.find(
+              (team) => team.id === o.responsibleTeamId,
+            )?.label ?? "Unknown responsible team")
+          : null,
         targetPeriod: o.targetPeriod ?? null,
         priority: o.priority,
         capabilities: delivery.capabilityIds.length,
@@ -199,7 +200,7 @@ async function CommandContent({
         (b.priority ?? 0) - (a.priority ?? 0) || a.title.localeCompare(b.title),
     );
 
-  const undated = work.filter((r) => !end(r)).length;
+  const undated = scopedWork.filter((r) => !end(r)).length;
   const decisions: Decision[] = [
     {
       label: "High exposure with nothing planned",
@@ -244,7 +245,7 @@ async function CommandContent({
         detail: "Domain target date",
         href: capabilities(`topic=${i.id}`),
       })),
-    ...work
+    ...scopedWork
       .filter((r) => within(end(r)))
       .map((r) => ({
         date: end(r)!,
@@ -295,7 +296,9 @@ async function CommandContent({
 
       {loaded == null ? (
         <SchemaPending />
-      ) : summary.assessed === 0 ? (
+      ) : summary.assessed === 0 &&
+        scopedWork.length === 0 &&
+        objectives.length === 0 ? (
         <div className="space-y-5">
           <EmptyState
             className="rounded-lg border bg-card"

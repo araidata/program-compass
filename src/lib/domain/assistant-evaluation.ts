@@ -69,7 +69,7 @@ import {
   positionAnnualCost,
   reportingCycle,
 } from "./workforce";
-import { leaderEligible, placementError } from "./workforce-hierarchy";
+import { positionMoveError, placementError } from "./workforce-hierarchy";
 
 type Values = Record<string, unknown>;
 type Prepared = {
@@ -585,19 +585,14 @@ function applyPosition(s: AssistantSnapshot, o: ProposalOperation, id: string) {
     )
   )
     throw new Error("Position reporting cycle");
-  for (const [level, nodes] of [
-    ["department", w.departments],
-    ["pillar", w.pillars],
-    ["team", w.teams],
-  ] as const) {
-    if (
-      nodes?.some(
-        (n) => n.leadPositionId === id && !leaderEligible(values, level, n.id),
-      )
-    )
-      throw new Error(
-        "Position must remain eligible for its leadership assignment",
-      );
+  if (old) {
+    const labor = s.planning.rows.flatMap((row) =>
+      (row.teamEfforts ?? [])
+        .filter((line) => line.positionId === id)
+        .map((line) => ({ ...line, initiativeId: row.id })),
+    );
+    const conflict = positionMoveError(id, values, w, labor);
+    if (conflict) throw new Error(conflict);
   }
   if (values.jobGradeCode) {
     const grade = w.jobGrades?.find((g) => g.code === values.jobGradeCode);
@@ -630,8 +625,6 @@ function applyPosition(s: AssistantSnapshot, o: ProposalOperation, id: string) {
       );
   }
   storedDecimals(values, ["productiveHours"], 2);
-  if (values.productiveHours === 0)
-    throw new Error("Productive hours must be at least 0.01");
   upsert(w.positions, { ...old, ...values, id, revision: old?.revision ?? id });
   s.planning.options.positions = positionOptions(
     w.positions.map((p) => ({
@@ -1430,9 +1423,7 @@ function calculateScenario(s: AssistantSnapshot, row: FinanceRow) {
     ...new Set([
       ...(s.workforce.defaultProductiveHours == null
         ? [
-            "Organization productive hours are unrecorded. The native schedule uses " +
-              schedule.defaultProductiveHours +
-              " annual hours per FTE unless a position has recorded hours.",
+            "Organization productive hours are unrecorded. Capacity remains unknown unless a position or scenario records productive hours.",
           ]
         : []),
       ...annual.flatMap((a) =>
@@ -1527,7 +1518,10 @@ function savedComparison(
       knownCostDifference: difference(a.knownCost, before.annual[i].knownCost),
       completedDifference: a.completed - before.annual[i].completed,
       additionalFteDifference:
-        a.staffingNeed.fte - before.annual[i].staffingNeed.fte,
+        a.staffingNeed.fte === null ||
+        before.annual[i].staffingNeed.fte === null
+          ? null
+          : a.staffingNeed.fte - before.annual[i].staffingNeed.fte!,
     })),
   };
 }
@@ -1682,7 +1676,9 @@ export function evaluateProposal(
       changeFromSaved: operations.length ? savedComparison(source, s) : null,
       proposedPositions: s.staffingComposition.proposed,
       completed: s.annual.at(-1)?.completed ?? 0,
-      peakAdditionalFte: Math.max(0, ...s.staffing.map((y) => y.fte)),
+      peakAdditionalFte: s.staffing.some((y) => y.fte === null)
+        ? null
+        : Math.max(0, ...s.staffing.map((y) => y.fte!)),
     })),
   };
 }

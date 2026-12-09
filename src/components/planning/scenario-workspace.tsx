@@ -855,9 +855,11 @@ function ScenarioEditor({
           <Metric
             label="Additional internal capacity"
             value={
-              need.length
-                ? `${Math.max(...need.map((year) => year.fte)).toLocaleString("en-US", { maximumFractionDigits: 1 })} FTE`
-                : "Not calculated"
+              need.some((year) => year.fte === null)
+                ? "Unknown"
+                : need.length
+                  ? `${Math.max(...need.map((year) => year.fte!)).toLocaleString("en-US", { maximumFractionDigits: 1 })} FTE`
+                  : "Not calculated"
             }
             detail={`Peak annual specialist shortfall · ${positions.length} proposed positions`}
           />
@@ -1753,8 +1755,12 @@ function NeedByYear({
 }) {
   const money = (v: string | null) =>
     v == null ? "Unknown" : formatMoney(v, currency);
-  const fte = (n: number) =>
-    n < 0.05 ? "—" : n.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  const fte = (n: number | null) =>
+    n === null
+      ? "Unknown"
+      : n < 0.05
+        ? "—"
+        : n.toLocaleString(undefined, { maximumFractionDigits: 1 });
   const team = (id: string | null) =>
     teams.find((t) => t.id === id)?.name ?? "Unassigned work";
   const requested = (a: Report["annual"][number]) =>
@@ -1784,7 +1790,9 @@ function NeedByYear({
       (_a, i) => {
         const y = need[i];
         if (!y) return "—";
-        const top = y.teams.filter((t) => t.fte >= 0.05).slice(0, 2);
+        const top = y.teams
+          .filter((t) => t.fte !== null && t.fte >= 0.05)
+          .slice(0, 2);
         return (
           <>
             {fte(y.fte)}
