@@ -174,7 +174,7 @@ const hoverCardClass =
 
 /** Bar treatment shared by the timeline and the list: the pillar colour carries
  * ownership and the fill carries state: solid when planned, a darker track
- * with the elapsed share for work in progress, stripes for work awaiting a
+ * with the elapsed share for work in progress, outlines for work awaiting a
  * schedule and neutral grey once complete. */
 export function barLook(item: RoadmapItem): {
   className: string;
@@ -188,13 +188,11 @@ export function barLook(item: RoadmapItem): {
       style: lane,
       inProgress: false,
     };
-  if (item.unscheduled || item.fill === "paused")
+  if (item.unscheduled || item.conditional || item.fill === "paused")
     return {
-      className: "",
+      className: "border-2 border-[var(--lane)] bg-card",
       style: {
         ...lane,
-        backgroundImage:
-          "repeating-linear-gradient(135deg, var(--lane) 0 4px, color-mix(in srgb, var(--lane) 35%, var(--card)) 4px 8px)",
       },
       inProgress: false,
     };
@@ -211,7 +209,7 @@ export function barLook(item: RoadmapItem): {
 export function barCaution(item: RoadmapItem, conflict?: string) {
   if (conflict) return "Starts before its prerequisite";
   if (item.late) return "Late vs target";
-  if (item.unscheduled) return "Coordination required";
+  if (item.unscheduled || item.conditional) return "Resource constraints";
   // Accountability and funding gaps belong to the list and hover card, not
   // to every bar on a presentation view.
   const serious = item.flags.filter(
@@ -313,9 +311,11 @@ export function RoadmapTimeline({
   const showToday = time(today) > from && time(today) < to;
 
   const inWindow = (i: RoadmapItem) =>
+    (!(i.start && i.end) && !!(i.unscheduled || i.conditional)) ||
     !!(i.start && i.end && time(i.start) < to && time(i.end) > from);
   const byStart = (a: RoadmapItem, b: RoadmapItem) =>
-    a.start!.localeCompare(b.start!) || a.end!.localeCompare(b.end!);
+    (a.start ?? "9999").localeCompare(b.start ?? "9999") ||
+    (a.end ?? "9999").localeCompare(b.end ?? "9999");
   const placed = items.filter(inWindow).sort(byStart);
   const tray = items.filter((i) => !inWindow(i));
 
@@ -348,7 +348,8 @@ export function RoadmapTimeline({
           }, {}),
         ).sort(
           (a, b) =>
-            time(a.items[0].start!) - time(b.items[0].start!) ||
+            time(a.items[0].start ?? "9999-01-01") -
+              time(b.items[0].start ?? "9999-01-01") ||
             a.label.localeCompare(b.label),
         )
       : [
@@ -624,6 +625,13 @@ export function RoadmapTimeline({
             </li>
           ))}
           <li aria-hidden="true" className="h-3.5 w-px bg-border" />
+          <li className="flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="h-2 w-4 rounded-full border-2 border-muted-foreground"
+            />
+            Resource constrained · outline is not confirmed delivery
+          </li>
           <li
             className="flex items-center gap-1.5"
             style={laneCss(pillarColor("secops"))}
@@ -899,8 +907,12 @@ export function RoadmapTimeline({
                 </div>
                 {!isCollapsed &&
                   lane.items.map((item, index) => {
-                    const left = pct(item.start!);
-                    const right = Math.max(pct(item.end!), left + 0.6);
+                    const timingUnconfirmed = !(item.start && item.end);
+                    // Unknown timing spans the view as an outline, never as calculated dates.
+                    const left = timingUnconfirmed ? 0 : pct(item.start!);
+                    const right = timingUnconfirmed
+                      ? 100
+                      : Math.max(pct(item.end!), left + 0.6);
                     const look = barLook(item);
                     const elapsed =
                       look.inProgress && showToday && todayPct > left
@@ -910,7 +922,9 @@ export function RoadmapTimeline({
                           )
                         : 0;
                     const caution = barCaution(item, conflictText(item));
-                    const end = monthYear(item.end!);
+                    const end = timingUnconfirmed
+                      ? "Timing unconfirmed"
+                      : monthYear(item.end!);
                     const labelAfter = right <= 80;
                     const labelBefore = !labelAfter && left >= 22;
                     const endText =
@@ -1005,7 +1019,7 @@ export function RoadmapTimeline({
                               onMouseLeave={() => setHovered(null)}
                               onFocus={() => setHovered(item.row.id)}
                               onBlur={() => setHovered(null)}
-                              aria-label={`${item.title}. ${dateRange(item)}. ${fillLabels[item.fill]}.${conflictText(item) ? ` ${conflictText(item)}.` : ""}`}
+                              aria-label={`${item.title}. ${timingUnconfirmed ? "Timing unconfirmed" : dateRange(item)}. ${item.unscheduled || item.conditional ? "Resource constrained." : fillLabels[item.fill]}${conflictText(item) ? ` ${conflictText(item)}.` : ""}`}
                               className={cn(
                                 "absolute z-[5] overflow-hidden rounded-full transition-[box-shadow,opacity] duration-150 hover:z-[15] hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--lane)_30%,transparent)] focus-visible:z-[15] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                                 look.className,
@@ -1175,8 +1189,17 @@ export function LaneLine({
     return compact ? (
       <div className="h-7" />
     ) : (
-      <div className="flex items-center px-3 text-meta text-subtle-foreground">
-        No dated work in this view
+      <div className="relative flex h-full items-center px-3 text-meta text-subtle-foreground">
+        Timing unconfirmed
+        {objective?.targetEnd && visible(objective.targetEnd) && (
+          <span
+            className="absolute"
+            style={{ left: `${pct(objective.targetEnd)}%`, top: 3 }}
+          >
+            <TargetFlag height={26} />
+            <span className="sr-only">Target {objective.targetLabel}</span>
+          </span>
+        )}
       </div>
     );
   const left = pct(span.start);

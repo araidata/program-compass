@@ -1,5 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  RoadmapTimeline,
+  barLook,
+} from "../../src/components/planning/roadmap-timeline";
 import {
   buildRoadmapItems,
   deliveredShare,
@@ -131,6 +137,71 @@ test("scenario items take calculated dates, keep requested dates when unschedule
   assert.deepEqual(b.flags, ["Internal schedule pending"]);
   assert.equal(c.start, null);
   assert.equal(c.basis, "Not in this scenario");
+});
+
+test("constrained initiatives remain outlined on the timeline without manufacturing schedule dates", () => {
+  const [pending, conditional] = scenarioRoadmapItems(
+    [item("pending"), item("conditional")],
+    [
+      scheduled("pending", {
+        start: null,
+        end: null,
+        requestedStart: null,
+        targetEnd: null,
+        state: "unscheduled",
+      }),
+      scheduled("conditional", { conditional: true, feasible: false }),
+    ],
+  );
+  assert.equal(pending.start, null);
+  assert.equal(pending.end, null);
+  for (const i of [pending, conditional]) {
+    assert.match(barLook(i).className, /border-2/);
+    assert.equal(barLook(i).inProgress, false);
+  }
+  const lanes = objectiveLanes([pending, conditional], []);
+  const markup = renderToStaticMarkup(
+    createElement(RoadmapTimeline, {
+      items: [pending, conditional],
+      startYear: 2027,
+      today: "2027-01-01",
+      scope: null,
+      scopedCapIds: new Set<string>(),
+      onOpen: () => {},
+      objectiveLanes: lanes,
+      span: "3",
+    }),
+  );
+  assert.match(markup, /data-roadmap-id="pending"/);
+  assert.match(markup, /data-roadmap-id="conditional"/);
+  assert.match(markup, /Timing unconfirmed/);
+  assert.match(markup, /outline is not confirmed delivery/);
+});
+
+test("constrained display retains saved dates and conditional objectives do not claim completion", () => {
+  const original = item("saved");
+  original.row.values.startDate = "2028-02-01";
+  original.row.values.endDate = "2028-08-31";
+  const [result] = scenarioRoadmapItems(
+    [original],
+    [
+      scheduled("saved", {
+        start: null,
+        end: null,
+        requestedStart: null,
+        targetEnd: null,
+        state: "unscheduled",
+      }),
+    ],
+  );
+  assert.equal(result.start, "2028-02-01");
+  assert.equal(result.end, "2028-08-31");
+  const [lane] = objectiveLanes(
+    [item("conditional", { conditional: true }, ["goal"])],
+    [{ id: "goal", label: "Goal", targetPeriod: "FY2028" }],
+  );
+  assert.equal(lane.completion, null);
+  assert.equal(lane.targetEnd, "2028-12-31");
 });
 
 test("objective lanes order by target, project completion from linked work and collect unlinked work", () => {

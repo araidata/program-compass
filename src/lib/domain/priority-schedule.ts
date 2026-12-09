@@ -102,8 +102,8 @@ export function headcountTemplates(workforce: WorkforceData) {
 }
 
 /** Calculated schedule that ignores entered start and completion dates for
- * work that has not started: improvements are placed by priority (then the
- * earlier target), dependencies and each team's free hours. Work already in
+ * work that has not started: improvements are placed by objective priority,
+ * initiative priority, earlier target, dependencies and each team's free hours. Work already in
  * progress or completed keeps its recorded dates. Added headcount supplies
  * hours from the hire date and copies the team's typical role. */
 export function priorityCapacitySchedule(input: {
@@ -158,8 +158,31 @@ export function priorityCapacitySchedule(input: {
             })),
           },
     );
+  const objectiveRanks = new Map(
+    (input.planning.options?.objectives ?? [])
+      .filter((o) => o.active !== false && o.priority != null)
+      .map((o) => [o.id, o.priority!]),
+  );
+  const objectivePriorities: Record<string, number> = {};
+  const objectiveGroups: Record<string, string> = {};
+  for (const row of rows) {
+    const ids = (row.values.objectiveIds ?? []) as string[];
+    // Shared initiatives are scheduled once, with their highest-priority objective.
+    const objective = ids
+      .filter((id) => objectiveRanks.has(id))
+      .sort(
+        (a, b) =>
+          objectiveRanks.get(b)! - objectiveRanks.get(a)! || a.localeCompare(b),
+      )[0];
+    if (objective) {
+      objectivePriorities[row.id] = objectiveRanks.get(objective)!;
+      objectiveGroups[row.id] = objective;
+    }
+  }
   return resourceSchedule({
     strategic: true,
+    objectivePriorities,
+    objectiveGroups,
     startYear: input.startYear,
     horizonYears: input.horizonYears ?? 3,
     fiscalStartMonth: input.fiscalStartMonth,

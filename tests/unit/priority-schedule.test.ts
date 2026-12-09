@@ -95,6 +95,123 @@ test("work in progress keeps its recorded dates", () => {
   assert.equal(running.end, "2027-09-30");
 });
 
+test("objective priority leads saved initiative priority without changing planning inputs", () => {
+  const data = planning([
+    improvement("low-objective", 5, { objectiveIds: ["low"] }),
+    improvement("high-objective", 1, { objectiveIds: ["high"] }),
+    improvement("independent", 3, {
+      teamId: "arch",
+      objectiveIds: ["separate"],
+    }),
+  ]);
+  data.options.objectives = [
+    { id: "low", label: "Low", priority: 2 },
+    { id: "high", label: "High", priority: 5 },
+    { id: "separate", label: "Separate", priority: 2 },
+  ];
+  const original = structuredClone(data);
+  const input = {
+    ...base,
+    workforce: {
+      ...workforce,
+      positions: [position("p1"), position("architect", { teamId: "arch" })],
+    },
+    planning: data,
+  };
+  const s = priorityCapacitySchedule(input);
+  const high = s.improvements.find((i) => i.id === "high-objective")!;
+  const low = s.improvements.find((i) => i.id === "low-objective")!;
+  const independent = s.improvements.find((i) => i.id === "independent")!;
+  assert.equal(high.start, "2027-01-01");
+  assert.equal(low.start, "2028-01-01");
+  assert.equal(independent.start, high.start);
+  const added = priorityCapacitySchedule({ ...input, added: { eng: 1 } });
+  assert.equal(
+    added.improvements.find((i) => i.id === "low-objective")!.start,
+    "2027-07-01",
+  );
+  assert.deepEqual(data, original);
+});
+
+test("equal objective ranks use initiative priority and prerequisites still precede outcomes", () => {
+  const data = planning([
+    improvement("a-low", 1, { objectiveIds: ["goal"] }),
+    improvement("z-high", 5, {
+      objectiveIds: ["goal"],
+      dependencyIds: ["prereq"],
+    }),
+    improvement("prereq", 1, { effortHours: 100 }),
+  ]);
+  data.options.objectives = [{ id: "goal", label: "Goal", priority: 4 }];
+  const s = priorityCapacitySchedule({ ...base, planning: data });
+  const byId = new Map(s.improvements.map((i) => [i.id, i]));
+  assert.ok(byId.get("prereq")!.end! < byId.get("z-high")!.start!);
+  assert.ok(byId.get("z-high")!.start! < byId.get("a-low")!.start!);
+});
+
+test("an objective waits for all its contributing teams instead of starting on one team's spare hours", () => {
+  const data = planning([
+    improvement("high", 1, { objectiveIds: ["first"] }),
+    improvement("low-eng", 5, { objectiveIds: ["later"], effortHours: 100 }),
+    improvement("low-arch", 4, {
+      objectiveIds: ["later"],
+      teamId: "arch",
+      effortHours: 100,
+    }),
+  ]);
+  data.options.objectives = [
+    { id: "first", label: "First", priority: 5 },
+    { id: "later", label: "Later", priority: 2 },
+  ];
+  const input = {
+    ...base,
+    planning: data,
+    workforce: {
+      ...workforce,
+      defaultProductiveHours: 1200,
+      positions: [position("eng"), position("arch", { teamId: "arch" })],
+    },
+  };
+  const before = priorityCapacitySchedule(input);
+  for (const id of ["low-eng", "low-arch"])
+    assert.equal(
+      before.improvements.find((i) => i.id === id)!.start,
+      "2028-01-01",
+    );
+  const after = priorityCapacitySchedule({ ...input, added: { eng: 1 } });
+  for (const id of ["low-eng", "low-arch"])
+    assert.equal(
+      after.improvements.find((i) => i.id === id)!.start,
+      "2027-07-01",
+    );
+  assert.equal(
+    before.improvements.reduce(
+      (n, i) => n + i.allocations.reduce((h, a) => h + a.hours, 0),
+      0,
+    ),
+    1400,
+  );
+  assert.ok(
+    data.rows.every((r) => (r.values.dependencyIds as string[]).length === 0),
+  );
+});
+
+test("objectives with equal priority reserve their full initiative group before the next objective", () => {
+  const data = planning([
+    improvement("a1", 5, { objectiveIds: ["a"], effortHours: 600 }),
+    improvement("b1", 4, { objectiveIds: ["b"], effortHours: 600 }),
+    improvement("a2", 1, { objectiveIds: ["a", "b"], effortHours: 600 }),
+  ]);
+  data.options.objectives = [
+    { id: "a", label: "A", priority: 4 },
+    { id: "b", label: "B", priority: 4 },
+  ];
+  const s = priorityCapacitySchedule({ ...base, planning: data });
+  assert.equal(s.improvements.find((i) => i.id === "a2")!.start, "2027-07-01");
+  assert.equal(s.improvements.find((i) => i.id === "b1")!.start, "2028-01-01");
+  assert.equal(s.improvements.length, 3);
+});
+
 test("added headcount supplies hours from the hire date and finishes work sooner", () => {
   const rows = [1, 2, 3, 4].map((n) => improvement(`i${n}`, 3));
   const before = priorityCapacitySchedule({

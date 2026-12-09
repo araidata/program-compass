@@ -195,6 +195,10 @@ export function resourceSchedule(input: {
   collaboratorPositions?: { id: string; title: string }[];
   /** Team-level strategic forecast with pooled BAU and full recurring demand. */
   strategic?: boolean;
+  /** Strategic objective rank; initiative priority still breaks ties. */
+  objectivePriorities?: Record<string, number>;
+  /** Initiatives sharing an objective reserve capacity together, in initiative order. */
+  objectiveGroups?: Record<string, string>;
 }): ResourceSchedule {
   const { workforce, assumptions } = input;
   const unvalidatedOperations: NonNullable<
@@ -332,6 +336,16 @@ export function resourceSchedule(input: {
         overrides[r.id]?.fixed === true;
       return (
         Number(committed(b)) - Number(committed(a)) ||
+        (input.objectivePriorities
+          ? (input.objectivePriorities[b.id] ??
+              priorityRank(b.values.priority)) -
+            (input.objectivePriorities[a.id] ?? priorityRank(a.values.priority))
+          : 0) ||
+        (input.objectiveGroups
+          ? (input.objectiveGroups[a.id] ?? "~").localeCompare(
+              input.objectiveGroups[b.id] ?? "~",
+            )
+          : 0) ||
         priorityRank(overrides[b.id]?.priority ?? b.values.priority) -
           priorityRank(overrides[a.id]?.priority ?? a.values.priority) ||
         // Equal priority: the earlier intended or desired completion goes first.
@@ -339,6 +353,28 @@ export function resourceSchedule(input: {
         a.id.localeCompare(b.id)
       );
     });
+  const objectiveTeams = new Map<string, Set<string>>();
+  const objectiveStarts = new Map<string, string>();
+  for (const row of ordered) {
+    const group = input.objectiveGroups?.[row.id];
+    if (
+      !group ||
+      ["completed", "deferred", "cancelled"].includes(String(row.values.status))
+    )
+      continue;
+    const teams = objectiveTeams.get(group) ?? new Set<string>();
+    for (const line of improvementLabor(improvementFromRow(row)).lines) {
+      if (!line.teamId || line.hours <= 0) continue;
+      const pool = resources.filter((p) => p.teamId === line.teamId);
+      if (
+        input.resourceKinds?.[line.teamId] !== "external" &&
+        (input.resourceKinds?.[line.teamId] === "managed" ||
+          pool.some((p) => p.productiveHours !== null))
+      )
+        teams.add(line.teamId);
+    }
+    objectiveTeams.set(group, teams);
+  }
   function schedule(id: string): ScheduledImprovement {
     const existing = results.get(id);
     if (existing) return existing;
@@ -445,6 +481,25 @@ export function resourceSchedule(input: {
       }
     }
     visiting.delete(id);
+    const group = input.objectiveGroups?.[id];
+    if (group && !fixed) {
+      if (!objectiveStarts.has(group)) {
+        const teams = objectiveTeams.get(group) ?? new Set<string>();
+        const start = months.find((_, m) =>
+          [...teams].every(
+            (team) =>
+              resources
+                .filter((p) => p.teamId === team)
+                .reduce(
+                  (sum, p) => sum + Math.max(0, p.months[m].remaining),
+                  0,
+                ) > 1e-7,
+          ),
+        );
+        objectiveStarts.set(group, start ?? nextDay(horizonEnd));
+      }
+      earliest = maxDate(earliest, objectiveStarts.get(group));
+    }
     const gate = input.funding[id];
     if (gate) {
       if (!gate.from) {

@@ -58,6 +58,7 @@ export type RoadmapItem = {
   late: boolean;
   /** Scenario could not schedule it; its dates are the requested window only. */
   unscheduled?: boolean;
+  conditional?: boolean;
   oneTimeCost: number | null;
   recurringCost: number | null;
   currency: string;
@@ -250,8 +251,19 @@ export function scenarioRoadmapItems(
     return {
       ...item,
       start:
-        s.start ?? s.internalStart ?? (unscheduled ? s.requestedStart : null),
-      end: s.end ?? s.internalEnd ?? (unscheduled ? s.targetEnd : null),
+        s.start ??
+        s.internalStart ??
+        (unscheduled
+          ? (s.requestedStart ??
+            (item.row.values.startDate as string | null) ??
+            null)
+          : null),
+      end:
+        s.end ??
+        s.internalEnd ??
+        (unscheduled
+          ? (s.targetEnd ?? (item.row.values.endDate as string | null) ?? null)
+          : null),
       fill: roadmapFill(item.status),
       basis: unscheduled
         ? s.internalEnd
@@ -284,6 +296,7 @@ export function scenarioRoadmapItems(
       ],
       late: s.late,
       unscheduled,
+      conditional: s.conditional,
     };
   });
 }
@@ -317,7 +330,9 @@ export function objectiveLanes(
     .map((o) => {
       const laneItems = items.filter((i) => linkedTo(i).includes(o.id));
       const active = laneItems.filter((i) => !INACTIVE.includes(i.status));
-      const undated = active.filter((i) => !i.end || i.unscheduled).length;
+      const undated = active.filter(
+        (i) => !i.end || i.unscheduled || i.conditional,
+      ).length;
       const completion =
         active.length && !undated
           ? active
