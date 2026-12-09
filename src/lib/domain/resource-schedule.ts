@@ -1,3 +1,4 @@
+import { planResourceRequirements } from "./plan-need";
 import { laborResourceId, laborUnitLabel } from "./labor";
 import type { WorkforceData } from "./workforce";
 import type { PlanningRow } from "./planning";
@@ -83,6 +84,12 @@ export type ResourceSchedule = {
   defaultProductiveHours: number | null;
   resources: ScheduleResource[];
   improvements: ScheduledImprovement[];
+  resourceRequirements?: ReturnType<typeof planResourceRequirements>;
+  requirements?: {
+    operations: { teamId: string | null; hoursPerMonth: number }[];
+    baselineOperational: Record<string, number[]>;
+    resourceKinds: Record<string, "managed" | "external">;
+  };
   unvalidatedOperations?: {
     improvementId: string;
     teamId: string | null;
@@ -896,8 +903,14 @@ export function resourceSchedule(input: {
         }
       }
     }
+  const baselineOperational: Record<string, number[]> = {};
+  for (const resource of resources) {
+    const key = resource.teamId ?? "";
+    const series = (baselineOperational[key] ??= months.map(() => 0));
+    resource.months.forEach((m, i) => (series[i] += m.operational));
+  }
   for (const row of ordered) schedule(row.id);
-  return {
+  const result: ResourceSchedule = {
     version: 1,
     start: months[0],
     end: horizonEnd,
@@ -905,8 +918,30 @@ export function resourceSchedule(input: {
     defaultProductiveHours,
     resources,
     unvalidatedOperations,
+    requirements: {
+      baselineOperational,
+      resourceKinds: input.resourceKinds ?? {},
+      operations: [...byId.values()]
+        .filter(
+          (row) =>
+            selected.has(row.id) &&
+            !["completed", "cancelled", "deferred"].includes(
+              String(row.values.status),
+            ),
+        )
+        .flatMap((row) =>
+          improvementOperations(improvementFromRow(row))
+            .filter((line) => line.hours > 0)
+            .map((line) => ({
+              teamId: line.teamId,
+              hoursPerMonth: line.hours * assumptions.operationalMultiplier,
+            })),
+        ),
+    },
     improvements: [...results.values()]
       .filter((i) => selected.has(i.id))
       .sort((a, b) => a.id.localeCompare(b.id)),
   };
+  result.resourceRequirements = planResourceRequirements(result);
+  return result;
 }

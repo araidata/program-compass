@@ -1,4 +1,7 @@
 "use client";
+import type { ResourceSchedule } from "@/lib/domain/resource-schedule";
+import { useScope } from "@/components/use-scope";
+import { resourceInScope } from "@/lib/domain/context";
 import { laborResourceId } from "@/lib/domain/labor";
 import { useState } from "react";
 import type { ScenarioSchedule } from "@/lib/domain/scenario-schedule";
@@ -492,5 +495,107 @@ export function ScheduleResults({
         </DataTable>
       </Section>
     </div>
+  );
+}
+
+/** Full workload requirements remain visible even when the existing-resource schedule cannot finish. */
+export function ResourceRequirements({
+  schedule,
+  planning,
+  workforce,
+}: {
+  schedule: ResourceSchedule;
+  planning: PlanningData;
+  workforce: WorkforceData;
+}) {
+  const scope = useScope();
+  const result = schedule.resourceRequirements;
+  if (!result)
+    return (
+      <InlineNotice>
+        Whole-plan resource requirements were not recorded in this capture.
+      </InlineNotice>
+    );
+  const teams = result.teams.filter((t) =>
+    resourceInScope(t.teamId, planning, scope?.id ?? null),
+  );
+  const name = (id: string | null) =>
+    workforce.teams?.find((t) => t.id === id)?.name ??
+    workforce.pillars.find((p) => `pillar:${p.id}` === id)?.name ??
+    "Unassigned work";
+  const total = (
+    key:
+      | "implementationHours"
+      | "scheduledHours"
+      | "unscheduledHours"
+      | "ongoingHoursPerMonth",
+  ) => hours(teams.reduce((n, t) => n + t[key], 0));
+  return (
+    <Section
+      title={`Resource requirements � ${result.years} years`}
+      description="All required implementation is counted, including work awaiting prerequisites or capacity. Demand follows organizational scope; available supply follows the saved planning boundary."
+    >
+      <p className="text-dense">
+        {total("implementationHours")} implementation hours �{" "}
+        {total("scheduledHours")} allocated � {total("unscheduledHours")} not
+        allocated � {total("ongoingHoursPerMonth")} ongoing hours/month when the
+        plan is operational.
+      </p>
+      <DataTable caption="Complete plan resource requirements">
+        <thead>
+          <Tr>
+            <Th>Team</Th>
+            <Th align="right">Implementation h</Th>
+            <Th align="right">Not allocated h</Th>
+            <Th align="right">Ongoing h/mo</Th>
+            <Th align="right">Additional FTE, at least</Th>
+            <Th align="right">Whole positions, at least</Th>
+          </Tr>
+        </thead>
+        <tbody>
+          {teams.map((t) => (
+            <Tr key={t.teamId ?? "none"}>
+              <Td>
+                {name(t.teamId)}
+                {t.additionalFte === null && (
+                  <span className="block text-meta text-caution">
+                    {t.managed
+                      ? "Confirm productive hours / staffing assumptions"
+                      : "Outside planning boundary or unassigned: confirm availability"}
+                  </span>
+                )}
+              </Td>
+              <Td align="right">{hours(t.implementationHours)}</Td>
+              <Td align="right">{hours(t.unscheduledHours)}</Td>
+              <Td align="right">{hours(t.ongoingHoursPerMonth)}</Td>
+              <Td align="right">
+                {t.additionalFte === null
+                  ? "Unknown"
+                  : t.additionalFte.toLocaleString("en-US", {
+                      maximumFractionDigits: 2,
+                    })}
+              </Td>
+              <Td align="right">{t.minimumPositions ?? "Unknown"}</Td>
+            </Tr>
+          ))}
+        </tbody>
+      </DataTable>
+      {!result.complete && (
+        <InlineNotice tone="caution">
+          The staffing total is incomplete. Confirm the indicated team
+          availability, ownership, productive hours and any missing effort
+          estimates; unknown requirements are not zero.
+        </InlineNotice>
+      )}
+      <p className="text-meta text-muted-foreground">
+        FTE uses {schedule.defaultProductiveHours ?? "unknown"} productive hours
+        per additional full-time position per year. FTE is a lower bound: the
+        greater of the full implementation/recorded operating deficit averaged
+        over this period and the ongoing run-rate deficit at the end. BAU and
+        existing supply are deducted once. Unknown contributors are not zero.
+        Use Add headcount to verify dependency timing, named roles and hiring
+        dates; these minimums do not guarantee completion within three years.
+      </p>
+    </Section>
   );
 }

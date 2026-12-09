@@ -56,7 +56,7 @@ import {
   scenarioSchedule,
   type ScenarioSchedule,
 } from "@/lib/domain/scenario-schedule";
-import { ScheduleResults } from "./schedule-results";
+import { ScheduleResults, ResourceRequirements } from "./schedule-results";
 type Props = {
   initial: FinanceData;
   planning: PlanningData;
@@ -898,6 +898,13 @@ function ScenarioEditor({
             teams={workforce.teams ?? []}
             attention={attention}
           />
+          {schedule && (
+            <ResourceRequirements
+              schedule={schedule}
+              planning={planning}
+              workforce={workforce}
+            />
+          )}
           <fieldset disabled={busy} className="min-w-0 space-y-5">
             <InvestmentChooser
               frozenLines={historical ? report.lines : undefined}
@@ -1786,7 +1793,7 @@ function NeedByYear({
       "Known requirement above the applicable funding limit. Unknown requirements remain provisional; existing payroll and renewals are tracked separately for new-investment plans.",
     ],
     [
-      "Additional internal FTE needed",
+      "Dated scheduling shortfall (partial FTE)",
       (_a, i) => {
         const y = need[i];
         if (!y) return "—";

@@ -83,6 +83,20 @@ test("capacity plan schedules by priority and team time and re-plans with added 
     const lowBox = (await bar(low.id).boundingBox())!;
     expect(highBox.x).toBeLessThan(lowBox.x);
 
+    const requirements = page.getByRole("table", {
+      name: "Complete plan resource requirements",
+      exact: true,
+    });
+    await expect(requirements).toBeVisible();
+    await expect(
+      requirements.getByRole("row").filter({ hasText: team.name }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        name: "Resource requirements � 3 years",
+        exact: true,
+      }),
+    ).toBeVisible();
     const planner = page.getByRole("region", { name: "Add headcount" });
     await expect(planner).toBeVisible();
     const add = planner.getByRole("button", {
@@ -105,6 +119,12 @@ test("capacity plan schedules by priority and team time and re-plans with added 
       page.getByRole("region", { name: "Add headcount" }),
     ).toHaveCount(0);
     await expect(bar(low.id)).toHaveAccessibleName(new RegExp(`${year}`));
+    await expect(
+      page.getByRole("table", {
+        name: "Complete plan resource requirements",
+        exact: true,
+      }),
+    ).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
     if (ids.length)

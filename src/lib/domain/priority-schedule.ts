@@ -126,7 +126,7 @@ export function priorityCapacitySchedule(input: {
     );
   return resourceSchedule({
     startYear: input.startYear,
-    horizonYears: input.horizonYears ?? 5,
+    horizonYears: input.horizonYears ?? 3,
     fiscalStartMonth: input.fiscalStartMonth,
     workforce,
     rows,
@@ -183,7 +183,7 @@ export function teamPressure(
   const late = (i: ScheduledImprovement) => i.state === "unscheduled" || i.late;
   for (const i of schedule.improvements) {
     for (const u of i.unallocated ?? [])
-      if (u.teamId && u.reason === "capacity")
+      if (u.teamId && templates.has(u.teamId))
         unmet.set(u.teamId, (unmet.get(u.teamId) ?? 0) + u.hours);
     if (!late(i)) continue;
     const owner = schedule.resources.find((r) =>

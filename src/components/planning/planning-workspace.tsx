@@ -40,7 +40,7 @@ import {
 } from "./roadmap-list";
 import { RoadmapTimeline } from "./roadmap-timeline";
 import { readScenarioAssumptions } from "@/lib/domain/scenario-assumptions";
-import { ScheduleResults } from "./schedule-results";
+import { ScheduleResults, ResourceRequirements } from "./schedule-results";
 import {
   buildRoadmapItems,
   objectiveLanes,
@@ -314,7 +314,7 @@ export function PlanningWorkspace({
   const planFiscalStart = methods.values.fiscalStartMonth;
   const baseLive = useMemo(
     () =>
-      liveMode && workforce
+      kind === "initiative" && !historical && workforce
         ? priorityCapacitySchedule({
             planning: data,
             workforce,
@@ -325,7 +325,7 @@ export function PlanningWorkspace({
         : undefined,
     // hireFrom only matters once headcount is added.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [liveMode, data, workforce, planStartYear, planFiscalStart],
+    [kind, historical, data, workforce, planStartYear, planFiscalStart],
   );
   const whatIfSchedule = useMemo(
     () =>
@@ -345,7 +345,9 @@ export function PlanningWorkspace({
   const liveSchedule =
     historical && capacityPage
       ? historical.dataset?.capacitySchedule
-      : whatIfSchedule;
+      : capacityPage
+        ? whatIfSchedule
+        : undefined;
   const teamName = (teamId: string | null) =>
     workforce?.teams?.find((t) => t.id === teamId)?.name ??
     workforce?.pillars.find((x) => `pillar:${x.id}` === teamId)?.name ??
@@ -641,6 +643,17 @@ export function PlanningWorkspace({
           impact={impact}
         />
       )}
+      {kind === "initiative" &&
+        workforce &&
+        (selectedSchedule ??
+          liveSchedule ??
+          (!historical ? baseLive : undefined)) && (
+          <ResourceRequirements
+            schedule={(selectedSchedule ?? liveSchedule ?? baseLive)!}
+            planning={data}
+            workforce={workforce}
+          />
+        )}
       {sourceOnly && (
         <InlineNotice>
           Calculated results for this view were not saved in this capture. The

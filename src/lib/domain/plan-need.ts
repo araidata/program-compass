@@ -131,3 +131,140 @@ export function staffingNeed(
     };
   });
 }
+
+/** Whole-plan lower bounds: every allocated and unallocated hour stays in its saved pool.
+ * Spare capacity is netted by pool; blocked work is not automatically equated to hires.
+ * Timing, named-role constraints and unknown collaborators still require schedule validation. */
+export function planResourceRequirements(schedule: ResourceSchedule) {
+  const years = schedule.months.length / 12;
+  const pools = new Map<
+    string,
+    {
+      teamId: string | null;
+      implementationHours: number;
+      scheduledHours: number;
+      unscheduledHours: number;
+      ongoingHoursPerMonth: number;
+    }
+  >();
+  const pool = (teamId: string | null) => {
+    const key = teamId ?? "";
+    let value = pools.get(key);
+    if (!value) {
+      value = {
+        teamId,
+        implementationHours: 0,
+        scheduledHours: 0,
+        unscheduledHours: 0,
+        ongoingHoursPerMonth: 0,
+      };
+      pools.set(key, value);
+    }
+    return value;
+  };
+  const positionTeam = new Map(schedule.resources.map((r) => [r.id, r.teamId]));
+  for (const resource of schedule.resources) pool(resource.teamId);
+  for (const improvement of schedule.improvements) {
+    if (["completed", "deferred"].includes(improvement.state)) continue;
+    for (const a of improvement.allocations) {
+      const p = pool(positionTeam.get(a.positionId) ?? null);
+      p.implementationHours += a.hours;
+      p.scheduledHours += a.hours;
+    }
+    const lines = improvement.unallocated ?? [];
+    for (const line of lines) {
+      const p = pool(line.teamId);
+      p.implementationHours += line.hours;
+      p.unscheduledHours += line.hours;
+    }
+    const residual = Math.max(
+      0,
+      improvement.unmetHours - lines.reduce((n, l) => n + l.hours, 0),
+    );
+    if (residual > 1e-7) {
+      const missing = pool(null);
+      missing.implementationHours += residual;
+      missing.unscheduledHours += residual;
+    }
+  }
+  for (const operation of schedule.requirements?.operations ?? [])
+    pool(operation.teamId).ongoingHoursPerMonth += operation.hoursPerMonth;
+  const teams = [...pools.values()]
+    .filter(
+      (p) => p.implementationHours > 1e-7 || p.ongoingHoursPerMonth > 1e-7,
+    )
+    .map((p) => {
+      const resources = schedule.resources.filter((r) => r.teamId === p.teamId);
+      const managed =
+        !!p.teamId &&
+        (schedule.requirements?.resourceKinds[p.teamId] === "managed" ||
+          (resources.length > 0 &&
+            schedule.requirements?.resourceKinds[p.teamId] !== "external"));
+      const capacityKnown =
+        managed && resources.every((r) => r.productiveHours !== null);
+      const productiveHours = resources.reduce(
+        (n, r) => n + r.months.reduce((s, m) => s + m.productive, 0),
+        0,
+      );
+      const operationalHours = resources.reduce(
+        (n, r) => n + r.months.reduce((s, m) => s + m.operational, 0),
+        0,
+      );
+      const baseline =
+        schedule.requirements?.baselineOperational[p.teamId ?? ""] ?? [];
+      const annualBaseline = baseline.slice(-12).reduce((n, h) => n + h, 0);
+      const annualProductive = resources.reduce(
+        (n, r) => n + r.months.slice(-12).reduce((s, m) => s + m.productive, 0),
+        0,
+      );
+      const additionalHours = capacityKnown
+        ? Math.max(
+            0,
+            p.implementationHours + operationalHours - productiveHours,
+          )
+        : null;
+      const sustainingHours = capacityKnown
+        ? Math.max(
+            0,
+            p.ongoingHoursPerMonth * 12 + annualBaseline - annualProductive,
+          )
+        : null;
+      const denominator = schedule.defaultProductiveHours;
+      const additionalFte =
+        additionalHours !== null && denominator && denominator > 0
+          ? Math.max(
+              additionalHours / (denominator * years),
+              (sustainingHours ?? 0) / denominator,
+            )
+          : null;
+      return {
+        ...p,
+        managed,
+        capacityKnown,
+        productiveHours: capacityKnown ? productiveHours : null,
+        additionalHours,
+        additionalFte,
+        minimumPositions:
+          additionalFte === null
+            ? null
+            : Math.ceil(Math.max(0, additionalFte - 1e-9)),
+      };
+    });
+  return {
+    years,
+    teams,
+    implementationHours: teams.reduce((n, t) => n + t.implementationHours, 0),
+    scheduledHours: teams.reduce((n, t) => n + t.scheduledHours, 0),
+    unscheduledHours: teams.reduce((n, t) => n + t.unscheduledHours, 0),
+    ongoingHoursPerMonth: teams.reduce((n, t) => n + t.ongoingHoursPerMonth, 0),
+    additionalFte: teams.reduce((n, t) => n + (t.additionalFte ?? 0), 0),
+    complete:
+      teams.every((t) => t.additionalFte !== null) &&
+      !schedule.improvements.some((i) =>
+        i.constraints.some(
+          (c) => c.type === "estimate" || c.type === "invalid",
+        ),
+      ),
+    minimumPositions: teams.reduce((n, t) => n + (t.minimumPositions ?? 0), 0),
+  };
+}

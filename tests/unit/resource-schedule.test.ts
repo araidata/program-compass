@@ -1063,3 +1063,30 @@ test("conditional ongoing demand stays visible while external delivery is unconf
   assert.equal(staffingNeed(schedule, 2027)[0].externalHours, 20);
   assert.equal(staffingNeed(schedule, 2027)[0].unvalidatedHours, 350);
 });
+
+test("ongoing capacity failures keep prerequisites blocked without dropping dependent resource demand", () => {
+  const input = { ...setup(), horizonYears: 1 };
+  input.workforce.bauWork = [];
+  input.workforce.positions.push(position("b", { teamId: "other" }));
+  input.rows = [
+    improvement("root", 100, { recurringHoursPerMonth: 200 }),
+    improvement("child", 100, { teamId: "other", dependencyIds: ["root"] }),
+  ];
+  input.selectedIds = ["root", "child"];
+  const s = resourceSchedule(input),
+    root = s.improvements.find((i) => i.id === "root")!,
+    child = s.improvements.find((i) => i.id === "child")!;
+  assert.equal(root.feasible, false);
+  assert.equal(root.internalScheduled, true);
+  assert.equal(
+    child.allocations.reduce((n, a) => n + a.hours, 0),
+    0,
+  );
+  assert.equal(
+    child.unallocated?.reduce((n, line) => n + line.hours, 0),
+    100,
+  );
+  assert.equal(s.resourceRequirements?.implementationHours, 200);
+  assert.equal(child.start, null);
+  assert.ok(s.resources.some((r) => r.months.some((m) => m.remaining < 0)));
+});

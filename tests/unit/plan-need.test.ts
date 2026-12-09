@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { staffingNeed } from "../../src/lib/domain/plan-need";
+import {
+  staffingNeed,
+  planResourceRequirements,
+} from "../../src/lib/domain/plan-need";
 import type { ResourceSchedule } from "../../src/lib/domain/resource-schedule";
 
 const months = Array.from({ length: 24 }, (_, i) => {
@@ -110,4 +113,111 @@ test("staffing need defaults to the schedule's actual two-year horizon", () => {
     staffingNeed(schedule, 2027).map((y) => y.year),
     [2027, 2028],
   );
+});
+
+test("whole-plan requirements retain dependency-blocked work and net each team's unused supply", () => {
+  const schedule: ResourceSchedule = {
+    version: 1,
+    start: months[0],
+    end: months[11],
+    months: months.slice(0, 12),
+    defaultProductiveHours: 1200,
+    resources: [
+      {
+        id: "a",
+        title: "A",
+        teamId: "a",
+        status: "filled",
+        productiveHours: 1200,
+        availableFrom: months[0],
+        availableThrough: null,
+        uncertainty: null,
+        months: months.slice(0, 12).map(() => ({
+          ...month(),
+          productive: 50,
+          allocated: 50,
+          remaining: 0,
+        })),
+      },
+      {
+        id: "b",
+        title: "B",
+        teamId: "b",
+        status: "filled",
+        productiveHours: 1200,
+        availableFrom: months[0],
+        availableThrough: null,
+        uncertainty: null,
+        months: months
+          .slice(0, 12)
+          .map(() => ({ ...month(), productive: 50, remaining: 50 })),
+      },
+    ],
+    improvements: [
+      {
+        id: "root",
+        title: "Root",
+        state: "unscheduled",
+        requestedStart: null,
+        targetEnd: null,
+        earliestStart: null,
+        start: months[0],
+        end: null,
+        durationMonths: null,
+        fixed: false,
+        constraints: [{ type: "capacity", message: "Capacity" }],
+        allocations: [{ positionId: "a", month: 0, hours: 600 }],
+        unmetHours: 200,
+        unallocated: [{ teamId: "a", hours: 200, reason: "capacity" }],
+        late: false,
+        feasible: false,
+      },
+      {
+        id: "child",
+        title: "Child",
+        state: "unscheduled",
+        requestedStart: null,
+        targetEnd: null,
+        earliestStart: null,
+        start: null,
+        end: null,
+        durationMonths: null,
+        fixed: false,
+        constraints: [{ type: "dependency", message: "Root" }],
+        allocations: [],
+        unmetHours: 900,
+        unallocated: [{ teamId: "b", hours: 900, reason: "blocked" }],
+        late: false,
+        feasible: false,
+      },
+    ],
+  };
+  const r = planResourceRequirements(schedule);
+  assert.equal(r.implementationHours, 1700);
+  assert.equal(r.scheduledHours, 600);
+  assert.equal(r.unscheduledHours, 1100);
+  assert.equal(r.teams.find((t) => t.teamId === "a")?.additionalHours, 200);
+  assert.equal(r.teams.find((t) => t.teamId === "b")?.additionalHours, 300);
+  assert.ok(Math.abs(r.additionalFte - 500 / 1200) < 1e-9);
+});
+
+test("full ongoing run rate survives blocked delivery and unknown external capacity", () => {
+  const s: ResourceSchedule = {
+    version: 1,
+    start: months[0],
+    end: months[11],
+    months: months.slice(0, 12),
+    defaultProductiveHours: 1200,
+    resources: [],
+    improvements: [],
+    requirements: {
+      operations: [{ teamId: "external", hoursPerMonth: 80 }],
+      baselineOperational: {},
+      resourceKinds: { external: "external" },
+    },
+  };
+  const r = planResourceRequirements(s);
+  assert.equal(r.ongoingHoursPerMonth, 80);
+  assert.equal(r.teams[0].additionalFte, null);
+  assert.equal(r.complete, false);
 });
