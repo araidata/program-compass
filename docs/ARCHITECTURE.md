@@ -1,3 +1,7 @@
+## Three-year whole-plan resource requirements (2026-12-08)
+
+The existing `domain/plan-need.ts` now provides `planResourceRequirements`. Every allocated and unallocated implementation hour is counted once in its saved pool, independently of schedule feasibility. The schedule captures baseline BAU/completed operations, selected full positive ongoing run rate and the resulting resource estimate in its existing optional JSON envelope. Existing Roadmap, Capacity Plan and scenario requirement views reuse that saved result; missing historical results remain unavailable. The lower bound nets productive supply and operating demand, compares sustaining run-rate deficits, and rounds whole positions within each team. It does not relax prerequisites, infer staffing availability or guarantee timing; the existing Add headcount schedule must validate those. Priority/capacity planning defaults to three years, with explicit scenario horizons and display controls preserved. No database fields, configuration or source planning assumptions were added.
+
 ## Organizational authority remediation (2026-12-08)
 
 Workforce IDs and saved parent FKs determine ownership, participation and scope. All saved pillar keys are resolved dynamically; legacy keys remain presentation palettes only. Initiative primary ownership follows its responsible team; scoped effort follows detailed allocations once. Domain membership remains independent. Unknown/ambiguous scopes do not become Enterprise. Bootstrap does not recreate legacy organizations or memberships.
