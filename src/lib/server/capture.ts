@@ -1,4 +1,10 @@
 import "server-only";
+import { staffingNeed, type YearNeed } from "@/lib/domain/plan-need";
+import { captureCapacityResults } from "@/lib/domain/captured-capacity";
+import { captureRoadmapResults } from "@/components/planning/roadmap-model";
+import { priorityCapacitySchedule } from "@/lib/domain/priority-schedule";
+import type { ResourceSchedule } from "@/lib/domain/resource-schedule";
+import type { ImprovementPlan } from "@/lib/domain/improvements";
 import {
   enterpriseImprovementDates,
   type EnterpriseDate,
@@ -31,13 +37,22 @@ import type { Prisma } from "@/generated/prisma/client";
 export type SnapshotDataset = {
   assessmentName?: string | null;
   version: 2;
+  /** Applied in memory when reading an immutable saved cycle. */
+  historical?: true;
+  improvementPlan?: ImprovementPlan;
+  roadmapResults?: ReturnType<typeof captureRoadmapResults>;
+  capacitySchedule?: ResourceSchedule;
+  capacityResults?: ReturnType<typeof captureCapacityResults>;
   capacity?: CapacityData;
   finance?: FinanceData;
   scenarioResults?: Record<string, ReturnType<typeof scenarioReport>>;
   plannedMaturity?: MaturityProjection;
   /** Enterprise improvement completion dates (commitment, else forecast). Absent in older captures. */
   plannedDates?: EnterpriseDate[];
-  scenarioSchedules?: Record<string, ScenarioSchedule>;
+  scenarioSchedules?: Record<
+    string,
+    ScenarioSchedule & { staffingNeed?: YearNeed[] }
+  >;
   planning?: PlanningData;
   capturedAt: string;
   methods: Methods;
@@ -54,6 +69,7 @@ export type SnapshotDataset = {
 };
 export async function captureDataset(
   tx: Prisma.TransactionClient,
+  options: { saveResults?: boolean } = {},
 ): Promise<SnapshotDataset> {
   const record = await tx.planningMethodVersion.findFirst({
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -93,6 +109,10 @@ export async function captureDataset(
         in: [
           "Capability",
           "Position",
+          "WorkforceDepartment",
+          "Pillar",
+          "OrganizationalFunction",
+          "BauWork",
           "JobGrade",
           "BusinessObjective",
           "BusinessThreat",
@@ -138,17 +158,29 @@ export async function captureDataset(
       ? Object.fromEntries(
           finance.rows
             .filter((r) => r.kind === "scenario")
-            .map((s) => [
-              s.id,
-              scenarioSchedule(
+            .map((s) => {
+              const financial = scenarioResults[s.id];
+              const schedule = scenarioSchedule(
                 finance,
                 planning,
                 workforce,
                 capabilityViews,
                 s,
-                scenarioResults[s.id],
-              ),
-            ]),
+                financial,
+              );
+              return [
+                s.id,
+                options.saveResults
+                  ? {
+                      ...schedule,
+                      staffingNeed: staffingNeed(
+                        schedule,
+                        financial.scenario.startYear,
+                      ),
+                    }
+                  : schedule,
+              ];
+            }),
         )
       : undefined;
   const capturedAt = new Date().toISOString();
@@ -162,6 +194,35 @@ export async function captureDataset(
     JSON.stringify({
       version: 2,
       assessmentName,
+      improvementPlan: plan,
+      capacityResults:
+        options.saveResults && workforce
+          ? captureCapacityResults(
+              capacity,
+              planning,
+              workforce,
+              methods.values.planStartYear,
+            )
+          : undefined,
+      roadmapResults: options.saveResults
+        ? captureRoadmapResults(
+            planning,
+            workforce,
+            plan,
+            methods,
+            capturedAt.slice(0, 10),
+          )
+        : undefined,
+      capacitySchedule:
+        options.saveResults && workforce
+          ? priorityCapacitySchedule({
+              planning,
+              workforce,
+              startYear: methods.values.planStartYear,
+              fiscalStartMonth: methods.values.fiscalStartMonth,
+              hireFrom: capturedAt.slice(0, 10),
+            })
+          : undefined,
       capacity,
       finance,
       scenarioResults,

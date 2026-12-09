@@ -587,9 +587,9 @@ function ScenarioEditor({
   ): { report: Report | null; error: string } => {
     try {
       return {
-        report:
-          historical?.dataset?.scenarioResults?.[row.id] ??
-          scenarioReport(source, planning, workforce, capabilities, row),
+        report: historical
+          ? (historical.dataset?.scenarioResults?.[row.id] ?? null)
+          : scenarioReport(source, planning, workforce, capabilities, row),
         error: "",
       };
     } catch (e) {
@@ -709,8 +709,9 @@ function ScenarioEditor({
           : "Not scheduled",
       reason: reasonFor(i),
     }));
-  const need =
-    schedule && Array.isArray(schedule.resources)
+  const need = historical
+    ? (historical.dataset?.scenarioSchedules?.[selected.id]?.staffingNeed ?? [])
+    : schedule && Array.isArray(schedule.resources)
       ? staffingNeed(schedule, scenario.startYear)
       : [];
   return (
@@ -897,6 +898,7 @@ function ScenarioEditor({
           />
           <fieldset disabled={busy} className="min-w-0 space-y-5">
             <InvestmentChooser
+              frozenLines={historical ? report.lines : undefined}
               resources={resources}
               members={merged}
               requirements={report?.requirements ?? []}
@@ -1812,7 +1814,7 @@ function NeedByYear({
           "—"
         );
       },
-      "These hours remain in the plan, but do not establish an Information Security hiring requirement.",
+      "These hours require coordination before they can support a hiring decision within the selected planning boundary.",
     ],
   ];
   return (

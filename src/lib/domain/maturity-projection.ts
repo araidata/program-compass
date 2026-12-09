@@ -1,3 +1,4 @@
+import type { SnapshotDataset } from "../server/capture";
 import type { PlanningRow } from "./planning";
 import type { ScheduledImprovement } from "./resource-schedule";
 import { MAX_LEVEL } from "./maturity";
@@ -334,3 +335,24 @@ export function maturityProjection(
   };
 }
 export type MaturityProjection = ReturnType<typeof maturityProjection>;
+
+/** Historical objective timing uses saved output or the recorded source dates. */
+export function capturedInitiativeTiming(data: SnapshotDataset | null) {
+  if (data?.roadmapResults)
+    return Object.entries(data.roadmapResults.items).map(
+      ([id, { start, end, basis }]) => ({ id, start, end, basis }),
+    );
+  const recorded = new Map(data?.plannedDates?.map((d) => [d.id, d.end]));
+  return (data?.planning?.rows ?? [])
+    .filter((r) => r.kind === "initiative")
+    .map((r) => ({
+      id: r.id,
+      start: typeof r.values.startDate === "string" ? r.values.startDate : null,
+      end: recorded.has(r.id)
+        ? recorded.get(r.id)!
+        : typeof r.values.endDate === "string"
+          ? r.values.endDate
+          : null,
+      basis: "Captured",
+    }));
+}

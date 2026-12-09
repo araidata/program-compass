@@ -2,11 +2,18 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CornerDownLeft, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "@/lib/utils";
 import { navigation, findNavGroupLabel } from "@/lib/navigation";
 import { withCycle, withScope } from "@/lib/pillars";
-import { useScope } from "@/components/use-scope";
+import { CapturedRecordsContext, useScope } from "@/components/use-scope";
 import { Kbd } from "@/components/ui/kbd";
 
 type Entry = {
@@ -35,6 +42,7 @@ export function CommandPalette() {
   const params = useSearchParams();
   const pillar = useScope();
   const cycle = params.get("cycle");
+  const capturedRecords = useContext(CapturedRecordsContext);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Result[]>([]);
@@ -60,7 +68,7 @@ export function CommandPalette() {
 
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2) return;
+    if (cycle || q.length < 2) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setLoading(true);
@@ -79,7 +87,7 @@ export function CommandPalette() {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, cycle]);
 
   const scoped = useCallback(
     (href: string) => withCycle(withScope(href, pillar), cycle),
@@ -104,7 +112,16 @@ export function CommandPalette() {
       }));
     const records =
       q.length >= 2
-        ? results.map((r) => ({
+        ? (capturedRecords
+            ? capturedRecords
+                .filter(
+                  (r) =>
+                    r.title.toLowerCase().includes(q) ||
+                    r.detail.toLowerCase().includes(q),
+                )
+                .slice(0, 32)
+            : results
+          ).map((r) => ({
             key: `${r.type}:${r.id}`,
             group: r.type,
             title: r.title,
@@ -113,7 +130,7 @@ export function CommandPalette() {
           }))
         : [];
     return [...pages, ...records];
-  }, [query, results, scoped]);
+  }, [query, results, scoped, capturedRecords]);
 
   const go = (entry: Entry | undefined) => {
     if (!entry) return;

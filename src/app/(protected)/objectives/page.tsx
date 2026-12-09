@@ -1,3 +1,4 @@
+import { capturedInitiativeTiming } from "@/lib/domain/maturity-projection";
 import { readPageCycle } from "@/lib/server/snapshots";
 import { MethodProvider } from "@/components/planning/method-provider";
 import { HistoricalProvider } from "@/components/planning/historical-provider";
@@ -39,20 +40,23 @@ export default async function ObjectivesPage({
     0,
     10,
   );
-  const plan = planning
-    ? buildImprovementPlan(planning, workforce, methods, asOf)
-    : null;
-  const timing = planning?.rows
-    .filter((r) => r.kind === "initiative")
-    .map((r) => ({
-      id: r.id,
-      ...improvementTiming(
-        improvementFromRow(r),
-        plan?.forecasts[r.id],
-        methods.values.fiscalStartMonth,
-        r.values,
-      ),
-    }));
+  const plan =
+    !cycle && planning
+      ? buildImprovementPlan(planning, workforce, methods, asOf)
+      : null;
+  const timing = cycle
+    ? capturedInitiativeTiming(cycle.dataset)
+    : planning?.rows
+        .filter((r) => r.kind === "initiative")
+        .map((r) => ({
+          id: r.id,
+          ...improvementTiming(
+            improvementFromRow(r),
+            plan?.forecasts[r.id],
+            methods.values.fiscalStartMonth,
+            r.values,
+          ),
+        }));
   const content = (
     <div className="space-y-4">
       <PageHeader

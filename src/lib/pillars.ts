@@ -1,3 +1,4 @@
+import type { SnapshotDataset } from "./server/capture";
 /** Saved keys remain URL/serialization identifiers; record IDs carry ancestry. */
 export type PillarId = string;
 export type Pillar = {
@@ -61,4 +62,13 @@ export function withCycle(href: string, cycle: string | null) {
   const url = new URL(href, "http://local.invalid");
   url.searchParams.set("cycle", cycle);
   return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/** Older cycles may retain only the recorded keys and labels. */
+export function capturedScopeOptions(
+  data: Pick<SnapshotDataset, "workforce" | "functionOptions"> | null,
+) {
+  return configuredPillars(
+    data?.workforce?.pillars ?? data?.functionOptions ?? [],
+  );
 }

@@ -90,7 +90,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
     await page.goto(`/roadmap/plan?scenario=${s.id}&view=timeline`);
     await expect(
       page.getByRole("heading", {
-        name: "Information Security capacity",
+        name: "Planning boundary capacity",
         exact: true,
       }),
     ).toBeVisible();
@@ -187,7 +187,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
           scenarioSchedules: Record<string, unknown>;
         }
       ).scenarioSchedules[s.id],
-    ).toBeTruthy();
+    ).toMatchObject({ staffingNeed: expect.any(Array) });
     await db.position.update({
       where: { id: p.id },
       data: { productiveHours: 600 },

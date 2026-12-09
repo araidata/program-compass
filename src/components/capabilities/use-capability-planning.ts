@@ -9,7 +9,6 @@ import type {
   PlanningRow,
   TeamEffort,
 } from "@/lib/domain/planning";
-import { buildImprovementPlan } from "@/lib/domain/improvement-plan";
 import {
   PlanningSaveQueue,
   checkpointWrites,
@@ -173,16 +172,7 @@ export function useCapabilityPlanning() {
     : view.data;
   return {
     data,
-    plan: historical
-      ? historical.dataset?.planning
-        ? buildImprovementPlan(
-            historical.dataset.planning,
-            historical.dataset.workforce,
-            historical.dataset.methods,
-            historical.dataset.capturedAt.slice(0, 10),
-          )
-        : null
-      : plan,
+    plan: historical ? (historical.dataset?.improvementPlan ?? null) : plan,
     error: view.error,
     saveState: view.state,
     retry: async () => {

@@ -1,7 +1,11 @@
+import { enterpriseCapacity } from "@/lib/domain/capacity-strip";
+import type { Methods } from "@/lib/domain/methods";
+import type { WorkforceData } from "@/lib/domain/workforce";
 import { laborResourceId } from "@/lib/domain/labor";
 import { improvementTiming } from "@/lib/domain/improvement-plan";
 import {
   forecastLabels,
+  fiscalCalendarYear,
   improvementFromRow,
   parsePeriod,
   improvementLabor,
@@ -12,6 +16,7 @@ import {
 } from "@/lib/domain/improvements";
 import {
   withInheritedPriority,
+  planningAccountability,
   type PlanningData,
   type PlanningRow,
 } from "@/lib/domain/planning";
@@ -405,4 +410,74 @@ export function deliveredShare(items: RoadmapItem[], today: string) {
     }
   }
   return total ? done / total : 0;
+}
+
+/** Shared by the live workspace and the recorded Roadmap projection. */
+export function planningRecordFlags(
+  r: PlanningRow,
+  data: PlanningData,
+  today: string,
+) {
+  const found: string[] = [];
+  if (
+    r.kind === "issue" &&
+    ["open", "in-progress"].includes(String(r.values.status)) &&
+    typeof r.values.dueDate === "string" &&
+    r.values.dueDate < today
+  )
+    found.push("Overdue");
+  if (!planningAccountability(r.values, data.options.positions))
+    found.push("No owner");
+  if (r.kind === "initiative") {
+    if (!r.values.startDate || !r.values.endDate)
+      found.push("No implementation dates");
+    for (const id of (r.values.dependencyIds as string[] | undefined) ?? []) {
+      const dep = data.rows.find((d) => d.id === id);
+      if (dep && dep.values.status !== "completed")
+        found.push(`Prerequisite outstanding: ${dep.values.title}`);
+      if (
+        dep &&
+        (!dep.values.endDate ||
+          !r.values.startDate ||
+          String(dep.values.endDate) > String(r.values.startDate))
+      )
+        found.push(`Dependency timing unresolved: ${dep.values.title}`);
+    }
+  }
+  return found;
+}
+
+export function captureRoadmapResults(
+  planning: PlanningData,
+  workforce: WorkforceData | null,
+  plan: ImprovementPlan,
+  methods: Methods,
+  today: string,
+) {
+  const items = buildRoadmapItems(planning.rows, plan, planning, (row) =>
+    planningRecordFlags(row, planning, today),
+  );
+  const capacityItems = items.map((i) => ({
+    id: i.row.id,
+    title: i.short,
+    start: i.start,
+    end: i.end,
+    improvement: improvementFromRow(i.row),
+  }));
+  return {
+    items: Object.fromEntries(
+      items.map(({ row, ...result }) => [row.id, result] as const),
+    ),
+    capacity: enterpriseCapacity({
+      items: capacityItems,
+      improvements: capacityItems.map((i) => i.improvement),
+      plan,
+      workforce,
+      startYear: fiscalCalendarYear(
+        methods.values.planStartYear,
+        methods.values.fiscalStartMonth,
+      ),
+      timelineStartMonth: methods.values.fiscalStartMonth,
+    }),
+  };
 }

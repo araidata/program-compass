@@ -5,7 +5,7 @@ import { db } from "@/lib/server/db";
 import { captureDataset, readPageCycle } from "@/lib/server/snapshots";
 import { MethodProvider } from "@/components/planning/method-provider";
 import {
-  configuredPillars,
+  capturedScopeOptions,
   parsePillar,
   withScope,
   withCycle,
@@ -102,7 +102,7 @@ async function CommandContent({
   try {
     scope = parsePillar(
       typeof raw === "string" ? raw : null,
-      configuredPillars(data?.workforce?.pillars ?? []),
+      capturedScopeOptions(data),
     );
   } catch {
     return (

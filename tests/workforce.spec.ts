@@ -77,3 +77,86 @@ test("captured cycles preserve scores and KPI values and remain read only", asyn
     await client.$disconnect();
   }
 });
+
+test("captured navigation and search retain their original organization after a rename and move", async ({
+  page,
+  request,
+}) => {
+  if (!authenticationDisabled) await loginPage(page);
+  const client = database();
+  const key = `history-${randomUUID()}`;
+  const title = `Captured position ${key}`;
+  const name = `Captured pillar ${key}`;
+  let cycleId = "";
+  let pillarId = "";
+  let positionId = "";
+  try {
+    const pillar = await client.pillar.create({ data: { key, name } });
+    pillarId = pillar.id;
+    positionId = (
+      await client.position.create({
+        data: { title, pillarId, fte: 1, status: "filled" },
+      })
+    ).id;
+    const response = await request.post("/api/cycles", {
+      data: { name: key, notes: null },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+    cycleId = (await response.json()).data.id;
+    const before = await client.planningCycle.findUniqueOrThrow({
+      where: { id: cycleId },
+      select: { dataset: true },
+    });
+    expect(before.dataset).toMatchObject({
+      version: 2,
+      improvementPlan: expect.any(Object),
+      roadmapResults: expect.any(Object),
+      capacitySchedule: expect.any(Object),
+    });
+    await client.pillar.update({
+      where: { id: pillarId },
+      data: { name: "Renamed pillar" },
+    });
+    await client.position.update({
+      where: { id: positionId },
+      data: { title: "Moved position", pillarId: null },
+    });
+    await page.goto(`/workforce?cycle=${cycleId}&pillar=${key}`);
+    const scope = page.getByRole("combobox", { name: "Scope", exact: true });
+    await expect(scope.locator("option:checked")).toHaveText(name);
+    await page.keyboard.press("Control+k");
+    await page
+      .getByRole("combobox", {
+        name: "Search domains, initiatives, positions and pages",
+      })
+      .fill(title);
+    await expect(
+      page.getByRole("option").filter({ hasText: title }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Plan", exact: true })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`cycle=${cycleId}`));
+    await expect(scope.locator("option:checked")).toHaveText(name);
+    expect(
+      (
+        await client.planningCycle.findUniqueOrThrow({
+          where: { id: cycleId },
+          select: { dataset: true },
+        })
+      ).dataset,
+    ).toEqual(before.dataset);
+  } finally {
+    if (cycleId) {
+      await client.changeEvent.deleteMany({
+        where: { entityType: "PlanningCycle", entityId: cycleId },
+      });
+      await client.planningCycle.delete({ where: { id: cycleId } });
+    }
+    if (positionId) await client.position.delete({ where: { id: positionId } });
+    if (pillarId) await client.pillar.delete({ where: { id: pillarId } });
+    await client.$disconnect();
+  }
+});

@@ -18,7 +18,7 @@ export async function readCycle(id: string) {
     throw new HttpError(409, "Unsupported snapshot version");
   return {
     ...cycle,
-    dataset,
+    dataset: dataset ? { ...dataset, historical: true as const } : null,
     capabilities:
       dataset?.capabilities ??
       cycle.snapshots.map((s) => s.assessment as unknown as CapabilityView),
