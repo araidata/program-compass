@@ -127,19 +127,13 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
       .click();
     await expect(
       page.getByRole("combobox", {
-        name: "Roadmap planning scenario",
+        name: "Schedule",
         exact: true,
       }),
-    ).toHaveValue(s.id);
+    ).toHaveValue(`scenario:${s.id}`);
     await expect(
-      page.getByText("Capacity-based schedule", { exact: true }),
+      page.getByText("Funding scenario schedule", { exact: true }),
     ).toBeVisible();
-    await page
-      .getByLabel("Capacity quarter", { exact: true })
-      .selectOption("0");
-    await page
-      .getByLabel("Capacity grouping", { exact: true })
-      .selectOption("team");
     for (const theme of ["light", "dark"]) {
       await page.getByRole("button", { name: "Theme", exact: true }).click();
       await page
@@ -159,11 +153,9 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
         ),
       ).toBe(true);
     }
-    await page
-      .getByLabel("Roadmap planning scenario", { exact: true })
-      .selectOption("");
+    await page.getByLabel("Schedule", { exact: true }).selectOption("");
     await expect(
-      page.getByText("Capacity-based schedule", { exact: true }),
+      page.getByText("Funding scenario schedule", { exact: true }),
     ).toHaveCount(0);
     expect(
       (await db.initiative.findUniqueOrThrow({ where: { id: i.id } }))
@@ -201,14 +193,10 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
       ),
     ).toBe(frozen);
     await page.goto(`/roadmap?scenario=${s.id}&cycle=${cycleId}`);
+    // The frozen scenario schedule draws on the historical Roadmap timeline.
     await expect(
-      page
-        .getByLabel("Resource-constrained schedule", { exact: true })
-        .getByRole("row")
-        .filter({
-          has: page.getByRole("rowheader", { name: i.title, exact: false }),
-        }),
-    ).toContainText("Feb 28, 2027");
+      page.locator(`[data-roadmap-id="${i.id}"]`),
+    ).toHaveAccessibleName(/Feb 2027/);
     const malformed = await request.patch(`/api/workforce/${b.id}`, {
       data: {
         kind: "bau",

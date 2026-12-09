@@ -240,6 +240,8 @@ export function RoadmapTimeline({
   onGroupBy,
   pillarLabels = {},
   baselineEnds,
+  span: controlledSpan,
+  onSpan,
 }: {
   items: RoadmapItem[];
   startYear: number;
@@ -261,8 +263,13 @@ export function RoadmapTimeline({
   pillarLabels?: Record<string, string>;
   /** Finish dates before what-if headcount, to show what moved. */
   baselineEnds?: Map<string, string | null>;
+  /** Controlled horizon, shared with the capacity schedule through the URL. */
+  span?: "5" | "3" | "1";
+  onSpan?: (value: "5" | "3" | "1") => void;
 }) {
-  const [span, setSpan] = useState<"5" | "3" | "1">("3");
+  const [localSpan, setLocalSpan] = useState<"5" | "3" | "1">("3");
+  const span = controlledSpan ?? localSpan;
+  const setSpan = onSpan ?? setLocalSpan;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const axisRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1000);

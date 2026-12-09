@@ -6,7 +6,6 @@ import { defaultMethodValues } from "../src/lib/domain/methods";
 import { newFinanceDraft } from "../src/components/planning/finance-fields";
 import { scenarioReport } from "../src/lib/domain/finance";
 import { buildImprovementPlan } from "../src/lib/domain/improvement-plan";
-import { quarterOf } from "../src/lib/domain/improvements";
 import type { CapabilityView } from "../src/lib/domain/capabilities";
 import { authenticationDisabled } from "../src/lib/auth-mode";
 import { loginPage } from "./helpers";
@@ -224,31 +223,13 @@ test("Level 6 manual assessment and historical mappings remain independent of sc
     await expect(
       page.getByText(/Expected maturity is an absolute level/),
     ).toHaveCount(0);
-    await expect(
-      page.getByText(/Capacity uses a rolling current-fiscal-year window:/),
-    ).toContainText(
-      `The timeline uses the configured planning horizon: ${methods.values.planStartYear}–${methods.values.planStartYear + 4}.`,
-    );
-    const firstFy = Math.floor(
-      quarterOf(
-        new Date().toISOString().slice(0, 10),
-        methods.values.fiscalStartMonth,
-      ) / 4,
-    );
-    for (let fy = firstFy; fy < firstFy + 5; fy++) {
-      await expect(
-        page.getByRole("columnheader", {
-          name: `FY${fy} Selected demand Total team shortfall`,
-          exact: true,
-        }),
-      ).toBeVisible();
-    }
+    // Team demand tables live on the Capacity Plan, not the Roadmap.
     await expect(
       page.getByRole("columnheader", {
         name: "Base capacity / yr",
         exact: true,
       }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(
       page.locator('path[marker-end^="url(#roadmap-arrow-"]'),
     ).toHaveCount(1);

@@ -70,12 +70,28 @@ test("capacity plan schedules by priority and team time and re-plans with added 
     ids.push(high.id);
 
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto(
-      `/roadmap/capacity?mode=timeline&lanes=pillar&search=${run}`,
-    );
+    // Capacity Plan: staffing decisions only, no duplicated timeline.
+    await page.goto(`/roadmap/capacity`);
+    const staffing = page.getByRole("region", { name: "Team staffing" });
+    await expect(staffing).toBeVisible();
     await expect(
-      page.getByText("Scheduled by priority and capacity", { exact: true }),
+      page.getByRole("region", { name: "Delivery impact" }),
     ).toBeVisible();
+    await expect(page.locator("[data-roadmap-id]")).toHaveCount(0);
+    const row = staffing.getByRole("row").filter({ hasText: team.name });
+    await row
+      .getByRole("button", { name: new RegExp(`^Add a .+ to ${team.name}$`) })
+      .click();
+    await expect(page).toHaveURL(/add=/);
+    await expect(page.getByText(/^With \+1 hire$/)).toBeVisible();
+
+    // The same staffing scenario opens on the graphical Roadmap.
+    await page.getByRole("link", { name: "View scenario on Roadmap" }).click();
+    await expect(page).toHaveURL(/\/roadmap\?basis=capacity.*add=/);
+    await expect(page.getByText(/^Staffing scenario · \+1 from/)).toBeVisible();
+    await page.goto(
+      `/roadmap?basis=capacity&mode=timeline&lanes=pillar&search=${run}`,
+    );
     const bar = (id: string) => page.locator(`[data-roadmap-id="${id}"]`);
     await expect(bar(high.id)).toBeVisible();
     await expect(bar(low.id)).toBeVisible();
@@ -83,48 +99,9 @@ test("capacity plan schedules by priority and team time and re-plans with added 
     const lowBox = (await bar(low.id).boundingBox())!;
     expect(highBox.x).toBeLessThan(lowBox.x);
 
-    const requirements = page.getByRole("table", {
-      name: "Complete plan resource requirements",
-      exact: true,
-    });
-    await expect(requirements).toBeVisible();
-    await expect(
-      requirements.getByRole("row").filter({ hasText: team.name }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", {
-        name: "Resource requirements � 3 years",
-        exact: true,
-      }),
-    ).toBeVisible();
-    const planner = page.getByRole("region", { name: "Add headcount" });
-    await expect(planner).toBeVisible();
-    const add = planner.getByRole("button", {
-      name: new RegExp(`^Add a .+ to ${team.name}$`),
-    });
-    if (!(await add.count()))
-      await planner
-        .getByLabel("Add headcount to another team", { exact: true })
-        .selectOption({ label: team.name });
-    else await add.first().click();
-    await expect(page).toHaveURL(/add=/);
-    await expect(planner.getByText(/^With 1 more person/)).toBeVisible();
-    await expect(bar(low.id)).toBeVisible();
-    await planner.getByRole("button", { name: "Reset", exact: true }).click();
-    await expect(page).not.toHaveURL(/add=/);
-
-    // The Roadmap keeps the entered dates.
+    // Planned dates remain the Roadmap default.
     await page.goto(`/roadmap?mode=timeline&lanes=pillar&search=${run}`);
-    await expect(
-      page.getByRole("region", { name: "Add headcount" }),
-    ).toHaveCount(0);
     await expect(bar(low.id)).toHaveAccessibleName(new RegExp(`${year}`));
-    await expect(
-      page.getByRole("table", {
-        name: "Complete plan resource requirements",
-        exact: true,
-      }),
-    ).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
     if (ids.length)

@@ -420,7 +420,7 @@ export function resourceSchedule(input: {
           d.constraints.some((c) => c.type === "invalid")
             ? "invalid"
             : "dependency",
-          `Dependency ${d.title} has no verified completion (possibly circular).`,
+          `Waits on ${d.title}, which is not scheduled to finish within the horizon.`,
         );
         blocked = true;
       } else {
@@ -865,7 +865,7 @@ export function resourceSchedule(input: {
         if (shortfall > 1e-6) {
           add(
             "capacity",
-            "Post-implementation recurring operations cannot fit residual monthly capacity; completion is unverified.",
+            "Ongoing operations after go-live exceed the team's remaining monthly capacity.",
             shortfall,
           );
           operatingFailure = true;

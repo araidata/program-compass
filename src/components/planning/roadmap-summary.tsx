@@ -5,13 +5,11 @@ import {
   type CapacityView,
 } from "@/lib/domain/capacity-strip";
 import { Metric, MetricStrip } from "@/components/ui/metric";
-import type { TeamPressure } from "@/lib/domain/priority-schedule";
 import {
   currencyFormat,
   fiscalYearOf,
   monthYear,
   monthsLate,
-  workSpan,
   type ObjectiveLane,
   type RoadmapItem,
 } from "./roadmap-model";
@@ -40,7 +38,9 @@ export function RoadmapSummary({
   scoped = false,
   today,
   fiscalStartMonth = 1,
-  pressure,
+  horizonEnd,
+  capacityHref,
+  outcome,
 }: {
   items: RoadmapItem[];
   lanes?: ObjectiveLane[];
@@ -48,9 +48,12 @@ export function RoadmapSummary({
   scoped?: boolean;
   today: string;
   fiscalStartMonth?: number;
-  /** Capacity-placed schedules never over-allocate: show where teams are
-   * fully used instead of shortfalls. */
-  pressure?: TeamPressure[];
+  /** Last day of a calculated schedule; later finishes count as unscheduled. */
+  horizonEnd?: string;
+  /** Capacity Plan link carrying the current horizon and simulation. */
+  capacityHref?: string;
+  /** Calculated schedule result; its unscheduled count is authoritative. */
+  outcome?: { active: number; scheduled: number; unscheduled: number };
 }) {
   const active = items.filter((i) => !INACTIVE.includes(i.status));
   const inProgress = active.filter((i) => i.status === "in-progress").length;
@@ -65,32 +68,24 @@ export function RoadmapSummary({
   const pending = objectives.length - late.length - onTarget.length;
 
   const fy = fiscalYearOf(today, fiscalStartMonth);
-  const finishingThisYear = active.filter(
-    (i) => i.end && fiscalYearOf(i.end, fiscalStartMonth) === fy,
+  const scheduled = active.filter(
+    (i) =>
+      i.end &&
+      !i.unscheduled &&
+      (!horizonEnd || i.end.slice(0, 10) <= horizonEnd),
   );
-  const next = active
-    .filter(
-      (i) => i.end && i.end.slice(0, 10) >= today && i.status !== "completed",
-    )
+  const unscheduled = active.filter((i) => !scheduled.includes(i));
+  const finishingThisYear = scheduled.filter(
+    (i) => fiscalYearOf(i.end!, fiscalStartMonth) === fy,
+  );
+  // The next delivery within this fiscal year, never an earlier date.
+  const next = finishingThisYear
+    .filter((i) => i.end!.slice(0, 10) >= today && i.status !== "completed")
     .sort((a, b) => a.end!.localeCompare(b.end!))[0];
 
   const estimated = active.filter((i) => i.hours != null);
   const hours = estimated.reduce((sum, i) => sum + i.hours!, 0);
   const missing = active.length - estimated.length;
-  const span = workSpan(active);
-  const years = span
-    ? Math.max(
-        1,
-        (Date.parse(`${span.end}T00:00:00Z`) -
-          Date.parse(`${span.start}T00:00:00Z`)) /
-          (365.25 * 86400000),
-      )
-    : 1;
-  const ftePerYear =
-    capacity?.hoursPerFte && hours
-      ? hours / years / capacity.hoursPerFte
-      : null;
-
   const currency = active.find(
     (i) => i.oneTimeCost || i.recurringCost,
   )?.currency;
@@ -99,13 +94,7 @@ export function RoadmapSummary({
   const costed = active.filter((i) => i.oneTimeCost || i.recurringCost).length;
 
   const shortfalls = capacity ? capacityShortfalls(capacity) : [];
-  const lateItems = active.filter((i) => i.late).length;
   const worst = shortfalls[0];
-  const saturated = (pressure ?? []).filter(
-    (t) => t.unmetHours > 0 || (t.utilization ?? 0) >= 0.9,
-  );
-  const bottleneck = saturated[0];
-
   return (
     <MetricStrip columns={6} className="print-hidden">
       <Metric
@@ -200,9 +189,7 @@ export function RoadmapSummary({
         detail={
           missing
             ? `${plural(missing, "estimate")} to refine`
-            : ftePerYear
-              ? `≈ ${ftePerYear.toFixed(1)} FTE per year`
-              : "Estimated implementation work"
+            : "Estimated implementation work"
         }
       />
       <Metric
@@ -217,27 +204,18 @@ export function RoadmapSummary({
               : "No cost estimates entered"
         }
       />
-      {pressure ? (
+      {horizonEnd ? (
         <Metric
-          label="Capacity"
-          value={saturated.length}
-          unit={
-            saturated.length === 1 ? "team at capacity" : "teams at capacity"
-          }
+          label="Unscheduled"
+          value={outcome?.unscheduled ?? unscheduled.length}
+          unit={`of ${outcome?.active ?? active.length}`}
+          href={capacityHref}
           detail={
-            bottleneck ? (
-              <span className="block truncate" title={bottleneck.name}>
-                <span className="font-medium text-caution">
-                  {bottleneck.name}
-                </span>{" "}
-                ·{" "}
-                {bottleneck.unmetHours
-                  ? `${compactNumber(bottleneck.unmetHours)} h unplaced`
-                  : `${Math.round(Math.min(bottleneck.utilization ?? 0, 1) * 100)}% used`}
-              </span>
-            ) : (
-              "Teams have spare time for this plan"
-            )
+            outcome && scheduled.length > outcome.scheduled
+              ? `${scheduled.length - outcome.scheduled} drawn with internal dates, awaiting outside teams`
+              : (outcome?.unscheduled ?? unscheduled.length)
+                ? "Not placed within the horizon · see Capacity Plan"
+                : "Every initiative is scheduled"
           }
         />
       ) : (
@@ -251,6 +229,7 @@ export function RoadmapSummary({
                 : "teams short"
               : undefined
           }
+          href={capacityHref}
           detail={
             !capacity ? (
               "Capacity not available"
@@ -265,8 +244,8 @@ export function RoadmapSummary({
                 </span>{" "}
                 in {worst.year}
               </span>
-            ) : lateItems ? (
-              `${plural(lateItems, "initiative")} late`
+            ) : unscheduled.length ? (
+              `${plural(unscheduled.length, "initiative")} undated`
             ) : (
               "Planned work fits known capacity"
             )

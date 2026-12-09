@@ -5,6 +5,7 @@ import {
   parseHeadcount,
   priorityCapacitySchedule,
   scheduleImpact,
+  deliveryOutcome,
   teamPressure,
   headcountTemplates,
 } from "../../src/lib/domain/priority-schedule";
@@ -270,4 +271,43 @@ test("Capacity Plan retains outside collaborators without borrowing supply", () 
     s.resources.map((r) => r.id),
     ["p1"],
   );
+});
+
+test("delivery outcome reports a completion date only when every initiative is scheduled", () => {
+  const imp = (id: string, patch: Record<string, unknown>) =>
+    ({
+      id,
+      title: id,
+      state: "scheduled",
+      end: "2027-06-30",
+      late: false,
+      constraints: [],
+      allocations: [],
+      unmetHours: 0,
+      ...patch,
+    }) as never;
+  const schedule = (improvements: never[]) =>
+    ({ improvements }) as unknown as Parameters<typeof deliveryOutcome>[0];
+  const partial = deliveryOutcome(
+    schedule([
+      imp("a", { end: "2028-03-31", late: true }),
+      imp("b", {
+        state: "unscheduled",
+        end: null,
+        unallocated: [{ teamId: "eng", hours: 120, reason: "capacity" }],
+      }),
+      imp("c", { state: "completed" }),
+    ]),
+  );
+  assert.equal(partial.active, 2);
+  assert.equal(partial.scheduled, 1);
+  assert.equal(partial.unscheduled, 1);
+  assert.equal(partial.unplacedHours, 120);
+  assert.equal(partial.late, 1);
+  assert.equal(partial.lastScheduledEnd, "2028-03-31");
+  assert.equal(partial.allComplete, null);
+  const full = deliveryOutcome(
+    schedule([imp("a", {}), imp("b", { end: "2027-09-30" })]),
+  );
+  assert.equal(full.allComplete, "2027-09-30");
 });

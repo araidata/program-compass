@@ -1,4 +1,3 @@
-import { ScopedLink } from "@/components/scoped-link";
 import { PlanningModule } from "@/components/planning/planning-module";
 export const metadata = { title: "Capacity plan" };
 export default async function Page({
@@ -10,17 +9,9 @@ export default async function Page({
     <PlanningModule
       searchParams={searchParams}
       title="Capacity plan"
-      description="When initiatives can finish by priority and team capacity, and what added headcount changes."
+      description="The staffing needed to deliver the roadmap, and what added hires change."
       kinds={["initiative"]}
       schedulingMode="capacity"
-      actions={
-        <ScopedLink
-          href="/roadmap"
-          className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
-        >
-          Roadmap
-        </ScopedLink>
-      }
     />
   );
 }

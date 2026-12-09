@@ -532,13 +532,13 @@ export function ResourceRequirements({
   ) => hours(teams.reduce((n, t) => n + t[key], 0));
   return (
     <Section
-      title={`Resource requirements � ${result.years} years`}
+      title={`Resource requirements · ${result.years} years`}
       description="All required implementation is counted, including work awaiting prerequisites or capacity. Demand follows organizational scope; available supply follows the saved planning boundary."
     >
       <p className="text-dense">
-        {total("implementationHours")} implementation hours �{" "}
-        {total("scheduledHours")} allocated � {total("unscheduledHours")} not
-        allocated � {total("ongoingHoursPerMonth")} ongoing hours/month when the
+        {total("implementationHours")} implementation hours ·{" "}
+        {total("scheduledHours")} allocated · {total("unscheduledHours")} not
+        allocated · {total("ongoingHoursPerMonth")} ongoing hours/month when the
         plan is operational.
       </p>
       <DataTable caption="Complete plan resource requirements">

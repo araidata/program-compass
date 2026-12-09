@@ -254,3 +254,34 @@ export function scheduleImpact(
     later,
   };
 }
+
+/** Delivery position of one schedule. A completion date for the whole plan is
+ * reported only when every active initiative is scheduled within the horizon. */
+export function deliveryOutcome(schedule: ResourceSchedule) {
+  const active = schedule.improvements.filter(
+    (i) => i.state === "scheduled" || i.state === "unscheduled",
+  );
+  const scheduled = active.filter((i) => i.state === "scheduled" && i.end);
+  const unscheduled = active.length - scheduled.length;
+  const unplacedHours = Math.round(
+    active.reduce(
+      (s, i) => s + (i.unallocated ?? []).reduce((n, u) => n + u.hours, 0),
+      0,
+    ),
+  );
+  const lastScheduledEnd =
+    scheduled
+      .map((i) => i.end!)
+      .sort()
+      .at(-1) ?? null;
+  return {
+    active: active.length,
+    scheduled: scheduled.length,
+    unscheduled,
+    unplacedHours,
+    late: scheduled.filter((i) => i.late).length,
+    lastScheduledEnd,
+    allComplete: unscheduled === 0 ? lastScheduledEnd : null,
+  };
+}
+export type DeliveryOutcome = ReturnType<typeof deliveryOutcome>;

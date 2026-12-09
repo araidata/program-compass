@@ -125,7 +125,7 @@ export function WorkforceAssumptionSettings({
             <div className="mt-3 grid grid-cols-3 gap-4">
               {workforce.positions.map((p) => (
                 <label className="text-dense" key={p.id}>
-                  {p.title} � shared allocation
+                  {p.title} · shared allocation
                   <input
                     className="form-input mt-1"
                     type="number"

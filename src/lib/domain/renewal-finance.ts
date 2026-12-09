@@ -63,7 +63,7 @@ export function reconcileRenewals(
       saving: false,
       active: true,
       derived: false,
-      source: `Renewal ${c.id} revision ${c.revision}; obligation ${o.id}; ${resolved.basis}; ${c.periodLabel} (${c.periodStart}�${c.periodEnd}); replaces ${o.technologyId && o.coverage !== "additional" ? `technology:${o.technologyId}:${o.coverage}` : "no portfolio estimate (distinct expense)"}`,
+      source: `Renewal ${c.id} revision ${c.revision}; obligation ${o.id}; ${resolved.basis}; ${c.periodLabel} (${c.periodStart}–${c.periodEnd}); replaces ${o.technologyId && o.coverage !== "additional" ? `technology:${o.technologyId}:${o.coverage}` : "no portfolio estimate (distinct expense)"}`,
       renewalBasis: {
         obligationId: o.id,
         cycleId: c.id,

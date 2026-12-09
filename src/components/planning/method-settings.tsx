@@ -148,7 +148,7 @@ export function MethodSettings({ initial }: { initial: Methods }) {
         {versions.map((v) => (
           <details className="mt-2 border-t border-hairline pt-2" key={v.id}>
             <summary>
-              {v.effectiveDate} � {v.id} �{" "}
+              {v.effectiveDate} · {v.id} ·{" "}
               {v.provisional ? "provisional" : "approved"}
             </summary>
             <p className="text-meta text-muted-foreground">{v.basis}</p>

@@ -228,14 +228,14 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     scenarioId = s.id;
     await page.reload();
     await page
-      .getByLabel("Roadmap planning scenario", { exact: true })
-      .selectOption(s.id);
+      .getByLabel("Schedule", { exact: true })
+      .selectOption(`scenario:${s.id}`);
     await expect(
       page.getByRole("region", { name: "Initiative roadmap", exact: true }),
     ).toBeVisible();
     await expect(abar()).toHaveAccessibleName(new RegExp(`${year + 1}`));
     await expect(
-      page.getByText("Capacity-based schedule", { exact: true }),
+      page.getByText("Funding scenario schedule", { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /^Move to/ })).toHaveCount(0);
     // The scenario's capacity strip uses the schedule's own allocations,
@@ -264,9 +264,7 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
         path: info.outputPath(`calculated-timeline-${theme}-1280.png`),
         fullPage: true,
       });
-      await page
-        .getByLabel("Roadmap planning scenario", { exact: true })
-        .selectOption("");
+      await page.getByLabel("Schedule", { exact: true }).selectOption("");
       await expect(timeline).toBeVisible();
       await expect(abar()).toHaveAccessibleName(/Planned/);
       await page.screenshot({
@@ -279,8 +277,8 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
         ),
       ).toBe(true);
       await page
-        .getByLabel("Roadmap planning scenario", { exact: true })
-        .selectOption(s.id);
+        .getByLabel("Schedule", { exact: true })
+        .selectOption(`scenario:${s.id}`);
     }
     expect(
       await db.initiative.findMany({
@@ -289,9 +287,7 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
         orderBy: { id: "asc" },
       }),
     ).toEqual(dates);
-    await page
-      .getByLabel("Roadmap planning scenario", { exact: true })
-      .selectOption("");
+    await page.getByLabel("Schedule", { exact: true }).selectOption("");
     const afterBox = await abar().boundingBox();
     expect(afterBox?.x).toBeCloseTo(beforeBox!.x, 0);
     expect(afterBox?.width).toBeCloseTo(beforeBox!.width, 0);
