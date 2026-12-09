@@ -189,11 +189,16 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
   }
   for (const operation of schedule.requirements?.operations ?? [])
     pool(operation.teamId).ongoingHoursPerMonth += operation.hoursPerMonth;
+  for (const operation of schedule.unvalidatedOperations ?? [])
+    pool(operation.teamId);
   const teams = [...pools.values()]
     .filter(
       (p) =>
         p.implementationHours > 1e-7 ||
         p.ongoingHoursPerMonth > 1e-7 ||
+        (schedule.unvalidatedOperations ?? []).some(
+          (o) => o.teamId === p.teamId && o.hours > 0,
+        ) ||
         (schedule.requirements?.baselineOperational[p.teamId ?? ""] ?? []).some(
           (h) => h > 0,
         ),
@@ -218,14 +223,37 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
         (n, r) => n + r.months.slice(-12).reduce((s, m) => s + m.productive, 0),
         0,
       );
-      // Full demand is independent of placements and calculated go-live dates.
-      const fullPlanOperationalHours =
-        baseline.reduce((n, h) => n + h, 0) +
-        p.ongoingHoursPerMonth * schedule.months.length;
+      // Reservations include BAU/completed commitments and operations after delivery.
+      // Pending operations remain demand even though they could not be reserved.
+      const pending = (schedule.unvalidatedOperations ?? []).filter(
+        (o) => o.teamId === p.teamId,
+      );
+      const operationalHours =
+        resources.reduce(
+          (n, r) => n + r.months.reduce((s, m) => s + m.operational, 0),
+          0,
+        ) + pending.reduce((n, o) => n + o.hours, 0);
+      const peakMonthlyShortfall = Math.max(
+        0,
+        ...schedule.months.map(
+          (_, i) =>
+            resources.reduce(
+              (n, r) =>
+                n +
+                r.months[i].allocated +
+                r.months[i].operational -
+                r.months[i].productive,
+              0,
+            ) +
+            pending
+              .filter((o) => o.month === i)
+              .reduce((n, o) => n + o.hours, 0),
+        ),
+      );
       const additionalHours = capacityKnown
         ? Math.max(
             0,
-            p.implementationHours + fullPlanOperationalHours - productiveHours,
+            p.implementationHours + operationalHours - productiveHours,
           )
         : null;
       const sustainingHours = capacityKnown
@@ -236,17 +264,31 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
         : null;
       const denominator = schedule.defaultProductiveHours;
       const additionalFte =
-        additionalHours === 0 && sustainingHours === 0
+        additionalHours === 0 && peakMonthlyShortfall === 0
           ? 0
           : additionalHours !== null && denominator && denominator > 0
             ? Math.max(
                 additionalHours / (denominator * years),
-                (sustainingHours ?? 0) / denominator,
+                peakMonthlyShortfall / (denominator / 12),
               )
+            : null;
+      const sustainingFte =
+        sustainingHours === 0
+          ? 0
+          : sustainingHours !== null && denominator && denominator > 0
+            ? sustainingHours / denominator
             : null;
       return {
         ...p,
-        operationalHours: fullPlanOperationalHours,
+        operationalHours,
+        unmetOperationalHours: pending.reduce((n, o) => n + o.hours, 0),
+        peakMonthlyShortfall: capacityKnown ? peakMonthlyShortfall : null,
+        sustainingHours,
+        sustainingFte,
+        sustainingPositions:
+          sustainingFte === null
+            ? null
+            : Math.ceil(Math.max(0, sustainingFte - 1e-9)),
         managed,
         capacityKnown,
         productiveHours: capacityKnown ? productiveHours : null,
@@ -266,6 +308,21 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
     unscheduledHours: teams.reduce((n, t) => n + t.unscheduledHours, 0),
     ongoingHoursPerMonth: teams.reduce((n, t) => n + t.ongoingHoursPerMonth, 0),
     additionalFte: teams.reduce((n, t) => n + (t.additionalFte ?? 0), 0),
+    sustainingFte: teams.reduce((n, t) => n + (t.sustainingFte ?? 0), 0),
+    sustainingPositions: teams.reduce(
+      (n, t) => n + (t.sustainingPositions ?? 0),
+      0,
+    ),
+    unmetOperationalHours: teams.reduce(
+      (n, t) => n + t.unmetOperationalHours,
+      0,
+    ),
+    deliveryValidated:
+      !schedule.improvements.some(
+        (i) =>
+          !["completed", "deferred"].includes(i.state) &&
+          (i.state !== "scheduled" || !i.end || i.conditional || !i.feasible),
+      ) && !(schedule.unvalidatedOperations ?? []).some((o) => o.hours > 1e-7),
     complete:
       teams.every((t) => t.additionalFte !== null) &&
       !schedule.improvements.some((i) =>

@@ -221,3 +221,62 @@ test("full ongoing run rate survives blocked delivery and unknown external capac
   assert.equal(r.teams[0].additionalFte, null);
   assert.equal(r.complete, false);
 });
+
+test("phased delivery retains BAU and pending demand while sustainability uses the complete run rate", () => {
+  const schedule: ResourceSchedule = {
+    version: 1,
+    start: months[0],
+    end: months[11],
+    months: months.slice(0, 12),
+    defaultProductiveHours: 1200,
+    resources: [
+      {
+        id: "p",
+        title: "P",
+        teamId: "eng",
+        status: "filled",
+        productiveHours: 1200,
+        availableFrom: null,
+        availableThrough: null,
+        uncertainty: null,
+        months: months.slice(0, 12).map((_, i) => ({
+          ...month(),
+          productive: 100,
+          operational: i === 11 ? 100 : 20,
+          allocated: i === 11 ? 0 : 40,
+          remaining: i === 11 ? 0 : 40,
+        })),
+      },
+    ],
+    improvements: [],
+    requirements: {
+      operations: [{ teamId: "eng", hoursPerMonth: 120 }],
+      baselineOperational: { eng: Array(12).fill(20) },
+      resourceKinds: { eng: "managed" },
+    },
+    unvalidatedOperations: [
+      {
+        improvementId: "late",
+        teamId: "eng",
+        month: 11,
+        hours: 40,
+        reason: "pending",
+      },
+    ],
+  };
+  const r = planResourceRequirements(schedule),
+    t = r.teams[0];
+  assert.equal(t.operationalHours, 360); // 240 BAU + 120 only after delivery.
+  assert.equal(t.unmetOperationalHours, 40);
+  assert.equal(t.additionalHours, 0); // Annual spare time cannot cover a monthly shortage.
+  assert.equal(t.additionalFte, 0.4);
+  assert.equal(t.sustainingHours, 480); // 240 BAU + 1440 full run rate - 1200 supply.
+  assert.equal(t.sustainingFte, 0.4);
+  assert.equal(t.sustainingPositions, 1);
+  assert.equal(r.deliveryValidated, false);
+  schedule.unvalidatedOperations = [];
+  schedule.resources[0].months[11].operational = 20;
+  const phased = planResourceRequirements(schedule);
+  assert.equal(phased.additionalFte, 0);
+  assert.equal(phased.sustainingFte, 0.4);
+});

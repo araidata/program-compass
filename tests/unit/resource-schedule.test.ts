@@ -282,7 +282,7 @@ test("known internal unmet capacity remains attributed to its actual team", () =
   assert.equal(need.unvalidatedHours, 0);
 });
 
-test("infeasible ongoing operations retain unplaced demand and full-plan staffing requirements without overbooking", () => {
+test("infeasible ongoing operations retain phased demand and separate sustaining requirements without overbooking", () => {
   const input = { ...setup(), horizonYears: 1 };
   input.rows[0].values.effortHours = 1;
   input.rows[0].values.recurringHoursPerMonth = 120;
@@ -298,7 +298,10 @@ test("infeasible ongoing operations retain unplaced demand and full-plan staffin
     schedule.unvalidatedOperations!.reduce((n, o) => n + o.hours, 0),
     770,
   );
-  assert.equal(schedule.resourceRequirements!.teams[0].additionalHours, 841);
+  assert.equal(schedule.resourceRequirements!.teams[0].additionalHours, 721);
+  assert.equal(schedule.resourceRequirements!.teams[0].sustainingHours, 840);
+  assert.equal(schedule.resourceRequirements!.unmetOperationalHours, 770);
+  assert.equal(schedule.resourceRequirements!.deliveryValidated, false);
 });
 
 test("external and unassigned ongoing operations remain visible in their actual years without internal hires", () => {

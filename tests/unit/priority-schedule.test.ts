@@ -474,7 +474,7 @@ test("strategic BAU is pooled and extra staff do not duplicate existing workload
   );
 });
 
-test("blocked implementation and recurring run rate both contribute to whole-plan staffing", () => {
+test("blocked implementation remains delivery demand while future recurring work is checked separately", () => {
   const run = (added = {}) =>
     priorityCapacitySchedule({
       ...base,
@@ -492,8 +492,10 @@ test("blocked implementation and recurring run rate both contribute to whole-pla
   const before = run().resourceRequirements!.teams[0];
   const after = run({ eng: 1 }).resourceRequirements!.teams[0];
   assert.equal(before.implementationHours, 1200);
-  assert.equal(before.operationalHours, 600);
-  assert.equal(before.additionalFte, 0.5);
+  assert.equal(before.operationalHours, 0);
+  assert.equal(before.ongoingHoursPerMonth, 50);
+  assert.equal(before.sustainingFte, 0);
+  assert.equal(before.additionalFte, 0);
   assert.equal(after.additionalFte, 0);
 });
 
@@ -670,13 +672,17 @@ test("future recurring demand starts after delivery and never before implementat
   const req = s.resourceRequirements!.teams[0];
   assert.equal(req.implementationHours, 700);
   assert.equal(req.ongoingHoursPerMonth, 90);
-  assert.equal(req.operationalHours, 1080);
-  assert.ok(Math.abs(req.additionalFte! - 580 / 1200) < 1e-9);
+  assert.equal(req.operationalHours, 120);
+  assert.equal(req.unscheduledHours, 100);
+  assert.equal(req.additionalFte, 0);
+  assert.equal(req.sustainingFte, 0);
+  assert.equal(s.resourceRequirements!.deliveryValidated, false);
 });
 
 test("post-delivery operating shortfalls are conditional without erasing implementation or starting operations early", () => {
   const s = priorityCapacitySchedule({
     ...base,
+    workforce: { ...workforce, defaultProductiveHours: 1200 },
     horizonYears: 1,
     planning: planning([
       improvement("work", 3, { effortHours: 100, recurringHoursPerMonth: 120 }),
@@ -696,6 +702,13 @@ test("post-delivery operating shortfalls are conditional without erasing impleme
     20,
   );
   assert.equal(deliveryOutcome(s).allComplete, null);
+  const req = s.resourceRequirements!;
+  assert.equal(req.teams[0].operationalHours, 1320);
+  assert.equal(req.unmetOperationalHours, 220);
+  assert.equal(req.teams[0].peakMonthlyShortfall, 20);
+  assert.equal(req.additionalFte, 0.2);
+  assert.equal(req.sustainingFte, 0.2);
+  assert.equal(req.deliveryValidated, false);
   assert.ok(
     i.constraints.some(
       (c) => c.type === "capacity" && c.message.includes("Ongoing operations"),

@@ -189,6 +189,7 @@ export function CapacityPlan({
         implementation: Math.round(rb?.implementationHours ?? 0),
         demand: (rs?.implementationHours ?? 0) + (rs?.operationalHours ?? 0),
         stillNeeded: rs?.additionalFte ?? null,
+        sustaining: rs?.sustainingFte ?? null,
         capacityKnown: rs?.capacityKnown ?? true,
         added: added[id] ?? 0,
       };
@@ -216,6 +217,10 @@ export function CapacityPlan({
   const unassignedDemand = reqSim.get("");
   const externalHours = external.reduce((n, t) => n + t.implementationHours, 0);
   const stillNeededTotal = teams.reduce((n, t) => n + (t.stillNeeded ?? 0), 0);
+  const sustainingTotal = teams.reduce((n, t) => n + (t.sustaining ?? 0), 0);
+  const unmetOperating = [...reqSim.values()]
+    .filter((t) => scoped(t.teamId))
+    .reduce((n, t) => n + (t.unmetOperationalHours ?? 0), 0);
 
   const set = (id: string, n: number) =>
     onAdded({ ...added, [id]: Math.max(0, Math.min(20, n)) });
@@ -300,6 +305,7 @@ export function CapacityPlan({
           added={totalAdded}
           projected={projected}
           stillNeeded={stillNeededTotal}
+          sustaining={sustainingTotal}
           incomplete={
             teams.some((t) => t.demand > 0 && t.stillNeeded === null) ||
             external.length > 0 ||
@@ -315,6 +321,17 @@ export function CapacityPlan({
           className="col-span-12 xl:col-span-7"
         />
       </div>
+
+      <p className="text-meta text-muted-foreground">
+        Delivery staffing is a phased lower bound for {fyLabel}, including all
+        unplaced implementation and unmet operating demand. Sustaining staffing
+        covers annual BAU and the completed program’s full recurring workload;
+        these figures are separate requirements, not additive.
+        {(after ?? before).unscheduled > 0 &&
+          " Recurring start dates for unplaced work remain unconfirmed."}
+        {((after ?? before).conditional > 0 || unmetOperating > 0) &&
+          ` Delivery is not fully validated: ${(after ?? before).conditional} conditional forecasts · ${fmt(unmetOperating, 1)} unmet operating h.`}
+      </p>
 
       <p className="text-meta text-muted-foreground tabular">
         Strategic workload:{" "}
@@ -371,7 +388,7 @@ export function CapacityPlan({
                 <th className="px-2 py-2 text-right font-medium">Vacant</th>
                 <th className="px-2 py-2 text-right font-medium">Proposed</th>
                 <th className="px-3 py-2 font-medium">
-                  <Tooltip content="All implementation, BAU and recurring demand divided by productive capacity over the selected horizon, including simulated staff.">
+                  <Tooltip content="All implementation, existing BAU and operations beginning after forecast delivery, including unmet operating demand, divided by productive capacity over the selected horizon.">
                     <span tabIndex={0}>Demand / capacity</span>
                   </Tooltip>
                 </th>
@@ -381,8 +398,8 @@ export function CapacityPlan({
                   </Tooltip>
                 </th>
                 <th className="px-2 py-2 text-right font-medium">
-                  <Tooltip content="Additional FTE for all implementation effort, existing BAU and the full recurring run rate across the horizon. Unknown capacity is excluded from this subtotal.">
-                    <span tabIndex={0}>Still needed</span>
+                  <Tooltip content="Additional FTE beyond current and simulated staff. Deliver: phased horizon demand and monthly shortfalls. Sustain: annual BAU plus the completed program's recurring workload. Separate, not additive; unknown capacity excluded.">
+                    <span tabIndex={0}>Deliver / sustain</span>
                   </Tooltip>
                 </th>
                 <th className="px-4 py-2 text-right font-medium">
@@ -449,7 +466,10 @@ export function CapacityPlan({
                         format={(n) => compactNumber(n)}
                       />
                     </td>
-                    <td className="px-2 py-1.5 text-right">
+                    <td
+                      className="px-2 py-1.5 text-right"
+                      aria-label={`Additional staffing for ${t.name}`}
+                    >
                       {!t.demand ? (
                         <span className="text-muted-foreground/60">–</span>
                       ) : t.stillNeeded === null || !t.capacityKnown ? (
@@ -461,6 +481,12 @@ export function CapacityPlan({
                       ) : (
                         <span className="text-positive">0</span>
                       )}
+                      <span className="block text-meta text-muted-foreground">
+                        Sustain{" "}
+                        {t.sustaining === null
+                          ? "Unknown"
+                          : fmt(t.sustaining, 1)}
+                      </span>
                     </td>
                     <td className="px-4 py-1.5">
                       {t.role && !readOnly ? (
@@ -612,9 +638,9 @@ export function CapacityPlan({
       <p className="text-meta text-muted-foreground">
         Simulated staff supply capacity for the full planning period. Existing
         BAU is redistributed within each team. New operating workload consumes
-        capacity after forecast delivery; full recurring workload remains
-        included in long-term staffing requirements. Operating shortfalls make
-        delivery conditional. Saved vacancy dates still apply. Proposed
+        capacity after forecast delivery; full recurring workload is checked
+        separately for completed-program sustainability. Operating shortfalls
+        make delivery conditional. Saved vacancy dates still apply. Proposed
         positions supply no capacity. Simulations are not saved.
       </p>
     </div>
@@ -626,6 +652,7 @@ function HeadcountPanel({
   added,
   projected,
   stillNeeded,
+  sustaining,
   incomplete,
   className,
 }: {
@@ -633,6 +660,7 @@ function HeadcountPanel({
   added: number;
   projected: number;
   stillNeeded: number;
+  sustaining: number;
   incomplete: boolean;
   className?: string;
 }) {
@@ -703,7 +731,7 @@ function HeadcountPanel({
         </div>
         <div className="ml-auto text-right">
           <span className="block text-meta text-muted-foreground">
-            Still needed
+            Deliver · lower bound FTE
           </span>
           <span
             className={cn(
@@ -713,6 +741,10 @@ function HeadcountPanel({
           >
             {stillNeeded > 0.005 ? fmt(stillNeeded, 1) : "0"}
             {incomplete ? " + unknown" : ""}
+          </span>
+          <span className="block text-meta text-muted-foreground">
+            Sustain: {fmt(sustaining, 1)}
+            {incomplete ? " + unknown" : ""} FTE
           </span>
         </div>
       </div>
@@ -800,7 +832,7 @@ function OutcomePanel({
     },
     {
       label: "All work complete",
-      hint: "Shown only when every initiative is scheduled",
+      hint: "Shown only when every initiative has a supported finish and no conditional forecasts remain",
       before: finish(before),
       after: after ? finish(after) : undefined,
       better:
