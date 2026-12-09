@@ -44,6 +44,8 @@ export type ScheduledImprovement = {
   internalStart?: string | null;
   internalEnd?: string | null;
   internalScheduled?: boolean;
+  /** Forecast dates depend on unconfirmed supporting resources. */
+  conditional?: boolean;
   durationMonths: number | null;
   fixed: boolean;
   constraints: ScheduleConstraint[];
@@ -191,6 +193,8 @@ export function resourceSchedule(input: {
   resourceFunding?: Record<string, FundingGate>;
   resourceKinds?: Record<string, "managed" | "external">;
   collaboratorPositions?: { id: string; title: string }[];
+  /** Team-level strategic forecast with pooled BAU and full recurring demand. */
+  strategic?: boolean;
 }): ResourceSchedule {
   const { workforce, assumptions } = input;
   const unvalidatedOperations: NonNullable<
@@ -415,7 +419,7 @@ export function resourceSchedule(input: {
         continue;
       }
       const d = schedule(depId);
-      if (!d.end || !d.feasible) {
+      if (!d.end || (!d.feasible && !(input.strategic && d.conditional))) {
         add(
           d.constraints.some((c) => c.type === "invalid")
             ? "invalid"
@@ -424,6 +428,10 @@ export function resourceSchedule(input: {
         );
         blocked = true;
       } else {
+        if (d.conditional) {
+          r.conditional = true;
+          add("external", `Forecast depends on confirming resources for ${d.title}.`);
+        }
         const endMonth = months.findIndex(
           (date, m) => date <= d.end! && iso(starts[m + 1] - day) >= d.end!,
         );
@@ -472,7 +480,7 @@ export function resourceSchedule(input: {
     const requirements = lines
       .map((line) => {
         const pool = resources.filter((p) =>
-          line.positionId
+          line.positionId && !input.strategic
             ? p.id === line.positionId && p.teamId === line.teamId
             : !!line.teamId && p.teamId === line.teamId,
         );
@@ -484,7 +492,8 @@ export function resourceSchedule(input: {
           !!line.teamId &&
           (kind === "external" ||
             kind === "vendor" ||
-            (!pool.length && kind !== "managed"));
+            (!pool.length && kind !== "managed") ||
+            (input.strategic && pool.length > 0 && pool.every((p) => p.productiveHours === null)));
         const assignment = !line.teamId || (!pool.length && !external);
         const label = line.teamId?.startsWith("pillar:")
           ? laborUnitLabel(
@@ -759,8 +768,12 @@ export function resourceSchedule(input: {
           ? r.start
           : iso(starts[last + 1] - day)
       : null;
-    r.end =
-      r.unmetHours > 1e-6 ||
+    if (input.strategic && r.internalEnd &&
+      !r.unallocated!.some((l) => l.reason !== "external" && l.hours > 1e-6) &&
+      r.constraints.some((c) => c.type === "external")) r.conditional = true;
+    r.end = input.strategic && r.conditional && r.internalEnd
+      ? r.internalEnd
+      : r.unmetHours > 1e-6 ||
       r.constraints.some(
         (c) => c.type === "external" || c.type === "assignment",
       )
@@ -799,7 +812,7 @@ export function resourceSchedule(input: {
     // delivery, ongoing demand is conditional. Keep it visible without assuming
     // a service start or crediting unverified modernization savings.
     const operations = improvementOperations(imp);
-    if (!r.end && r.internalEnd) {
+    if (!input.strategic && !r.end && r.internalEnd) {
       for (const operation of operations.filter((l) => l.hours > 0)) {
         const owner = operation.teamId;
         const reason = !owner
@@ -820,7 +833,7 @@ export function resourceSchedule(input: {
     }
     const completion = r.end;
     let operatingFailure = false;
-    if (completion)
+    if (completion && !input.strategic)
       for (const operation of operations.filter((l) => l.hours !== 0)) {
         const teamId = operation.teamId;
         const pool = teamId ? resources.filter((p) => p.teamId === teamId) : [];
@@ -908,6 +921,31 @@ export function resourceSchedule(input: {
     const key = resource.teamId ?? "";
     const series = (baselineOperational[key] ??= months.map(() => 0));
     resource.months.forEach((m, i) => (series[i] += m.operational));
+  }
+  if (input.strategic) {
+    // Redistribute existing BAU without copying it onto simulated positions.
+    for (const team of new Set(resources.map((r) => r.teamId))) {
+      const pool = resources.filter((r) => r.teamId === team);
+      for (let m = 0; m < monthCount; m++) {
+        const total = pool.reduce((n, r) => n + r.months[m].operational, 0);
+        for (const r of pool) {
+          r.months[m].operational = 0;
+          r.months[m].remaining = r.months[m].productive;
+        }
+        applyOperations(pool, m, total);
+      }
+    }
+    // Reserve the whole positive run rate before sequencing. Earlier delivery
+    // after adding staff must not introduce a new recurring-capacity penalty.
+    for (const row of ordered) {
+      if (["completed", "cancelled", "deferred"].includes(String(row.values.status))) continue;
+      for (const operation of improvementOperations(improvementFromRow(row))) {
+        if (operation.hours <= 0) continue; // Do not bank undelivered savings.
+        const pool = resources.filter((r) => !!operation.teamId && r.teamId === operation.teamId);
+        for (let m = 0; m < monthCount; m++)
+          applyOperations(pool, m, operation.hours * assumptions.operationalMultiplier);
+      }
+    }
   }
   for (const row of ordered) schedule(row.id);
   const result: ResourceSchedule = {

@@ -201,7 +201,7 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
           (resources.length > 0 &&
             schedule.requirements?.resourceKinds[p.teamId] !== "external"));
       const capacityKnown =
-        managed && resources.every((r) => r.productiveHours !== null);
+        managed && resources.length > 0 && resources.every((r) => r.productiveHours !== null);
       const productiveHours = resources.reduce(
         (n, r) => n + r.months.reduce((s, m) => s + m.productive, 0),
         0,
@@ -217,6 +217,9 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
         (n, r) => n + r.months.slice(-12).reduce((s, m) => s + m.productive, 0),
         0,
       );
+      // Full demand is independent of placements and calculated go-live dates.
+      const operationalHours = baseline.reduce((n, h) => n + h, 0) +
+        p.ongoingHoursPerMonth * schedule.months.length;
       const additionalHours = capacityKnown
         ? Math.max(
             0,

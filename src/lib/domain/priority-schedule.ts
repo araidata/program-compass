@@ -125,6 +125,7 @@ export function priorityCapacitySchedule(input: {
           },
     );
   return resourceSchedule({
+    strategic: true,
     startYear: input.startYear,
     horizonYears: input.horizonYears ?? 3,
     fiscalStartMonth: input.fiscalStartMonth,
@@ -170,7 +171,7 @@ export function teamPressure(
   const window = Math.min(36, schedule.months.length);
   const teams = new Map<string, { free: number; used: number }>();
   for (const r of schedule.resources) {
-    if (!r.teamId || isAddedPosition(r.id)) continue;
+    if (!r.teamId) continue;
     const t = teams.get(r.teamId) ?? { free: 0, used: 0 };
     for (const m of r.months.slice(0, window)) {
       t.free += Math.max(0, m.productive - m.operational);
@@ -202,7 +203,12 @@ export function teamPressure(
       id,
       name: teamName(id),
       role: templates.get(id)!.title,
-      utilization: t.free > 0 ? t.used / t.free : null,
+      utilization: (() => {
+        const req = requirements.get(id);
+        return req?.productiveHours != null && req.productiveHours > 0
+          ? (req.implementationHours + req.operationalHours) / req.productiveHours
+          : null;
+      })(),
       unmetHours: Math.round(unmet.get(id) ?? 0),
       waiting: waiting.get(id)?.size ?? 0,
     }))
