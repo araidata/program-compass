@@ -1,4 +1,3 @@
-import { ScopedLink } from "@/components/scoped-link";
 import { PlanningModule } from "@/components/planning/planning-module";
 export const metadata = { title: "Roadmap" };
 export default async function Page({
@@ -10,16 +9,8 @@ export default async function Page({
     <PlanningModule
       searchParams={searchParams}
       title="Roadmap"
-      description="Planned capability improvements across the five-year horizon."
+      description="What we deliver and when, by strategic objective."
       kinds={["initiative"]}
-      actions={
-        <ScopedLink
-          href="/roadmap/plan"
-          className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
-        >
-          Planning & Funding
-        </ScopedLink>
-      }
     />
   );
 }

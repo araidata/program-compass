@@ -1,6 +1,6 @@
 import "server-only";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@/generated/prisma/client";
+import { PrismaClient, type Prisma } from "@/generated/prisma/client";
 import { databaseUrl } from "./config";
 
 const globalDatabase = globalThis as unknown as { compassDb?: PrismaClient };
@@ -16,4 +16,13 @@ export function db() {
     globalDatabase.compassDb = new PrismaClient({ adapter });
   }
   return globalDatabase.compassDb;
+}
+
+/** An atomic batch supplies its transaction; ordinary saves start their own. */
+export function nativeTransaction<T>(
+  transaction: Prisma.TransactionClient | undefined,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+  options?: { timeout?: number; maxWait?: number },
+): Promise<T> {
+  return transaction ? work(transaction) : db().$transaction(work, options);
 }

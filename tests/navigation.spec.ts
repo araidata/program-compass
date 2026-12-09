@@ -8,10 +8,11 @@ test.beforeEach(async ({ page }) => {
 
 const workspaces = [
   ["Strategy", "/objectives", "Objectives"],
-  ["Capabilities", "/capabilities", "Capabilities"],
+  ["Domains", "/capabilities", "Domains"],
   ["Plan", "/roadmap", "Roadmap"],
   ["Resources", "/workforce", "Workforce"],
   ["Finance", "/budgets", null],
+  ["Assistant", "/assistant", "Assistant"],
   ["Reports", "/reports", "Leadership reports"],
   ["Settings", "/settings", "Settings"],
 ] as const;
@@ -29,9 +30,12 @@ test("command and all workspace navigation work", async ({
     page.getByRole("heading", { name: "Command", exact: true }),
   ).toBeVisible();
   await expect(
-    page
-      .getByRole("heading", { name: "No assessments recorded yet" })
-      .or(page.getByRole("heading", { name: "Strategic objectives" })),
+    page.getByRole("heading", { name: "No assessments recorded yet" }).or(
+      page.getByRole("heading", {
+        name: "Strategic objectives",
+        exact: true,
+      }),
+    ),
   ).toBeVisible();
   for (const [title, path, heading] of workspaces) {
     await page

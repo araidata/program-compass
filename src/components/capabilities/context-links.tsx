@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { ContextData } from "@/lib/domain/context";
+import { objectiveCapabilities, type ContextData } from "@/lib/domain/context";
 import { useScope } from "@/components/use-scope";
 import { useHistorical } from "@/components/planning/historical-provider";
 import { withScope, withCycle } from "@/lib/pillars";
@@ -33,7 +33,12 @@ export function ContextLinks({ capabilityId }: { capabilityId: string }) {
     : state;
   const objectives =
     effective.data?.objectives.filter(
-      (o) => o.active && o.capabilityIds.includes(capabilityId),
+      (o) =>
+        o.active &&
+        (historical
+          ? objectiveCapabilities(o, historical.dataset?.planning ?? null)
+          : o.capabilityIds
+        ).includes(capabilityId),
     ) ?? [];
   return (
     <section className="space-y-2 border-t px-5 py-4">

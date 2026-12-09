@@ -7,7 +7,6 @@ import {
   stageLabels,
   stagePatch,
 } from "@/lib/domain/improvements";
-import { maturityLevels } from "@/lib/domain/maturity";
 /** "in-progress" → "In progress"; values already in title case stay. */
 const optionLabel = (id: string) => {
   const words = id.replaceAll("-", " ");
@@ -32,7 +31,7 @@ export function planningFields(
   };
   const caps: FieldSpec = {
     key: "capabilityIds",
-    label: "Capabilities",
+    label: "Domains",
     type: "multi",
     options: data.options.capabilities,
   };
@@ -126,13 +125,9 @@ export function planningFields(
           { id: "deferred", label: "Risk accepted" },
           { id: "resolved", label: "Resolved" },
         ],
-        help: "Open and accepted deficiencies set the capability's risk exposure. Linking a proposed improvement does not mean remediation is under way.",
+        help: "Open and accepted deficiencies set the domain's risk exposure. Linking a proposed initiative does not mean remediation is under way.",
       },
-      multi(
-        "initiativeIds",
-        "Improvements that would address it",
-        "initiative",
-      ),
+      multi("initiativeIds", "Initiatives that would address it", "initiative"),
     ];
   if (kind === "technology")
     return [
@@ -144,7 +139,7 @@ export function planningFields(
       select("recordType", "Record type", ["unspecified", "need", "product"]),
       {
         key: "category",
-        label: "Technology / capability type",
+        label: "Technology / domain type",
         placeholder: "e.g. Endpoint detection and response",
       },
       prose("description", "Need, scope and expected outcome"),
@@ -255,33 +250,11 @@ export function planningFields(
     label: `Intended ${noun}`,
     labelFor: (v) => `${committedWork(v) ? "Committed" : "Intended"} ${noun}`,
     type: "date",
-    help: "Optional. For proposed or planned work this is the intended timing shown on the Roadmap; it does not approve or commit the work. Once approved it is the committed date. The calculated schedule is shown alongside.",
   });
-  return [
+  const fields: FieldSpec[] = [
     { key: "title", label: "Title", required: true },
     prose("description", "Description"),
     caps,
-    {
-      key: "expectedMaturity",
-      label: "Expected Maturity Upon Completion",
-      type: "select",
-      numeric: true,
-      capabilityReference: data.options.capabilities,
-      options: maturityLevels
-        .filter((l) => l.level >= 1)
-        .map((l) => ({ id: String(l.level), label: `${l.level} · ${l.name}` })),
-      help: "Optional absolute level (1–6) each linked capability reaches after completion and any maturity prerequisites. Blank does not advance maturity.",
-    },
-    {
-      key: "maturityPrerequisiteIds",
-      label: "Maturity advancement prerequisites",
-      type: "multi",
-      options: data.rows
-        .filter((r) => r.kind === "initiative")
-        .map((r) => ({ id: r.id, label: String(r.values.title) })),
-      help: "Optional. Delays maturity recognition, not delivery, until these improvements are complete.",
-    },
-    prose("maturityRationale", "Maturity advancement rationale (optional)"),
     prose("outcomes", "Expected outcomes"),
     prose("deferral", "Impact if not done"),
     {
@@ -292,7 +265,6 @@ export function planningFields(
       options: improvementStages.map((id) => ({ id, label: stageLabels[id] })),
       read: (v) => improvementStage(v),
       write: (v) => stagePatch(String(v ?? "proposed")),
-      help: "Approved records the investment decision. Planned alone does not mean approved.",
     },
     {
       key: "teamId",
@@ -339,7 +311,21 @@ export function planningFields(
       type: "multi",
       options: data.options.positions,
     },
-    multi("dependencyIds", "Prerequisite improvements", "initiative"),
+    multi("dependencyIds", "Prerequisite initiatives", "initiative"),
   ];
+  return fields.map((field) => ({
+    ...field,
+    advanced: [
+      "deferral",
+      "recurringHoursPerMonth",
+      "oneTimeCost",
+      "recurringCost",
+      "currency",
+      "issueIds",
+      "technologyIds",
+      "positionIds",
+      "dependencyIds",
+    ].includes(field.key),
+  }));
 }
 export { newPlanningValues } from "@/lib/domain/planning-defaults";

@@ -115,6 +115,7 @@ async function Workforce({ tab }: { tab: "teams" | "workforce" }) {
       <>
         <JobGradeSettings initial={data.jobGrades ?? []} />
         <WorkforceAssumptionSettings
+          workforce={data}
           initial={data.configuration}
           revision={(
             await db().applicationSettings.findUniqueOrThrow({

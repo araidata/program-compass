@@ -23,7 +23,7 @@ test("short title keeps the leading clause", () => {
   assert.equal(shortTitle(";x"), ";x");
 });
 
-test("pillar is the majority of linked capabilities, ties to the first", () => {
+test("pillar is the majority of linked domains, ties to the first", () => {
   const caps = [
     { id: "a", pillars: ["grc"] },
     { id: "b", pillars: ["sae"] },
@@ -37,43 +37,35 @@ test("pillar is the majority of linked capabilities, ties to the first", () => {
   assert.equal(pillarOf(["missing"], caps), null);
 });
 
-test("team pillar prefers a team named after a pillar, else its pillar key", () => {
-  assert.equal(teamPillar({ label: "x", pillar: "grc" }), "grc");
-  assert.equal(
-    teamPillar({
-      label: "Information Security · Security Operations",
-      name: "Security Operations",
-      pillar: "information-security",
-    }),
-    "secops",
-  );
-  assert.equal(
-    teamPillar({ label: "Governance Risk & Compliance", pillar: "infosec" }),
-    "grc",
-  );
-  assert.equal(
-    teamPillar({ label: "IT Security Leadership", pillar: "infosec" }),
-    null,
-  );
-  assert.equal(
-    teamPillar({
-      label: "Security Architecture & Engineering",
-      pillar: "secops",
-    }),
-    "sae",
-  );
+test("team pillar always follows saved parent regardless of legacy names", () => {
+  for (const name of [
+    "Security Operations",
+    "Governance Risk & Compliance",
+    "Security Architecture & Engineering",
+    "Renamed",
+  ]) {
+    assert.equal(
+      teamPillar({ label: name, name, pillar: "information-security" }),
+      "information-security",
+    );
+  }
+  assert.equal(teamPillar({ label: "Security Operations" }), null);
 });
 
-test("improvement lane follows the lead team before capabilities", () => {
+test("initiative primary classification never falls back to Domain membership", () => {
   const teams = [
-    { id: "t1", label: "IT Security Leadership", pillar: "infosec" },
-    { id: "t2", label: "Security Architecture & Engineering", pillar: "x" },
+    {
+      id: "responsible",
+      label: "Governance Risk & Compliance",
+      pillar: "information-security",
+    },
   ];
-  const caps = [{ id: "email", pillars: ["secops", "sae"] }];
-  assert.equal(improvementPillar(["t2"], teams, ["email"], caps), "sae");
-  assert.equal(improvementPillar(["t1", "t2"], teams, ["email"], caps), "sae");
-  assert.equal(improvementPillar(["t1"], teams, ["email"], caps), "secops");
-  assert.equal(improvementPillar([], teams, ["email"], caps), "secops");
+  const caps = [{ id: "domain", pillars: ["sae"] }];
+  assert.equal(
+    improvementPillar(["responsible"], teams, ["domain"], caps),
+    "information-security",
+  );
+  assert.equal(improvementPillar([], teams, ["domain"], caps), null);
 });
 
 test("packing reuses tracks once an item has ended", () => {
@@ -101,13 +93,16 @@ test("packing reuses tracks once an item has ended", () => {
   );
 });
 
-test("fill expresses commitment without status words", () => {
-  assert.equal(roadmapFill("completed", "approved", "Committed"), "complete");
-  assert.equal(roadmapFill("blocked", "approved", "Committed"), "paused");
-  assert.equal(roadmapFill("proposed", "proposed", "Forecast"), "tentative");
-  assert.equal(roadmapFill("proposed", "approved", "Committed"), "funded");
-  assert.equal(roadmapFill("in-progress", "proposed", "Committed"), "funded");
-  assert.equal(roadmapFill("proposed", "proposed", "Committed"), "proposed");
+test("timeline prominence follows lifecycle and ignores funding and commitment", () => {
+  for (const investment of ["approved", "proposed", "unfunded"]) {
+    for (const basis of ["Committed", "Intended", "Forecast"]) {
+      assert.equal(roadmapFill("proposed", investment, basis), "proposed");
+      assert.equal(roadmapFill("planned", investment, basis), "proposed");
+      assert.equal(roadmapFill("blocked", investment, basis), "proposed");
+      assert.equal(roadmapFill("in-progress", investment, basis), "funded");
+      assert.equal(roadmapFill("completed", investment, basis), "complete");
+    }
+  }
 });
 
 test("compact numbers for headline tiles", () => {
@@ -227,8 +222,8 @@ test("intended timing on proposed or planned work is never shown as committed or
   );
   assert.equal(roadmapFill("planned", "proposed", "Intended"), "proposed");
   assert.equal(roadmapFill("planned", "proposed", "Committed"), "proposed");
-  assert.equal(roadmapFill("planned", "approved", "Committed"), "funded");
-  assert.equal(roadmapFill("proposed", "proposed", "Forecast"), "tentative");
+  assert.equal(roadmapFill("planned", "approved", "Committed"), "proposed");
+  assert.equal(roadmapFill("proposed", "proposed", "Forecast"), "proposed");
   // Fiscal years are labelled by the year they end.
   assert.equal(fiscalYearStartIso(2027, 10), "2026-10-01");
   assert.equal(fiscalYearStartIso(2027, 1), "2027-01-01");

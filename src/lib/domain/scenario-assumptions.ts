@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { planningBoundarySchema } from "./planning-boundary";
 
 export const schedulingAssumptions = z
   .object({
@@ -42,6 +43,10 @@ export const schedulingAssumptions = z
 /** Serialized in the existing flat finance exchange envelope; no copied source records. */
 export const scenarioAssumptions = z
   .object({
+    planningBoundary: planningBoundarySchema.optional(),
+    horizonYears: z.number().int().min(1).max(5).optional(),
+    /** Existing commitments remain tracked; new requests can have a separate limit. */
+    fundingLimitBasis: z.enum(["total-plan", "new-investment"]).optional(),
     scheduling: schedulingAssumptions.default(() =>
       schedulingAssumptions.parse({}),
     ),
@@ -74,6 +79,12 @@ export function readScenarioAssumptions(
   value?: string | number | boolean | null,
 ): ScenarioAssumptions {
   return scenarioAssumptions.parse(value ? JSON.parse(String(value)) : {});
+}
+
+export function scenarioHorizon(scenario: {
+  assumptions?: string | number | boolean | null;
+}) {
+  return readScenarioAssumptions(scenario.assumptions).horizonYears ?? 5;
 }
 
 /**

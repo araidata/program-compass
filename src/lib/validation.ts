@@ -59,6 +59,7 @@ const isoDate = z
   });
 export const capabilityUpdateSchema = z
   .object({
+    revision: z.iso.datetime(),
     name: z.string().trim().min(1).max(200),
     groupCode: z.enum(["GV", "ID", "PR", "DE", "RR"]),
     coverage: z.enum(coverageOptions.map((o) => o.value)).nullable(),
@@ -83,17 +84,14 @@ export const capabilityUpdateSchema = z
     description: z.string().trim().max(2000).nullable(),
     reviewState: z.enum(["draft", "submitted", "reviewed"]),
     targetDate: isoDate.nullable(),
-    ownerPositionId: z.string().min(1).max(100).nullable(),
-    accountableFunctionId: z.string().min(1).max(100).nullable(),
     pillarKeys: z
-      .array(z.enum(["secops", "sae", "grc"]))
+      .array(z.string().min(1).max(100))
       .min(1)
-      .max(3)
       .refine((keys) => new Set(keys).size === keys.length),
   })
   .partial()
   .strict()
-  .refine((value) => Object.keys(value).length > 0);
+  .refine((value) => Object.keys(value).some((key) => key !== "revision"));
 const measure = z.number().finite().min(-1e9).max(1e9);
 const indicatorFields = z
   .object({

@@ -50,7 +50,7 @@ test("executive context, strategic reports and historical evidence reconcile wit
       data: {
         title: `Executive objective ${run}`,
         rationale: "Provide a dependable strategic service",
-        desiredOutcome: "Owner-verified security capability",
+        desiredOutcome: "Owner-verified security domain",
         targetPeriod: "FY2029",
         lifecycleStatus: "in-progress",
         capabilities: { create: caps.map((c) => ({ capabilityId: c.id })) },
@@ -78,12 +78,12 @@ test("executive context, strategic reports and historical evidence reconcile wit
     for (let n = 0; n < 6; n++) {
       const i = await db.initiative.create({
         data: {
-          title: `Executive improvement ${n + 1} ${run}`,
+          title: `Executive initiative ${n + 1} ${run}`,
           description: "Strategic service modernization",
           justification: "Support the desired strategic outcome",
           outcomes: "Unverified professional judgment",
           deferral:
-            "Target capability remains below the desired level until delivery and verification",
+            "Target domain remains below the desired level until delivery and verification",
           investmentState: "approved",
           status: "planned",
           teamId: team.id,
@@ -96,7 +96,7 @@ test("executive context, strategic reports and historical evidence reconcile wit
           currency: "USD",
           expectedMaturity: 4 + (n % 2),
           maturityRationale:
-            "Expected capability on completion; assessment still required",
+            "Expected domain on completion; assessment still required",
           capabilities: {
             create: [
               { capabilityId: caps[n % 3].id, uplift: 0, rationale: "" },
@@ -122,7 +122,7 @@ test("executive context, strategic reports and historical evidence reconcile wit
           items: {
             create: [
               ...workIds.map((id) => ({
-                title: "Selected improvement",
+                title: "Selected initiative",
                 initiativeId: id,
                 included: true,
                 source: "",
@@ -167,15 +167,17 @@ test("executive context, strategic reports and historical evidence reconcile wit
     await page.goto(
       `/reports?pack=strategic&preset=five&scenario=${scenarioIds[0]}`,
     );
-    await expect(page.locator("#strategic-forecast")).toContainText(
-      "Year 5 · 2031",
-    );
+    await expect(
+      page.locator("#strategic-capability-assessments"),
+    ).toContainText("Current and target maturity");
     await page
-      .getByText("Capability matrix filters and sorting", { exact: true })
+      .getByText("Domain matrix filters and sorting", { exact: true })
       .click();
-    await page.getByLabel("Capability", { exact: true }).fill(caps[0].name);
-    await expect(page.locator("#strategic-forecast tbody tr")).toHaveCount(1);
-    await page.getByLabel("Capability", { exact: true }).fill("");
+    await page.getByLabel("Domain", { exact: true }).fill(caps[0].name);
+    await expect(
+      page.locator("#strategic-capability-assessments tbody tr"),
+    ).toHaveCount(1);
+    await page.getByLabel("Domain", { exact: true }).fill("");
     await page.getByLabel("Sort maturity matrix").selectOption("gap");
     for (const theme of ["light", "dark"]) {
       await page.getByRole("button", { name: "Theme", exact: true }).click();

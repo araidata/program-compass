@@ -7,6 +7,7 @@ import type {
 import {
   isActivePosition,
   providesCapacity,
+  isDeliveryPosition,
   type PositionStatus,
 } from "./position-status";
 
@@ -93,7 +94,10 @@ export function teamCapacity(
     .filter((p) => p.teamId === team.id && isActivePosition(p))
     .map((p) => {
       const filled = providesCapacity(p);
-      const productiveHours = p.productiveHours ?? input.defaultProductiveHours;
+      const delivery = isDeliveryPosition(p);
+      const productiveHours = delivery
+        ? (p.productiveHours ?? input.defaultProductiveHours)
+        : 0;
       const capacityHours = p.fte * (productiveHours ?? 0);
       const bauHours = input.bauWork
         .filter((b) => b.active && b.positionId === p.id)
@@ -131,7 +135,16 @@ export function teamCapacity(
     roles,
     filledRoles: filled.length,
     openRoles: roles.length - filled.length,
-    filledFte: sum(filled.map((r) => r.fte)),
+    filledFte: sum(
+      input.positions
+        .filter(
+          (p) =>
+            p.teamId === team.id &&
+            providesCapacity(p) &&
+            isDeliveryPosition(p),
+        )
+        .map((p) => p.fte),
+    ),
     capacityHours,
     vacantHours: sum(
       roles.filter((r) => !r.filled).map((r) => r.capacityHours),

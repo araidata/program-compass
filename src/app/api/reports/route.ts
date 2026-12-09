@@ -2,7 +2,7 @@ import { api, json } from "@/lib/server/api";
 import { db } from "@/lib/server/db";
 import { captureDataset, readCycle } from "@/lib/server/snapshots";
 import { buildReport } from "@/lib/domain/reports";
-import { parsePillar } from "@/lib/pillars";
+import { capturedScopeOptions, parsePillar } from "@/lib/pillars";
 import { HttpError } from "@/lib/server/access";
 export async function GET(request: Request) {
   return api(request, "read", async () => {
@@ -25,9 +25,20 @@ export async function GET(request: Request) {
     );
     if (!Number.isInteger(year) || year < 2000 || year > 2200)
       throw new HttpError(400, "Invalid report year");
+    let scope;
+    try {
+      scope = parsePillar(
+        params.getAll("pillar").length > 1
+          ? params.getAll("pillar")
+          : params.get("pillar"),
+        capturedScopeOptions(data),
+      );
+    } catch {
+      throw new HttpError(400, "Unknown pillar scope. Choose a saved scope.");
+    }
     return json(
       buildReport(data, {
-        scope: parsePillar(params.get("pillar"))?.id ?? null,
+        scope: scope?.id ?? null,
         pack: params.get("pack") === "management" ? "management" : "executive",
         year,
         scenarioId:

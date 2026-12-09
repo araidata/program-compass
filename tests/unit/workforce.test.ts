@@ -18,7 +18,7 @@ test("salary and benefits derive one position cost with FTE applied once", () =>
     benefitsRate: 0.3,
     currency: "USD",
     startYear: 2027,
-    justification: "Capability case",
+    justification: "Domain case",
   });
   assert.equal(positionAnnualCost(p), 120250);
   assert.equal(positionAnnualCost({ ...p, benefitsRate: null }), null);

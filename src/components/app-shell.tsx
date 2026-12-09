@@ -16,8 +16,14 @@ import { cn } from "@/lib/utils";
 import { Kbd } from "@/components/ui/kbd";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ToastRegion } from "@/components/ui/toast";
+import { ScopedLink } from "@/components/scoped-link";
 import { ScopeSwitcher } from "@/components/scope-switcher";
-import { ScopeContext, useScope } from "@/components/use-scope";
+import {
+  ScopeContext,
+  useScope,
+  CapturedRecordsContext,
+  useCycleNavigation,
+} from "@/components/use-scope";
 import { authenticationDisabled } from "@/lib/auth-mode";
 import { LogoutButton } from "@/components/auth-controls";
 import { ThemeMenu } from "@/components/shell/theme-menu";
@@ -186,7 +192,7 @@ function SearchTrigger() {
         Search
         <span className="hidden 2xl:inline">
           {" "}
-          capabilities, improvements, positions…
+          domains, initiatives, positions…
         </span>
       </span>
       <Kbd>Ctrl K</Kbd>
@@ -203,68 +209,83 @@ export function AppShell({
   canWrite?: boolean;
   scopeOptions: readonly Pillar[];
 }) {
+  const { cycle, navigation, failed } = useCycleNavigation();
   const pathname = usePathname();
   const workspace = findWorkspace(pathname);
   const item = findNavItem(pathname);
   const sectioned = (workspace?.items.length ?? 0) > 1;
 
   return (
-    <ScopeContext value={scopeOptions}>
-      <TooltipProvider delay={400}>
-        <ToastRegion>
-          <div className="app-shell min-h-screen">
-            <a
-              href="#main-content"
-              className="sr-only z-[100] rounded-md bg-card p-2 text-body focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
-            >
-              Skip to content
-            </a>
-            <aside className="app-sidebar fixed inset-y-0 left-0 z-30 flex w-[72px] flex-col items-center border-r border-sidebar-border bg-sidebar pt-3">
-              <Link href="/" aria-label="Program Compass home" className="mb-4">
-                <CompassMark className="size-[34px]" />
-              </Link>
-              <Suspense fallback={<Rail pillar={null} ready={false} />}>
-                <ScopedRail />
-              </Suspense>
-            </aside>
-            <div className="app-content pl-[72px]">
-              <header className="app-topbar sticky top-0 z-20 flex h-[52px] items-center gap-4 border-b bg-card px-8">
-                <p className="flex min-w-0 shrink-0 items-baseline gap-1.5 text-[15px] font-semibold tracking-[-0.01em] text-foreground">
-                  {workspace?.title ?? item?.title ?? "Not found"}
-                </p>
-                {sectioned ? (
-                  <Suspense>
-                    <ScopedSectionTabs />
-                  </Suspense>
-                ) : null}
-                <div className="flex min-w-0 flex-1 justify-center">
-                  <SearchTrigger />
-                </div>
-                <div className="flex min-w-0 shrink-0 items-center gap-2">
-                  <ScopeSwitcher />
-                  <Suspense>
-                    <TopbarCycle canWrite={canWrite} />
-                  </Suspense>
-                  <span aria-hidden="true" className="h-5 w-px bg-border" />
-                  <ThemeMenu />
-                  {!authenticationDisabled && <LogoutButton />}
-                </div>
-              </header>
-              <Suspense>
-                <HistoricalBar />
-                <CommandPalette />
-              </Suspense>
-              <main
-                id="main-content"
-                tabIndex={-1}
-                className="px-8 pt-5 pb-12 outline-none"
+    <ScopeContext value={cycle ? (navigation?.options ?? []) : scopeOptions}>
+      <CapturedRecordsContext
+        value={cycle ? (navigation?.records ?? []) : null}
+      >
+        <TooltipProvider delay={400}>
+          <ToastRegion>
+            <div className="app-shell min-h-screen">
+              <a
+                href="#main-content"
+                className="sr-only z-[100] rounded-md bg-card p-2 text-body focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
               >
-                {children}
-              </main>
+                Skip to content
+              </a>
+              <aside className="app-sidebar fixed inset-y-0 left-0 z-30 flex w-[72px] flex-col items-center border-r border-sidebar-border bg-sidebar pt-3">
+                <ScopedLink
+                  href="/"
+                  aria-label="Program Compass home"
+                  className="mb-4"
+                >
+                  <CompassMark className="size-[34px]" />
+                </ScopedLink>
+                <Suspense fallback={<Rail pillar={null} ready={false} />}>
+                  <ScopedRail />
+                </Suspense>
+              </aside>
+              <div className="app-content pl-[72px]">
+                <header className="app-topbar sticky top-0 z-20 flex h-[52px] items-center gap-4 border-b bg-card px-8">
+                  <p className="flex min-w-0 shrink-0 items-baseline gap-1.5 text-[15px] font-semibold tracking-[-0.01em] text-foreground">
+                    {workspace?.title ?? item?.title ?? "Not found"}
+                  </p>
+                  {sectioned ? (
+                    <Suspense>
+                      <ScopedSectionTabs />
+                    </Suspense>
+                  ) : null}
+                  <div className="flex min-w-0 flex-1 justify-center">
+                    <SearchTrigger />
+                  </div>
+                  <div className="flex min-w-0 shrink-0 items-center gap-2">
+                    <ScopeSwitcher />
+                    <Suspense>
+                      <TopbarCycle canWrite={canWrite} />
+                    </Suspense>
+                    <span aria-hidden="true" className="h-5 w-px bg-border" />
+                    <ThemeMenu />
+                    {!authenticationDisabled && <LogoutButton />}
+                  </div>
+                </header>
+                <Suspense>
+                  <HistoricalBar />
+                  <CommandPalette key={cycle ?? "current"} />
+                </Suspense>
+                {failed && (
+                  <p role="alert" className="px-8 pt-2 text-dense">
+                    The captured navigation could not be loaded. Reload to
+                    retry.
+                  </p>
+                )}
+                <main
+                  id="main-content"
+                  tabIndex={-1}
+                  className="px-8 pt-5 pb-12 outline-none"
+                >
+                  {children}
+                </main>
+              </div>
             </div>
-          </div>
-        </ToastRegion>
-      </TooltipProvider>
+          </ToastRegion>
+        </TooltipProvider>
+      </CapturedRecordsContext>
     </ScopeContext>
   );
 }

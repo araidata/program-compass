@@ -16,6 +16,7 @@ const labels = {
   publicSafetyImpact: "Public safety and operational consequences",
   regulatoryDrivers: "Regulatory and business drivers",
   complexityNotes: "Complexity and growth assumptions",
+  assistantContext: "Planning context for Assistant",
 };
 export function OrganizationProfile({ profile }: { profile: Profile | null }) {
   const [draft, setDraft] = useState<RecordDraft | null>(null);
@@ -31,11 +32,13 @@ export function OrganizationProfile({ profile }: { profile: Profile | null }) {
       publicSafetyImpact: null,
       regulatoryDrivers: null,
       complexityNotes: null,
+      assistantContext: null,
     };
     setDraft({ kind: "profile", id: id || undefined, revision, values });
   }
   return (
     <Section
+      id="organization-profile"
       title="Organization profile"
       description="Business context for strategic planning."
     >
@@ -58,6 +61,11 @@ export function OrganizationProfile({ profile }: { profile: Profile | null }) {
             key,
             label,
             type: key === "sector" ? "text" : "textarea",
+            ...(key === "assistantContext"
+              ? {
+                  help: "Record organizational scale, the operating environment and strategic constraints.",
+                }
+              : {}),
           }))}
           endpoint="/api/context"
           deletable={false}

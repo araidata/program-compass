@@ -9,7 +9,37 @@ import {
 } from "./improvements";
 import { z } from "zod";
 export type FieldValue =
-  string | number | boolean | null | string[] | ProductOption[];
+  | string
+  | number
+  | boolean
+  | null
+  | string[]
+  | ProductOption[]
+  | CapabilityOutcome[];
+export type CapabilityOutcome = {
+  capabilityId: string;
+  expectedMaturity: number | null;
+  rationale: string;
+};
+export const capabilityOutcomesInput = z
+  .array(
+    z
+      .object({
+        capabilityId: z.string().min(1).max(100),
+        expectedMaturity: z.number().int().min(1).max(MAX_LEVEL).nullable(),
+        rationale: z.string().trim().max(4000),
+      })
+      .strict()
+      .refine(
+        (v) => v.expectedMaturity === null || v.rationale.length > 0,
+        "Explain the domain outcome evidence",
+      ),
+  )
+  .max(500)
+  .refine(
+    (v) => new Set(v.map((x) => x.capabilityId)).size === v.length,
+    "Duplicate domain outcomes",
+  );
 const id = z.string().min(1).max(100);
 /** Accountable work resolves through the authoritative position identity. */
 export function planningAccountability(
@@ -124,6 +154,7 @@ export const planningSchemas = {
         .nullable()
         .optional(),
       maturityRationale: optionalText.optional(),
+      capabilityOutcomes: capabilityOutcomesInput.optional(),
       maturityPrerequisiteIds: ids.optional(),
       startDate: date,
       endDate: date,
@@ -146,7 +177,23 @@ export const planningSchemas = {
     .refine(
       (v) =>
         v.enhancementCapabilityIds.every((c) => v.capabilityIds.includes(c)),
-      "Enhancement capabilities must be linked capabilities",
+      "Enhancement domains must be linked domains",
+    )
+    .refine(
+      (v) =>
+        (v.capabilityOutcomes ?? []).every((o) =>
+          v.capabilityIds.includes(o.capabilityId),
+        ),
+      "Maturity outcomes must refer to linked domains",
+    )
+    .transform((v) =>
+      v.capabilityIds.length === 1 &&
+      v.capabilityOutcomes?.some(
+        (o) =>
+          o.capabilityId === v.capabilityIds[0] && o.expectedMaturity === null,
+      )
+        ? { ...v, expectedMaturity: null }
+        : v,
     ),
   technology: z
     .object({
@@ -227,6 +274,18 @@ export const planningSchemas = {
 /** Hours one team must contribute to an initiative; blank dates inherit the initiative's. */
 export const teamEffortInput = z
   .object({
+    recurringHoursPerMonth: z
+      .number()
+      .finite()
+      .min(-100000)
+      .max(100000)
+      .nullable()
+      .optional(),
+    contributionRole: z
+      .enum(["Responsible", "Supporting"])
+      .nullable()
+      .optional(),
+    supportOrder: z.number().int().min(0).nullable().optional(),
     teamId: id.nullable(),
     pillarId: id.nullable().optional(),
     positionId: id.nullable().optional(),
@@ -258,7 +317,7 @@ export const teamEffortsInput = z
             (e.pillarId ? `pillar:${e.pillarId}` : `team:${e.teamId}`),
         ),
       ).size === v.length,
-    "Each position or whole-team estimate can appear once per improvement",
+    "Each position or whole-team estimate can appear once per initiative",
   );
 export const planningEnvelope = z
   .object({
@@ -269,6 +328,10 @@ export const planningEnvelope = z
   })
   .strict();
 export type PlanningRow = {
+  estimationEvidence?: {
+    workBreakdown: import("./assistant").WorkPackage[];
+    stale: boolean;
+  };
   id: string;
   kind: PlanningKind;
   revision: string;
@@ -280,13 +343,20 @@ export type PlanningData = {
   rows: PlanningRow[];
   options: {
     functions: { id: string; label: string }[];
-    pillars?: { id: string; label: string; key?: string }[];
+    pillars?: {
+      id: string;
+      label: string;
+      key?: string;
+      departmentId?: string | null;
+    }[];
     teams?: {
       id: string;
       label: string;
       active: boolean;
       name?: string;
       pillar?: string;
+      pillarId?: string;
+      departmentId?: string | null;
     }[];
     positions: {
       id: string;

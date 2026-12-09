@@ -1,7 +1,7 @@
 import "server-only";
 import { loadMethods } from "./methods";
 import { defaultMethods, type Methods } from "@/lib/domain/methods";
-import { db } from "./db";
+import { db, nativeTransaction } from "./db";
 import { HttpError } from "./errors";
 import type { Prisma } from "@/generated/prisma/client";
 import {
@@ -18,14 +18,18 @@ import type {
 import type { z } from "zod";
 
 export const capabilityInclude = {
-  ownerPosition: { select: { title: true } },
-  accountableFunction: { select: { name: true } },
   assessedBy: { select: { name: true } },
   pillars: { select: { pillar: { select: { key: true, sortOrder: true } } } },
   indicators: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
   planningIssues: { select: { risk: true, status: true } },
-  objectives: {
-    select: { objective: { select: { targetPeriod: true, active: true } } },
+  initiatives: {
+    select: {
+      initiative: {
+        select: {
+          objectives: { select: { targetPeriod: true, active: true } },
+        },
+      },
+    },
   },
 } satisfies Prisma.CapabilityInclude;
 
@@ -62,8 +66,8 @@ export function toView(
   // Desired timing comes from the earliest linked active objective; objectives are
   // optional, so a target period recorded on the capability remains the fallback.
   const fsm = methods.values.fiscalStartMonth;
-  const objectiveTarget = (record.objectives ?? [])
-    .map((o) => o.objective)
+  const objectiveTarget = (record.initiatives ?? [])
+    .flatMap((i) => i.initiative.objectives)
     .filter((o) => o.active && o.targetPeriod)
     .map((o) => ({
       label: o.targetPeriod!,
@@ -91,6 +95,9 @@ export function toView(
     targetPeriod,
     lastReviewed: day(record.lastReviewed) ?? day(record.assessedAt),
     id: record.id,
+    revision: record.updatedAt.toISOString(),
+    recordedTargetPeriod: record.targetPeriod,
+    recordedTargetDate: day(record.targetDate),
     code: record.code,
     catalogue: record.catalogue,
     groupCode: record.groupCode,
@@ -105,10 +112,10 @@ export function toView(
     targetDate: objectiveTarget
       ? objectiveTarget.p!.end
       : day(record.targetDate),
-    ownerPositionId: record.ownerPositionId,
-    ownerPositionTitle: record.ownerPosition?.title ?? null,
-    accountableFunctionId: record.accountableFunctionId,
-    accountableFunctionName: record.accountableFunction?.name ?? null,
+    ownerPositionId: null,
+    ownerPositionTitle: null,
+    accountableFunctionId: null,
+    accountableFunctionName: null,
     assessedAt: record.assessedAt?.toISOString() ?? null,
     assessedByName: record.assessedBy?.name ?? record.assessorLabel ?? null,
     pillarKeys: record.pillars
@@ -125,13 +132,15 @@ export class SchemaPendingError extends Error {}
 const isMissingTable = (error: unknown) =>
   ["P2021", "P2022"].includes((error as { code?: string })?.code ?? "");
 
-export async function listCapabilities(): Promise<CapabilityView[]> {
+export async function listCapabilities(
+  client: Prisma.TransactionClient = db(),
+): Promise<CapabilityView[]> {
   try {
-    const records = await db().capability.findMany({
+    const records = await client.capability.findMany({
       include: capabilityInclude,
       orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
     });
-    const methods = await loadMethods();
+    const methods = await loadMethods(client);
     return records.map((record) => toView(record, methods));
   } catch (error) {
     if (isMissingTable(error)) throw new SchemaPendingError();
@@ -199,29 +208,38 @@ export async function updateCapability(
   actorId: string | null,
   id: string,
   input: z.infer<typeof capabilityUpdateSchema>,
+  transaction?: Prisma.TransactionClient,
 ): Promise<CapabilityView> {
-  const methods = await loadMethods();
-  return db().$transaction(async (tx) => {
+  return nativeTransaction(transaction, async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
+    const methods = await loadMethods(tx);
     const before = await tx.capability.findUnique({ where: { id } });
-    if (!before) throw new HttpError(404, "Capability not found");
+    if (!before) throw new HttpError(404, "Domain not found");
+    const { revision, pillarKeys, targetDate, lastReviewed, ...fields } = input;
+    if (revision !== undefined && revision !== before.updatedAt.toISOString())
+      throw new HttpError(409, "Assessment changed. Reload before saving.");
+    // Resolve every supplied key before any mutation; a missing key must never
+    // silently delete an existing Domain membership.
+    const selectedPillars = pillarKeys
+      ? await tx.pillar.findMany({
+          where: { key: { in: pillarKeys } },
+          select: { id: true, key: true },
+        })
+      : null;
     if (
-      input.ownerPositionId &&
-      !(await tx.position.findFirst({
-        where: { id: input.ownerPositionId, status: { not: "eliminated" } },
-      }))
+      pillarKeys &&
+      selectedPillars &&
+      (selectedPillars.length !== pillarKeys.length ||
+        pillarKeys.some((key) => !selectedPillars.some((p) => p.key === key)))
     )
       throw new HttpError(
         400,
-        "Choose a position that has not been eliminated",
+        "Unknown pillar membership. Reload and choose saved pillars.",
       );
-    if (input.accountableFunctionId) {
-      const exists = await tx.organizationalFunction.findUnique({
-        where: { id: input.accountableFunctionId },
-      });
-      if (!exists) throw new HttpError(400, "Invalid request");
-    }
-    const { pillarKeys, targetDate, lastReviewed, ...fields } = input;
-    const data: Prisma.CapabilityUncheckedUpdateInput = { ...fields };
+    const data: Prisma.CapabilityUncheckedUpdateInput = {
+      ...fields,
+      updatedAt: new Date(Math.max(Date.now(), before.updatedAt.getTime() + 1)),
+    };
     if (lastReviewed !== undefined)
       data.lastReviewed = lastReviewed
         ? new Date(lastReviewed + "T00:00:00Z")
@@ -241,14 +259,10 @@ export async function updateCapability(
       data.assessedById = current == null ? null : actorId;
     }
     await tx.capability.update({ where: { id }, data });
-    if (pillarKeys) {
-      const pillars = await tx.pillar.findMany({
-        where: { key: { in: pillarKeys } },
-        select: { id: true },
-      });
+    if (selectedPillars) {
       await tx.capabilityPillar.deleteMany({ where: { capabilityId: id } });
       await tx.capabilityPillar.createMany({
-        data: pillars.map((pillar) => ({
+        data: selectedPillars.map((pillar) => ({
           capabilityId: id,
           pillarId: pillar.id,
         })),
@@ -257,6 +271,7 @@ export async function updateCapability(
     // History keeps rating fields and structural changes; rationale text is
     // recorded as changed without copying its content.
     const details: Record<string, unknown> = { ...input };
+    delete details.revision;
     if ("rationale" in details) details.rationale = "changed";
     if ("description" in details) details.description = "changed";
     if ("targetState" in details) details.targetState = "changed";
@@ -293,7 +308,10 @@ async function indicatorWrite<T>(
   action: (tx: Prisma.TransactionClient) => Promise<T>,
 ) {
   try {
-    return await db().$transaction(action);
+    return await db().$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
+      return action(tx);
+    });
   } catch (error) {
     if ((error as { code?: string }).code === "P2002")
       throw new HttpError(409, "An indicator with that name already exists");
@@ -310,7 +328,7 @@ export async function createIndicator(
     const capability = await tx.capability.findUnique({
       where: { id: capabilityId },
     });
-    if (!capability) throw new HttpError(404, "Capability not found");
+    if (!capability) throw new HttpError(404, "Domain not found");
     const record = await tx.capabilityIndicator.create({
       data: {
         ...(indicatorData(

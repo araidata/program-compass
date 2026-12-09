@@ -66,7 +66,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     technologyId = t.id;
     const i = await db.initiative.create({
       data: {
-        title: `Synthetic improvement ${run}`,
+        title: `Synthetic initiative ${run}`,
         description: "Workspace acceptance",
         justification: "Isolated",
         outcomes: "Planned only",
@@ -134,9 +134,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     scenarioIds.push(first.id);
     await expect(page.getByLabel("Funding limit FY 2028")).toHaveValue("");
     await page.getByRole("tab", { name: "Plan", exact: true }).click();
-    await page
-      .getByRole("searchbox", { name: "Search improvements" })
-      .fill(run);
+    await page.getByRole("searchbox", { name: "Search initiatives" }).fill(run);
     await page
       .getByRole("checkbox", { name: `Include ${i.title}`, exact: true })
       .check();
@@ -161,7 +159,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     await page.getByLabel("Funding limit FY 2028").fill("1000.10");
     await page
       .getByRole("button", {
-        name: "Apply first-year funding to all five years",
+        name: "Apply first-year funding to all plan years",
         exact: true,
       })
       .click();
@@ -286,13 +284,11 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     ).toBe("1500");
     await page.getByRole("tab", { name: "Outcomes", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Scenario Maturity", exact: true }),
+      page.getByRole("heading", { name: "Initiative selection", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText(
-        /Resource-constrained projected contribution under stated scenario assumptions/,
-      ),
-    ).toBeVisible();
+      page.getByRole("heading", { name: "Scenario Maturity", exact: true }),
+    ).toHaveCount(0);
     await page.getByRole("button", { name: "Duplicate", exact: true }).click();
     await page
       .getByLabel("Scenario name", { exact: true })

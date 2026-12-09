@@ -372,7 +372,7 @@ export function BudgetWorkspace({
     if (
       linked &&
       !window.confirm(
-        "Create a distinct additional expense? This copy will have its own expenditure identity and no source cost reference. Supporting improvements are retained.",
+        "Create a distinct additional expense? This copy will have its own expenditure identity and no source cost reference. Supporting initiatives are retained.",
       )
     )
       return;
@@ -1068,9 +1068,9 @@ export function BudgetWorkspace({
                   </label>
                 </div>
                 <div className="grid gap-1 text-meta">
-                  <span>Improvement cost authority (optional)</span>
+                  <span>Initiative cost authority (optional)</span>
                   <MultiSelect
-                    label="Improvement cost authority (optional)"
+                    label="Initiative cost authority (optional)"
                     selectionMode="single"
                     options={planning.rows
                       .filter((r) => r.kind === "initiative")
@@ -1125,11 +1125,11 @@ export function BudgetWorkspace({
                 </div>
                 <div className="grid gap-1 text-meta">
                   <span id="supporting-improvements-description">
-                    Supporting improvements (optional; one expense regardless of
+                    Supporting initiatives (optional; one expense regardless of
                     associations)
                   </span>
                   <MultiSelect
-                    label="Supporting improvements"
+                    label="Supporting initiatives"
                     describedBy="supporting-improvements-description"
                     options={planning.rows
                       .filter((r) => r.kind === "initiative")
@@ -1139,7 +1139,7 @@ export function BudgetWorkspace({
                       }))}
                     value={draft.improvementIds}
                     onChange={(improvementIds) => update({ improvementIds })}
-                    placeholder="Search improvements…"
+                    placeholder="Search initiatives…"
                   />
                 </div>
                 <p className="text-meta text-muted-foreground">
@@ -1314,7 +1314,7 @@ function SummaryRail({
     },
     unbudgeted.length && {
       tone: "bg-caution",
-      title: `${unbudgeted.length} approved improvement${unbudgeted.length === 1 ? " has" : "s have"} no budget line`,
+      title: `${unbudgeted.length} approved initiative${unbudgeted.length === 1 ? " has" : "s have"} no budget line`,
       detail: unbudgeted
         .slice(0, 3)
         .map((r) => String(r.values.title))

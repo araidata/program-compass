@@ -38,7 +38,7 @@ export function newDeficiency(capabilityId: string, title: string) {
   return {
     title,
     description: "",
-    source: "Capability assessment",
+    source: "Domain assessment",
     consequence: "",
     ownerId: null,
     openedDate: null,
@@ -74,7 +74,7 @@ export function newImprovement(
     oneTimeCost: null,
     recurringCost: null,
     currency: "USD",
-    teamId: item.accountableFunctionId ?? null,
+    teamId: null,
     targetPeriod:
       item.targetPeriod ??
       (item.targetDate
@@ -180,7 +180,7 @@ export function DeficienciesTab({
         <span>
           {all.length} deficienc{all.length === 1 ? "y" : "ies"}
           {unplanned.length
-            ? ` · ${unplanned.length} without an improvement`
+            ? ` · ${unplanned.length} without an initiative`
             : ""}
         </span>
         {unplanned.length > 0 && (
@@ -190,7 +190,7 @@ export function DeficienciesTab({
               checked={onlyUnplanned}
               onChange={(e) => setOnlyUnplanned(e.target.checked)}
             />
-            Show only those without an improvement
+            Show only those without an initiative
           </label>
         )}
       </div>
@@ -218,7 +218,7 @@ export function DeficienciesTab({
               Status
             </th>
             <th scope="col" className="py-1.5 pl-1.5 font-medium">
-              Linked improvements
+              Linked initiatives
             </th>
             <th scope="col" className="sr-only">
               Remove
@@ -327,13 +327,13 @@ export function DeficienciesTab({
                       ))}
                       {!linked.length && !isClosed && (
                         <span className="text-meta text-caution">
-                          No improvement
+                          No initiative
                         </span>
                       )}
                       {editable && linking === row.id ? (
                         <select
                           autoFocus
-                          aria-label="Link an existing improvement"
+                          aria-label="Link an existing initiative"
                           className="h-7 max-w-full rounded border border-hairline bg-card px-1 text-meta"
                           value=""
                           onBlur={() => setLinking(null)}
@@ -341,7 +341,7 @@ export function DeficienciesTab({
                             e.target.value && link(row.id, e.target.value)
                           }
                         >
-                          <option value="">Choose improvement…</option>
+                          <option value="">Choose initiative…</option>
                           {[
                             ...capabilityImprovements,
                             ...improvements.filter(
@@ -354,7 +354,7 @@ export function DeficienciesTab({
                                 {String(r.values.title)}
                                 {capabilityImprovements.includes(r)
                                   ? ""
-                                  : " (other capability)"}
+                                  : " (other domain)"}
                               </option>
                             ))}
                         </select>
@@ -363,18 +363,18 @@ export function DeficienciesTab({
                           <button
                             type="button"
                             onClick={() => createImprovement(row.id)}
-                            aria-label={`Create an improvement for ${String(v.title)}`}
+                            aria-label={`Create an initiative for ${String(v.title)}`}
                             className="inline-flex items-center gap-0.5 rounded px-1 text-meta text-link hover:bg-muted"
-                            title="Create an improvement that addresses this deficiency"
+                            title="Create an initiative that addresses this deficiency"
                           >
-                            <Plus className="size-3" /> Improvement
+                            <Plus className="size-3" /> Initiative
                           </button>
                           <button
                             type="button"
                             onClick={() => setLinking(row.id)}
-                            aria-label={`Link an existing improvement to ${String(v.title)}`}
+                            aria-label={`Link an existing initiative to ${String(v.title)}`}
                             className="inline-flex items-center gap-0.5 rounded px-1 text-meta text-link hover:bg-muted"
-                            title="Link an existing improvement"
+                            title="Link an existing initiative"
                           >
                             <Link2 className="size-3" /> Link
                           </button>
@@ -405,7 +405,7 @@ export function DeficienciesTab({
                         }
                       />
                       <p className="mt-1.5 text-meta text-muted-foreground">
-                        Completing an improvement does not resolve a deficiency
+                        Completing an initiative does not resolve a deficiency
                         automatically; set Resolved once it is validated.
                       </p>
                     </td>
@@ -421,7 +421,7 @@ export function DeficienciesTab({
                 className="py-6 text-center text-muted-foreground"
               >
                 {onlyUnplanned
-                  ? "Every open deficiency has an improvement."
+                  ? "Every open deficiency has an initiative."
                   : "No deficiencies recorded. Add what is missing or inadequate below."}
               </td>
             </tr>

@@ -1,3 +1,4 @@
+import { capturedInitiativeTiming } from "@/lib/domain/maturity-projection";
 import { readPageCycle } from "@/lib/server/snapshots";
 import { MethodProvider } from "@/components/planning/method-provider";
 import { HistoricalProvider } from "@/components/planning/historical-provider";
@@ -10,6 +11,13 @@ import { requirePage } from "@/lib/server/access";
 import { loadContext } from "@/lib/server/context";
 import { loadPlanning } from "@/lib/server/planning";
 import { loadCapabilities } from "@/lib/server/capabilities";
+import { loadWorkforce } from "@/lib/server/workforce";
+import { loadMethods } from "@/lib/server/methods";
+import {
+  buildImprovementPlan,
+  improvementTiming,
+} from "@/lib/domain/improvement-plan";
+import { improvementFromRow } from "@/lib/domain/improvements";
 import { permits } from "@/lib/permissions";
 export const metadata = { title: "Objectives" };
 export default async function ObjectivesPage({
@@ -19,18 +27,41 @@ export default async function ObjectivesPage({
 }) {
   const cycle = await readPageCycle((await searchParams).cycle);
   const user = await requirePage();
-  const [data, capabilities, planning] = await Promise.all([
+  const [data, capabilities, planning, workforce, methods] = await Promise.all([
     cycle ? Promise.resolve(cycle.dataset?.context ?? null) : loadContext(),
     cycle ? Promise.resolve(cycle.capabilities) : loadCapabilities(),
     cycle
       ? Promise.resolve(cycle.dataset?.planning ?? null)
       : loadPlanning().catch(() => null),
+    cycle ? Promise.resolve(cycle.dataset?.workforce ?? null) : loadWorkforce(),
+    cycle ? Promise.resolve(cycle.methods) : loadMethods(),
   ]);
+  const asOf = (cycle?.dataset?.capturedAt ?? new Date().toISOString()).slice(
+    0,
+    10,
+  );
+  const plan =
+    !cycle && planning
+      ? buildImprovementPlan(planning, workforce, methods, asOf)
+      : null;
+  const timing = cycle
+    ? capturedInitiativeTiming(cycle.dataset)
+    : planning?.rows
+        .filter((r) => r.kind === "initiative")
+        .map((r) => ({
+          id: r.id,
+          ...improvementTiming(
+            improvementFromRow(r),
+            plan?.forecasts[r.id],
+            methods.values.fiscalStartMonth,
+            r.values,
+          ),
+        }));
   const content = (
     <div className="space-y-4">
       <PageHeader
         title="Objectives"
-        description="Strategic outcomes, accountable positions and the improvements committed to delivery."
+        description="Specific accomplishments and the initiatives, domains and resources contributing to delivery."
       />
       {cycle && !cycle.dataset ? (
         <HistoricalUnavailable />
@@ -41,6 +72,7 @@ export default async function ObjectivesPage({
             initial={data}
             capabilities={capabilities}
             planning={planning}
+            timing={timing}
             canEdit={!cycle && permits(user.role, "write")}
             asOf={(
               cycle?.dataset?.capturedAt ?? new Date().toISOString()

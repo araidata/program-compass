@@ -1,3 +1,4 @@
+import type { SnapshotDataset } from "../server/capture";
 import type { PlanningRow } from "./planning";
 import type { ScheduledImprovement } from "./resource-schedule";
 import { MAX_LEVEL } from "./maturity";
@@ -5,6 +6,25 @@ import { mean, type CapabilityView } from "./capabilities";
 import { quarterPeriod, type Forecast } from "./improvements";
 
 export type EnterpriseDate = { id: string; end: string | null };
+
+/** A shared initiative's scalar is an ambition, not evidence for every capability. */
+export function expectedCapabilityOutcome(
+  row: PlanningRow,
+  capabilityId: string,
+) {
+  const explicit = (
+    row.values.capabilityOutcomes as
+      import("./planning").CapabilityOutcome[] | undefined
+  )?.find((o) => o.capabilityId === capabilityId);
+  if (explicit) return explicit;
+  const linked = (row.values.capabilityIds as string[]) ?? [];
+  return linked.length === 1 && linked[0] === capabilityId
+    ? {
+        expectedMaturity: row.values.expectedMaturity as number | null,
+        rationale: String(row.values.maturityRationale ?? ""),
+      }
+    : null;
+}
 
 /** Enterprise dates are commitments first, otherwise the existing capacity forecast.
  * Funding selection and investment approval do not gate the strategic plan. */
@@ -171,24 +191,27 @@ export function maturityProjection(
       const linked = improvements.filter((r) =>
         ((r.values.capabilityIds as string[]) ?? []).includes(cap.id),
       );
-      const mapped = linked.filter(
-        (r) =>
-          Number.isInteger(r.values.expectedMaturity) &&
-          Number(r.values.expectedMaturity) >= 1 &&
-          Number(r.values.expectedMaturity) <= MAX_LEVEL,
-      );
+      const mapped = linked.filter((r) => {
+        const level = expectedCapabilityOutcome(r, cap.id)?.expectedMaturity;
+        return (
+          Number.isInteger(level) &&
+          Number(level) >= 1 &&
+          Number(level) <= MAX_LEVEL
+        );
+      });
       const outcomes = mapped.map((r) => {
         const p = recognition(r.id);
+        const outcome = expectedCapabilityOutcome(r, cap.id)!;
         return {
           improvementId: r.id,
           title: String(r.values.title),
-          level: Number(r.values.expectedMaturity),
-          rationale: String(r.values.maturityRationale ?? ""),
+          level: Number(outcome.expectedMaturity),
+          rationale: outcome.rationale,
           ...p,
           unverified:
             r.values.status === "completed" &&
             (cap.currentLevel === null ||
-              Number(r.values.expectedMaturity) > cap.currentLevel),
+              Number(outcome.expectedMaturity) > cap.currentLevel),
         };
       });
       const at = (end: string) =>
@@ -211,7 +234,7 @@ export function maturityProjection(
         );
       if (linked.length > mapped.length)
         information.push(
-          `${linked.length - mapped.length} improvements have no expected maturity. This may be intentional or incomplete planning information.`,
+          `${linked.length - mapped.length} initiatives have no expected maturity. This may be intentional or incomplete planning information.`,
         );
       if (outcomes.some((o) => !o.date))
         information.push(
@@ -219,7 +242,7 @@ export function maturityProjection(
         );
       if (outcomes.some((o) => o.unverified))
         information.push(
-          "Completed improvement outcomes remain unverified against the current assessment.",
+          "Completed initiative outcomes remain unverified against the current assessment.",
         );
       const targetDate =
         cap.targetLevel === null || cap.currentLevel === null
@@ -266,6 +289,18 @@ export function maturityProjection(
     return {
       ...period,
       projected: mean(assessed),
+      targetGapClosed: projections.reduce(
+        (sum, p) =>
+          sum +
+          (p.actual === null || p.target === null
+            ? 0
+            : Math.max(0, p.target - p.actual) - (p.years[index].gap ?? 0)),
+        0,
+      ),
+      remainingTargetGap: projections.reduce(
+        (sum, p) => sum + (p.years[index].gap ?? 0),
+        0,
+      ),
       assessed: assessed.length,
       unassessed: projections.length - assessed.length,
       baselineOnly: projections.filter(
@@ -291,6 +326,7 @@ export function maturityProjection(
   });
   return {
     version: 1 as const,
+    basis,
     assessedCurrent: mean(
       projections.map((c) => c.actual).filter((n): n is number => n !== null),
     ),
@@ -299,3 +335,24 @@ export function maturityProjection(
   };
 }
 export type MaturityProjection = ReturnType<typeof maturityProjection>;
+
+/** Historical objective timing uses saved output or the recorded source dates. */
+export function capturedInitiativeTiming(data: SnapshotDataset | null) {
+  if (data?.roadmapResults)
+    return Object.entries(data.roadmapResults.items).map(
+      ([id, { start, end, basis }]) => ({ id, start, end, basis }),
+    );
+  const recorded = new Map(data?.plannedDates?.map((d) => [d.id, d.end]));
+  return (data?.planning?.rows ?? [])
+    .filter((r) => r.kind === "initiative")
+    .map((r) => ({
+      id: r.id,
+      start: typeof r.values.startDate === "string" ? r.values.startDate : null,
+      end: recorded.has(r.id)
+        ? recorded.get(r.id)!
+        : typeof r.values.endDate === "string"
+          ? r.values.endDate
+          : null,
+      basis: "Captured",
+    }));
+}

@@ -130,6 +130,7 @@ model Pillar {
 }
 
 model OrganizationalFunction {
+  responsibleObjectives BusinessObjective[] @relation("ObjectiveResponsibleTeam")
   annualBudgetLines AnnualBudgetLine[]
 
   renewalCycles      RenewalCycle[]
@@ -393,6 +394,9 @@ model BauWork {
 
 // Estimated hours a team must contribute to an initiative.
 model InitiativeTeamEffort {
+  recurringHoursPerMonth Decimal? @db.Decimal(12, 2)
+  contributionRole String?
+  supportOrder Int?
   id           String                 @id @default(uuid())
   positionId   String?
   position     Position?              @relation(fields: [positionId], references: [id], onDelete: Restrict)
@@ -446,10 +450,14 @@ model OrganizationProfile {
   publicSafetyImpact String?
   regulatoryDrivers  String?
   complexityNotes    String?
+  assistantContext   String?
   updatedAt          DateTime @updatedAt
 }
 
 model BusinessObjective {
+  responsibleTeamId String?
+  responsibleTeam OrganizationalFunction? @relation("ObjectiveResponsibleTeam", fields: [responsibleTeamId], references: [id], onDelete: Restrict)
+  completionStatement String @default("")
   id           String                @id @default(uuid())
   title        String
   rationale    String
@@ -565,6 +573,7 @@ model PlanningIssue {
 }
 
 model Initiative {
+  estimationEvidence Json?
   annualBudgetOwnedLines AnnualBudgetLine[] @relation("BudgetCostOwner")
   annualBudgetLines AnnualBudgetLine[]
 
@@ -619,6 +628,7 @@ model InitiativeCapability {
   capabilityId      String
   capability        Capability @relation(fields: [capabilityId], references: [id], onDelete: Restrict)
   uplift            Int        @default(0)
+  expectedMaturity  Int?
   rationale         String
   // False marks a longer-term enhancement not needed to reach the current target.
   requiredForTarget Boolean    @default(true)
@@ -1085,4 +1095,107 @@ model AnnualBudgetRelease {
   status String
   payload Json
   createdAt DateTime @default(now())
+}
+
+model AssistantConversation {
+  id        String              @id @default(uuid())
+  title     String
+  revision  Int                 @default(0)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+  messages  AssistantMessage[]
+  runs      AssistantRun[]
+  proposals AssistantProposal[]
+  receipts  AssistantReceipt[]
+}
+
+model AssistantMessage {
+  id             String                @id @default(uuid())
+  conversationId String
+  conversation   AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  runId          String?
+  run            AssistantRun?         @relation(fields: [runId], references: [id], onDelete: Restrict)
+  role           String
+  content        String
+  createdAt      DateTime              @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model AssistantRun {
+  id             String                @id @default(uuid())
+  conversationId String
+  conversation   AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  continuedFrom  String?
+  model          String
+  status         String
+  scope          Json?
+  usage          Json?
+  error          String?
+  leaseHash      String?
+  leaseUntil     DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  messages       AssistantMessage[]
+  checkpoints    AssistantCheckpoint[]
+  proposals      AssistantProposal[]
+  receipts       AssistantReceipt[]
+
+  @@index([conversationId, createdAt])
+}
+
+model AssistantCheckpoint {
+  id        String       @id @default(uuid())
+  runId     String
+  run       AssistantRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+  key       String
+  kind      String
+  payload   Json
+  sequence  Int
+  createdAt DateTime     @default(now())
+
+  @@unique([runId, key])
+  @@unique([runId, sequence])
+}
+
+model AssistantProposal {
+  originRunId       String?
+  originRun         AssistantRun? @relation(fields:[originRunId],references:[id],onDelete:Restrict)
+  id                String                @id @default(uuid())
+  conversationId    String
+  conversation      AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  version           Int
+  batch             Json
+  evaluation        Json?
+  workspaceRevision String?
+  createdAt         DateTime              @default(now())
+
+  @@unique([conversationId, version])
+}
+
+model AssistantReceipt {
+  originRunId    String?
+  originRun      AssistantRun? @relation(fields:[originRunId],references:[id],onDelete:Restrict)
+  model          String?
+  id             String                @id @default(uuid())
+  conversationId String
+  conversation   AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  version        Int
+  operationIds   String[]
+  recordIds      Json
+  idempotencyKey String
+  createdAt      DateTime              @default(now())
+
+  @@unique([conversationId, idempotencyKey])
+}
+
+model AssistantReference {
+  id         String   @id @default(uuid())
+  title      String
+  kind       String
+  status     String
+  sections   Json
+  sourceName String?
+  mediaType  String?
+  createdAt  DateTime @default(now())
 }

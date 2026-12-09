@@ -9,7 +9,7 @@ export default async function Page({
     <PlanningModule
       searchParams={searchParams}
       title="Responsibilities & Deficiencies"
-      description="Connect capability deficiencies to accountable functions, positions and investment decisions."
+      description="Connect domain deficiencies to accountable functions, positions and investment decisions."
       kinds={["responsibility", "issue"]}
     />
   );

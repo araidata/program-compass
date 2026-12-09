@@ -56,8 +56,20 @@ export const businessTables = [
   "PlanningCycle",
   "CapabilitySnapshot",
   "ChangeEvent",
+  "AssistantConversation",
+  "AssistantRun",
+  "AssistantMessage",
+  "AssistantCheckpoint",
+  "AssistantProposal",
+  "AssistantReceipt",
+  "AssistantReference",
 ] as const;
 const immutable = new Set([
+  "AssistantMessage",
+  "AssistantCheckpoint",
+  "AssistantProposal",
+  "AssistantReceipt",
+  "AssistantReference",
   "AnnualBudgetRelease",
   "RenewalObligation",
   "RenewalComment",
@@ -395,12 +407,21 @@ export function previewChanges(
       if (before && canonical(before) === canonical(row)) continue;
       if (
         before &&
+        m.name === "AssistantConversation" &&
+        Number(before.revision) > Number(row.revision)
+      )
+        throw new ExchangeError(
+          409,
+          "The imported conversation revision precedes an existing proposal version.",
+        );
+      if (
+        before &&
         m.name === "Capability" &&
         (before.code !== row.code || before.catalogue !== row.catalogue)
       )
         throw new ExchangeError(
           409,
-          "Original capability identity/catalogue cannot be replaced",
+          "Original domain identity/catalogue cannot be replaced",
         );
       if (
         before &&

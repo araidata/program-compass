@@ -18,16 +18,17 @@ Quiet, analytical enterprise software. Hierarchy comes from typography, spacing 
 
 shadcn token names are kept so existing components resolve: `background`, `card`, `popover`, `muted`, `primary`, `accent`, `border`, `input`, `ring`, `sidebar-*`.
 
-| Token family                                                  | Purpose                                                         |
-| ------------------------------------------------------------- | --------------------------------------------------------------- |
-| `primary`, `primary-hover`                                    | The accent: #0A7C8C light, #22C7D9 dark fill                    |
-| `foreground`, `muted-foreground`, `subtle-foreground`         | Text: primary, secondary (AA), tertiary                         |
-| `hairline`, `border`, `hover`, `selected`                     | Rules, boundaries, row hover, selected row/nav                  |
-| `positive` / `caution` / `critical` / `neutral` (+ `-subtle`) | Status only; `status-*` are aliases                             |
-| `level-0…6`, `level-ink-0…6`                                  | Single-hue teal maturity ramp and readable ink on each step     |
-| `target`                                                      | Target marker (near-black light, near-white dark)               |
-| `chart-1…6`, `chart-investment-1…7`                           | Ordered categorical series; fixed investment mapping            |
-| Pillar colours                                                | SecOps violet, SA&E teal, GRC rose; pillar tags and series only |
+| Token family                                                           | Purpose                                                                                    |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `primary`, `primary-hover`                                             | The accent: #0A7C8C light, #22C7D9 dark fill                                               |
+| `foreground`, `muted-foreground`, `subtle-foreground`                  | Text: primary, secondary (AA), tertiary                                                    |
+| `hairline`, `border`, `hover`, `selected`                              | Rules, boundaries, row hover, selected row/nav                                             |
+| `positive` / `caution` / `critical` / `neutral` (+ `-subtle`)          | Status only; `status-*` are aliases                                                        |
+| `level-0…6`, `level-ink-0…6`                                           | Single-hue teal maturity ramp and readable ink on each step                                |
+| `target`                                                               | Target marker (near-black light, near-white dark)                                          |
+| `chart-1…6`, `chart-investment-1…7`                                    | Ordered categorical series; fixed investment mapping                                       |
+| Pillar colours                                                         | SecOps violet, SA&E teal, GRC rose; pillar tags and series only                            |
+| `roadmap-progress`, `roadmap-track`, `roadmap-done`, `roadmap-overrun` | Roadmap summary-line progress (pink), solid track, completed work and amber target overrun |
 
 No component uses hex values, `bg-white` or light-only utilities. Every route is on the component system; the former `.legacy-workspace` wrapper is retired. `src/app/styles/pages.css` keeps only tokenised page-specific styles that have no shared component: page guidance, record-editor footers and the print-first leadership report pages (`.board-*`, `.report-*`).
 
@@ -54,7 +55,7 @@ Inter Variable, bundled locally through `next/font/local`. Tabular numerals in t
 
 ## Shell and navigation
 
-- Workspace rail (`workspaces` in src/lib/navigation.ts): Command · Strategy · Capabilities · Plan · Resources · Finance, with Reports and Settings in the footer. A workspace with several pages shows them as underline tabs in the top bar (`Section navigation`); no route changed. The current page is `aria-current` in the rail, or in the tabs when present.
+- Workspace rail (`workspaces` in src/lib/navigation.ts): Command · Strategy · Domains · Plan · Resources · Finance, with Reports and Settings in the footer. A workspace with several pages shows them as underline tabs in the top bar (`Section navigation`); no route changed. The current page is `aria-current` in the rail, or in the tabs when present.
 - Top bar: workspace title and section tabs, search trigger (Ctrl/⌘K), Scope segmented links, planning-cycle select with "Capture cycle" popover, theme menu.
 - Captured cycles show a slim read-only bar below the top bar with "Return to current assessment".
 - Command palette (`src/components/shell/command-palette.tsx`): navigation plus records from the read-only `GET /api/search` (capabilities, initiatives, technologies, people, positions, requirements; 8 per type). Selecting a record opens its existing deep link with pillar and cycle preserved.
@@ -90,13 +91,22 @@ Native SVG with tokens and an accessible text label or values table:
 
 - Motion 100–160 ms ease-out; removed under `prefers-reduced-motion`.
 - Visible 2 px focus ring on every interactive element.
-- Keyboard: Ctrl/⌘K palette; `/` focuses Capabilities search; in the assessment table 0–5 sets current, Shift+0–5 sets target, ↑/↓ move rows, Backspace clears, Enter opens detail; in the panel J/K step capabilities and Esc closes.
+- Keyboard: Ctrl/⌘K palette; `/` focuses Domains search; in the assessment table 0–5 sets current, Shift+0–5 sets target, ↑/↓ move rows, Backspace clears, Enter opens detail; in the panel J/K step domains and Esc closes.
 - Clicking the selected maturity level keeps it; clearing is explicit (the "—" cell or Backspace).
+
+## Workforce Org Chart
+
+The Org Chart extends Meridian inside Workforce: a compact department/leadership overview opens into focused pillar and team branches. Breadcrumbs, Explore and search provide direct navigation; disclosure buttons reveal or collapse children. Position selection opens organizational context and highlights saved reporting lines between visible nodes. Solid orthogonal connectors mean organizational placement; dashed accent connectors mean saved reporting. The existing position editor remains the edit destination when permitted.
+
+Use existing Inter typography and theme tokens for canvas, surfaces, borders, text, selection and focus in both themes. Diagram objects use restrained borders, with accent reserved for leadership, department outlines, selection and reporting; the search popover uses the existing floating-layer shadow. No separate chart palette or theme is introduced.
+
+Canvas navigation supports background drag, arrow-key pan, Ctrl/⌘ + scroll and +/− zoom, plus visible zoom/Fit controls. Home and Fit fit both dimensions; focused branches initially fit width to retain readable type and allow vertical scrolling. Zoom is bounded to 20–150%; Fit never enlarges above 100%. Tab reaches labelled controls and position buttons; disclosures expose expanded state, selections expose pressed state and all controls retain visible focus rings. Search Escape clears the query. State colour also has text; colour transitions run only when reduced motion is not requested. Desktop widths remain 1280 px and above.
 
 ## Page patterns
 
 - Workspace pages open with the page header (title, scope, description, related links as header actions), a `MetricStrip` of the decision figures, then one `Toolbar` with the view switch, filters and actions, then the content.
 - Roadmap shows a true timeline (bars across five years, directional years shaded) alongside the list and gap-coverage views. Technology adds an alternatives comparison and an existing coverage/overlap matrix.
+- Roadmap (2026-12-08): a six-metric summary strip; objective summary lines (solid track, pink delivered share, target flag, amber hatched overrun) that expand into one named 12 px bar per improvement; pillar colour carries ownership, fill carries state (solid planned, darker track with elapsed share in progress, stripes awaiting schedule, grey complete). Light pillars are violet #7c5cf0, cyan-blue #1ea5c4, pink #e0559a; dark pillars are #a08bf0 / #4cc4bc / #e07aae. Pink is limited to objective progress and GRC; no green status text on Roadmap.
 - Leadership reports restyle screen chrome only. The print layout (`.board-page`, executive board brief) is unchanged; report table cells break long tokens (source hashes) so no section scrolls horizontally at 1280 px.
 
 ## Phase status

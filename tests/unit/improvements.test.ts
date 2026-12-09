@@ -4,6 +4,7 @@ import {
   capabilitySummary,
   forecastSchedule,
   improvementLabor,
+  improvementOperations,
   investment,
   parsePastedRows,
   parsePeriod,
@@ -19,7 +20,7 @@ import {
 
 const imp = (p: Partial<ImprovementInput>): ImprovementInput => ({
   id: "i",
-  title: "Improvement",
+  title: "Initiative",
   status: "proposed",
   priority: 3,
   teamId: null,
@@ -36,6 +37,39 @@ const imp = (p: Partial<ImprovementInput>): ImprovementInput => ({
   capabilityIds: ["cap"],
   issueIds: [],
   ...p,
+});
+test("monthly breakdown preserves zero and legacy fallback without adding the summary", () => {
+  assert.deepEqual(
+    improvementOperations({
+      teamId: "owner",
+      recurringHoursPerMonth: 50,
+      teamEfforts: [
+        { teamId: "support", hours: 10, recurringHoursPerMonth: 0 },
+      ],
+    }),
+    [{ teamId: "support", hours: 0 }],
+  );
+  assert.deepEqual(
+    improvementOperations({
+      teamId: "owner",
+      recurringHoursPerMonth: 50,
+      teamEfforts: [{ teamId: "support", hours: 10 }],
+    }),
+    [{ teamId: "owner", hours: 50 }],
+  );
+  assert.deepEqual(
+    improvementOperations({
+      teamEfforts: [
+        {
+          teamId: null,
+          pillarId: "pillar",
+          hours: 10,
+          recurringHoursPerMonth: 5,
+        },
+      ],
+    }),
+    [{ teamId: "pillar:pillar", hours: 5 }],
+  );
 });
 test("recurring effort starts after committed completion even when the forecast is earlier", () => {
   const work = imp({
@@ -126,7 +160,7 @@ test("product options are not summed and unknown costs stay unknown", () => {
   );
 });
 
-test("a technology shared by improvements is counted once", () => {
+test("a technology shared by initiatives is counted once", () => {
   const tech = [
     {
       id: "t",
@@ -235,7 +269,7 @@ test("circular prerequisites are reported, not scheduled", () => {
   assert.equal(s.forecasts.a.state, "dependency");
 });
 
-test("team shortfall converts to FTE at the team's improvement hours per person", () => {
+test("team shortfall converts to FTE at the team's initiative hours per person", () => {
   const [sae] = teamPlans({
     firstFy: 2027,
     defaultHoursPerFte: 1500,
@@ -264,7 +298,7 @@ test("team shortfall converts to FTE at the team's improvement hours per person"
   assert.equal(sae.undeterminedRoleHours, 3200);
 });
 
-test("recurring workload starts when the improvement becomes operational", () => {
+test("recurring workload starts when the initiative becomes operational", () => {
   const [team] = teamPlans({
     firstFy: 2027,
     defaultHoursPerFte: 1500,
@@ -361,7 +395,7 @@ test("selected demand preserves total team shortfall, capacity and recurring wor
   assert.deepEqual(plan, before);
 });
 
-test("capability summary separates progress from maturity", () => {
+test("domain summary separates progress from maturity", () => {
   const improvements = [
     imp({ id: "a", status: "completed", effortHours: 80, teamId: "grc" }),
     imp({
@@ -390,7 +424,7 @@ test("capability summary separates progress from maturity", () => {
 
 test("pasted spreadsheet rows skip a header row", () => {
   const rows = parsePastedRows(
-    "Improvement\tTeam\tHours\nEstablish standards\tGRC\t80\n\nEvaluate tools\tSAE\t100\n",
+    "Initiative\tTeam\tHours\nEstablish standards\tGRC\t80\n\nEvaluate tools\tSAE\t100\n",
   );
   assert.deepEqual(rows, [
     ["Establish standards", "GRC", "80"],

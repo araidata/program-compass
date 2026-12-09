@@ -1,11 +1,18 @@
 import type { ResourceSchedule } from "./resource-schedule";
 
-export type TeamNeed = { teamId: string | null; hours: number; fte: number };
+export type TeamNeed = {
+  teamId: string | null;
+  hours: number;
+  fte: number | null;
+};
 export type YearNeed = {
   year: number;
   hours: number;
-  fte: number;
+  fte: number | null;
   teams: TeamNeed[];
+  /** Work awaiting ownership, dependency or availability validation; never hires. */
+  unvalidatedHours: number;
+  externalHours: number;
 };
 
 /**
@@ -17,9 +24,9 @@ export type YearNeed = {
 export function staffingNeed(
   schedule: ResourceSchedule,
   startYear: number,
-  years = 5,
+  years = Math.ceil(schedule.months.length / 12),
 ): YearNeed[] {
-  const productive = schedule.defaultProductiveHours || 1;
+  const productive = schedule.defaultProductiveHours;
   const yearOf = (monthIndex: number) => Math.floor(monthIndex / 12);
   const monthOf = (date: string | null) => {
     if (!date) return null;
@@ -29,7 +36,17 @@ export function staffingNeed(
     return i < 0 ? schedule.months.length : i;
   };
   const teamOf = new Map(schedule.resources.map((r) => [r.id, r.teamId]));
+  const unknownTeams = new Set(
+    schedule.resources
+      .filter((r) => r.productiveHours === null)
+      .map((r) => r.teamId),
+  );
   const need = Array.from({ length: years }, () => new Map<string, number>());
+  const unvalidated = Array.from({ length: years }, () => ({
+    hours: 0,
+    external: 0,
+  }));
+  const lateByMonth = new Map<string, number>();
   const add = (y: number, team: string | null, hours: number) => {
     if (y < 0 || y >= years || hours <= 0) return;
     const key = team ?? "";
@@ -38,23 +55,224 @@ export function staffingNeed(
   for (const imp of schedule.improvements) {
     if (imp.state === "deferred" || imp.state === "completed") continue;
     const target = monthOf(imp.targetEnd);
-    if (target === null) continue;
-    const y = yearOf(Math.max(0, target - 1));
+    const y = target === null ? 0 : yearOf(Math.max(0, target - 1));
     for (const a of imp.allocations)
-      if (a.month >= target) add(y, teamOf.get(a.positionId) ?? null, a.hours);
-    add(y, null, imp.unmetHours);
+      if (target !== null && a.month >= target) {
+        add(y, teamOf.get(a.positionId) ?? null, a.hours);
+        const key = `${a.positionId}:${a.month}`;
+        lateByMonth.set(key, (lateByMonth.get(key) ?? 0) + a.hours);
+      }
+    // Older captures lack attribution. Keep their unknown effort visible, without
+    // reconstructing ownership or inferring staffing from an external constraint.
+    const attributed = imp.unallocated ?? [];
+    const remainder = Math.max(
+      0,
+      imp.unmetHours - attributed.reduce((sum, l) => sum + l.hours, 0),
+    );
+    for (const line of [
+      ...attributed,
+      { teamId: null, hours: remainder, reason: "blocked" },
+    ]) {
+      if (
+        line.reason === "capacity" &&
+        line.teamId &&
+        target !== null &&
+        !unknownTeams.has(line.teamId)
+      )
+        add(y, line.teamId, line.hours);
+      else if (y >= 0 && y < years) {
+        unvalidated[y].hours += line.hours;
+        if (line.reason === "external") unvalidated[y].external += line.hours;
+      }
+    }
   }
   for (const r of schedule.resources)
-    r.months.forEach((m, i) => add(yearOf(i), r.teamId, -m.remaining));
+    // Unstaffed service owners are external/unknown demand, never implied hires.
+    r.months.forEach((m, i) => {
+      if (r.productiveHours === null) {
+        unvalidated[yearOf(i)].hours += Math.max(0, -m.remaining);
+        return;
+      }
+      add(
+        yearOf(i),
+        r.teamId,
+        Math.max(0, -m.remaining - (lateByMonth.get(`${r.id}:${i}`) ?? 0)),
+      );
+    });
+  for (const operation of schedule.unvalidatedOperations ?? []) {
+    const y = yearOf(operation.month);
+    if (y >= 0 && y < years) {
+      unvalidated[y].hours += operation.hours;
+      if (!operation.reason || operation.reason === "external")
+        unvalidated[y].external += operation.hours;
+    }
+  }
   return need.map((teams, i) => {
     const list = [...teams.entries()]
       .map(([teamId, hours]) => ({
         teamId: teamId || null,
         hours,
-        fte: hours / productive,
+        fte: productive != null && productive > 0 ? hours / productive : null,
       }))
       .sort((a, b) => b.hours - a.hours);
     const hours = list.reduce((s, t) => s + t.hours, 0);
-    return { year: startYear + i, hours, fte: hours / productive, teams: list };
+    return {
+      year: startYear + i,
+      hours,
+      fte:
+        hours === 0 && unknownTeams.size === 0
+          ? 0
+          : productive != null && productive > 0
+            ? hours / productive
+            : null,
+      teams: list,
+      unvalidatedHours: unvalidated[i].hours,
+      externalHours: unvalidated[i].external,
+    };
   });
+}
+
+/** Whole-plan lower bounds: every allocated and unallocated hour stays in its saved pool.
+ * Spare capacity is netted by pool; blocked work is not automatically equated to hires.
+ * Timing, named-role constraints and unknown collaborators still require schedule validation. */
+export function planResourceRequirements(schedule: ResourceSchedule) {
+  const years = schedule.months.length / 12;
+  const pools = new Map<
+    string,
+    {
+      teamId: string | null;
+      implementationHours: number;
+      scheduledHours: number;
+      unscheduledHours: number;
+      ongoingHoursPerMonth: number;
+    }
+  >();
+  const pool = (teamId: string | null) => {
+    const key = teamId ?? "";
+    let value = pools.get(key);
+    if (!value) {
+      value = {
+        teamId,
+        implementationHours: 0,
+        scheduledHours: 0,
+        unscheduledHours: 0,
+        ongoingHoursPerMonth: 0,
+      };
+      pools.set(key, value);
+    }
+    return value;
+  };
+  const positionTeam = new Map(schedule.resources.map((r) => [r.id, r.teamId]));
+  for (const resource of schedule.resources) pool(resource.teamId);
+  for (const improvement of schedule.improvements) {
+    if (["completed", "deferred"].includes(improvement.state)) continue;
+    for (const a of improvement.allocations) {
+      const p = pool(positionTeam.get(a.positionId) ?? null);
+      p.implementationHours += a.hours;
+      p.scheduledHours += a.hours;
+    }
+    const lines = improvement.unallocated ?? [];
+    for (const line of lines) {
+      const p = pool(line.teamId);
+      p.implementationHours += line.hours;
+      p.unscheduledHours += line.hours;
+    }
+    const residual = Math.max(
+      0,
+      improvement.unmetHours - lines.reduce((n, l) => n + l.hours, 0),
+    );
+    if (residual > 1e-7) {
+      const missing = pool(null);
+      missing.implementationHours += residual;
+      missing.unscheduledHours += residual;
+    }
+  }
+  for (const operation of schedule.requirements?.operations ?? [])
+    pool(operation.teamId).ongoingHoursPerMonth += operation.hoursPerMonth;
+  const teams = [...pools.values()]
+    .filter(
+      (p) =>
+        p.implementationHours > 1e-7 ||
+        p.ongoingHoursPerMonth > 1e-7 ||
+        (schedule.requirements?.baselineOperational[p.teamId ?? ""] ?? []).some(
+          (h) => h > 0,
+        ),
+    )
+    .map((p) => {
+      const resources = schedule.resources.filter((r) => r.teamId === p.teamId);
+      const managed =
+        !!p.teamId &&
+        (schedule.requirements?.resourceKinds[p.teamId] === "managed" ||
+          (resources.length > 0 &&
+            schedule.requirements?.resourceKinds[p.teamId] !== "external"));
+      const capacityKnown =
+        managed && resources.every((r) => r.productiveHours !== null);
+      const productiveHours = resources.reduce(
+        (n, r) => n + r.months.reduce((s, m) => s + m.productive, 0),
+        0,
+      );
+      const baseline =
+        schedule.requirements?.baselineOperational[p.teamId ?? ""] ?? [];
+      const annualBaseline = baseline.slice(-12).reduce((n, h) => n + h, 0);
+      const annualProductive = resources.reduce(
+        (n, r) => n + r.months.slice(-12).reduce((s, m) => s + m.productive, 0),
+        0,
+      );
+      // Full demand is independent of placements and calculated go-live dates.
+      const fullPlanOperationalHours =
+        baseline.reduce((n, h) => n + h, 0) +
+        p.ongoingHoursPerMonth * schedule.months.length;
+      const additionalHours = capacityKnown
+        ? Math.max(
+            0,
+            p.implementationHours + fullPlanOperationalHours - productiveHours,
+          )
+        : null;
+      const sustainingHours = capacityKnown
+        ? Math.max(
+            0,
+            p.ongoingHoursPerMonth * 12 + annualBaseline - annualProductive,
+          )
+        : null;
+      const denominator = schedule.defaultProductiveHours;
+      const additionalFte =
+        additionalHours === 0 && sustainingHours === 0
+          ? 0
+          : additionalHours !== null && denominator && denominator > 0
+            ? Math.max(
+                additionalHours / (denominator * years),
+                (sustainingHours ?? 0) / denominator,
+              )
+            : null;
+      return {
+        ...p,
+        operationalHours: fullPlanOperationalHours,
+        managed,
+        capacityKnown,
+        productiveHours: capacityKnown ? productiveHours : null,
+        additionalHours,
+        additionalFte,
+        minimumPositions:
+          additionalFte === null
+            ? null
+            : Math.ceil(Math.max(0, additionalFte - 1e-9)),
+      };
+    });
+  return {
+    years,
+    teams,
+    implementationHours: teams.reduce((n, t) => n + t.implementationHours, 0),
+    scheduledHours: teams.reduce((n, t) => n + t.scheduledHours, 0),
+    unscheduledHours: teams.reduce((n, t) => n + t.unscheduledHours, 0),
+    ongoingHoursPerMonth: teams.reduce((n, t) => n + t.ongoingHoursPerMonth, 0),
+    additionalFte: teams.reduce((n, t) => n + (t.additionalFte ?? 0), 0),
+    complete:
+      teams.every((t) => t.additionalFte !== null) &&
+      !schedule.improvements.some((i) =>
+        i.constraints.some(
+          (c) => c.type === "estimate" || c.type === "invalid",
+        ),
+      ),
+    minimumPositions: teams.reduce((n, t) => n + (t.minimumPositions ?? 0), 0),
+  };
 }

@@ -2,25 +2,27 @@
 
 ## 1. Purpose and planning decisions
 
-Support decisions about necessary security capabilities, current/target maturity and coverage, deficiencies, improvements, technology investments, accountable teams/positions, required hours, available capacity, staffing/funding shortfalls and realistic delivery timing. One five-year plan provides detailed years 1–3 and directional years 4–5.
+Support decisions about necessary security domains, current/target maturity and coverage, deficiencies, initiatives, technology investments, execution teams/positions, required hours, available capacity, staffing/funding shortfalls and realistic delivery timing. One five-year plan provides detailed years 1–3 and directional years 4–5.
 
 ## Strategic objectives
 
-Objectives describe desired strategic outcomes with business rationale, accountable position, target period and supporting capabilities. Priority is optional. Lifecycle: Not Started, Planning, In Progress, Achieved, Deferred. Achievement requires explicit desired-outcome confirmation, independent of completed improvements. Delivery health discloses known blocked/overdue/conflicting conditions; unknown planning conditions stay Not assessed. Show supporting capability maturity separately, with no weakest-capability readiness classification.
+Objectives describe specific intended accomplishments with business rationale and an outcome target period. They contain Initiatives; impacted Domains, participating Teams/Roles/Positions, resource requirements and execution dates derive through those Initiatives. There are no active direct workforce associations with Domains or Objectives, and no manually maintained Objective-to-Domain links. Priority is optional. Lifecycle: Not Started, Planning, In Progress, Achieved, Deferred. Achievement requires explicit desired-outcome confirmation, independent of completed Initiatives. Delivery health discloses known blocked/overdue/conflicting conditions; unknown planning conditions stay Not assessed. Show impacted Domain maturity separately, with no weakest-Domain readiness classification.
+
+Initiatives define directly impacted Domains, execution resources, explicit labor requirements and dependencies. Team membership groups a named Position's labor without creating another allocation; associations alone never allocate hours/FTE or advance maturity. Preserve organizational relationships and existing BAU assignments. Objective timing uses associated Initiative dates or native forecasts/schedules, preserving intended/committed/calculated distinctions and disclosing incomplete estimates or schedules; a desired period alone is not an execution schedule. Historical association values remain preserved and inactive, with captured contributor views derived from captured Initiatives.
 
 Directly associated improvements alone contribute to objective delivery counts and approved effort. Progress is completed / noncancelled, nondeferred direct improvements, with no percentage without a denominator. Indirect capability/deficiency work appears separately as context. Shared improvements/resources count once in enterprise totals; do not sum per-objective totals. Existing joins support multiple objectives/capabilities/deficiencies without repeated deficiency association. Deficiency coverage is Unaddressed, Planned, In Progress, Resolved or Deferred; objective links and cancelled improvements provide no remediation. Completed improvements await explicit deficiency resolution.
 
 The compact objectives table expands outcome, rationale, confirmation, maturity, direct/indirect work and deficiency coverage. Organization Profile is in Settings General. Retire primary threat and matrix experiences and write/delete APIs while preserving existing threat records/joins, history, captures and complete exchange. No destructive migration or later modernization phase is included.
 
-## 2. Capability assessment
+## 2. Domain assessment
 
 Use one authoritative catalogue and model. Remove Physical & Environmental Security; add Email Security; restore the original Security Operations Center (SOC) record as a normal capability, exactly once. Preserve other names, definitions and IDs unless a functional correction is required. The standard catalogue has 45 entries.
 
 Use the fixed 0–6 maturity definitions, including Level 6 — Pioneering; prior saved method versions and captures retain their 0–5 definitions and caps. Null is Not Assessed; assessed zero is valid. Exclude unassessed values from current maturity averages and gaps; report completion separately from performance. Do not infer risk, deficient ratings or zero scores from missing observations. Current maturity, coverage, target, exposure and priority remain independent. Improvements and projections never update actual maturity automatically.
 
-Support description, business rationale, responsible team/position, current/target state, deficiencies, improvements, priority, status and notes through the existing panel. Retire old components, scale compatibility warnings, legacy catalogue classifications and duplicate ownership inputs. Position ownership uses foreign keys; login assessor identity stays separate.
+Support description, business rationale, current/target state, deficiencies, initiatives, priority, status and notes through the existing panel. Contributing Teams, Roles and Positions derive exclusively through directly impacting Initiatives. Retire direct workforce ownership inputs and defaults. Login assessor identity stays separate. Preserve manual assessments, targets and historical data; this revision does not reactivate the newer source's retired automated maturity forecasting interfaces.
 
-## 3. Connected improvement planning
+## 3. Connected Initiative planning
 
 A deficiency links capabilities and can be addressed by shared improvements. An improvement may support capabilities directly and address several deficiencies without multiplying its hours or costs. Detailed position/team effort replaces the summary estimate. Positions assigned in that breakdown are already required resources; the separate position selector records additional requirements only. Recurring operational hours use an explicitly assigned operational team and reduce available capacity once, separately from implementation demand. They begin after committed completion when available, otherwise after forecast/desired completion; completed work is already operational. Preserve dependencies, desired/committed timing, approval/execution status and planning notes.
 

@@ -1,3 +1,7 @@
+import {
+  planningWorkforce,
+  defaultPlanningBoundary,
+} from "./planning-boundary";
 import { laborResourceId } from "./labor";
 import {
   improvementLabor,
@@ -19,7 +23,7 @@ export type CapacityWork = { id: string; title: string; hours: number[] };
 export type CapacityPosition = {
   id: string;
   title: string;
-  available: number[];
+  available: (number | null)[];
   /** Null where work is assigned to the team rather than to a position. */
   planned: number[] | null;
 };
@@ -118,18 +122,38 @@ export function enterpriseCapacity(input: {
     | "firstFy"
   >;
   /** Supplies the positions behind each team's free hours. */
-  workforce?: Pick<
-    WorkforceData,
-    "positions" | "bauWork" | "defaultProductiveHours"
-  > | null;
+  workforce?:
+    | (Pick<WorkforceData, "positions" | "bauWork" | "defaultProductiveHours"> &
+        Partial<
+          Pick<
+            WorkforceData,
+            "pillars" | "teams" | "departments" | "configuration"
+          >
+        >)
+    | null;
   startYear: number;
   /** Month the timeline's first column starts; fiscal years still follow the plan. */
   timelineStartMonth?: number;
+  horizonYears?: number;
 }): CapacityView {
+  const sourceWorkforce = input.workforce
+    ? {
+        ...input.workforce,
+        pillars: input.workforce.pillars ?? [],
+        ownership: [],
+      }
+    : null;
+  const workforce = sourceWorkforce
+    ? planningWorkforce(
+        sourceWorkforce,
+        defaultPlanningBoundary(sourceWorkforce),
+      )
+    : null;
   const fsm = input.plan.fiscalStartMonth;
   const months = horizonMonths(
     input.startYear,
     input.timelineStartMonth ?? fsm,
+    (input.horizonYears ?? 5) * 12,
   );
   const firstFy = Math.floor(quarterOf(months[0], fsm) / 4);
   const yearly = teamPlans({
@@ -137,7 +161,7 @@ export function enterpriseCapacity(input: {
     teams: input.plan.teams,
     forecasts: input.plan.forecasts,
     firstFy,
-    years: 5,
+    years: input.horizonYears ?? 5,
     fiscalStartMonth: fsm,
     defaultHoursPerFte: input.plan.defaultHoursPerFte,
   });
@@ -151,18 +175,17 @@ export function enterpriseCapacity(input: {
     });
     const recurring = months.map((m) => (yearOf(m)?.recurring ?? 0) / 12);
     // Same base year and rule as the team figure: filled positions only.
-    const positions: CapacityPosition[] = input.workforce
+    const positions: CapacityPosition[] = workforce
       ? teamCapacity(
           team,
           {
-            positions: input.workforce.positions.map((p) => ({
+            positions: workforce.positions.map((p) => ({
               ...p,
               teamId: laborResourceId(p),
             })),
-            bauWork: input.workforce.bauWork ?? [],
+            bauWork: workforce.bauWork ?? [],
             efforts: [],
-            defaultProductiveHours:
-              input.workforce.defaultProductiveHours ?? null,
+            defaultProductiveHours: workforce.defaultProductiveHours ?? null,
           },
           input.plan.firstFy,
         )
@@ -230,7 +253,9 @@ export function scheduleCapacity(
     const positions = members.map((r) => ({
       id: r.id,
       title: r.title,
-      available: r.months.map((m) => m.productive - m.operational),
+      available: r.months.map((m) =>
+        r.productiveHours === null ? null : m.productive - m.operational,
+      ),
       planned: r.months.map((m) => m.allocated),
     }));
     const work = schedule.improvements
@@ -245,7 +270,11 @@ export function scheduleCapacity(
     return {
       id: teamId ?? "unassigned",
       name: teamName(teamId),
-      available: positions.reduce((s, p) => add(s, p.available), zero()),
+      available: months.map((_, i) =>
+        positions.some((p) => p.available[i] === null)
+          ? null
+          : positions.reduce((sum, p) => sum + (p.available[i] ?? 0), 0),
+      ),
       planned: positions.reduce((s, p) => add(s, p.planned), zero()),
       work: work.sort((a, b) => firstMonth(a.hours) - firstMonth(b.hours)),
       positions,
@@ -302,4 +331,52 @@ export function loadOf(planned: number, available: number | null) {
             ? "steady"
             : "light";
   return { pct, load };
+}
+
+export type CapacityShortfall = {
+  id: string;
+  name: string;
+  /** Planned improvement hours above free hours in the worst fiscal year. */
+  hours: number;
+  fte: number | null;
+  /** Ending-year fiscal label of that year, e.g. "FY2028". */
+  year: string;
+};
+
+/** Teams whose planned improvement hours exceed their free hours in some fiscal
+ * year of the view, worst first. Years with unknown capacity are skipped, never
+ * treated as a shortfall. Fiscal years are consecutive 12-month blocks from the
+ * view's first month and take the calendar year in which they end. */
+export function capacityShortfalls(view: CapacityView): CapacityShortfall[] {
+  const years: { from: number; to: number; label: string }[] = [];
+  for (let i = 0; i + 12 <= view.months.length; i += 12)
+    years.push({
+      from: time(view.months[i]),
+      to: time(view.months[i + 11]) + 28 * day,
+      label: `FY${view.months[i + 11].slice(0, 4)}`,
+    });
+  return view.lanes
+    .flatMap((lane) => {
+      let worst: { hours: number; year: string } | null = null;
+      for (const y of years) {
+        const free = columnTotal(lane.available, view.months, y.from, y.to);
+        if (free == null) continue;
+        const short =
+          (columnTotal(lane.planned, view.months, y.from, y.to) ?? 0) - free;
+        if (short > 0.5 && (!worst || short > worst.hours))
+          worst = { hours: short, year: y.label };
+      }
+      return worst
+        ? [
+            {
+              id: lane.id,
+              name: lane.name,
+              hours: worst.hours,
+              fte: view.hoursPerFte ? worst.hours / view.hoursPerFte : null,
+              year: worst.year,
+            },
+          ]
+        : [];
+    })
+    .sort((a, b) => b.hours - a.hours);
 }

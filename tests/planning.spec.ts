@@ -36,9 +36,9 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
   const initiativeValues = {
     ...base,
     title: `Synthetic initiative ${run}`,
-    justification: "Invest in capability improvement",
+    justification: "Invest in domain initiative",
     outcomes: "Improve resilience",
-    deferral: "Capability gap persists",
+    deferral: "Domain gap persists",
     investmentState: "approved",
     status: "planned",
     priority: 4,
@@ -131,7 +131,7 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
       data: {
         capabilityId: cap.id,
         uplift: 2,
-        rationale: "Synthetic expected improvement, not an assessment",
+        rationale: "Synthetic expected initiative, not an assessment",
         revision: row.revision,
       },
     });
@@ -171,7 +171,7 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
         exact: true,
       }),
     ).toBeVisible();
-    await panel.getByRole("tab", { name: /^Improvements/ }).click();
+    await panel.getByRole("tab", { name: /^Initiatives/ }).click();
     await expect(
       panel.getByRole("textbox", {
         name: `Name of Synthetic initiative ${run}`,
@@ -180,7 +180,7 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
     ).toBeVisible();
     await page.goto(`/roadmap?mode=timeline&search=${run}`);
     await expect(
-      page.getByRole("heading", { name: "Improvement roadmap", exact: true }),
+      page.getByRole("heading", { name: "Initiative roadmap", exact: true }),
     ).toBeVisible();
     await page.reload();
     await expect(
@@ -194,13 +194,13 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
       }),
     ).toBeVisible();
     await expect(
-      page.getByRole("tab", { name: "Capability coverage", exact: true }),
+      page.getByRole("tab", { name: "Domain coverage", exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("tab", { name: "Capability coverage", exact: true })
+      .getByRole("tab", { name: "Domain coverage", exact: true })
       .click();
     await expect(
-      page.getByRole("table", { name: "Technology coverage by capability" }),
+      page.getByRole("table", { name: "Technology coverage by domain" }),
     ).toContainText(`Synthetic technology ${run}`);
     await page.screenshot({
       path: testInfo.outputPath("technology.png"),

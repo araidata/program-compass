@@ -1,4 +1,6 @@
 "use client";
+import { ScopeContext } from "@/components/use-scope";
+import { capturedScopeOptions } from "@/lib/pillars";
 import { createContext, useContext } from "react";
 import type { SnapshotDataset } from "@/lib/server/snapshots";
 const Historical = createContext<{
@@ -16,7 +18,9 @@ export function HistoricalProvider({
 }) {
   return (
     <Historical.Provider value={{ cycleId, dataset }}>
-      {children}
+      <ScopeContext value={capturedScopeOptions(dataset)}>
+        {children}
+      </ScopeContext>
     </Historical.Provider>
   );
 }

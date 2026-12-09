@@ -11,7 +11,6 @@ import {
   MaturityBar,
   MaturityLegend,
   StackedColumns,
-  TrendLine,
   ValuesTable,
   compactMoney,
 } from "@/components/analytics/visuals";
@@ -103,7 +102,7 @@ export function DeficiencyList({
     return (
       <EmptyState
         title="Nothing needs attention"
-        description="No assessed capability is deficient, overdue or unowned."
+        description="No assessed domain is deficient, overdue or unowned."
       />
     );
   return (
@@ -165,8 +164,8 @@ export function RoadmapStrip({
   if (!model.priorities.length)
     return (
       <EmptyState
-        title="No improvements in the plan"
-        description="Add improvements on the Roadmap or include them in the active funding scenario to show delivery commitments here."
+        title="No initiatives in the plan"
+        description="Add initiatives on the Roadmap or include them in the active funding scenario to show delivery commitments here."
       />
     );
   const start = Date.UTC(model.startYear, 0, 1);
@@ -180,7 +179,7 @@ export function RoadmapStrip({
   return (
     <div>
       <div className="grid grid-cols-[minmax(18rem,30rem)_1fr] gap-x-4 border-b border-hairline pb-2 text-meta font-medium text-muted-foreground">
-        <span>Improvement</span>
+        <span>Initiative</span>
         <span className="grid grid-cols-3">
           {[0, 1, 2].map((i) => (
             <span key={i} className="border-l border-hairline pl-2 tabular">
@@ -237,8 +236,8 @@ export function RoadmapStrip({
       </ul>
       <p className="mt-2 text-meta text-muted-foreground">
         {rows.length < model.priorities.length
-          ? `Highest-priority ${rows.length} of ${model.priorities.length} improvements in scope.`
-          : `${model.priorities.length} improvement${model.priorities.length === 1 ? "" : "s"} in scope.`}{" "}
+          ? `Highest-priority ${rows.length} of ${model.priorities.length} initiatives in scope.`
+          : `${model.priorities.length} initiative${model.priorities.length === 1 ? "" : "s"} in scope.`}{" "}
         Status:{" "}
         {[...new Set(model.priorities.map((p) => p.state))].map((s, i) => (
           <span key={s}>
@@ -405,42 +404,24 @@ export function StaffingOutlook({
   );
 }
 
-/** Observed average plus scenario year-end projections; honest when sparse. */
+/** Capability maturity is maintained through manual assessment. */
 export function TrajectoryOutlook({ model }: { model: ReportPresentation }) {
-  const current = model.summary.averageCurrent;
-  const projected = model.trajectory.filter((t) => t.projected != null);
-  if (current == null || !model.cohortCount)
-    return (
-      <EmptyState
-        title="No trajectory yet"
-        description="Assess capabilities to establish the observed starting point."
-      />
-    );
-  if (!projected.length)
-    return (
-      <EmptyState
-        title="Projection not available"
-        description={`Observed average is ${current.toFixed(1)}. Planned maturity information is unavailable.`}
-      />
-    );
   return (
-    <div>
-      <TrendLine
-        title={`Observed average maturity ${current.toFixed(1)} and ${model.maturityLabel} for ${model.cohortCount} assessed capabilities`}
-        points={[
-          { label: "Now", value: current },
-          ...model.trajectory.map((t) => ({
-            label: String(t.year),
-            value: t.projected,
-            projected: true,
-          })),
-        ]}
-      />
-      <p className="mt-1 text-meta text-muted-foreground">
-        Solid point observed; dashed points show {model.maturityLabel} across{" "}
-        {model.cohortCount} assessed capabilities. Projections never change
-        observations.
-      </p>
+    <div className="flex gap-8 py-3">
+      <div>
+        <p className="text-meta text-muted-foreground">
+          Current assessed average
+        </p>
+        <p className="text-metric">
+          {model.summary.averageCurrent?.toFixed(1) ?? "Not assessed"}
+        </p>
+      </div>
+      <div>
+        <p className="text-meta text-muted-foreground">Target average</p>
+        <p className="text-metric">
+          {model.summary.averageTarget?.toFixed(1) ?? "Not set"}
+        </p>
+      </div>
     </div>
   );
 }
@@ -457,7 +438,7 @@ export function MilestoneList({ items }: { items: Milestone[] }) {
     return (
       <EmptyState
         title="No milestones in the next 180 days"
-        description="Capability target dates and improvement end dates appear here as they approach."
+        description="Domain target dates and initiative end dates appear here as they approach."
       />
     );
   return (

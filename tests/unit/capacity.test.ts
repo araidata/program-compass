@@ -161,6 +161,43 @@ test("mapping counts do not multiply workload; vacancy and proposal capacity sta
   incomplete.rows[1].values.productiveHours = null;
   assert.equal(capacityReport(incomplete, workforce, 2027).shortfall, null);
 });
+
+test("explicit zero excludes assigned coverage independently of position title", () => {
+  const c: Constraint = {
+    title: "Coverage",
+    source: "Synthetic",
+    active: true,
+    responsibilityId: "r",
+    conflictingResponsibilityId: null,
+    kind: "minimum-coverage",
+    minimumPeople: 1,
+    minimumFte: null,
+    niceElementId: null,
+    minimumSkill: null,
+    consequence: "",
+    alternatives: "",
+  };
+  for (const title of ["CIO", "CPO", "CISO", "Director"]) {
+    const leadership = {
+      ...workforce,
+      positions: workforce.positions.map((p) => ({
+        ...p,
+        title,
+        productiveHours: title === "CISO" ? null : 0,
+      })),
+    };
+    assert.equal(
+      capacityReport(data(), leadership, 2027).knownCapacity,
+      title === "CISO" ? 500 : 0,
+    );
+    assert.equal(
+      constraintStatus(c, data(), leadership, "2027-03-01").people,
+      title === "CISO" ? 1 : 0,
+    );
+    assert.equal(leadership.positions[0].status, "filled");
+    assert.equal(data().rows.filter((r) => r.kind === "assignment").length, 1);
+  }
+});
 test("minimum coverage, expertise and separation remain independent of workload FTE", () => {
   const c: Constraint = {
     title: "Continuity",
@@ -224,4 +261,110 @@ test("minimum coverage, expertise and separation remain independent of workload 
     capacityReport(data(), workforce, 2027).requiredFte,
     activityDemand(activity).fte,
   );
+});
+test("responsibility capacity respects configured personnel boundary and shared fraction", () => {
+  const input: WorkforceData = {
+    ...workforce,
+    pillars: [{ id: "security", key: "sec", name: "Security" }],
+    positions: [
+      ...workforce.positions,
+      { ...workforce.positions[0], id: "outside" },
+    ],
+    configuration: {
+      capacity: {
+        gross_hours: null,
+        holidays: null,
+        vacation: null,
+        sick: null,
+        training: null,
+        administration: null,
+      },
+      budget: {},
+      context: {},
+      defaultPlanningBoundary: {
+        kind: "pillar",
+        id: "security",
+        sharedPositions: [{ positionId: "p", allocation: 0.25 }],
+      },
+    },
+  };
+  const records = data();
+  records.rows.push({
+    id: "outside-assignment",
+    kind: "assignment",
+    revision: "r",
+    values: { ...assignment, positionId: "outside" },
+  });
+  const result = capacityReport(records, input, 2027);
+  assert.equal(result.availableFte, 0.125);
+  assert.equal(result.knownCapacity, 125);
+  assert.equal(input.positions.length, 2);
+});
+
+test("coverage applies default and explicit boundaries and shared FTE once", () => {
+  const input: WorkforceData = {
+    ...workforce,
+    pillars: [
+      { id: "inside", key: "inside", name: "Inside" },
+      { id: "outside", key: "outside", name: "Outside" },
+    ],
+    positions: [
+      { ...workforce.positions[0], id: "p", pillarId: "outside" },
+      { ...workforce.positions[0], id: "internal", pillarId: "inside" },
+      { ...workforce.positions[0], id: "excluded", pillarId: "outside" },
+      {
+        ...workforce.positions[0],
+        id: "zero",
+        pillarId: "inside",
+        productiveHours: 0,
+      },
+    ],
+    configuration: {
+      defaultPlanningBoundary: {
+        kind: "pillar",
+        id: "inside",
+        sharedPositions: [
+          { positionId: "p", allocation: 0.25 },
+          { positionId: "internal", allocation: 0.25 },
+        ],
+      },
+    } as WorkforceData["configuration"],
+  };
+  const records = data();
+  for (const id of ["internal", "excluded", "zero"])
+    records.rows.push({
+      id,
+      kind: "assignment",
+      revision: "r",
+      values: { ...assignment, positionId: id },
+    });
+  const constraint: Constraint = {
+    title: "Capacity",
+    source: "",
+    active: true,
+    responsibilityId: "r",
+    conflictingResponsibilityId: null,
+    kind: "continuity",
+    minimumPeople: null,
+    minimumFte: 0.7,
+    niceElementId: null,
+    minimumSkill: null,
+    consequence: "",
+    alternatives: "",
+  };
+  const result = constraintStatus(constraint, records, input, "2027-12-31");
+  assert.equal(result.fte, 0.625);
+  assert.equal(result.people, 2);
+  assert.equal(result.status, "Unmet");
+  const enterprise = constraintStatus(
+    constraint,
+    records,
+    input,
+    "2027-12-31",
+    { kind: "enterprise" },
+  );
+  assert.equal(enterprise.fte, 1.5);
+  assert.equal(enterprise.people, 3);
+  assert.equal(enterprise.status, "Met (planning)");
+  assert.equal(capacityReport(records, input, 2027).availableFte, result.fte);
 });

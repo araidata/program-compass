@@ -1,23 +1,32 @@
 "use client";
-import { plannedMaturity } from "@/lib/domain/maturity-projection";
+import {
+  initiativeLaborInScope,
+  planningRowInScope,
+  resourceInScope,
+} from "@/lib/domain/context";
 import { buildImprovementPlan } from "@/lib/domain/improvement-plan";
 import type { FinanceData } from "@/lib/domain/finance";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import { scenarioSchedule } from "@/lib/domain/scenario-schedule";
 import { InlineNotice } from "@/components/ui/states";
 import {
-  fiscalYearPeriod,
+  fiscalCalendarYear,
+  fiscalYearStartIso,
   improvementFromRow,
-  improvementLabor,
 } from "@/lib/domain/improvements";
 import type { WorkforceData } from "@/lib/domain/workforce";
-import { ImprovementForecast } from "./improvement-forecast";
 import {
   enterpriseCapacity,
   scheduleCapacity,
 } from "@/lib/domain/capacity-strip";
 import { RoadmapSummary } from "./roadmap-summary";
-import { GapCoverage } from "./gap-coverage";
+import { CapacityPlan } from "./capacity-plan";
+import {
+  deliveryOutcome,
+  formatHeadcount,
+  parseHeadcount,
+  priorityCapacitySchedule,
+} from "@/lib/domain/priority-schedule";
 import {
   RoadmapList,
   type RoadmapGroup,
@@ -25,21 +34,28 @@ import {
 } from "./roadmap-list";
 import { RoadmapTimeline } from "./roadmap-timeline";
 import { readScenarioAssumptions } from "@/lib/domain/scenario-assumptions";
-import { ScheduleResults } from "./schedule-results";
 import {
   buildRoadmapItems,
+  monthYear,
   objectiveLanes,
+  planningRecordFlags,
   scenarioRoadmapItems,
 } from "./roadmap-model";
 import { RecordHistory } from "./record-history";
 import { ImprovementFocus } from "./improvement-focus";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
 import {
   TechnologyCoverage,
   TechnologyMetrics,
   TechnologyPortfolio,
   technologyCoverage,
 } from "./technology-portfolio";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, FileSpreadsheet, Plus, Printer } from "lucide-react";
@@ -78,13 +94,13 @@ import {
 const labels: Record<PlanningKind, string> = {
   responsibility: "Responsibilities",
   issue: "Deficiencies",
-  initiative: "Improvements",
+  initiative: "Initiatives",
   technology: "Technology portfolio",
 };
 const singular: Record<PlanningKind, string> = {
   responsibility: "responsibility",
   issue: "deficiency",
-  initiative: "improvement",
+  initiative: "initiative",
   technology: "technology",
 };
 const rowState = (r: PlanningRow) =>
@@ -102,6 +118,7 @@ export function PlanningWorkspace({
   kinds,
   canEdit,
   now,
+  schedulingMode,
 }: {
   initial: PlanningData;
   finance?: FinanceData | null;
@@ -110,6 +127,9 @@ export function PlanningWorkspace({
   kinds: PlanningKind[];
   canEdit: boolean;
   now: string;
+  /** Capacity plan page: places improvements by priority and team capacity,
+   * ignoring entered dates, with what-if headcount. */
+  schedulingMode?: "capacity";
 }) {
   const [data, setData] = useState(initial);
   const [previousInitial, setPreviousInitial] = useState(initial);
@@ -117,6 +137,7 @@ export function PlanningWorkspace({
     setPreviousInitial(initial);
     setData(initial);
   }
+  const [overview, setOverview] = useState<PlanningRow | null>(null);
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const [teamEfforts, setTeamEfforts] = useState<TeamEffort[]>([]);
   const [laborDraftOpen, setLaborDraftOpen] = useState(false);
@@ -134,7 +155,8 @@ export function PlanningWorkspace({
   const state = params.get("state") ?? "";
   const capability = params.get("capability") ?? "";
   const owner = params.get("owner") ?? "";
-  const mode = params.get("mode") ?? "list";
+  const mode =
+    params.get("mode") ?? (kind === "initiative" ? "timeline" : "list");
   const flag = params.get("flag") ?? "";
   const today = now.slice(0, 10);
   const scopedCapIds = new Set(
@@ -142,10 +164,9 @@ export function PlanningWorkspace({
       .filter((c) => !scope || c.pillars.includes(scope.id))
       .map((c) => c.id),
   );
-  const scopedRows = data.rows.filter(
-    (r) =>
-      !scope ||
-      (r.values.capabilityIds as string[]).some((id) => scopedCapIds.has(id)),
+  const scopeKey = scope?.id ?? null;
+  const scopedRows = data.rows.filter((r) =>
+    planningRowInScope(r, data, scopeKey, scopedCapIds),
   );
   const kindRows = scopedRows.filter((r) => r.kind === kind);
   const rows = kindRows.filter(
@@ -161,14 +182,16 @@ export function PlanningWorkspace({
   );
   const link = (href: string) =>
     withCycle(withScope(href, scope), historical?.cycleId ?? null);
-  const improvementPlan = kinds.includes("initiative")
-    ? buildImprovementPlan(
-        data,
-        workforce,
-        { ...methods, values: methods.values },
-        today,
-      )
-    : null;
+  const improvementPlan = historical
+    ? (historical.dataset?.improvementPlan ?? null)
+    : kinds.includes("initiative")
+      ? buildImprovementPlan(
+          data,
+          workforce,
+          { ...methods, values: methods.values },
+          today,
+        )
+      : null;
   useEffect(() => {
     if (historical) return;
     let active = true;
@@ -220,7 +243,7 @@ export function PlanningWorkspace({
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       setStatus(
-        body?.error ?? "Unable to move the improvement. Reload and retry.",
+        body?.error ?? "Unable to move the initiative. Reload and retry.",
       );
       return;
     }
@@ -244,48 +267,30 @@ export function PlanningWorkspace({
           },
     );
   }
-  function overdue(r: PlanningRow) {
-    return (
-      r.kind === "issue" &&
-      ["open", "in-progress"].includes(String(r.values.status)) &&
-      typeof r.values.dueDate === "string" &&
-      r.values.dueDate < today
-    );
-  }
   function flagList(r: PlanningRow) {
-    const found: string[] = [];
-    if (overdue(r)) found.push("Overdue");
-    if (!planningAccountability(r.values, data.options.positions))
-      found.push("No owner");
-    if (r.kind === "initiative") {
-      if (!r.values.startDate || !r.values.endDate)
-        found.push("No committed dates");
-      if (
-        r.values.status !== "completed" &&
-        r.values.status !== "cancelled" &&
-        typeof r.values.endDate === "string" &&
-        r.values.endDate < today
-      )
-        found.push("Past planned finish");
-      for (const id of r.values.dependencyIds as string[]) {
-        const dep = data.rows.find((d) => d.id === id);
-        if (dep && dep.values.status !== "completed")
-          found.push(`Prerequisite outstanding: ${dep.values.title}`);
-        if (
-          dep &&
-          (!dep.values.endDate ||
-            !r.values.startDate ||
-            String(dep.values.endDate) > String(r.values.startDate))
-        )
-          found.push(`Dependency timing unresolved: ${dep.values.title}`);
-      }
-    }
-    return found;
+    return planningRecordFlags(r, data, today);
   }
   const selectedScenario = finance?.rows.find(
     (r) => r.kind === "scenario" && r.id === params.get("scenario"),
   );
-  const scenarioView = kind === "initiative" && !!selectedScenario;
+  const capacityPage = schedulingMode === "capacity";
+  const scenarioView =
+    kind === "initiative" && !!selectedScenario && !capacityPage;
+  // Roadmap can draw the same priority-and-capacity schedule as the Capacity
+  // Plan, including simulated hires carried in the URL.
+  const capacityBasis =
+    capacityPage ||
+    (kind === "initiative" &&
+      !!workforce &&
+      !historical &&
+      params.get("basis") !== "planned" &&
+      !selectedScenario);
+  const span = (
+    ["1", "3", "5"].includes(params.get("years") ?? "")
+      ? params.get("years")
+      : "3"
+  ) as "1" | "3" | "5";
+  const horizonYears = span === "5" ? 5 : 3;
   // A selected scenario shows its calculated dates through the same Roadmap views.
   const selectedSchedule =
     scenarioView && finance && workforce
@@ -299,141 +304,172 @@ export function PlanningWorkspace({
             selectedScenario!,
           )
       : undefined;
-  const enterpriseItems =
-    kind === "initiative" && improvementPlan
+  // The Capacity plan page re-plans unstarted work by priority and team
+  // capacity, optionally with what-if headcount from the URL.
+  const liveMode =
+    capacityBasis && kind === "initiative" && !historical && !!workforce;
+  const added = parseHeadcount(params.get("add"));
+  const addedKey = formatHeadcount(added);
+  const planStartYear = methods.values.planStartYear;
+  const planFiscalStart = methods.values.fiscalStartMonth;
+  const hireFrom = fiscalYearStartIso(planStartYear, planFiscalStart);
+  const baseLive = useMemo(
+    () =>
+      kind === "initiative" && !historical && workforce
+        ? priorityCapacitySchedule({
+            planning: data,
+            workforce,
+            startYear: planStartYear,
+            fiscalStartMonth: planFiscalStart,
+            horizonYears,
+            hireFrom,
+          })
+        : undefined,
+    // hireFrom only matters once headcount is added.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      kind,
+      historical,
+      data,
+      workforce,
+      planStartYear,
+      planFiscalStart,
+      horizonYears,
+    ],
+  );
+  const whatIfSchedule = useMemo(
+    () =>
+      baseLive && workforce && addedKey
+        ? priorityCapacitySchedule({
+            planning: data,
+            workforce,
+            startYear: planStartYear,
+            fiscalStartMonth: planFiscalStart,
+            horizonYears,
+            hireFrom,
+            added: parseHeadcount(addedKey),
+          })
+        : baseLive,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [baseLive, addedKey, hireFrom],
+  );
+  const liveSchedule =
+    historical && capacityPage
+      ? historical.dataset?.capacitySchedule
+      : capacityBasis && !historical
+        ? whatIfSchedule
+        : undefined;
+  const teamName = (teamId: string | null) =>
+    workforce?.teams?.find((t) => t.id === teamId)?.name ??
+    workforce?.pillars.find((x) => `pillar:${x.id}` === teamId)?.name ??
+    "Positions without a team";
+  const baselineEnds =
+    baseLive && addedKey
+      ? new Map(baseLive.improvements.map((i) => [i.id, i.end]))
+      : undefined;
+  const capturedRoadmap = historical?.dataset?.roadmapResults;
+  const sourceOnly =
+    !!historical &&
+    kind === "initiative" &&
+    (!capturedRoadmap ||
+      (capacityPage && !liveSchedule) ||
+      (scenarioView && !selectedSchedule));
+  const allItems = historical
+    ? rows.flatMap((row) => {
+        const item = capturedRoadmap?.items[row.id];
+        return item ? [{ ...item, row }] : [];
+      })
+    : kind === "initiative" && improvementPlan
       ? buildRoadmapItems(rows, improvementPlan, data, flagList)
       : [];
+  const enterpriseItems =
+    scopeKey === null
+      ? allItems
+      : allItems.map((item) => ({
+          ...item,
+          hours: initiativeLaborInScope(item.row, data, scopeKey).totalHours,
+        }));
   // A scenario's own priority replaces the default in every Roadmap view.
   const scenarioPriority = selectedScenario
     ? readScenarioAssumptions(selectedScenario.values.assumptions).scheduling
         ?.improvements
     : undefined;
   const roadmapItems = selectedSchedule
-    ? scenarioRoadmapItems(enterpriseItems, selectedSchedule.improvements).map(
-        (i) =>
+    ? scenarioRoadmapItems(enterpriseItems, selectedSchedule.improvements)
+        .filter((i) => i.basis !== "Not in this scenario")
+        .map((i) =>
           scenarioPriority?.[i.row.id]?.priority != null
             ? { ...i, priority: Number(scenarioPriority[i.row.id]!.priority) }
             : i,
-      )
-    : enterpriseItems;
-  const roadmapCapacity =
-    selectedSchedule && workforce
-      ? scheduleCapacity(
-          selectedSchedule,
-          (teamId) =>
-            workforce.teams?.find((t) => t.id === teamId)?.name ??
-            workforce.pillars.find((x) => `pillar:${x.id}` === teamId)?.name ??
-            "Positions without a team",
         )
-      : kind === "initiative" && mode === "timeline" && improvementPlan
-        ? enterpriseCapacity({
-            items: buildRoadmapItems(
-              data.rows.filter((r) => r.kind === "initiative"),
-              improvementPlan,
-              data,
-              flagList,
-            ).map((i) => ({
-              id: i.row.id,
-              title: i.short,
-              start: i.start,
-              end: i.end,
-              improvement: improvementFromRow(i.row),
-            })),
-            improvements: data.rows
-              .filter((r) => r.kind === "initiative")
-              .map(improvementFromRow),
-            plan: improvementPlan,
-            workforce,
-            startYear: methods.values.planStartYear,
-            timelineStartMonth: 1,
-          })
-        : undefined;
-  const horizonEnd = fiscalYearPeriod(
-    methods.values.planStartYear + 4,
-    methods.values.fiscalStartMonth,
-  ).end;
-  const enterpriseMaturity = plannedMaturity(
-    data.options.capabilities.map((c) => ({
-      id: c.id,
-      code: "",
-      name: c.label,
-      applicable: c.applicable,
-      currentLevel: c.current,
-      targetLevel: c.target,
-    })),
-    data.rows,
-    [{ year: methods.values.planStartYear + 4, end: horizonEnd }],
-    improvementPlan?.forecasts,
-    methods.values.fiscalStartMonth,
-  );
-  const coverageRows = data.options.capabilities
-    .filter((c) => scopedCapIds.has(c.id) && c.applicable)
-    .map((c) => {
-      // A selected scenario reports its own projection at the plan horizon.
-      const projected = selectedSchedule?.maturity
-        ? (selectedSchedule.maturity.capabilities
-            .find((p) => p.id === c.id)
-            ?.years.at(-1)?.projected ?? null)
-        : (enterpriseMaturity.capabilities.find((p) => p.id === c.id)?.years[0]
-            .projected ?? null);
-      return { capability: c, projected, potential: projected };
-    });
-  const coverage = {
-    capabilities: coverageRows.length,
-    horizonYear: methods.values.planStartYear + 4,
-    openLevels: coverageRows.reduce(
-      (s, r) =>
-        s +
-        (r.capability.current === null || r.capability.target === null
-          ? 0
-          : Math.max(0, r.capability.target - r.capability.current)),
-      0,
-    ),
-    approvedLevels: coverageRows.reduce(
-      (s, r) =>
-        s +
-        (r.projected === null || r.capability.current === null
-          ? 0
-          : r.projected - r.capability.current),
-      0,
-    ),
-    potentialLevels: coverageRows.reduce(
-      (s, r) =>
-        s +
-        (r.potential === null || r.capability.current === null
-          ? 0
-          : r.potential - r.capability.current),
-      0,
-    ),
-  };
-  const kindAll = kindRows;
-  const allRoadmapItems =
-    kind === "initiative" && improvementPlan
-      ? buildRoadmapItems(kindRows, improvementPlan, data, flagList)
+    : liveSchedule
+      ? scenarioRoadmapItems(enterpriseItems, liveSchedule.improvements)
+          .filter((i) => i.basis !== "Not in this scenario")
+          .map((i) =>
+            i.basis === "Scenario schedule"
+              ? { ...i, basis: "Priority & capacity" }
+              : // Internal work is placed; collaborators still need coordination.
+                i.basis === "Internal work schedule" && i.start && i.end
+                ? { ...i, basis: "Priority & capacity", unscheduled: false }
+                : i,
+          )
+      : enterpriseItems;
+  const fullCapacity =
+    selectedSchedule && workforce
+      ? scheduleCapacity(selectedSchedule, teamName)
+      : liveSchedule
+        ? {
+            ...scheduleCapacity(liveSchedule, teamName),
+            basis:
+              "Planned hours are placed by priority and free team time; entered dates for unstarted work are ignored.",
+          }
+        : historical
+          ? capturedRoadmap?.capacity
+          : kind === "initiative" && improvementPlan
+            ? enterpriseCapacity({
+                items: buildRoadmapItems(
+                  data.rows.filter((r) => r.kind === "initiative"),
+                  improvementPlan,
+                  data,
+                  flagList,
+                ).map((i) => ({
+                  id: i.row.id,
+                  title: i.short,
+                  start: i.start,
+                  end: i.end,
+                  improvement: improvementFromRow(i.row),
+                })),
+                improvements: data.rows
+                  .filter((r) => r.kind === "initiative")
+                  .map(improvementFromRow),
+                plan: improvementPlan,
+                workforce,
+                startYear: fiscalCalendarYear(
+                  methods.values.planStartYear,
+                  methods.values.fiscalStartMonth,
+                ),
+                timelineStartMonth: methods.values.fiscalStartMonth,
+              })
+            : undefined;
+  const roadmapCapacity =
+    scopeKey && fullCapacity
+      ? {
+          ...fullCapacity,
+          lanes: fullCapacity.lanes.filter((l) =>
+            resourceInScope(l.id, data, scopeKey),
+          ),
+        }
+      : fullCapacity;
+  const roadmapLanes =
+    kind === "initiative"
+      ? objectiveLanes(
+          roadmapItems,
+          data.options.objectives,
+          methods.values.fiscalStartMonth,
+        )
       : [];
-  const qualityCheck = (label: string, key: string) => ({
-    key,
-    label,
-    count: kindAll.filter((r) => flagList(r).some((f) => f.startsWith(key)))
-      .length,
-    onSelect: () => setFilters({ flag: key, mode: "list" }),
-  });
-  const quality = [
-    qualityCheck("No accountable owner", "No owner"),
-    qualityCheck("No committed dates", "No committed dates"),
-    qualityCheck("Past planned finish", "Past planned finish"),
-    qualityCheck("Prerequisite outstanding", "Prerequisite outstanding"),
-    {
-      key: "estimate",
-      label: "No labor estimate",
-      count: allRoadmapItems.filter((i) => !i.hours).length,
-    },
-    {
-      key: "overdue",
-      label: "Overdue deficiencies",
-      count: scopedRows.filter(overdue).length,
-    },
-  ];
+  /** Objective grouping is the default once improvements serve objectives. */
+  const hasObjectives = roadmapLanes.some((l) => l.key !== "none");
   const alerts = (r: PlanningRow) =>
     flagList(r).join(" · ") || "No planning flags";
   function exportRows() {
@@ -443,8 +479,11 @@ export function PlanningWorkspace({
         "Title",
         "Owner",
         "State",
-        "Capabilities",
+        "Domains",
         "Planning flags",
+        ...(kind === "initiative"
+          ? ["Implementation hours in scope", "Ongoing hours/month in scope"]
+          : []),
         "Details JSON",
         "Scope",
         "Method version",
@@ -457,6 +496,12 @@ export function PlanningWorkspace({
         rowState(r),
         (r.values.capabilityIds as string[]).join(";"),
         alerts(r),
+        ...(kind === "initiative"
+          ? [
+              initiativeLaborInScope(r, data, scopeKey).totalHours,
+              initiativeLaborInScope(r, data, scopeKey).monthlyHours,
+            ]
+          : []),
         JSON.stringify(r.values),
         scope?.name ?? "Enterprise",
         methods.id,
@@ -467,8 +512,9 @@ export function PlanningWorkspace({
   const capLabel = (id: string) =>
     data.options.capabilities.find((c) => c.id === id)?.label ?? id;
   const states = [...new Set(kindRows.map(rowState))].sort();
-  const isTimeline = kind === "initiative" && mode === "timeline";
-  const isGaps = kind === "initiative" && mode === "gaps";
+  const isTimeline =
+    kind === "initiative" && mode === "timeline" && !sourceOnly;
+  const isGaps = false;
   const isTechCoverage =
     kind === "technology" && (mode === "coverage" || mode === "gaps-only");
   const techCoverage =
@@ -482,7 +528,7 @@ export function PlanningWorkspace({
   const kindMetric =
     kind === "initiative"
       ? {
-          label: "Undated improvements",
+          label: "Undated initiatives",
           value: rows.filter((r) => !r.values.startDate || !r.values.endDate)
             .length,
         }
@@ -492,31 +538,209 @@ export function PlanningWorkspace({
             value: rows.filter((r) => r.values.state === "existing").length,
           }
         : {
-            label: "Capabilities linked",
+            label: "Domains linked",
             value: new Set(
               rows.flatMap((r) => r.values.capabilityIds as string[]),
             ).size,
           };
 
+  const pillarLabels = Object.fromEntries(
+    (data.options.pillars ?? [])
+      .filter((p) => p.key)
+      .map((p) => [p.key!, p.label]),
+  );
+  const totalAdded = Object.values(added).reduce((s, n) => s + n, 0);
+  const capacityQuery = (path: string) => {
+    const q = new URLSearchParams();
+    if (path === "/roadmap") q.set("basis", "capacity");
+    if (span !== "3") q.set("years", span === "1" ? "3" : span);
+    if (addedKey) q.set("add", addedKey);
+
+    const text = q.toString();
+    return link(text ? `${path}?${text}` : path);
+  };
+  const basisValue = capacityBasis
+    ? "capacity"
+    : selectedScenario
+      ? `scenario:${selectedScenario.id}`
+      : "";
+  const scopedIds = new Set(scopedRows.map((r) => r.id));
+  const scopedOutcome = (schedule: typeof baseLive) =>
+    schedule
+      ? deliveryOutcome({
+          ...schedule,
+          improvements: schedule.improvements.filter((i) =>
+            scopedIds.has(i.id),
+          ),
+        })
+      : null;
+  const outcome = capacityBasis ? scopedOutcome(liveSchedule) : null;
+  const baseOutcome =
+    capacityBasis && addedKey ? scopedOutcome(baseLive) : null;
+  const chip =
+    "inline-flex h-6 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 text-meta font-medium text-primary";
   const scenarioSelector =
-    kind === "initiative" && finance ? (
+    kind === "initiative" && !capacityPage ? (
       <Toolbar>
         <FilterSelect
-          label="Roadmap planning scenario"
-          value={params.get("scenario") ?? ""}
-          onChange={(id) => setFilters({ scenario: id, mode: "timeline" })}
+          label="Schedule"
+          selectClassName="w-[300px] max-w-none"
+          value={basisValue}
+          onChange={(v) =>
+            setFilters(
+              v === "capacity"
+                ? { basis: "capacity", scenario: "" }
+                : {
+                    basis: "planned",
+                    scenario: v.startsWith("scenario:") ? v.slice(9) : "",
+                    add: "",
+                    hire: "",
+                  },
+            )
+          }
         >
-          <option value="">Enterprise planned dates</option>
-          {finance.rows
-            .filter((r) => r.kind === "scenario")
-            .map((r) => (
-              <option key={r.id} value={r.id}>
-                {String(r.values.title)} · calculated scenario
-              </option>
-            ))}
+          <option value="">Planned dates</option>
+          {workforce && !historical && (
+            <option value="capacity">
+              {totalAdded
+                ? `Capacity forecast · +${totalAdded} simulated hire${totalAdded === 1 ? "" : "s"}`
+                : "Capacity forecast"}
+            </option>
+          )}
+          {finance?.rows.some((r) => r.kind === "scenario") && (
+            <optgroup label="Funding scenarios">
+              {finance.rows
+                .filter((r) => r.kind === "scenario")
+                .map((r) => (
+                  <option key={r.id} value={`scenario:${r.id}`}>
+                    {String(r.values.title)}
+                  </option>
+                ))}
+            </optgroup>
+          )}
         </FilterSelect>
+        {outcome && (
+          <>
+            <Tooltip
+              content="Unstarted initiatives are placed by priority, prerequisites and each team's free hours; entered dates are ignored. Work in progress keeps its dates."
+              className="max-w-80"
+            >
+              <span tabIndex={0} className={chip}>
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-current"
+                />
+                {totalAdded
+                  ? `Staffing scenario · +${totalAdded} from ${monthYear(hireFrom)}`
+                  : "Baseline · current staffing"}
+              </span>
+            </Tooltip>
+            <span className="text-meta text-muted-foreground tabular">
+              <span className="font-semibold text-foreground">
+                {outcome.scheduled} of {outcome.active}
+              </span>{" "}
+              forecast to finish
+              {outcome.conditional > 0
+                ? ` · ${outcome.conditional} conditional on resource capacity`
+                : ""}
+              {baseOutcome && baseOutcome.scheduled !== outcome.scheduled
+                ? ` (baseline ${baseOutcome.scheduled})`
+                : ""}
+              {outcome.unscheduled > 0
+                ? ` · ${outcome.unscheduled} unscheduled`
+                : outcome.allComplete
+                  ? ` · all complete ${monthYear(outcome.allComplete)}`
+                  : ""}
+              {totalAdded > 0 && baselineEnds
+                ? " · ◇ marks baseline finish"
+                : ""}
+            </span>
+            <Link
+              className="text-meta font-medium text-link hover:underline"
+              href={capacityQuery("/roadmap/capacity")}
+            >
+              {totalAdded ? "Adjust staffing" : "Simulate staffing"}
+            </Link>
+            {totalAdded > 0 && (
+              <button
+                type="button"
+                className="text-meta text-muted-foreground hover:text-foreground hover:underline"
+                onClick={() => setFilters({ add: "", hire: "" })}
+              >
+                Remove hires
+              </button>
+            )}
+          </>
+        )}
+        {scenarioView && selectedSchedule && (
+          <>
+            <Tooltip
+              content={`Dates for ${String(selectedScenario!.values.title)} are calculated from available team capacity. External participation remains subject to coordination.`}
+              className="max-w-80"
+            >
+              <span tabIndex={0} className={chip}>
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-current"
+                />
+                Funding scenario schedule
+              </span>
+            </Tooltip>
+            <Link
+              className="text-meta text-link hover:underline"
+              href={link(
+                `/roadmap/plan?scenario=${selectedScenario!.id}&view=plan`,
+              )}
+            >
+              Scenario details
+            </Link>
+          </>
+        )}
       </Toolbar>
     ) : null;
+  if (capacityPage && kind === "initiative") {
+    const base = historical ? liveSchedule : baseLive;
+    return (
+      <fieldset
+        disabled={!hydrated}
+        className="min-w-0"
+        aria-label="Capacity plan"
+      >
+        {workforce && base ? (
+          <CapacityPlan
+            workforce={workforce}
+            planning={data}
+            scopeKey={scopeKey}
+            inScope={
+              new Set(
+                scopedRows
+                  .filter((r) => r.kind === "initiative")
+                  .map((r) => r.id),
+              )
+            }
+            baseline={base}
+            simulated={
+              !historical && addedKey && whatIfSchedule ? whatIfSchedule : null
+            }
+            added={added}
+            onAdded={(next) => setFilters({ add: formatHeadcount(next) })}
+            years={span === "5" ? "5" : "3"}
+            onYears={(y) => setFilters({ years: y === "3" ? "" : y })}
+            roadmapHref={capacityQuery("/roadmap")}
+            teamName={teamName}
+            readOnly={!!historical}
+          />
+        ) : (
+          <InlineNotice>
+            Calculated capacity results were not saved in this capture.
+          </InlineNotice>
+        )}
+        <p role="status" className="text-dense text-positive">
+          {status}
+        </p>
+      </fieldset>
+    );
+  }
   return (
     <fieldset
       disabled={!hydrated}
@@ -527,41 +751,34 @@ export function PlanningWorkspace({
       aria-label="Planning workspace"
     >
       {scenarioSelector}
-      {scenarioView && (
+      {sourceOnly && (
         <InlineNotice>
-          {selectedSchedule ? (
-            <>
-              Showing calculated dates from{" "}
-              <span className="font-medium">
-                {String(selectedScenario!.values.title)}
-              </span>
-              . Dates come from the scenario&apos;s capacity and funding, so the
-              timeline is read-only. Work the scenario could not schedule keeps
-              its requested dates and is flagged.{" "}
-              <Link
-                className="text-link hover:underline"
-                href={link(
-                  `/roadmap/plan?scenario=${selectedScenario!.id}&view=plan`,
-                )}
-              >
-                Resource capacity and full schedule
-              </Link>
-            </>
-          ) : (
-            "This historical capture predates frozen resource schedules. Select Enterprise planned dates to view its original Roadmap."
-          )}
+          Calculated results for this view were not saved in this capture. The
+          table shows its recorded initiatives.
         </InlineNotice>
       )}
       {kind === "initiative" ? (
-        <RoadmapSummary
-          items={
-            scenarioView
-              ? roadmapItems.filter((i) => i.basis !== "Not in this scenario")
-              : roadmapItems
-          }
-          coverage={coverage}
-          quality={quality}
-        />
+        !sourceOnly && (
+          <RoadmapSummary
+            scoped={!!scope}
+            items={
+              scenarioView
+                ? roadmapItems.filter((i) => i.basis !== "Not in this scenario")
+                : roadmapItems
+            }
+            lanes={roadmapLanes}
+            capacity={roadmapCapacity}
+            horizonEnd={liveSchedule?.end ?? selectedSchedule?.end}
+            capacityHref={capacityQuery("/roadmap/capacity")}
+            outcome={outcome ?? undefined}
+            today={today}
+            fiscalStartMonth={
+              selectedSchedule
+                ? Number(selectedSchedule.start.slice(5, 7))
+                : methods.values.fiscalStartMonth
+            }
+          />
+        )
       ) : kind === "technology" ? (
         <TechnologyMetrics
           rows={kindRows}
@@ -583,7 +800,11 @@ export function PlanningWorkspace({
           />
           <Metric
             label="Overdue deficiencies"
-            value={scopedRows.filter(overdue).length}
+            value={
+              scopedRows.filter(
+                (r) => r.kind === "issue" && flagList(r).includes("Overdue"),
+              ).length
+            }
             detail="Open deficiencies past due date"
           />
           <Metric label={kindMetric.label} value={kindMetric.value} />
@@ -643,15 +864,11 @@ export function PlanningWorkspace({
         )}
         {kind === "initiative" && (
           <ViewTabs
-            label="Improvement view"
+            label="Initiative view"
             value={mode === "timeline" || mode === "gaps" ? mode : "list"}
             options={[
               { value: "list", label: "List" },
               { value: "timeline", label: "Timeline" },
-              // Gap coverage reflects the enterprise plan only.
-              ...(scenarioView
-                ? []
-                : [{ value: "gaps", label: "Gap coverage" }]),
             ]}
             onChange={(m) => setFilters({ mode: m })}
           />
@@ -662,7 +879,7 @@ export function PlanningWorkspace({
             value={isTechCoverage ? "coverage" : "list"}
             options={[
               { value: "list", label: "Portfolio" },
-              { value: "coverage", label: "Capability coverage" },
+              { value: "coverage", label: "Domain coverage" },
             ]}
             onChange={(m) => setFilters({ mode: m })}
           />
@@ -677,12 +894,12 @@ export function PlanningWorkspace({
               className={kind === "initiative" ? "w-40" : undefined}
             />
             <FilterSelect
-              label="Capability"
+              label="Domain"
               selectClassName={kind === "initiative" ? "max-w-40" : undefined}
               value={capability}
               onChange={(v) => setFilters({ capability: v })}
             >
-              <option value="">All capabilities</option>
+              <option value="">All domains</option>
               {data.options.capabilities.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label}
@@ -737,60 +954,58 @@ export function PlanningWorkspace({
         As of {today}
       </p>
 
-      {isGaps ? (
-        <GapCoverage
-          rows={coverageRows}
-          totals={coverage}
-          scope={scope}
-          levelNames={methods.values.levels.map((l) => l.name)}
-          link={link}
-        />
-      ) : isTimeline ? (
+      {isTimeline ? (
         scenarioView && !selectedSchedule ? null : (
           <RoadmapTimeline
+            pillarLabels={pillarLabels}
             items={roadmapItems}
-            startYear={methods.values.planStartYear}
+            startYear={
+              selectedSchedule
+                ? Number(selectedSchedule.start.slice(0, 4))
+                : fiscalCalendarYear(
+                    methods.values.planStartYear,
+                    methods.values.fiscalStartMonth,
+                  )
+            }
+            fiscalStartMonth={
+              selectedSchedule
+                ? Number(selectedSchedule.start.slice(5, 7))
+                : methods.values.fiscalStartMonth
+            }
             today={today}
             scope={scope}
             scopedCapIds={scopedCapIds}
-            onOpen={edit}
-            onShift={canEdit && !scenarioView ? shiftDates : undefined}
+            onOpen={setOverview}
+            onShift={
+              canEdit && !scenarioView && !liveMode ? shiftDates : undefined
+            }
+            baselineEnds={baselineEnds}
+            span={span}
+            onSpan={(v) => setFilters({ years: v === "3" ? "" : v })}
             capacity={roadmapCapacity}
             capacityStorageId={
               scenarioView ? "scenario-schedule" : "roadmap-enterprise"
             }
-            objectiveLanes={objectiveLanes(
-              roadmapItems,
-              data.options.objectives,
-              methods.values.fiscalStartMonth,
-            ).filter(
+            objectiveLanes={roadmapLanes.filter(
               // Empty objective lanes are informative only when nothing is filtered out.
               (l) =>
                 l.items.length ||
-                !(scope || search || capability || state || flag),
+                !(
+                  scenarioView ||
+                  scope ||
+                  search ||
+                  capability ||
+                  state ||
+                  flag
+                ),
             )}
             groupBy={
-              params.get("lanes") === "objective" ? "objective" : "pillar"
+              (params.get("lanes") ??
+                (hasObjectives ? "objective" : "pillar")) === "pillar"
+                ? "pillar"
+                : "objective"
             }
-            onGroupBy={(v) => setFilters({ lanes: v === "objective" ? v : "" })}
-            maturityNotes={
-              selectedSchedule
-                ? Object.fromEntries(
-                    selectedSchedule.improvements.map((i) => [
-                      i.id,
-                      (selectedSchedule.maturity?.capabilities ?? []).flatMap(
-                        (c) =>
-                          c.outcomes
-                            .filter((o) => o.improvementId === i.id)
-                            .map(
-                              (o) =>
-                                `${c.code}: projected level ${o.level} recognition ${o.date ?? "not established"}${o.issues.length ? `; ${o.issues.join("; ")}` : ""}`,
-                            ),
-                      ),
-                    ]),
-                  )
-                : undefined
-            }
+            onGroupBy={(v) => setFilters({ lanes: v })}
           />
         )
       ) : isTechCoverage ? (
@@ -822,17 +1037,29 @@ export function PlanningWorkspace({
               : undefined
           }
         />
-      ) : kind === "initiative" ? (
+      ) : kind === "initiative" && !sourceOnly ? (
         <RoadmapList
+          pillarLabels={pillarLabels}
           items={roadmapItems}
-          startYear={methods.values.planStartYear}
+          startYear={Number(
+            selectedScenario?.values.startYear ?? methods.values.planStartYear,
+          )}
+          fiscalStartMonth={Number(
+            selectedScenario?.values.fiscalStartMonth ??
+              methods.values.fiscalStartMonth,
+          )}
           group={
-            (["pillar", "priority", "team", "none"].includes(
+            (["objective", "pillar", "priority", "team", "none"].includes(
               params.get("group") ?? "",
             )
               ? params.get("group")
-              : "pillar") as RoadmapGroup
+              : hasObjectives
+                ? "objective"
+                : "pillar") as RoadmapGroup
           }
+          objectiveLanes={roadmapLanes}
+          today={today}
+          baselineEnds={baselineEnds}
           sort={
             (["start", "priority", "title"].includes(params.get("sort") ?? "")
               ? params.get("sort")
@@ -840,19 +1067,17 @@ export function PlanningWorkspace({
           }
           onGroup={(g) => setFilters({ group: g })}
           onSort={(v) => setFilters({ sort: v })}
-          onOpen={edit}
+          onOpen={setOverview}
           ownerOf={(r) =>
             planningAccountability(r.values, data.options.positions) ?? null
           }
           renderDetails={(r) => (
             <ImprovementFocus
-              projection={enterpriseMaturity}
               row={r}
               data={data}
-              canEdit={canEdit}
+              item={roadmapItems.find((i) => i.row.id === r.id)}
               link={link}
               onEdit={canEdit ? () => edit(r) : undefined}
-              onSaved={() => void refresh()}
             />
           )}
           renderActions={
@@ -872,8 +1097,8 @@ export function PlanningWorkspace({
           empty={
             <p className="px-4 py-12 text-center text-dense text-muted-foreground">
               {kindRows.length
-                ? "No improvements match. Adjust or clear the filters."
-                : "Add an improvement to begin the roadmap."}
+                ? "No initiatives match. Adjust or clear the filters."
+                : "Add an initiative to begin the roadmap."}
             </p>
           }
         />
@@ -884,7 +1109,7 @@ export function PlanningWorkspace({
               <Th className="w-[38%]">Title</Th>
               <Th>Owner</Th>
               <Th>Status</Th>
-              <Th>Capabilities</Th>
+              <Th>Domains</Th>
               <Th className="w-[20%]">Planning flags</Th>
               {canEdit && (
                 <Th className="w-16" align="right">
@@ -903,7 +1128,9 @@ export function PlanningWorkspace({
                     <button
                       type="button"
                       className="text-left font-medium text-foreground hover:text-primary hover:underline"
-                      onClick={() => edit(r)}
+                      onClick={() =>
+                        r.kind === "initiative" ? setOverview(r) : edit(r)
+                      }
                     >
                       {String(r.values.title)}
                     </button>
@@ -934,12 +1161,11 @@ export function PlanningWorkspace({
                     (r.teamEfforts?.length || r.values.effortHours) ? (
                       <p className="mt-1 text-meta text-muted-foreground">
                         <span className="font-medium text-foreground tabular">
-                          {Number(
-                            r.teamEfforts?.length
-                              ? (improvementLabor(improvementFromRow(r))
-                                  .totalHours ?? 0)
-                              : r.values.effortHours,
-                          ).toLocaleString("en-US")}{" "}
+                          {initiativeLaborInScope(
+                            r,
+                            data,
+                            scopeKey,
+                          ).totalHours?.toLocaleString("en-US")}{" "}
                           h
                         </span>
                         {r.teamEfforts?.length
@@ -1045,51 +1271,22 @@ export function PlanningWorkspace({
         </DataTable>
       )}
 
-      {kind === "initiative" && (
-        <p className="text-meta text-muted-foreground">
-          <Link
-            className="text-link underline"
-            href={link("/roadmap/plan?view=plan")}
-          >
-            Choose a funding scenario and include improvements
-          </Link>
-          . Improvement costs cover additional work only. Linked personnel and
-          technology costs belong to their own source records and must not be
-          entered again here.
-        </p>
-      )}
-      {/* A selected scenario shows its own calculated schedule, never the
-          enterprise forecast, so every section reflects the same calculation. */}
-      {kind === "initiative" && selectedSchedule && workforce && (
-        <ScheduleResults
-          schedule={selectedSchedule}
-          planning={data}
-          workforce={workforce}
-        />
-      )}
-      {kind === "initiative" && improvementPlan && !scenarioView && (
-        <ImprovementForecast
-          planningStartYear={methods.values.planStartYear}
-          planning={data}
-          plan={improvementPlan}
-          selectedRows={rows}
-        />
-      )}
       {draft && (
         <RecordEditor
           key={`${draft.kind}-${draft.id ?? "new"}`}
           draft={draft}
           saveDisabledReason={
             laborDraftOpen
-              ? "Add or cancel the labor draft before saving the improvement."
+              ? "Add or cancel the labor draft before saving the initiative."
               : undefined
           }
           fields={planningFields(draft.kind as PlanningKind, data).filter(
             (f) =>
               !(
                 draft.kind === "initiative" &&
-                f.key === "effortHours" &&
-                teamEfforts.length
+                ((f.key === "effortHours" && teamEfforts.length) ||
+                  (f.key === "recurringHoursPerMonth" &&
+                    teamEfforts.some((e) => e.recurringHoursPerMonth != null)))
               ),
           )}
           extra={
@@ -1121,6 +1318,42 @@ export function PlanningWorkspace({
           )}
         </RecordEditor>
       )}
+      <Sheet
+        open={!!overview}
+        onOpenChange={(open) => {
+          if (!open) setOverview(null);
+        }}
+      >
+        <SheetContent className="gap-0 p-0 data-[side=right]:w-[720px] data-[side=right]:sm:max-w-[720px]">
+          <div className="border-b p-6 pr-14">
+            <SheetTitle className="text-title">
+              {String(overview?.values.title ?? "Initiative")}
+            </SheetTitle>
+            <SheetDescription className="mt-2">
+              Strategic initiative overview
+            </SheetDescription>
+          </div>
+          <div className="overflow-y-auto p-6">
+            {overview && (
+              <ImprovementFocus
+                row={overview}
+                data={data}
+                item={roadmapItems.find((i) => i.row.id === overview.id)}
+                link={link}
+                onEdit={
+                  canEdit
+                    ? () => {
+                        const row = overview;
+                        setOverview(null);
+                        edit(row);
+                      }
+                    : undefined
+                }
+              />
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
     </fieldset>
   );
 }

@@ -117,8 +117,6 @@ export type CapabilityPatch = Partial<
     | "description"
     | "reviewState"
     | "targetDate"
-    | "accountableFunctionId"
-    | "ownerPositionId"
     | "pillarKeys"
   >
 >;
@@ -189,20 +187,25 @@ export function CapabilityWorkspace({
   const pending = useRef(0);
   const versions = useRef(new Map<string, number>());
   const confirmed = useRef(new Map(initial.map((item) => [item.id, item])));
-  const enqueueRequest = useCallback(
-    <T,>(url: string, method: string, body?: unknown) => {
-      pending.current += 1;
-      const next = queue.current.then(() => request<T>(url, method, body));
-      queue.current = next.then(
-        () => undefined,
-        () => undefined,
+  const enqueuePatch = useCallback((id: string, patch: CapabilityPatch) => {
+    pending.current += 1;
+    const next = queue.current.then(async () => {
+      const result = await request<CapabilityView>(
+        `/api/capabilities/${id}`,
+        "PATCH",
+        { ...patch, revision: confirmed.current.get(id)?.revision },
       );
-      return next.finally(() => {
-        pending.current -= 1;
-      });
-    },
-    [],
-  );
+      if (result.ok) confirmed.current.set(id, result.data);
+      return result;
+    });
+    queue.current = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next.finally(() => {
+      pending.current -= 1;
+    });
+  }, []);
   const saved = useCallback(() => {
     setSave((state) =>
       state.state === "error"
@@ -307,13 +310,8 @@ export function CapabilityWorkspace({
         list.map((item) => (item.id === id ? { ...item, ...patch } : item)),
       );
       setSave({ state: "saving" });
-      const result = await enqueueRequest<CapabilityView>(
-        `/api/capabilities/${id}`,
-        "PATCH",
-        patch,
-      );
+      const result = await enqueuePatch(id, patch);
       if (result.ok) {
-        confirmed.current.set(id, result.data);
         if (versions.current.get(id) !== version) return;
         setItems((list) =>
           list.map((item) => (item.id === id ? result.data : item)),
@@ -331,7 +329,7 @@ export function CapabilityWorkspace({
         handleFailure(result);
       }
     },
-    [items, handleFailure, enqueueRequest, saved],
+    [items, handleFailure, enqueuePatch, saved],
   );
 
   function exportCsv() {
@@ -348,7 +346,6 @@ export function CapabilityWorkspace({
       "Review state",
       "Last assessed",
       "Target date",
-      "Accountable position",
       "Risk exposure",
       "Accepted risks",
       "Last reviewed",
@@ -366,7 +363,6 @@ export function CapabilityWorkspace({
       item.reviewState,
       item.assessedAt?.slice(0, 10),
       item.targetDate,
-      item.ownerPositionTitle,
       item.riskExposure,
       item.exposure?.accepted ?? 0,
       item.lastReviewed,
@@ -429,7 +425,7 @@ export function CapabilityWorkspace({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div
           role="tablist"
-          aria-label="Capability views"
+          aria-label="Domain views"
           className="inline-flex h-8 items-center gap-0.5 rounded-md bg-muted p-0.5"
           onKeyDown={(event) => {
             if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
@@ -527,7 +523,7 @@ export function CapabilityWorkspace({
       {view !== "analysis" ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <label className="relative">
-            <span className="sr-only">Search capabilities</span>
+            <span className="sr-only">Search domains</span>
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-subtle-foreground"
@@ -543,7 +539,7 @@ export function CapabilityWorkspace({
                   setDraft("");
                 }
               }}
-              placeholder="Filter capabilities"
+              placeholder="Filter domains"
               className="h-8 w-60 rounded-md border border-input bg-card pr-8 pl-8 text-dense outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
             />
             {!draft ? (

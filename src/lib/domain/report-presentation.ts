@@ -1,15 +1,11 @@
+import { initiativeInScope, initiativeLaborInScope } from "./context";
 import { planningAccountability } from "./planning";
 import { humanize } from "../presentation/labels";
 import { improvementTiming } from "./improvement-plan";
-import {
-  closedStatuses,
-  improvementFromRow,
-  improvementLabor,
-} from "./improvements";
+import { closedStatuses, improvementFromRow } from "./improvements";
 import { Prisma } from "../../generated/prisma/browser";
 import { buildReport } from "./reports";
 import { byGroup, summarize } from "./capabilities";
-import { capacityReport } from "./capacity";
 import type { SnapshotDataset } from "../server/snapshots";
 
 export type ReportOptions = Parameters<typeof buildReport>[1];
@@ -78,11 +74,11 @@ export function buildPresentation(
   options: ReportOptions & { enterpriseMaturity?: boolean },
 ) {
   const report = buildReport(data, options);
-  if (options.enterpriseMaturity) report.maturity = data.plannedMaturity;
+  // Maturity is maintained through manual capability assessments.
+  report.maturity = undefined;
   const capabilities = data.capabilities.filter(
     (c) => !options.scope || c.pillarKeys.includes(options.scope),
   );
-  const ids = new Set(capabilities.map((c) => c.id));
   const finance = report.financial;
   const hasCosts = !!finance?.lines.length;
   const annual = investmentYears(finance);
@@ -90,10 +86,18 @@ export function buildPresentation(
     .filter(
       (r) =>
         r.kind === "initiative" &&
-        (!options.scope ||
-          (r.values.capabilityIds as string[]).some((id) => ids.has(id))) &&
-        (!finance ||
-          finance.members.some((m) => m.initiativeId === r.id && m.included)),
+        initiativeInScope(r, data.planning, options.scope) &&
+        (!options.scenarioId ||
+          (finance?.members.some(
+            (m) => m.initiativeId === r.id && m.included,
+          ) ??
+            data.finance?.rows.some(
+              (m) =>
+                m.kind === "item" &&
+                m.values.scenarioId === options.scenarioId &&
+                m.values.initiativeId === r.id &&
+                m.values.included,
+            ))),
     )
     .sort(
       (a, b) =>
@@ -111,11 +115,35 @@ export function buildPresentation(
           ? null
           : Number(r.values.priority),
       owner:
-        planningAccountability(
-          r.values,
-          data.planning?.options.positions ?? [],
-        ) ?? "Unassigned",
+        [
+          data.planning?.options.teams?.find((t) => t.id === r.values.teamId)
+            ?.label,
+          planningAccountability(
+            r.values,
+            data.planning?.options.positions ?? [],
+          ),
+        ]
+          .filter(Boolean)
+          .join(" · ") || "Unassigned",
       ...(() => {
+        const savedItem = data.roadmapResults?.items[r.id];
+        const savedScenario = options.scenarioId
+          ? data.scenarioSchedules?.[options.scenarioId]?.improvements.find(
+              (item) => item.id === r.id,
+            )
+          : undefined;
+        const savedDate = data.plannedDates?.find((item) => item.id === r.id);
+        if (data.historical) {
+          const timing = options.scenarioId ? savedScenario : savedItem;
+          return {
+            start: timing?.start ?? null,
+            end:
+              timing?.end ??
+              (!options.scenarioId ? savedDate?.end : null) ??
+              null,
+            timingBasis: timing || savedDate ? "Captured" : "Not captured",
+          };
+        }
         const timing = improvementTiming(
           improvementFromRow(r),
           report.improvementPlan?.forecasts[r.id],
@@ -135,47 +163,11 @@ export function buildPresentation(
       deferral: String(r.values.deferral ?? ""),
       href: `/roadmap?search=${encodeURIComponent(String(r.values.title))}`,
     }));
-  const scopedAnnual =
-    finance?.annual.map((a) => ({
-      ...a,
-      gaps: a.gaps.filter((g) => ids.has(g.id)),
-    })) ?? [];
-  const cohort = capabilities.filter(
-    (c) => c.applicable && c.currentLevel !== null,
-  );
-  const cohortIds = new Set(cohort.map((c) => c.id));
-  const trajectory =
-    report.maturity?.program.map((a, index) => {
-      const projected = report
-        .maturity!.capabilities.filter((c) => cohortIds.has(c.id))
-        .map((c) => c.years[index].projected)
-        .filter((v): v is number => v !== null);
-      return {
-        year: a.year,
-        projected:
-          projected.length === cohort.length && projected.length
-            ? projected.reduce((sum, value) => sum + value, 0) /
-              projected.length
-            : null,
-        count: projected.length,
-      };
-    }) ??
-    (options.enterpriseMaturity
-      ? []
-      : scopedAnnual.map((a) => {
-          const projected = a.gaps
-            .filter((g) => cohortIds.has(g.id))
-            .map((g) => g.projected)
-            .filter((v): v is number => v !== null);
-          return {
-            year: a.year,
-            projected:
-              projected.length === cohort.length && projected.length
-                ? projected.reduce((sum, v) => sum + v, 0) / projected.length
-                : null,
-            count: projected.length,
-          };
-        }));
+  const trajectory: {
+    year: number;
+    projected: number | null;
+    count: number;
+  }[] = [];
   const total =
     hasCosts && annual.length
       ? annual
@@ -184,41 +176,16 @@ export function buildPresentation(
           .toFixed(2)
       : null;
   const capabilitySummary = summarize(capabilities, new Date(data.capturedAt));
-  const responsibilityIds =
-    data.planning?.rows
-      .filter(
-        (r) =>
-          r.kind === "responsibility" &&
-          r.values.active &&
-          (!options.scope ||
-            (r.values.capabilityIds as string[]).some((id) => ids.has(id))),
-      )
-      .map((r) => r.id) ?? [];
-  const capacity =
-    data.capacity && data.workforce
-      ? capacityReport(
-          data.capacity,
-          data.workforce,
-          options.year,
-          responsibilityIds,
-        )
-      : null;
   return {
     report,
-    maturityLabel:
-      options.scenarioId && !options.enterpriseMaturity
-        ? "Scenario Maturity"
-        : "Planned Maturity",
+    maturityLabel: "Domain assessment",
     excludedImprovements: finance
       ? (data.planning?.rows ?? [])
           .filter(
             (r) =>
               r.kind === "initiative" &&
               !closedStatuses.has(String(r.values.status)) &&
-              (!options.scope ||
-                (r.values.capabilityIds as string[]).some((id) =>
-                  ids.has(id),
-                )) &&
+              initiativeInScope(r, data.planning, options.scope) &&
               !finance.members.some(
                 (m) => m.initiativeId === r.id && m.included,
               ),
@@ -226,26 +193,38 @@ export function buildPresentation(
           .map((r) => ({
             id: r.id,
             title: String(r.values.title),
-            hours: improvementLabor(improvementFromRow(r)).totalHours,
+            hours: initiativeLaborInScope(r, data.planning, options.scope)
+              .totalHours,
           }))
       : [],
     annual,
     priorities,
     trajectory,
-    threeYearGaps:
-      scopedAnnual[2]?.gaps.filter(
-        (g) =>
-          g.target !== null && (g.projected === null || g.projected < g.target),
-      ) ?? [],
+    threeYearGaps: capabilities
+      .filter(
+        (c) =>
+          c.applicable &&
+          c.targetLevel != null &&
+          (c.currentLevel == null || c.currentLevel < c.targetLevel),
+      )
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        actual: c.currentLevel,
+        target: c.targetLevel,
+        projected: c.currentLevel,
+      })),
     total,
     hasCosts,
     currency: finance?.scenario.currency ?? data.methods.values.currency,
     title: finance?.scenario.title ?? "Program development plan",
     startYear: finance?.scenario.startYear ?? options.year,
     summary: capabilitySummary,
-    capacity,
+    capacity: report.workload,
     groups: byGroup(capabilities),
-    cohortCount: cohort.length,
+    cohortCount: capabilities.filter(
+      (c) => c.applicable && c.currentLevel != null,
+    ).length,
     complete: hasCosts && annual.slice(0, 3).every((a) => !a.incomplete),
     constraints: finance?.constraints ?? [],
     missingModules: Object.entries(report.completeModules)

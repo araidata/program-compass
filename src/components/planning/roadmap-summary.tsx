@@ -1,21 +1,22 @@
 "use client";
-import { AlertCircle, ChevronDown } from "lucide-react";
+import { compactNumber } from "@/lib/domain/roadmap-layout";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+  capacityShortfalls,
+  type CapacityView,
+} from "@/lib/domain/capacity-strip";
+import { Metric, MetricStrip } from "@/components/ui/metric";
 import {
-  compactNumber,
-  fillLabels,
-  type RoadmapFill,
-} from "@/lib/domain/roadmap-layout";
-import { pillars } from "@/lib/pillars";
-import { cn } from "@/lib/utils";
-import { fillClass } from "./roadmap-timeline";
-import { currencyFormat, pillarColor, type RoadmapItem } from "./roadmap-model";
+  currencyFormat,
+  fiscalYearOf,
+  monthYear,
+  monthsLate,
+  type ObjectiveLane,
+  type RoadmapItem,
+} from "./roadmap-model";
 
+/** Historical gap-view contract; no automated projection is shown on Roadmap. */
 export type CoverageTotals = {
+  basis?: "scenario" | "intended";
   openLevels: number;
   approvedLevels: number;
   potentialLevels: number;
@@ -23,258 +24,234 @@ export type CoverageTotals = {
   horizonYear: number;
 };
 
-export type QualityCheck = {
-  key: string;
-  label: string;
-  count: number;
-  onSelect?: () => void;
-};
+const INACTIVE = ["cancelled", "deferred"];
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-const fills: RoadmapFill[] = ["funded", "proposed", "tentative", "complete"];
-
-/** One slim band of leadership figures; data hygiene sits in a quiet chip. */
+/** Leadership summary of the plan shown below it: what is planned, which
+ * objectives land on time, what delivers this year, the work and known cost it
+ * takes, and where team capacity falls short. Every figure is calculated from
+ * the same items, objective lanes and capacity as the timeline. */
 export function RoadmapSummary({
   items,
-  coverage,
-  quality,
+  lanes = [],
+  capacity,
+  scoped = false,
+  today,
+  fiscalStartMonth = 1,
+  horizonEnd,
+  capacityHref,
+  outcome,
 }: {
   items: RoadmapItem[];
-  coverage: CoverageTotals;
-  quality: QualityCheck[];
+  lanes?: ObjectiveLane[];
+  capacity?: CapacityView;
+  scoped?: boolean;
+  today: string;
+  fiscalStartMonth?: number;
+  /** Last day of a calculated schedule; later finishes count as unscheduled. */
+  horizonEnd?: string;
+  /** Capacity Plan link carrying the current horizon and simulation. */
+  capacityHref?: string;
+  /** Calculated schedule result; its unscheduled count is authoritative. */
+  outcome?: { active: number; scheduled: number; unscheduled: number };
 }) {
-  const hours = items.reduce((s, i) => s + (i.hours ?? 0), 0);
-  const teams = new Set(items.flatMap((i) => i.teams)).size;
-  const currency = items[0]?.currency ?? "USD";
-  const oneTime = items.reduce((s, i) => s + (i.oneTimeCost ?? 0), 0);
-  const annual = items.reduce((s, i) => s + (i.recurringCost ?? 0), 0);
-  const byPillar = [
-    ...pillars.map((p) => ({
-      key: p.id,
-      label: p.short,
-      color: pillarColor(p.id),
-      count: items.filter((i) => i.pillar === p.id).length,
-    })),
-    {
-      key: "cross",
-      label: "Cross-cutting",
-      color: pillarColor(null),
-      count: items.filter((i) => !i.pillar).length,
-    },
-  ].filter((p) => p.count);
-  const byFill = fills
-    .map((f) => ({ f, count: items.filter((i) => i.fill === f).length }))
-    .filter((x) => x.count);
-  const issues = quality.filter((q) => q.count > 0);
-  const top = [...issues].sort((a, b) => b.count - a.count)[0];
-  const uplift = coverage.approvedLevels;
-  const potential = coverage.potentialLevels;
+  const active = items.filter((i) => !INACTIVE.includes(i.status));
+  const inProgress = active.filter((i) => i.status === "in-progress").length;
+  const completed = active.filter((i) => i.status === "completed").length;
+  const planned = active.length - inProgress - completed;
 
-  return (
-    <div className="print-hidden flex items-stretch gap-3">
-      <div className="grid flex-1 grid-cols-4 divide-x divide-hairline rounded-xl border bg-card">
-        <Tile label="Improvements">
-          <Value>{items.length}</Value>
-          <Bar
-            segments={byPillar.map((p) => ({
-              key: p.key,
-              value: p.count,
-              style: { background: p.color },
-              title: `${p.label}: ${p.count}`,
-            }))}
-          />
-          <Caption>
-            {byPillar.map((p) => `${p.label} ${p.count}`).join(" · ")}
-          </Caption>
-        </Tile>
-        <Tile label="Delivery effort">
-          <Value>
-            {compactNumber(hours)}
-            <span className="ml-1 text-dense font-medium text-muted-foreground">
-              hours
-            </span>
-          </Value>
-          <Caption>
-            {teams} team{teams === 1 ? "" : "s"} ·{" "}
-            {oneTime || annual
-              ? [
-                  oneTime
-                    ? `${currencyFormat(oneTime, currency)} one-time`
-                    : "",
-                  annual ? `${currencyFormat(annual, currency)}/yr` : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              : "costs not yet entered"}
-          </Caption>
-        </Tile>
-        <Tile label={`Planned Maturity gap change by ${coverage.horizonYear}`}>
-          <Value className={cn(uplift > 0 && "text-positive")}>
-            +{uplift}
-            <span className="ml-1 text-dense font-medium text-muted-foreground">
-              of {coverage.openLevels} levels
-            </span>
-          </Value>
-          <Caption className={cn(!potential && "text-caution")}>
-            {potential > uplift
-              ? `+${potential} if all proposed work is approved`
-              : potential
-                ? `Across ${coverage.capabilities} capabilities`
-                : "No eligible absolute maturity outcomes"}
-          </Caption>
-        </Tile>
-        <Tile label="Commitment">
-          <Value>
-            {items.length
-              ? Math.round(
-                  ((byFill.find((x) => x.f === "funded")?.count ?? 0) /
-                    items.length) *
-                    100,
-                )
-              : 0}
-            %
-            <span className="ml-1 text-dense font-medium text-muted-foreground">
-              funded
-            </span>
-          </Value>
-          <Bar
-            segments={byFill.map((x) => ({
-              key: x.f,
-              value: x.count,
-              className: fillClass[x.f],
-              style: { "--lane": "var(--primary)" } as React.CSSProperties,
-              title: `${fillLabels[x.f]}: ${x.count}`,
-            }))}
-          />
-          <Caption>
-            {byFill
-              .map((x) => `${x.count} ${fillLabels[x.f].toLowerCase()}`)
-              .join(" · ")}
-          </Caption>
-        </Tile>
-      </div>
-      {issues.length > 0 && (
-        <Popover>
-          <PopoverTrigger className="flex w-48 shrink-0 flex-col justify-center rounded-xl border bg-card px-4 text-left transition-colors hover:bg-hover">
-            <span className="flex items-center gap-1.5 text-meta font-medium text-muted-foreground">
-              <AlertCircle
-                className="size-3.5 text-caution"
-                aria-hidden="true"
-              />
-              Data quality
-              <ChevronDown className="ml-auto size-3.5" aria-hidden="true" />
-            </span>
-            <span className="mt-1 truncate text-dense font-medium text-foreground">
-              <span className="text-caution tabular">{top.count}</span>{" "}
-              {top.label.toLowerCase()}
-            </span>
-            <span className="text-meta text-muted-foreground">
-              {issues.length > 1
-                ? `+${issues.length - 1} more check${issues.length > 2 ? "s" : ""}`
-                : "Select to review"}
-            </span>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-72 p-1.5">
-            <p className="px-2 pt-1 pb-1.5 text-meta font-medium text-muted-foreground">
-              Records that need attention
-            </p>
-            <ul>
-              {issues.map((q) => (
-                <li key={q.key}>
-                  <button
-                    type="button"
-                    disabled={!q.onSelect}
-                    onClick={q.onSelect}
-                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-dense hover:bg-hover disabled:hover:bg-transparent"
-                  >
-                    {q.label}
-                    <span className="font-semibold text-caution tabular">
-                      {q.count}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </PopoverContent>
-        </Popover>
-      )}
-    </div>
+  const objectives = lanes.filter(
+    (l) => l.key !== "none" && l.targetEnd && l.items.length,
   );
-}
+  const late = objectives.filter((l) => l.late);
+  const onTarget = objectives.filter((l) => l.completion && !l.late);
+  const pending = objectives.length - late.length - onTarget.length;
 
-function Tile({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="min-w-0 px-4 py-2.5">
-      <p className="truncate text-meta font-medium text-muted-foreground">
-        {label}
-      </p>
-      {children}
-    </div>
+  const fy = fiscalYearOf(today, fiscalStartMonth);
+  const scheduled = active.filter(
+    (i) =>
+      i.end &&
+      !i.unscheduled &&
+      (!horizonEnd || i.end.slice(0, 10) <= horizonEnd),
   );
-}
-
-function Value({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <p
-      className={cn(
-        "mt-0.5 text-[22px] leading-7 font-semibold tracking-tight text-foreground tabular",
-        className,
-      )}
-    >
-      {children}
-    </p>
+  const unscheduled = active.filter((i) => !scheduled.includes(i));
+  const finishingThisYear = scheduled.filter(
+    (i) => fiscalYearOf(i.end!, fiscalStartMonth) === fy,
   );
-}
+  // The next delivery within this fiscal year, never an earlier date.
+  const next = finishingThisYear
+    .filter((i) => i.end!.slice(0, 10) >= today && i.status !== "completed")
+    .sort((a, b) => a.end!.localeCompare(b.end!))[0];
 
-function Caption({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <p
-      className={cn("mt-1 truncate text-meta text-muted-foreground", className)}
-    >
-      {children}
-    </p>
-  );
-}
+  const estimated = active.filter((i) => i.hours != null);
+  const hours = estimated.reduce((sum, i) => sum + i.hours!, 0);
+  const missing = active.length - estimated.length;
+  const currency = active.find(
+    (i) => i.oneTimeCost || i.recurringCost,
+  )?.currency;
+  const oneTime = active.reduce((s, i) => s + (i.oneTimeCost ?? 0), 0);
+  const recurring = active.reduce((s, i) => s + (i.recurringCost ?? 0), 0);
+  const costed = active.filter((i) => i.oneTimeCost || i.recurringCost).length;
 
-function Bar({
-  segments,
-}: {
-  segments: {
-    key: string;
-    value: number;
-    title: string;
-    className?: string;
-    style?: React.CSSProperties;
-  }[];
-}) {
-  const total = segments.reduce((s, x) => s + x.value, 0) || 1;
+  const shortfalls = capacity ? capacityShortfalls(capacity) : [];
+  const worst = shortfalls[0];
   return (
-    <span className="mt-1.5 flex h-1.5 gap-[2px] overflow-hidden rounded-full">
-      {segments.map((s) => (
+    <MetricStrip columns={6} className="print-hidden">
+      <Metric
+        label="Initiatives"
+        value={active.length}
+        detail={`${inProgress} in progress · ${planned} planned · ${completed} completed`}
+      >
         <span
-          key={s.key}
-          title={s.title}
-          className={cn("h-full rounded-[2px]", s.className)}
-          style={{ ...s.style, width: `${(s.value / total) * 100}%` }}
+          aria-hidden="true"
+          className="flex h-1.5 gap-0.5 overflow-hidden rounded-full"
+        >
+          {inProgress > 0 && (
+            <span
+              className="rounded-full bg-[var(--roadmap-progress)]"
+              style={{ flex: inProgress }}
+            />
+          )}
+          {planned > 0 && (
+            <span
+              className="rounded-full bg-[var(--roadmap-track)]"
+              style={{ flex: planned }}
+            />
+          )}
+          {completed > 0 && (
+            <span
+              className="rounded-full bg-[var(--roadmap-done)]"
+              style={{ flex: completed }}
+            />
+          )}
+        </span>
+      </Metric>
+      <Metric
+        label="Objectives on target"
+        value={objectives.length ? onTarget.length : "—"}
+        unit={objectives.length ? `of ${objectives.length}` : undefined}
+        detail={
+          !objectives.length ? (
+            "No objectives with a target"
+          ) : late.length ? (
+            <span title={late.map((l) => l.label).join(", ")}>
+              <span className="font-medium text-caution">
+                {late.length} late
+              </span>{" "}
+              · up to{" "}
+              {Math.max(
+                ...late.map((l) => monthsLate(l.completion!, l.targetEnd!)),
+              )}{" "}
+              mo
+            </span>
+          ) : pending ? (
+            `${pending} awaiting schedule`
+          ) : (
+            "All on target"
+          )
+        }
+      >
+        {objectives.length > 0 && (
+          <span aria-hidden="true" className="flex gap-1">
+            {objectives.map((l) => (
+              <span
+                key={l.key}
+                title={l.label}
+                className={
+                  l.late
+                    ? "h-1.5 flex-1 rounded-full bg-[var(--roadmap-overrun)]"
+                    : l.completion
+                      ? "h-1.5 flex-1 rounded-full bg-[var(--roadmap-progress)]"
+                      : "h-1.5 flex-1 rounded-full bg-[var(--roadmap-track)]"
+                }
+              />
+            ))}
+          </span>
+        )}
+      </Metric>
+      <Metric
+        label={`Delivering in FY${fy}`}
+        value={finishingThisYear.length}
+        detail={
+          next ? (
+            <span className="block truncate" title={next.title}>
+              Next: {next.short} · {monthYear(next.end!)}
+            </span>
+          ) : (
+            "Nothing scheduled to finish"
+          )
+        }
+      />
+      <Metric
+        label="Implementation effort"
+        value={estimated.length ? `${compactNumber(hours)}` : "—"}
+        unit={estimated.length ? "hours" : undefined}
+        detail={
+          missing
+            ? `${plural(missing, "estimate")} to refine`
+            : "Estimated implementation work"
+        }
+      />
+      <Metric
+        label={scoped ? "Initiative cost" : "Known cost"}
+        value={currency && oneTime ? currencyFormat(oneTime, currency) : "—"}
+        unit={currency && oneTime ? "one-time" : undefined}
+        detail={
+          currency && recurring
+            ? `${currencyFormat(recurring, currency)}/yr recurring · ${costed} costed`
+            : costed
+              ? `${costed} of ${active.length} costed`
+              : "No cost estimates entered"
+        }
+      />
+      {horizonEnd ? (
+        <Metric
+          label="Unscheduled"
+          value={outcome?.unscheduled ?? unscheduled.length}
+          unit={`of ${outcome?.active ?? active.length}`}
+          href={capacityHref}
+          detail={
+            outcome && scheduled.length > outcome.scheduled
+              ? `${scheduled.length - outcome.scheduled} drawn with internal dates, awaiting outside teams`
+              : (outcome?.unscheduled ?? unscheduled.length)
+                ? "Not placed within the horizon · see Capacity Plan"
+                : "Every initiative is scheduled"
+          }
         />
-      ))}
-    </span>
+      ) : (
+        <Metric
+          label="Capacity"
+          value={capacity ? shortfalls.length : "—"}
+          unit={
+            capacity
+              ? shortfalls.length === 1
+                ? "team short"
+                : "teams short"
+              : undefined
+          }
+          href={capacityHref}
+          detail={
+            !capacity ? (
+              "Capacity not available"
+            ) : worst ? (
+              <span className="block truncate" title={worst.name}>
+                <span className="font-medium text-caution">
+                  {worst.name}{" "}
+                  {worst.fte != null
+                    ? `${worst.fte.toFixed(1)} FTE`
+                    : `${compactNumber(worst.hours)} h`}{" "}
+                  short
+                </span>{" "}
+                in {worst.year}
+              </span>
+            ) : unscheduled.length ? (
+              `${plural(unscheduled.length, "initiative")} undated`
+            ) : (
+              "Planned work fits known capacity"
+            )
+          }
+        />
+      )}
+    </MetricStrip>
   );
 }

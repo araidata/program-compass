@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { planningBoundarySchema } from "./planning-boundary";
 
 const hours = z.number().finite().min(0).max(8784).nullable();
 export const capacityConfiguration = z
@@ -41,6 +42,7 @@ export function productiveHours(
 export const workforceConfigurationSchema = z
   .object({
     capacity: capacityConfiguration,
+    defaultPlanningBoundary: planningBoundarySchema.optional(),
     budget: z.record(
       z.string(),
       z.union([z.string(), z.number().finite(), z.boolean(), z.null()]),

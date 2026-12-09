@@ -131,7 +131,7 @@ export function AssessmentView({
         <thead className="[&_th]:top-12">
           <tr>
             <th scope="col" className={cn(head, "rounded-tl-lg pl-4")}>
-              Capability
+              Domain
             </th>
             <th scope="col" className={head} style={{ width: 104 }}>
               Exposure
@@ -142,7 +142,7 @@ export function AssessmentView({
             <th scope="col" className={head} style={{ width: 120 }}>
               Target
             </th>
-            <th scope="col" className={head} style={{ width: 170 }}>
+            <th scope="col" className={head} style={{ width: 210 }}>
               {planned
                 ? `Now → FY${String(planned.year).slice(-2)} → target`
                 : "Now → target"}
@@ -150,9 +150,9 @@ export function AssessmentView({
             <th
               scope="col"
               className={cn(head, "rounded-tr-lg pr-4")}
-              style={{ width: "17%" }}
+              style={{ width: 148 }}
             >
-              Accountable position
+              Review
             </th>
           </tr>
         </thead>
@@ -200,10 +200,6 @@ export function AssessmentView({
                 const index = row++;
                 if (hidden) return null;
                 const selected = item.id === selectedId;
-                const owner =
-                  item.ownerPositionTitle ??
-                  item.accountableFunctionName ??
-                  item.ownerPositionTitle;
                 const cell = "border-b border-hairline px-2 py-1";
                 return (
                   <tr
@@ -324,14 +320,6 @@ export function AssessmentView({
                       </td>
                     )}
                     <td className={cn(cell, "pr-4")}>
-                      <span
-                        className={cn(
-                          "block truncate text-dense",
-                          owner ? "text-foreground" : "text-subtle-foreground",
-                        )}
-                      >
-                        {owner ?? "Unassigned"}
-                      </span>
                       <ReviewBadge capability={item} now={now} />
                     </td>
                   </tr>

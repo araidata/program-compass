@@ -103,7 +103,7 @@ export function TechnologyMetrics({
         detail={`${proposed.length} proposed option${proposed.length === 1 ? "" : "s"} under evaluation`}
       />
       <Metric
-        label="Capabilities with deployments"
+        label="Domains with deployments"
         value={covered}
         unit={`of ${coverage.length}`}
         detail={`${pct}% have a partial or full deployment`}
@@ -121,7 +121,7 @@ export function TechnologyMetrics({
         detail={
           gaps.length
             ? `${answered} have pending / unverified technology`
-            : "Every applicable capability has a recorded deployment"
+            : "Every applicable domain has a recorded deployment"
         }
         onSelect={gaps.length ? onGaps : undefined}
       />
@@ -223,7 +223,7 @@ export function TechnologyPortfolio({
           <Th className="w-36" align="right">
             Maintenance
           </Th>
-          <Th>Capabilities / decision</Th>
+          <Th>Domains / decision</Th>
           {renderActions && (
             <Th className="w-20" align="right">
               <span className="sr-only">Actions</span>
@@ -465,10 +465,10 @@ export function TechnologyCoverage({
           </span>
         </p>
       </div>
-      <DataTable caption="Technology coverage by capability" minWidth={980}>
+      <DataTable caption="Technology coverage by domain" minWidth={980}>
         <thead>
           <tr>
-            <Th className="w-[28%]">Capability</Th>
+            <Th className="w-[28%]">Domain</Th>
             <Th className="w-40">Maturity</Th>
             <Th>Technology</Th>
             <Th className="w-44">Coverage</Th>

@@ -26,7 +26,7 @@ export default async function WorkforcePage({
     <div>
       <PageHeader
         title="Workforce"
-        description="People, reporting relationships, position allocation and capability accountability."
+        description="Teams, positions, reporting relationships, BAU allocations and initiative contributions to domains."
         actions={
           <>
             <ScopedLink

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import { db } from "./db";
+import { db, nativeTransaction } from "./db";
 import { HttpError } from "./errors";
 import type { contextInput, ContextData } from "@/lib/domain/context";
 import type { z } from "zod";
@@ -12,9 +12,13 @@ export async function loadContext(
       client.organizationProfile.findUnique({ where: { id: "organization" } }),
       client.businessObjective.findMany({
         include: {
-          capabilities: true,
           deficiencies: { select: { id: true } },
-          initiatives: { select: { id: true } },
+          initiatives: {
+            select: {
+              id: true,
+              capabilities: { select: { capabilityId: true } },
+            },
+          },
         },
         orderBy: [{ priority: "desc" }, { title: "asc" }, { id: "asc" }],
       }),
@@ -39,6 +43,7 @@ export async function loadContext(
             publicSafetyImpact: profile.publicSafetyImpact,
             regulatoryDrivers: profile.regulatoryDrivers,
             complexityNotes: profile.complexityNotes,
+            assistantContext: profile.assistantContext,
           }
         : null,
       objectives: objectives.map((o) => ({
@@ -46,6 +51,8 @@ export async function loadContext(
         revision: o.updatedAt.toISOString(),
         title: o.title,
         rationale: o.rationale,
+        responsibleTeamId: o.responsibleTeamId,
+        completionStatement: o.completionStatement,
         priority: o.priority,
         desiredOutcome: o.desiredOutcome,
         targetPeriod: o.targetPeriod,
@@ -53,9 +60,15 @@ export async function loadContext(
           o.lifecycleStatus as import("@/lib/domain/context").Objective["lifecycleStatus"],
         outcomeConfirmation: o.outcomeConfirmation,
         initiativeIds: o.initiatives.map((i) => i.id),
-        ownerId: o.ownerId,
+        ownerId: null,
         active: o.active,
-        capabilityIds: o.capabilities.map((c) => c.capabilityId),
+        capabilityIds: [
+          ...new Set(
+            o.initiatives.flatMap((i) =>
+              i.capabilities.map((c) => c.capabilityId),
+            ),
+          ),
+        ],
         deficiencyIds: o.deficiencies.map((d) => d.id),
       })),
       threats: threats.map((t) => ({
@@ -82,8 +95,10 @@ export async function saveContext(
   actorId: string | null,
   id: string | null,
   input: z.infer<typeof contextInput>,
+  transaction?: Prisma.TransactionClient,
+  createId?: string,
 ) {
-  return db().$transaction(async (tx) => {
+  return nativeTransaction(transaction, async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 2)`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
     const kind = input.kind;
@@ -107,27 +122,22 @@ export async function saveContext(
         update: input.values,
       });
     } else {
-      const capabilityIds = input.values.capabilityIds;
-      if (
-        (await tx.capability.count({
-          where: { id: { in: capabilityIds } },
-        })) !== capabilityIds.length
-      )
-        throw new HttpError(400, "Capability not found");
       {
-        const {
-          capabilityIds: links,
-          deficiencyIds,
-          initiativeIds,
-          ...fields
-        } = input.values;
+        const { deficiencyIds, initiativeIds, ...fields } = input.values;
+        if (
+          fields.responsibleTeamId &&
+          !(await tx.organizationalFunction.findUnique({
+            where: { id: fields.responsibleTeamId },
+          }))
+        )
+          throw new HttpError(400, "Responsible team not found");
         if (
           initiativeIds &&
           (await tx.initiative.count({
             where: { id: { in: initiativeIds } },
           })) !== initiativeIds.length
         )
-          throw new HttpError(400, "Improvement not found");
+          throw new HttpError(400, "Initiative not found");
         const initiatives = initiativeIds?.map((id) => ({ id }));
         const prior = id
           ? await tx.initiative.findMany({
@@ -152,13 +162,6 @@ export async function saveContext(
           })) !== deficiencyIds.length
         )
           throw new HttpError(400, "Deficiency not found");
-        if (
-          fields.ownerId &&
-          !(await tx.position.findFirst({
-            where: { id: fields.ownerId, status: { not: "eliminated" } },
-          }))
-        )
-          throw new HttpError(400, "Choose an active owner");
         const deficiencies = deficiencyIds.map((v) => ({ id: v }));
         record = id
           ? await tx.businessObjective.update({
@@ -172,21 +175,13 @@ export async function saveContext(
           : await tx.businessObjective.create({
               data: {
                 ...fields,
+                id: createId,
                 deficiencies: { connect: deficiencies },
                 ...(initiatives
                   ? { initiatives: { connect: initiatives } }
                   : {}),
               },
             });
-        await tx.objectiveCapability.deleteMany({
-          where: { objectiveId: record.id },
-        });
-        await tx.objectiveCapability.createMany({
-          data: links.map((capabilityId) => ({
-            objectiveId: record.id,
-            capabilityId,
-          })),
-        });
       }
     }
     await tx.changeEvent.create({

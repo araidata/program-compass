@@ -1,8 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["pdf-parse"],
   outputFileTracingIncludes: {
     "/api/data-exchange/**": ["./data/references/*.json"],
+    "/api/assistant/knowledge": [
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+    ],
   },
   async headers() {
     return [

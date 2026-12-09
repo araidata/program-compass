@@ -1,3 +1,4 @@
+import { initiativeLaborInScope, resourceInScope } from "@/lib/domain/context";
 import { DataTable, Th, Td } from "@/components/ui/table";
 import { Section } from "@/components/ui/section";
 import type { ImprovementPlan } from "@/lib/domain/improvements";
@@ -5,7 +6,6 @@ import type { PlanningData, PlanningRow } from "@/lib/domain/planning";
 import {
   forecastLabels,
   improvementFromRow,
-  improvementLabor,
   parsePeriod,
   quarterLabel,
   readinessLabels,
@@ -30,11 +30,13 @@ export function ImprovementForecast({
   planning,
   selectedRows,
   planningStartYear,
+  scope = null,
 }: {
   plan: ImprovementPlan;
   planning: PlanningData;
   selectedRows: PlanningRow[];
   planningStartYear: number;
+  scope?: string | null;
 }) {
   const teamName = new Map(
     [
@@ -48,7 +50,7 @@ export function ImprovementForecast({
   const capability = new Map(
     planning.options.capabilities.map((c) => [c.id, c.label]),
   );
-  const improvements = planning.rows
+  const improvements = selectedRows
     .filter((r) => r.kind === "initiative")
     .map((r) => ({ row: r, imp: improvementFromRow(r) }))
     .filter(({ imp }) => !["cancelled"].includes(imp.status))
@@ -62,16 +64,20 @@ export function ImprovementForecast({
   const teams = selectedTeamDemand(
     plan,
     selectedRows.filter((r) => r.kind === "initiative").map(improvementFromRow),
-  );
-  const counts = Object.values(plan.forecasts).reduce<Record<string, number>>(
-    (acc, f) => ({ ...acc, [f.state]: (acc[f.state] ?? 0) + 1 }),
-    {},
-  );
+  ).filter((t) => resourceInScope(t.id, planning, scope));
+  const counts = improvements
+    .flatMap(({ row }) =>
+      plan.forecasts[row.id] ? [plan.forecasts[row.id]] : [],
+    )
+    .reduce<Record<string, number>>(
+      (acc, f) => ({ ...acc, [f.state]: (acc[f.state] ?? 0) + 1 }),
+      {},
+    );
   return (
     <div className="mt-8 space-y-8">
       <Section
         title="Team demand and capacity"
-        description={`Demand follows your filters. Capacity and total team shortfall include all roadmap work. Improvement hours follow the fiscal year of desired completion. Base capacity is filled positions × productive hours − BAU. Annual shortfall also accounts for recurring operational workload once. Additional FTE uses configured productive hours per additional filled position (${n(plan.defaultHoursPerFte)} h/year). Unknown assumptions remain unknown.`}
+        description={`Demand follows your filters. Capacity and total team shortfall include all roadmap work. Initiative hours follow the fiscal year of desired completion. Base capacity is filled positions × productive hours − BAU. Annual shortfall also accounts for recurring operational workload once. Additional FTE uses configured productive hours per additional filled position (${n(plan.defaultHoursPerFte)} h/year). Unknown assumptions remain unknown.`}
       >
         {years.length > 0 && (
           <p className="mb-3 text-meta text-muted-foreground">
@@ -158,7 +164,7 @@ export function ImprovementForecast({
           </DataTable>
         ) : (
           <p className="text-dense text-muted-foreground">
-            No selected improvement has team labor estimates.
+            No selected initiative has team labor estimates.
           </p>
         )}
         {(plan.unassignedHours > 0 || plan.missingEstimates > 0) && (
@@ -167,13 +173,13 @@ export function ImprovementForecast({
             {plan.unassignedHours > 0 &&
               `${n(plan.unassignedHours)} h have no responsible team. `}
             {plan.missingEstimates > 0 &&
-              `${plan.missingEstimates} open improvement${plan.missingEstimates === 1 ? " has" : "s have"} no labor estimate and are not in these totals.`}
+              `${plan.missingEstimates} open initiative${plan.missingEstimates === 1 ? " has" : "s have"} no labor estimate and are not in these totals.`}
           </p>
         )}
       </Section>
 
       <Section
-        title="Improvement forecast"
+        title="Initiative forecast"
         description={`Quarterly forecast from priority, prerequisites, labor estimates and team capacity, starting ${quarterLabel(plan.currentQ)}. Desired periods are never changed. ${Object.entries(
           counts,
         )
@@ -183,11 +189,11 @@ export function ImprovementForecast({
           )
           .join(" · ")}`}
       >
-        <DataTable caption="Improvement forecast">
+        <DataTable caption="Initiative forecast">
           <thead>
             <tr>
-              <Th>Improvement</Th>
-              <Th>Capabilities</Th>
+              <Th>Initiative</Th>
+              <Th>Domains</Th>
               <Th>Team</Th>
               <Th align="right">Hours</Th>
               <Th>Status</Th>
@@ -199,7 +205,7 @@ export function ImprovementForecast({
           <tbody>
             {improvements.map(({ row, imp }) => {
               const f = plan.forecasts[row.id];
-              const labor = improvementLabor(imp);
+              const labor = initiativeLaborInScope(row, planning, scope);
               const desired = parsePeriod(
                 imp.targetPeriod ?? imp.endDate,
                 plan.fiscalStartMonth,

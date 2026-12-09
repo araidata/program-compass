@@ -1,11 +1,12 @@
 "use client";
 import { ProductOptionsEditor } from "@/components/planning/product-options-editor";
-import { maturityLevels } from "@/lib/domain/maturity";
 import { Fragment, useMemo, useState } from "react";
 import { ChevronRight, Plus, X } from "lucide-react";
 import { TeamEffortEditor } from "@/components/planning/team-effort-editor";
 import { ScopedLink } from "@/components/scoped-link";
 import { Button } from "@/components/ui/button";
+import { AssistantLink } from "@/components/assistant/assistant-link";
+import { useHistorical } from "@/components/planning/historical-provider";
 import { cn } from "@/lib/utils";
 import {
   forecastLabels,
@@ -55,44 +56,22 @@ const forecastTone: Record<string, string> = {
   late: "text-caution",
 };
 
-/** Match a pasted team name ("SAE", "SecOps", "GRC") to a configured team. */
+/** IDs take precedence. Names and labels must identify exactly one saved team. */
 export function matchTeam(
   text: string,
-  teams: { id: string; label: string }[],
+  teams: { id: string; label: string; name?: string; active?: boolean }[],
 ): string | null {
-  const raw = text.toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (!raw) return null;
-  // Common abbreviations that initials alone do not produce.
-  const aliases: Record<string, string> = {
-    secops: "securityoperations",
-    soc: "securityoperations",
-    sae: "securityarchitectureengineering",
-    saande: "securityarchitectureengineering",
-    grc: "governanceriskcompliance",
-  };
-  const q = aliases[raw] ?? raw;
-  const forms = (name: string) => {
-    const words = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
-    return [
-      name.toLowerCase().replace(/[^a-z0-9]/g, ""),
-      words
-        .map((w) => w[0])
-        .join("")
-        .toLowerCase(),
-      words
-        .map((w) => w.slice(0, 3))
-        .join("")
-        .toLowerCase(),
-    ];
-  };
-  // The team's own name first, then its pillar ("SAE" → first SAE team).
-  for (const t of teams) if (forms(teamName(t.label)).includes(q)) return t.id;
-  for (const t of teams)
-    if (forms(t.label.split(" · ")[0]).includes(q)) return t.id;
-  const partial = teams.find((t) =>
-    teamName(t.label).toLowerCase().includes(text.trim().toLowerCase()),
+  const input = text.trim();
+  if (!input) return null;
+  const byId = teams.find((t) => t.id === input);
+  if (byId) return byId.active === false ? null : byId.id;
+  const label = input.toLowerCase();
+  const matches = teams.filter(
+    (t) => t.label.toLowerCase() === label || t.name?.toLowerCase() === label,
   );
-  return partial?.id ?? null;
+  return matches.length === 1 && matches[0].active !== false
+    ? matches[0].id
+    : null;
 }
 
 export function ImprovementsTab({
@@ -118,7 +97,7 @@ export function ImprovementsTab({
   );
   const teamOptions = teams.map((t) => ({
     value: t.id,
-    label: teamName(t.label),
+    label: t.label,
   }));
   const periods = periodOptions(
     plan?.currentQ ??
@@ -132,6 +111,7 @@ export function ImprovementsTab({
   );
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState({ title: "", team: "", hours: "" });
+  const [pasteError, setPasteError] = useState("");
   const liveSelected = [...selected].filter((id) =>
     rows.some((r) => r.id === id),
   );
@@ -144,20 +124,27 @@ export function ImprovementsTab({
   function addRows(text: string) {
     const lines = parsePastedRows(text);
     if (!lines.length) return;
+    const teamIds = lines.map(([, team]) =>
+      team ? matchTeam(team, data?.options.teams ?? []) : null,
+    );
+    const invalid = lines.findIndex(([, team], i) => team && !teamIds[i]);
+    if (invalid !== -1) {
+      setPasteError(
+        `“${lines[invalid][1]}” on row ${invalid + 1} does not identify one active team. Use its exact team ID or full configured label and paste the rows again.`,
+      );
+      return;
+    }
+    setPasteError("");
     planning.batch(async ({ send }) => {
-      for (const [title, team, hrs, priority, target, status] of lines) {
+      for (const [
+        i,
+        [title, , hrs, priority, target, status],
+      ] of lines.entries()) {
         const values = newImprovement(
           item,
           title.slice(0, 150),
           {
-            ...(team
-              ? {
-                  teamId:
-                    matchTeam(team, teams) ??
-                    item.accountableFunctionId ??
-                    null,
-                }
-              : {}),
+            ...(teamIds[i] ? { teamId: teamIds[i] } : {}),
             effortHours: parseHours(hrs),
             ...(parsePriority(priority)
               ? { priority: parsePriority(priority) }
@@ -219,17 +206,17 @@ export function ImprovementsTab({
       <p className="px-6 py-6 text-dense text-muted-foreground">
         {planning.error ||
           (planning.readOnly
-            ? "Improvements were not captured in this cycle."
-            : "Loading improvements…")}
+            ? "Initiatives were not captured in this cycle."
+            : "Loading initiatives…")}
       </p>
     );
   const allChecked = rows.length > 0 && liveSelected.length === rows.length;
   return (
-    <section className="px-6 py-4" aria-label="Improvements">
+    <section className="px-6 py-4" aria-label="Initiatives">
       {editable && liveSelected.length > 0 ? (
         <div
           role="toolbar"
-          aria-label="Change selected improvements"
+          aria-label="Change selected initiatives"
           className="mb-2 flex flex-wrap items-center gap-2 rounded-md bg-selected px-2 py-1.5 text-meta"
         >
           <span className="font-medium">{liveSelected.length} selected</span>
@@ -281,7 +268,7 @@ export function ImprovementsTab({
               {editable && rows.length > 0 && (
                 <input
                   type="checkbox"
-                  aria-label="Select all improvements"
+                  aria-label="Select all initiatives"
                   checked={allChecked}
                   onChange={() =>
                     setSelected(
@@ -295,7 +282,7 @@ export function ImprovementsTab({
               Details
             </th>
             <th scope="col" className="py-1.5 pl-1.5 font-medium">
-              Improvement
+              Initiative
             </th>
             <th scope="col" className="py-1.5 pl-1.5 font-medium">
               Responsible team
@@ -463,7 +450,7 @@ export function ImprovementsTab({
                   <td>
                     {editable && (
                       <DeleteButton
-                        label={`Delete improvement ${imp.title}`}
+                        label={`Delete initiative ${imp.title}`}
                         onConfirm={() => planning.remove("initiative", row.id)}
                       />
                     )}
@@ -492,7 +479,7 @@ export function ImprovementsTab({
                 colSpan={8}
                 className="py-6 text-center text-muted-foreground"
               >
-                No improvements yet. Add the efforts needed to reach the target
+                No initiatives yet. Add the efforts needed to reach the target
                 state below, or paste rows from a spreadsheet.
               </td>
             </tr>
@@ -507,10 +494,10 @@ export function ImprovementsTab({
               </td>
               <td className="pt-2">
                 <input
-                  aria-label="New improvement"
+                  aria-label="New initiative"
                   value={draft.title}
                   maxLength={150}
-                  placeholder="New improvement — Enter to add, or paste rows from Excel"
+                  placeholder="New initiative — Enter to add, or paste rows from Excel"
                   className="form-input h-8 py-0 text-dense"
                   onChange={(e) =>
                     setDraft({ ...draft, title: e.target.value })
@@ -529,8 +516,8 @@ export function ImprovementsTab({
               </td>
               <td className="pt-2 pl-1">
                 <select
-                  aria-label="Team for new improvement"
-                  value={draft.team || item.accountableFunctionId || ""}
+                  aria-label="Team for new initiative"
+                  value={draft.team || ""}
                   onChange={(e) => setDraft({ ...draft, team: e.target.value })}
                   className="form-input h-8 py-0 text-dense"
                 >
@@ -544,7 +531,7 @@ export function ImprovementsTab({
               </td>
               <td className="pt-2 pl-1">
                 <input
-                  aria-label="Hours for new improvement"
+                  aria-label="Hours for new initiative"
                   value={draft.hours}
                   inputMode="decimal"
                   placeholder="h"
@@ -568,9 +555,14 @@ export function ImprovementsTab({
                   Add
                 </Button>
                 <span className="ml-2 text-meta text-muted-foreground">
-                  Paste columns: Improvement, Team, Hours, Default priority
+                  Paste columns: Initiative, Team, Hours, Default priority
                   (optional), Desired by, Status
                 </span>
+                {pasteError && (
+                  <p role="alert" className="text-dense text-destructive">
+                    {pasteError}
+                  </p>
+                )}
               </td>
             </tr>
           </tfoot>
@@ -660,12 +652,14 @@ function ImprovementDetail({
   periods: { value: string; label: string }[];
 }) {
   const { data, plan } = planning;
+  const historical = useHistorical();
   const imp = improvementFromRow(row);
   const v = row.values;
   const efforts: TeamEffort[] =
     row.teamEfforts?.map((e) => ({ ...e, role: e.role ?? "" })) ?? [];
-  const set = (patch: Record<string, string | number | null | string[]>) =>
-    planning.update("initiative", row.id, patch);
+  const set = (
+    patch: Record<string, import("@/lib/domain/planning").FieldValue>,
+  ) => planning.update("initiative", row.id, patch);
   const setEfforts = (next: TeamEffort[]) =>
     planning.update("initiative", row.id, {}, next);
   const deficiencies = rowsOf(data, "issue", item.id);
@@ -683,7 +677,6 @@ function ImprovementDetail({
   const [showDeps, setShowDeps] = useState(imp.dependencyIds.length > 0);
   const [showDates, setShowDates] = useState(!!imp.startDate || !!imp.endDate);
   const [linkTech, setLinkTech] = useState(false);
-  const enhancement = imp.enhancementCapabilityIds?.includes(item.id) ?? false;
   const teamLabel = (id: string | null) =>
     teams.find((t) => t.value === id)?.label ?? "Unassigned";
 
@@ -696,7 +689,7 @@ function ImprovementDetail({
           vendor: "",
           category: "",
           description: "",
-          source: `Improvement: ${imp.title}`.slice(0, 4000),
+          source: `Initiative: ${imp.title}`.slice(0, 4000),
           alternatives: "",
           decision: "acquisition",
           deploymentState: "planned",
@@ -735,6 +728,43 @@ function ImprovementDetail({
 
   return (
     <div className="min-w-0 space-y-5 pt-2">
+      {!historical && (
+        <AssistantLink kind="initiative" recordId={row.id} title={imp.title} />
+      )}
+      {row.estimationEvidence && (
+        <details className="pc-disclosure text-dense">
+          <summary>
+            {row.estimationEvidence.stale
+              ? "Estimate evidence is out of date"
+              : "Retained estimate evidence"}
+          </summary>
+          <div className="space-y-2 px-3 pb-3">
+            {row.estimationEvidence.stale && (
+              <p className="text-muted-foreground">
+                The saved labor values changed after this breakdown was
+                accepted.
+              </p>
+            )}
+            <ul className="divide-y">
+              {row.estimationEvidence.workBreakdown.map((entry, index) => (
+                <li key={index} className="space-y-0.5 py-2">
+                  <p className="font-medium">{entry.deliverable}</p>
+                  <p>
+                    {entry.quantity} × {entry.hoursPerUnit} hours per unit
+                    {entry.frequency === "monthly" ? " · Monthly" : ""}
+                  </p>
+                  {entry.assumptions && (
+                    <p className="text-muted-foreground">{entry.assumptions}</p>
+                  )}
+                  {entry.uncertainty && (
+                    <p className="text-muted-foreground">{entry.uncertainty}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
+      )}
       <div className="space-y-4">
         <TextBlock
           label="Description and expected outcome"
@@ -767,27 +797,9 @@ function ImprovementDetail({
             </div>
           ) : (
             <p className="text-meta text-muted-foreground">
-              No deficiencies recorded. Improvements can stand on their own.
+              No deficiencies recorded. Initiatives can stand on their own.
             </p>
           )}
-          <label className="flex items-center gap-2 pt-1 text-meta text-muted-foreground">
-            <input
-              type="checkbox"
-              disabled={!editable}
-              checked={enhancement}
-              onChange={(e) =>
-                set({
-                  enhancementCapabilityIds: e.target.checked
-                    ? [...(imp.enhancementCapabilityIds ?? []), item.id]
-                    : (imp.enhancementCapabilityIds ?? []).filter(
-                        (c) => c !== item.id,
-                      ),
-                })
-              }
-            />
-            Longer-term enhancement — not needed to reach the current target
-            maturity
-          </label>
         </Sub>
         <Sub
           title="Prerequisites"
@@ -828,7 +840,7 @@ function ImprovementDetail({
               ))}
               {editable && (
                 <select
-                  aria-label="Add a prerequisite improvement"
+                  aria-label="Add a prerequisite initiative"
                   value=""
                   onChange={(e) =>
                     e.target.value &&
@@ -860,78 +872,6 @@ function ImprovementDetail({
           placeholder="Estimate basis, assumptions or constraints"
           onCommit={(justification) => set({ justification })}
         />
-        <Sub title="Expected maturity">
-          <p className="text-meta text-muted-foreground">
-            Current assessed maturity {item.currentLevel ?? "Not assessed"} ·
-            Target maturity {item.targetLevel ?? "Not set"}. This optional
-            absolute outcome applies to every capability linked to the
-            improvement; it is never added to the baseline.
-          </p>
-          <label className="block text-meta">
-            Expected Maturity Upon Completion
-            <select
-              aria-label="Expected Maturity Upon Completion"
-              className="form-input mt-1"
-              disabled={!editable}
-              value={
-                v.expectedMaturity == null ? "" : String(v.expectedMaturity)
-              }
-              onChange={(e) =>
-                set({
-                  expectedMaturity: e.target.value
-                    ? Number(e.target.value)
-                    : null,
-                })
-              }
-            >
-              <option value="">Not specified</option>
-              {maturityLevels
-                .filter((l) => l.level >= 1)
-                .map((l) => (
-                  <option key={l.level} value={l.level}>
-                    {l.level} · {l.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <details className="pc-disclosure mt-2">
-            <summary>
-              Maturity advancement prerequisites and rationale (optional)
-            </summary>
-            <div className="space-y-2 p-2">
-              <p className="text-meta text-muted-foreground">
-                These improvements defer maturity recognition, independently of
-                implementation prerequisites.
-              </p>
-              {others.map((o) => (
-                <label key={o.id} className="flex items-center gap-2 text-meta">
-                  <input
-                    type="checkbox"
-                    disabled={!editable}
-                    checked={ids(v.maturityPrerequisiteIds).includes(o.id)}
-                    onChange={(e) =>
-                      set({
-                        maturityPrerequisiteIds: e.target.checked
-                          ? [...ids(v.maturityPrerequisiteIds), o.id]
-                          : ids(v.maturityPrerequisiteIds).filter(
-                              (id) => id !== o.id,
-                            ),
-                      })
-                    }
-                  />
-                  {String(o.values.title)}
-                </label>
-              ))}
-              <TextBlock
-                label="Maturity advancement rationale (optional)"
-                value={String(v.maturityRationale ?? "")}
-                disabled={!editable}
-                placeholder="Why this absolute maturity level is expected"
-                onCommit={(maturityRationale) => set({ maturityRationale })}
-              />
-            </div>
-          </details>
-        </Sub>
       </div>
 
       <div className="space-y-4">
@@ -955,7 +895,7 @@ function ImprovementDetail({
           href="/roadmap/plan?view=investments"
           className="inline-block text-dense text-link hover:underline"
         >
-          Choose a funding scenario and include this improvement
+          Choose a funding scenario and include this initiative
         </ScopedLink>
 
         <Sub
@@ -1083,7 +1023,12 @@ function ImprovementDetail({
               <RecurringField
                 value={imp.recurringHoursPerMonth}
                 team={teamLabel(imp.teamId)}
-                disabled={!editable}
+                disabled={
+                  !editable ||
+                  (row.teamEfforts ?? []).some(
+                    (e) => e.recurringHoursPerMonth != null,
+                  )
+                }
                 onCommit={(n) => set({ recurringHoursPerMonth: n })}
               />
               {!imp.teamId && (
@@ -1334,7 +1279,7 @@ function TechnologyEditor({
           <button
             type="button"
             aria-label={`Unlink ${String(v.title)}`}
-            title="Unlink from this improvement (the technology record is kept)"
+            title="Unlink from this initiative (the technology record is kept)"
             className="grid size-7 shrink-0 place-items-center text-muted-foreground hover:text-foreground"
             onClick={onUnlink}
           >

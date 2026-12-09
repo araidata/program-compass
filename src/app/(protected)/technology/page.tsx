@@ -9,7 +9,7 @@ export default async function Page({
     <PlanningModule
       searchParams={searchParams}
       title="Technology"
-      description="The tools you run, the options you are evaluating, and which capabilities each one supports."
+      description="The tools you run, the options you are evaluating, and which domains each one supports."
       kinds={["technology"]}
     />
   );

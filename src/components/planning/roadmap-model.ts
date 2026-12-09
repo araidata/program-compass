@@ -1,7 +1,11 @@
+import { enterpriseCapacity } from "@/lib/domain/capacity-strip";
+import type { Methods } from "@/lib/domain/methods";
+import type { WorkforceData } from "@/lib/domain/workforce";
 import { laborResourceId } from "@/lib/domain/labor";
 import { improvementTiming } from "@/lib/domain/improvement-plan";
 import {
   forecastLabels,
+  fiscalCalendarYear,
   improvementFromRow,
   parsePeriod,
   improvementLabor,
@@ -12,6 +16,7 @@ import {
 } from "@/lib/domain/improvements";
 import {
   withInheritedPriority,
+  planningAccountability,
   type PlanningData,
   type PlanningRow,
 } from "@/lib/domain/planning";
@@ -43,6 +48,9 @@ export type RoadmapItem = {
   priority: number | null;
   hours: number | null;
   teams: string[];
+  teamIds?: string[];
+  responsibleTeamId?: string | null;
+  responsibleTeamLabel?: string | null;
   capabilities: { id: string; label: string; uplift: number }[];
   forecast: Forecast | undefined;
   forecastText: string;
@@ -56,7 +64,9 @@ export type RoadmapItem = {
 };
 
 export const pillarColor = (id: PillarId | null) =>
-  id ? `var(--pillar-${id})` : "var(--neutral)";
+  id && ["secops", "sae", "grc"].includes(id)
+    ? `var(--pillar-${id})`
+    : "var(--neutral)";
 
 const teamLabel = (label: string) => label.split(" · ").pop() ?? label;
 const num = (v: unknown) =>
@@ -101,18 +111,23 @@ export function buildRoadmapItems(
       const status = String(row.values.status ?? "proposed");
       const capabilityIds = (row.values.capabilityIds as string[]) ?? [];
       const dependencyIds = (row.values.dependencyIds as string[]) ?? [];
-      const flags = flagList(row);
+      const flags = flagList(row).filter(
+        (flag) => !/maturity|fund|approv|committed|past|overdue/i.test(flag),
+      );
       const teamIds = row.teamEfforts?.length
-        ? [...row.teamEfforts]
-            .sort((a, b) => (b.hours ?? 0) - (a.hours ?? 0))
-            .flatMap((e) => (laborResourceId(e) ? [laborResourceId(e)!] : []))
+        ? row.teamEfforts.flatMap((e) =>
+            laborResourceId(e) ? [laborResourceId(e)!] : [],
+          )
         : row.values.teamId
           ? [String(row.values.teamId)]
           : [];
+      const responsibleTeamId = row.values.teamId
+        ? String(row.values.teamId)
+        : null;
       return {
         row,
-        title: String(row.values.title ?? "Untitled improvement"),
-        short: shortTitle(String(row.values.title ?? "Untitled improvement")),
+        title: String(row.values.title ?? "Untitled initiative"),
+        short: shortTitle(String(row.values.title ?? "Untitled initiative")),
         start,
         end,
         basis,
@@ -121,9 +136,14 @@ export function buildRoadmapItems(
         statusLabel: statusLabels[status] ?? status,
         dependencyIds,
         pillar: improvementPillar(
-          teamIds,
+          responsibleTeamId ? [responsibleTeamId] : [],
           [
-            ...(data.options.teams ?? []),
+            ...(data.options.teams ?? []).map((t) => ({
+              ...t,
+              pillar: t.pillarId
+                ? data.options.pillars?.find((p) => p.id === t.pillarId)?.key
+                : t.pillar,
+            })),
             ...(data.options.pillars ?? []).map((p) => ({
               id: `pillar:${p.id}`,
               label: p.label,
@@ -140,10 +160,15 @@ export function buildRoadmapItems(
         hours: row.teamEfforts?.length
           ? improvementLabor(improvement).totalHours
           : num(row.values.effortHours),
-        teams: [...new Set(teamIds.map((id) => teams.get(id) ?? "Team"))],
+        teamIds: [...new Set(teamIds)],
+        teams: [...new Set(teamIds)].map((id) => teams.get(id) ?? "Team"),
+        responsibleTeamId,
+        responsibleTeamLabel: responsibleTeamId
+          ? (teams.get(responsibleTeamId) ?? "Unknown team")
+          : null,
         capabilities: capabilityIds.map((id) => ({
           id,
-          label: caps.get(id) ?? "Unknown capability",
+          label: caps.get(id) ?? "Unknown domain",
           uplift: row.uplifts?.find((u) => u.capabilityId === id)?.uplift ?? 0,
         })),
         forecast,
@@ -183,6 +208,20 @@ export const currencyFormat = (value: number, currency: string) =>
     maximumFractionDigits: value >= 100_000 ? 1 : 0,
   }).format(value);
 
+/** Explain work outside the plotted window without implying dates are the blocker. */
+export function roadmapScheduleReason(item: RoadmapItem, window: string) {
+  const outside =
+    item.start && item.end ? `Outside ${window} · ${dateRange(item)}` : "";
+  if (outside && !item.unscheduled) return outside;
+  const reasons = item.forecast?.reasons.length
+    ? item.forecast.reasons
+    : item.flags;
+  const reason = reasons.length
+    ? [...new Set(reasons)].join(" ")
+    : item.forecastText || "Schedule not yet calculated";
+  return outside ? `${reason} ${outside}` : reason;
+}
+
 /** Replace enterprise timing with a scenario's calculated schedule. Work the scenario
  * could not schedule keeps its requested window, drawn as paused and flagged; work the
  * scenario does not include has no dates and goes to the tray. */
@@ -198,7 +237,7 @@ export function scenarioRoadmapItems(
         ...item,
         start: null,
         end: null,
-        fill: "paused",
+        fill: roadmapFill(item.status),
         basis: "Not in this scenario",
         forecast: undefined,
         forecastText: "Not in this scenario",
@@ -210,29 +249,38 @@ export function scenarioRoadmapItems(
       s.state !== "completed" && s.state !== "deferred" && (!s.start || !s.end);
     return {
       ...item,
-      start: s.start ?? (unscheduled ? s.requestedStart : null),
-      end: s.end ?? (unscheduled ? s.targetEnd : null),
-      fill:
-        s.state === "completed"
-          ? "complete"
-          : s.feasible
-            ? "tentative"
-            : "paused",
+      start:
+        s.start ?? s.internalStart ?? (unscheduled ? s.requestedStart : null),
+      end: s.end ?? s.internalEnd ?? (unscheduled ? s.targetEnd : null),
+      fill: roadmapFill(item.status),
       basis: unscheduled
-        ? "Requested dates; not scheduled in this scenario"
-        : s.fixed
-          ? "Committed scenario"
-          : "Calculated scenario",
+        ? s.internalEnd
+          ? "Internal work schedule"
+          : "Planned window"
+        : "Scenario schedule",
       forecast: undefined,
       // Calculated finish alongside the intended or desired completion.
-      forecastText: unscheduled
-        ? "Not scheduled"
-        : s.end
-          ? `Finish ${s.end}${s.targetEnd ? `; target ${s.targetEnd}${s.late ? " (late)" : ""}` : ""}`
-          : (statusLabels[s.state] ?? s.state),
+      forecastText: s.conditional
+        ? `Conditional finish ${s.end} · confirm resource availability or operating capacity`
+        : unscheduled
+          ? s.internalEnd
+            ? `Internal work through ${monthYear(s.internalEnd)} · external coordination required`
+            : "Internal schedule pending"
+          : s.end
+            ? `Finish ${s.end}${s.targetEnd ? `; target ${s.targetEnd}${s.late ? " (late)" : ""}` : ""}`
+            : (statusLabels[s.state] ?? s.state),
       flags: [
-        ...(unscheduled ? ["Not scheduled in this scenario"] : []),
-        ...summarizeConstraints(s.constraints).map((c) => c.message),
+        ...(s.conditional
+          ? [
+              "Conditional forecast · resource or operating capacity unconfirmed",
+            ]
+          : []),
+        ...(unscheduled && !s.internalStart
+          ? ["Internal schedule pending"]
+          : []),
+        ...summarizeConstraints(s.constraints)
+          .filter((c) => c.type !== "commitment" && c.type !== "funding")
+          .map((c) => c.message),
       ],
       late: s.late,
       unscheduled,
@@ -312,4 +360,131 @@ export function objectiveLanes(
         },
       ]
     : lanes;
+}
+
+const INACTIVE_STATES = ["cancelled", "deferred"];
+const dayMs = 86400000;
+const at = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+
+/** Ending-year fiscal year of a date: with an October start, Nov 2026 is FY2027. */
+export function fiscalYearOf(iso: string, fiscalStartMonth = 1) {
+  const year = Number(iso.slice(0, 4));
+  const month = Number(iso.slice(5, 7));
+  return fiscalStartMonth > 1 && month >= fiscalStartMonth ? year + 1 : year;
+}
+
+/** Whole months by which a finish overruns its target; 0 when on time. */
+export function monthsLate(finish: string, target: string) {
+  if (finish <= target) return 0;
+  return Math.max(1, Math.round((at(finish) - at(target)) / (30.44 * dayMs)));
+}
+
+/** Earliest start and latest finish among dated, active work. */
+export function workSpan(items: RoadmapItem[]) {
+  const dated = items.filter(
+    (i) => i.start && i.end && !INACTIVE_STATES.includes(i.status),
+  );
+  if (!dated.length) return null;
+  return {
+    start: dated.map((i) => i.start!.slice(0, 10)).sort()[0],
+    end: dated
+      .map((i) => i.end!.slice(0, 10))
+      .sort()
+      .at(-1)!,
+  };
+}
+
+/** Share of the work already delivered, weighted by estimated hours: completed
+ * work counts in full, work in progress by the elapsed share of its window, and
+ * everything else not at all. Unestimated items weigh as one average item. */
+export function deliveredShare(items: RoadmapItem[], today: string) {
+  const active = items.filter((i) => !INACTIVE_STATES.includes(i.status));
+  if (!active.length) return 0;
+  const known = active.filter((i) => i.hours && i.hours > 0);
+  const average = known.length
+    ? known.reduce((s, i) => s + i.hours!, 0) / known.length
+    : 1;
+  let total = 0;
+  let done = 0;
+  for (const i of active) {
+    const weight = i.hours && i.hours > 0 ? i.hours : average;
+    total += weight;
+    if (i.status === "completed") done += weight;
+    else if (i.status === "in-progress" && i.start && i.end) {
+      const span = at(i.end) - at(i.start);
+      const elapsed = span > 0 ? (at(today) - at(i.start)) / span : 0;
+      done += weight * Math.min(1, Math.max(0, elapsed));
+    }
+  }
+  return total ? done / total : 0;
+}
+
+/** Shared by the live workspace and the recorded Roadmap projection. */
+export function planningRecordFlags(
+  r: PlanningRow,
+  data: PlanningData,
+  today: string,
+) {
+  const found: string[] = [];
+  if (
+    r.kind === "issue" &&
+    ["open", "in-progress"].includes(String(r.values.status)) &&
+    typeof r.values.dueDate === "string" &&
+    r.values.dueDate < today
+  )
+    found.push("Overdue");
+  if (!planningAccountability(r.values, data.options.positions))
+    found.push("No owner");
+  if (r.kind === "initiative") {
+    if (!r.values.startDate || !r.values.endDate)
+      found.push("No implementation dates");
+    for (const id of (r.values.dependencyIds as string[] | undefined) ?? []) {
+      const dep = data.rows.find((d) => d.id === id);
+      if (dep && dep.values.status !== "completed")
+        found.push(`Prerequisite outstanding: ${dep.values.title}`);
+      if (
+        dep &&
+        (!dep.values.endDate ||
+          !r.values.startDate ||
+          String(dep.values.endDate) > String(r.values.startDate))
+      )
+        found.push(`Dependency timing unresolved: ${dep.values.title}`);
+    }
+  }
+  return found;
+}
+
+export function captureRoadmapResults(
+  planning: PlanningData,
+  workforce: WorkforceData | null,
+  plan: ImprovementPlan,
+  methods: Methods,
+  today: string,
+) {
+  const items = buildRoadmapItems(planning.rows, plan, planning, (row) =>
+    planningRecordFlags(row, planning, today),
+  );
+  const capacityItems = items.map((i) => ({
+    id: i.row.id,
+    title: i.short,
+    start: i.start,
+    end: i.end,
+    improvement: improvementFromRow(i.row),
+  }));
+  return {
+    items: Object.fromEntries(
+      items.map(({ row, ...result }) => [row.id, result] as const),
+    ),
+    capacity: enterpriseCapacity({
+      items: capacityItems,
+      improvements: capacityItems.map((i) => i.improvement),
+      plan,
+      workforce,
+      startYear: fiscalCalendarYear(
+        methods.values.planStartYear,
+        methods.values.fiscalStartMonth,
+      ),
+      timelineStartMonth: methods.values.fiscalStartMonth,
+    }),
+  };
 }

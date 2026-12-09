@@ -3,7 +3,7 @@ import { loadBudgets } from "./budgets";
 import { loadRenewals } from "./renewals";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
-import { db } from "./db";
+import { db, nativeTransaction } from "./db";
 import { HttpError } from "./errors";
 import {
   financeKinds,
@@ -22,6 +22,14 @@ import {
   type startingPoints,
 } from "@/lib/domain/scenario-workspace";
 import { loadPlanning } from "./planning";
+import {
+  readScenarioAssumptions,
+  scenarioHorizon,
+} from "@/lib/domain/scenario-assumptions";
+import {
+  defaultPlanningBoundary,
+  validatePlanningBoundary,
+} from "@/lib/domain/planning-boundary";
 import { loadWorkforce } from "./workforce";
 type Raw = Record<string, unknown> & { id: string; updatedAt: Date };
 type Store = {
@@ -89,10 +97,13 @@ export async function saveFinance(
   id: string | null,
   input: unknown,
   revision?: string,
+  transaction?: Prisma.TransactionClient,
+  createId?: string,
 ) {
   const values = financeSchemas[kind].parse(input) as FinanceRow["values"];
   try {
-    return await db().$transaction(
+    return await nativeTransaction(
+      transaction,
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
         const target = store(tx, models[kind]);
@@ -125,26 +136,44 @@ export async function saveFinance(
           if (
             typeof values.year === "number" &&
             (values.year < parent.startYear ||
-              values.year > parent.startYear + 4)
+              values.year >= parent.startYear + scenarioHorizon(parent))
           )
             throw new HttpError(
               400,
-              "Year must fall within the selected five-year plan",
+              "Year must fall within the selected planning horizon",
             );
+        }
+        if (kind === "scenario") {
+          const assumptions = readScenarioAssumptions(values.assumptions);
+          if (!id || assumptions.planningBoundary) {
+            const workforce = await loadWorkforce(tx);
+            if (!workforce)
+              throw new HttpError(409, "Workforce records unavailable");
+            if (!id && !assumptions.planningBoundary) {
+              assumptions.planningBoundary = defaultPlanningBoundary(workforce);
+              values.assumptions = JSON.stringify(assumptions);
+            }
+            const error = validatePlanningBoundary(
+              workforce,
+              assumptions.planningBoundary!,
+            );
+            if (error) throw new HttpError(400, error);
+          }
         }
         if (kind === "scenario" && id) {
           const year = Number(values.startYear);
+          const lastYear = year + scenarioHorizon(values) - 1;
           const dated =
             (await tx.annualCapabilityTarget.count({
               where: {
                 scenarioId: id,
-                OR: [{ year: { lt: year } }, { year: { gt: year + 4 } }],
+                OR: [{ year: { lt: year } }, { year: { gt: lastYear } }],
               },
             })) +
             (await tx.scenarioBudget.count({
               where: {
                 scenarioId: id,
-                OR: [{ year: { lt: year } }, { year: { gt: year + 4 } }],
+                OR: [{ year: { lt: year } }, { year: { gt: lastYear } }],
               },
             }));
           if (dated)
@@ -231,7 +260,9 @@ export async function saveFinance(
           });
         const record = id
           ? await target.update({ where: { id }, data })
-          : await target.create({ data: { id: randomUUID(), ...data } });
+          : await target.create({
+              data: { ...data, id: createId ?? randomUUID() },
+            });
         if (kind !== "scenario" && kind !== "cost" && values.scenarioId)
           await tx.planningScenario.update({
             where: { id: String(values.scenarioId) },
@@ -322,6 +353,7 @@ export async function createScenario(
     startingPoint: (typeof startingPoints)[number];
     startYear: number;
     sourceId: string | null;
+    horizonYears?: number;
   },
 ) {
   return db().$transaction(
@@ -369,12 +401,29 @@ export async function createScenario(
       const seeded = source
         ? null
         : startingSelections(input.startingPoint, data, planning!);
+      if (!source) {
+        const error = validatePlanningBoundary(
+          workforce!,
+          defaultPlanningBoundary(workforce!),
+        );
+        if (error) throw new HttpError(400, error);
+      }
       const id = randomUUID();
+      values.assumptions = source
+        ? (values.assumptions ?? "{}")
+        : JSON.stringify({
+            ...readScenarioAssumptions(
+              seeded?.assumptions ?? values.assumptions ?? "{}",
+            ),
+            horizonYears: input.horizonYears ?? 5,
+            fundingLimitBasis: "new-investment",
+            planningBoundary: defaultPlanningBoundary(workforce!),
+          });
       await tx.planningScenario.create({
         data: {
           ...values,
           id,
-          assumptions: seeded?.assumptions ?? values.assumptions ?? "{}",
+          assumptions: values.assumptions,
         },
       });
       if (seeded)
@@ -438,8 +487,10 @@ export async function saveScenarioDecisions(
       source: string;
     }[];
   },
+  transaction?: Prisma.TransactionClient,
 ) {
-  return db().$transaction(
+  return nativeTransaction(
+    transaction,
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
       const before = await tx.planningScenario.findUnique({ where: { id } });
@@ -449,12 +500,46 @@ export async function saveScenarioDecisions(
           409,
           "Scenario changed. Reload before saving; entered work is retained.",
         );
+      if (input.assumptions !== undefined) {
+        const boundary = readScenarioAssumptions(
+          input.assumptions,
+        ).planningBoundary;
+        if (boundary) {
+          const workforce = await loadWorkforce(tx);
+          if (!workforce)
+            throw new HttpError(409, "Workforce records unavailable");
+          const error = validatePlanningBoundary(workforce, boundary);
+          if (error) throw new HttpError(400, error);
+        }
+      }
       const previousItems = await tx.scenarioItem.findMany({
         where: { scenarioId: id },
       });
       const previousBudgets = await tx.scenarioBudget.findMany({
         where: { scenarioId: id },
       });
+      const horizonYears = scenarioHorizon({
+        assumptions: input.assumptions ?? before.assumptions,
+      });
+      const lastYear = before.startYear + horizonYears - 1;
+      if (
+        (await tx.annualCapabilityTarget.count({
+          where: {
+            scenarioId: id,
+            OR: [
+              { year: { lt: before.startYear } },
+              { year: { gt: lastYear } },
+            ],
+          },
+        })) ||
+        previousBudgets.some(
+          (b) => b.year < before.startYear || b.year > lastYear,
+        )
+      )
+        throw new HttpError(
+          400,
+          "Move existing targets/budgets into the new horizon before changing its duration",
+        );
       const seen = new Set<string>();
       for (const item of input.items) {
         if (item.scenarioId !== id)
@@ -514,7 +599,7 @@ export async function saveScenarioDecisions(
         if (
           budget.scenarioId !== id ||
           budget.year < before.startYear ||
-          budget.year > before.startYear + 4 ||
+          budget.year > lastYear ||
           years.has(budget.year)
         )
           throw new HttpError(400, "Invalid funding year");

@@ -1,6 +1,11 @@
+import {
+  planningPositionAllocations,
+  defaultPlanningBoundary,
+  type PlanningBoundary,
+} from "./planning-boundary";
 import { z } from "zod";
 import type { WorkforceData } from "./workforce";
-import { providesCapacity } from "./position-status";
+import { providesCapacity, isDeliveryPosition } from "./position-status";
 const id = z.string().min(1).max(100);
 /** Narrative fields are optional: blank or null is stored as an empty string. */
 const source = z
@@ -250,7 +255,9 @@ export function capacityReport(
   workforce: WorkforceData,
   year: number,
   responsibilityIds?: string[],
+  boundary: PlanningBoundary = defaultPlanningBoundary(workforce),
 ) {
+  const allocations = planningPositionAllocations(workforce, boundary);
   const accepts = (id: string) =>
     !responsibilityIds || responsibilityIds.includes(id);
   const activities = data.rows.filter(
@@ -270,32 +277,36 @@ export function capacityReport(
     id: r.id,
     ...activityDemand(r.values as Activity),
   }));
-  const capacity = assignments.map((r) => {
-    const v = r.values as Assignment;
-    const p = workforce.positions.find((p) => p.id === v.positionId);
-    const fraction = yearFraction(v.startDate, v.endDate, year);
-    // Position Status decides actual capacity: only a Filled position supplies hours.
-    const actual = !!p && providesCapacity(p);
-    return {
-      id: r.id,
-      positionId: v.positionId,
-      responsibilityId: v.responsibilityId,
-      fraction,
-      actual,
-      fte: actual ? v.allocatedFte * fraction : 0,
-      paid: !actual
-        ? 0
-        : v.paidHours === null
-          ? null
-          : v.paidHours * v.allocatedFte * fraction,
-      productive: !actual
-        ? 0
-        : v.productiveHours === null
-          ? null
-          : v.productiveHours * v.allocatedFte * fraction,
-      runShare: v.runShare,
-    };
-  });
+  const capacity = assignments
+    .filter((r) => allocations.has(String(r.values.positionId)))
+    .map((r) => {
+      const v = r.values as Assignment;
+      const p = workforce.positions.find((p) => p.id === v.positionId);
+      const fraction =
+        yearFraction(v.startDate, v.endDate, year) *
+        allocations.get(v.positionId)!;
+      // Position Status decides actual capacity: only a Filled position supplies hours.
+      const actual = !!p && providesCapacity(p) && isDeliveryPosition(p);
+      return {
+        id: r.id,
+        positionId: v.positionId,
+        responsibilityId: v.responsibilityId,
+        fraction,
+        actual,
+        fte: actual ? v.allocatedFte * fraction : 0,
+        paid: !actual
+          ? 0
+          : v.paidHours === null
+            ? null
+            : v.paidHours * v.allocatedFte * fraction,
+        productive: !actual
+          ? 0
+          : v.productiveHours === null
+            ? null
+            : v.productiveHours * v.allocatedFte * fraction,
+        runShare: v.runShare,
+      };
+    });
   const knownHours = demands.reduce((s, d) => s + (d.hours ?? 0), 0);
   const knownCapacity = capacity.reduce((s, c) => s + (c.productive ?? 0), 0);
   const missingDemand = demands
@@ -346,16 +357,22 @@ export function constraintStatus(
   data: CapacityData,
   workforce: WorkforceData,
   asOf: string,
+  boundary: PlanningBoundary = defaultPlanningBoundary(workforce),
 ) {
+  const allocations = planningPositionAllocations(workforce, boundary);
   const assignments = data.rows
     .filter((r) => r.kind === "assignment" && r.values.active)
     .map((r) => r.values as Assignment)
     .filter(
       (a) =>
+        allocations.has(a.positionId) &&
         a.startDate <= asOf &&
         (!a.endDate || a.endDate >= asOf) &&
         workforce.positions.some(
-          (p) => p.id === a.positionId && providesCapacity(p),
+          (p) =>
+            p.id === a.positionId &&
+            providesCapacity(p) &&
+            isDeliveryPosition(p),
         ),
     );
   const applicable = assignments.filter(
@@ -363,7 +380,10 @@ export function constraintStatus(
   );
   // Coverage counts distinct filled positions; positions, not employees, are tracked.
   const people = [...new Set(applicable.map((a) => a.positionId))];
-  const fte = applicable.reduce((s, a) => s + a.allocatedFte, 0);
+  const fte = applicable.reduce(
+    (s, a) => s + a.allocatedFte * allocations.get(a.positionId)!,
+    0,
+  );
   if (v.kind === "separation-of-duties") {
     const shared = people.filter((id) =>
       assignments.some(
@@ -396,7 +416,7 @@ export function constraintStatus(
       : people;
   const qualifiedFte = applicable
     .filter((a) => qualified.includes(a.positionId))
-    .reduce((s, a) => s + a.allocatedFte, 0);
+    .reduce((s, a) => s + a.allocatedFte * allocations.get(a.positionId)!, 0);
   const met =
     (v.minimumPeople === null || qualified.length >= v.minimumPeople) &&
     (v.minimumFte === null || qualifiedFte >= v.minimumFte);

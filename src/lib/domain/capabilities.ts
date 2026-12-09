@@ -27,6 +27,9 @@ export type IndicatorView = {
 };
 
 export type CapabilityView = {
+  revision?: string;
+  recordedTargetPeriod?: string | null;
+  recordedTargetDate?: string | null;
   coverage?: string | null;
   /** Effective exposure: from unresolved deficiencies, else the assessed value. */
   riskExposure?: string;
@@ -159,7 +162,6 @@ export type Summary = {
   highRisk: number;
   highPriority: number;
   noTarget: number;
-  noOwner: number;
   reviewDue: number;
   reviewOverdue: number;
   indicators: {
@@ -213,9 +215,6 @@ export function summarize(
         (c.targetLevel ?? 0) > (c.currentLevel ?? 0),
     ).length,
     noTarget: applicable.filter((item) => item.targetLevel == null).length,
-    noOwner: applicable.filter(
-      (item) => !item.ownerPositionId && !item.accountableFunctionId,
-    ).length,
     reviewDue: reviews.filter((value) => value === "due").length,
     reviewOverdue: reviews.filter((value) => value === "overdue").length,
     indicators: {
@@ -393,7 +392,6 @@ export const quickFilters = [
   { id: "unassessed", label: "Not assessed" },
   { id: "no-target", label: "No target" },
   { id: "review", label: "Review due" },
-  { id: "no-owner", label: "No owner" },
   { id: "na", label: "Not applicable" },
 ] as const;
 
@@ -429,12 +427,6 @@ export function matchesFilter(
         (status === "due" || status === "overdue")
       );
     }
-    case "no-owner":
-      return (
-        capability.applicable &&
-        !capability.ownerPositionId &&
-        !capability.accountableFunctionId
-      );
   }
 }
 

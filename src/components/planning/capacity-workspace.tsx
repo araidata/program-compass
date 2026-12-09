@@ -1,4 +1,6 @@
 "use client";
+import { capturedCapacityResult } from "@/lib/domain/captured-capacity";
+import { resourceInScope, capacityDataInScope } from "@/lib/domain/context";
 import { CompensationToggle } from "@/components/compensation-visibility";
 import { useState } from "react";
 import { SkillsMatrix } from "./skills-matrix";
@@ -83,30 +85,24 @@ export function CapacityWorkspace({
   const responsibilities = planning.rows.filter(
     (r) => r.kind === "responsibility",
   );
+  const scopeKey = scope?.id ?? null;
+  const scopeData = capacityDataInScope(
+    data,
+    planning,
+    scopeKey,
+    responsibilities,
+  );
+  const assigned = new Set(
+    scopeData.rows
+      .filter((r) => r.kind === "assignment")
+      .map((r) => r.values.responsibilityId),
+  );
   const scopedResponsibilities = responsibilities.filter(
     (r) =>
-      !scope ||
-      (r.values.capabilityIds as string[]).some((id) =>
-        planning.options.capabilities.some(
-          (c) => c.id === id && c.pillars.includes(scope.id),
-        ),
-      ) ||
-      (r.values.positionIds as string[]).some((id) =>
-        workforce.positions.some(
-          (p) =>
-            p.id === id &&
-            workforce.pillars.some(
-              (k) => k.id === p.pillarId && k.key === scope.id,
-            ),
-        ),
-      ),
+      resourceInScope(r.values.functionId, planning, scopeKey) ||
+      assigned.has(r.id),
   );
   const selectedResponsibility = params.get("responsibility") ?? "";
-  const responsibilityIds = selectedResponsibility
-    ? scopedResponsibilities
-        .filter((r) => r.id === selectedResponsibility)
-        .map((r) => r.id)
-    : scopedResponsibilities.map((r) => r.id);
   // Resource and skill scope follows authoritative position identities.
   const scopedPositionIds = new Set(
     workforce.positions
@@ -119,15 +115,28 @@ export function CapacityWorkspace({
       )
       .map((p) => p.id),
   );
-  const scopedData = {
-    ...data,
-    rows: data.rows.filter((r) =>
-      r.kind === "skill"
-        ? !scope || scopedPositionIds.has(String(r.values.positionId))
-        : responsibilityIds.includes(String(r.values.responsibilityId)),
-    ),
-  };
-  const report = capacityReport(scopedData, workforce, safeYear);
+  const scopedData = selectedResponsibility
+    ? {
+        ...scopeData,
+        rows: scopeData.rows.filter(
+          (r) =>
+            r.kind === "skill" ||
+            r.values.responsibilityId === selectedResponsibility,
+        ),
+      }
+    : scopeData;
+  const frozen = historical
+    ? capturedCapacityResult(
+        historical.dataset ?? null,
+        safeYear,
+        scopeKey,
+        "workspace",
+        selectedResponsibility || null,
+      )
+    : null;
+  const report = historical
+    ? (frozen?.report ?? null)
+    : capacityReport(scopedData, workforce, safeYear);
   const kinds: Record<string, CapacityKind> = {
     workload: "activity",
     assignments: "assignment",
@@ -218,8 +227,9 @@ export function CapacityWorkspace({
     );
   }
   const nothingEntered =
-    !report.activities.length &&
-    !report.capacity.some((entry) => entry.fraction > 0);
+    !report ||
+    (!report.activities.length &&
+      !report.capacity.some((entry) => entry.fraction > 0));
   const metric = (v: number | null) => (nothingEntered ? "—" : display(v));
   const viewLabels: Record<string, string> = {
     workload: "Workload",
@@ -230,71 +240,86 @@ export function CapacityWorkspace({
     nice: "NICE framework",
     justifications: "Justifications",
   };
-  const demandMax = Math.max(report.knownHours ?? 0, report.knownCapacity ?? 0);
+  const demandMax = Math.max(
+    report?.knownHours ?? 0,
+    report?.knownCapacity ?? 0,
+  );
   return (
     <fieldset disabled={!hydrated} className="min-w-0 space-y-6">
-      <MetricStrip columns={6}>
-        <Metric label="Known demand hours" value={metric(report.knownHours)} />
-        <Metric
-          label="Known productive hours"
-          value={metric(report.knownCapacity)}
-        />
-        <Metric
-          label="Required workload FTE"
-          value={metric(report.requiredFte)}
-        />
-        <Metric
-          label="Actual allocated FTE-years"
-          value={metric(report.availableFte)}
-        />
-        <Metric label="Paid hours" value={metric(report.paidHours)} />
-        <Metric
-          label="Demand shortfall hours"
-          value={metric(report.shortfall)}
-        />
-      </MetricStrip>
+      {report ? (
+        <>
+          <MetricStrip columns={6}>
+            <Metric
+              label="Known demand hours"
+              value={metric(report.knownHours)}
+            />
+            <Metric
+              label="Known productive hours"
+              value={metric(report.knownCapacity)}
+            />
+            <Metric
+              label="Required workload FTE"
+              value={metric(report.requiredFte)}
+            />
+            <Metric
+              label="Actual allocated FTE-years"
+              value={metric(report.availableFte)}
+            />
+            <Metric label="Paid hours" value={metric(report.paidHours)} />
+            <Metric
+              label="Demand shortfall hours"
+              value={metric(report.shortfall)}
+            />
+          </MetricStrip>
 
-      {!nothingEntered && demandMax > 0 && (
-        <div
-          className="grid max-w-3xl grid-cols-[150px_1fr_110px] items-center gap-x-4 gap-y-2 text-dense"
-          role="img"
-          aria-label={`Known demand ${display(report.knownHours)} hours versus known productive capacity ${display(report.knownCapacity)} hours`}
-        >
-          {(
-            [
-              ["Known demand", report.knownHours, "bg-caution"],
-              ["Productive capacity", report.knownCapacity, "bg-primary"],
-            ] as const
-          ).map(([label, value, color]) => (
-            <div key={label} className="contents">
-              <span className="text-muted-foreground">{label}</span>
-              <span className="h-2.5 overflow-hidden rounded-full bg-track">
-                <span
-                  className={cn("block h-full rounded-full", color)}
-                  style={{
-                    width: `${demandMax ? ((value ?? 0) / demandMax) * 100 : 0}%`,
-                  }}
-                />
-              </span>
-              <span className="text-right tabular">{display(value)} h</span>
+          {!nothingEntered && demandMax > 0 && (
+            <div
+              className="grid max-w-3xl grid-cols-[150px_1fr_110px] items-center gap-x-4 gap-y-2 text-dense"
+              role="img"
+              aria-label={`Known demand ${display(report.knownHours)} hours versus known productive capacity ${display(report.knownCapacity)} hours`}
+            >
+              {(
+                [
+                  ["Known demand", report.knownHours, "bg-caution"],
+                  ["Productive capacity", report.knownCapacity, "bg-primary"],
+                ] as const
+              ).map(([label, value, color]) => (
+                <div key={label} className="contents">
+                  <span className="text-muted-foreground">{label}</span>
+                  <span className="h-2.5 overflow-hidden rounded-full bg-track">
+                    <span
+                      className={cn("block h-full rounded-full", color)}
+                      style={{
+                        width: `${demandMax ? ((value ?? 0) / demandMax) * 100 : 0}%`,
+                      }}
+                    />
+                  </span>
+                  <span className="text-right tabular">{display(value)} h</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+          )}
 
-      {(report.missingDemand.length > 0 ||
-        report.missingCapacity.length > 0) && (
-        <InlineNotice tone="caution">
-          Incomplete inputs: {report.missingDemand.length} activities and{" "}
-          {report.missingCapacity.length} actual capacity assignments. Known
-          subtotals above exclude these records.
+          {(report.missingDemand.length > 0 ||
+            report.missingCapacity.length > 0) && (
+            <InlineNotice tone="caution">
+              Incomplete inputs: {report.missingDemand.length} activities and{" "}
+              {report.missingCapacity.length} actual capacity assignments. Known
+              subtotals above exclude these records.
+            </InlineNotice>
+          )}
+          <p className="text-meta text-muted-foreground">
+            {nothingEntered
+              ? "Add work activities and capacity assignments to calculate demand, capacity and any shortfall."
+              : `Run work ${display(report.runDemand)} h demand / ${display(report.runCapacity)} h capacity · Change work ${display(report.changeDemand)} h / ${display(report.changeCapacity)} h.`}
+          </p>
+        </>
+      ) : (
+        <InlineNotice>
+          Capacity results were not captured for this selection. Recorded inputs
+          are shown below.
         </InlineNotice>
       )}
-      <p className="text-meta text-muted-foreground">
-        {nothingEntered
-          ? "Add work activities and capacity assignments to calculate demand, capacity and any shortfall."
-          : `Run work ${display(report.runDemand)} h demand / ${display(report.runCapacity)} h capacity · Change work ${display(report.changeDemand)} h / ${display(report.changeCapacity)} h.`}
-      </p>
 
       <div className="space-y-3">
         <p className="text-dense">
@@ -308,9 +333,9 @@ export function CapacityWorkspace({
             Resource-constrained scenario capacity
           </Link>{" "}
           · Position/team productive hours, recurring BAU and strategic
-          improvement schedules are evaluated together in Planning &amp;
-          Funding. Responsibility workload below is a separate diagnostic and is
-          not added again.
+          initiative schedules are evaluated together in Planning &amp; Funding.
+          Responsibility workload below is a separate diagnostic and is not
+          added again.
         </p>
         <CompensationToggle
           visible={showCompensation}
@@ -491,7 +516,7 @@ export function CapacityWorkspace({
                 p.title.toLowerCase().includes(query),
             )
             .map((p) => {
-              const linked = responsibilities.filter(
+              const linked = scopedResponsibilities.filter(
                 (r) =>
                   (r.values.positionIds as string[]).includes(p.id) ||
                   data.rows.some(
@@ -501,18 +526,20 @@ export function CapacityWorkspace({
                       a.values.responsibilityId === r.id,
                   ),
               );
-              const result = capacityReport(
-                data,
-                workforce,
-                safeYear,
-                linked.map((r) => r.id),
-              );
+              const result = historical
+                ? null
+                : capacityReport(
+                    scopeData,
+                    workforce,
+                    safeYear,
+                    linked.map((r) => r.id),
+                  );
               const initiatives = planning.rows.filter(
                 (r) =>
                   r.kind === "initiative" &&
                   (r.values.positionIds as string[]).includes(p.id),
               );
-              const constraints = data.rows.filter(
+              const constraints = scopeData.rows.filter(
                 (r) =>
                   r.kind === "constraint" &&
                   r.values.active &&
@@ -557,13 +584,26 @@ export function CapacityWorkspace({
                               ? "Missing financial input"
                               : `${p.currency} ${display(p.annualCost)}`,
                         ],
-                        ["Unique workload", `${display(result.knownHours)} h`],
+                        [
+                          "Unique workload",
+                          result
+                            ? `${display(result.knownHours)} h`
+                            : "Not captured",
+                        ],
                         [
                           "Available productive capacity",
-                          display(result.knownCapacity),
+                          result
+                            ? display(result.knownCapacity)
+                            : "Not captured",
                         ],
-                        ["Shortfall", display(result.shortfall)],
-                        ["Workload FTE", display(result.requiredFte)],
+                        [
+                          "Shortfall",
+                          result ? display(result.shortfall) : "Not captured",
+                        ],
+                        [
+                          "Workload FTE",
+                          result ? display(result.requiredFte) : "Not captured",
+                        ],
                       ] as const
                     ).map(([k, v]) => (
                       <div key={k}>
@@ -595,7 +635,7 @@ export function CapacityWorkspace({
                               {String(r.values.title)}
                             </Link>{" "}
                             <span className="text-meta text-muted-foreground">
-                              · Capability drivers:{" "}
+                              · Domain drivers:{" "}
                               {[...(r.values.capabilityIds as string[])]
                                 .map(
                                   (id) =>
@@ -612,17 +652,30 @@ export function CapacityWorkspace({
                   ) : null}
                   <details className="pc-disclosure">
                     <summary>Workload calculation and inputs</summary>
-                    {result.activities.map((a) => (
-                      <p
-                        className="mt-1.5 text-meta break-words text-muted-foreground"
-                        key={a.id}
-                      >
-                        {String(a.values.title)} · {String(a.values.source)} ·{" "}
-                        {JSON.stringify(a.values)} · Result{" "}
-                        {display(activityDemand(a.values as Activity).hours)}{" "}
-                        hours
-                      </p>
-                    ))}
+                    {scopeData.rows
+                      .filter(
+                        (a) =>
+                          a.kind === "activity" &&
+                          a.values.active &&
+                          a.values.year === safeYear &&
+                          linked.some(
+                            (r) => r.id === a.values.responsibilityId,
+                          ),
+                      )
+                      .map((a) => (
+                        <p
+                          className="mt-1.5 text-meta break-words text-muted-foreground"
+                          key={a.id}
+                        >
+                          {String(a.values.title)} · {String(a.values.source)} ·{" "}
+                          {JSON.stringify(a.values)} · Result{" "}
+                          {display(
+                            result?.demands.find((d) => d.id === a.id)?.hours ??
+                              null,
+                          )}{" "}
+                          hours
+                        </p>
+                      ))}
                   </details>
                   <div className="text-dense">
                     <p className="text-meta font-medium text-muted-foreground">
@@ -682,16 +735,22 @@ export function CapacityWorkspace({
             {rows.map((r) => {
               const demand =
                 r.kind === "activity"
-                  ? activityDemand(r.values as Activity)
+                  ? historical
+                    ? report?.demands.find((d) => d.id === r.id)
+                    : activityDemand(r.values as Activity)
                   : null;
               const coverage =
                 r.kind === "constraint"
-                  ? constraintStatus(
-                      r.values as Constraint,
-                      data,
-                      workforce,
-                      asOf,
-                    )
+                  ? historical
+                    ? asOf === `${safeYear}-12-31`
+                      ? frozen?.coverage[r.id]
+                      : undefined
+                    : constraintStatus(
+                        r.values as Constraint,
+                        data,
+                        workforce,
+                        asOf,
+                      )
                   : null;
               return (
                 <Tr key={r.id}>

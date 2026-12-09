@@ -1,16 +1,8 @@
 import "server-only";
 import { db } from "./db";
 
-export type SearchResult = {
-  type: "Capability" | "Initiative" | "Technology" | "Position";
-  id: string;
-  title: string;
-  detail: string;
-  href: string;
-};
-
+import { searchResult, type SearchResult } from "../domain/record-search";
 const LIMIT = 8;
-const enc = encodeURIComponent;
 
 /**
  * Read-only lookup across existing records for the command palette. Returns
@@ -49,33 +41,11 @@ export async function searchRecords(query: string): Promise<SearchResult[]> {
       }),
     ]);
   return [
-    ...capabilities.map((c) => ({
-      type: "Capability" as const,
-      id: c.id,
-      title: c.name,
-      detail: c.code,
-      href: `/capabilities?topic=${enc(c.id)}`,
-    })),
-    ...initiatives.map((i) => ({
-      type: "Initiative" as const,
-      id: i.id,
-      title: i.title,
-      detail: "Roadmap",
-      href: `/roadmap?view=initiative&search=${enc(i.title)}`,
-    })),
-    ...technologies.map((t) => ({
-      type: "Technology" as const,
-      id: t.id,
-      title: t.title,
-      detail: t.vendor || "Technology",
-      href: `/technology?search=${enc(t.title)}`,
-    })),
-    ...positions.map((p) => ({
-      type: "Position" as const,
-      id: p.id,
-      title: p.title,
-      detail: "Position",
-      href: `/workforce?view=positions&search=${enc(p.title)}`,
-    })),
+    ...capabilities.map((c) => searchResult("Domain", c.id, c.name, c.code)),
+    ...initiatives.map((i) => searchResult("Initiative", i.id, i.title)),
+    ...technologies.map((t) =>
+      searchResult("Technology", t.id, t.title, t.vendor ?? undefined),
+    ),
+    ...positions.map((p) => searchResult("Position", p.id, p.title)),
   ];
 }

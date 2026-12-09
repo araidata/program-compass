@@ -78,8 +78,8 @@ export function TeamSettings({
         <p className="mt-1 text-dense text-muted-foreground">
           Names saved here are used on every page. Inactive teams stay on
           existing records but are not offered for new work. A team with
-          positions, responsibilities, capabilities or initiative effort cannot
-          be deleted; move those first or mark it inactive.
+          positions, responsibilities, domains or initiative effort cannot be
+          deleted; move those first or mark it inactive.
         </p>
       </div>
       {error && (

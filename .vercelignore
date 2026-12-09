@@ -1,0 +1,14 @@
+# Keep local evidence, full database backups and generated files out of uploads.
+outputs/
+test-results/
+playwright-report/
+coverage/
+node_modules/
+.next/
+.vercel/
+.git/
+.env*
+!.env.example
+*.tsbuildinfo
+.claude/
+prototypes/

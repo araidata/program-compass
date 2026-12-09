@@ -1,5 +1,5 @@
 "use client";
-import { laborPositionMatches, laborUnitLabel } from "@/lib/domain/labor";
+import { laborUnitLabel } from "@/lib/domain/labor";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { teamEffortsInput, type TeamEffort } from "@/lib/domain/planning";
@@ -91,9 +91,9 @@ export function TeamEffortEditor({
         Team and role effort
       </h3>
       <p className="text-meta text-muted-foreground">
-        A breakdown replaces the summary estimate. Choose a team or pillar, then
-        an authorized position or a whole-unit estimate. A position can appear
-        once; positions with the same title remain separate.
+        A breakdown replaces the summary estimate. Select a position to use its
+        existing team or pillar, or enter a whole-unit estimate. A position can
+        appear once; positions with the same title remain separate.
       </p>
       {value.length > 0 && (
         <div className="overflow-x-auto">
@@ -103,6 +103,8 @@ export function TeamEffortEditor({
                 <th className="p-2">Team / pillar</th>
                 <th className="p-2">Role</th>
                 <th className="p-2 text-right">Hours</th>
+                <th className="p-2 text-right">Ongoing h/month</th>
+                <th className="p-2">Contribution / order</th>
                 <th className="p-2">Dates / notes</th>
                 <th className="p-2">Actions</th>
               </tr>
@@ -122,6 +124,13 @@ export function TeamEffortEditor({
                   </td>
                   <td className="p-2 text-right tabular">
                     {e.hours.toLocaleString()} h
+                  </td>
+                  <td className="p-2 text-right tabular">
+                    {e.recurringHoursPerMonth?.toLocaleString() ?? "—"}
+                  </td>
+                  <td className="p-2">
+                    {e.contributionRole ?? "—"}
+                    {e.supportOrder != null ? ` · ${e.supportOrder}` : ""}
                   </td>
                   <td className="max-w-64 p-2 text-meta break-words">
                     {e.startDate || e.endDate
@@ -263,6 +272,19 @@ export function TeamEffortEditor({
                 value={draft.line.positionId ?? ""}
                 onChange={(e) =>
                   patch({
+                    ...(e.target.value
+                      ? {
+                          teamId:
+                            positions.find((p) => p.id === e.target.value)
+                              ?.teamId ?? null,
+                          pillarId: positions.find(
+                            (p) => p.id === e.target.value,
+                          )?.teamId
+                            ? null
+                            : (positions.find((p) => p.id === e.target.value)
+                                ?.pillarId ?? null),
+                        }
+                      : {}),
                     positionId: e.target.value || null,
                     role:
                       positions.find((p) => p.id === e.target.value)?.label ??
@@ -278,7 +300,7 @@ export function TeamEffortEditor({
                 {positions
                   .filter(
                     (p) =>
-                      laborPositionMatches(draft.line, p) &&
+                      (p.teamId || p.pillarId) &&
                       (p.status !== "eliminated" ||
                         p.id === draft.line.positionId),
                   )
@@ -311,6 +333,59 @@ export function TeamEffortEditor({
               onChange={(e) => patch({ notes: e.target.value })}
             />
           </label>
+          <div className="grid grid-cols-3 gap-3">
+            <label className="text-dense">
+              Ongoing hours per month
+              <input
+                type="number"
+                step="any"
+                min="-100000"
+                max="100000"
+                className="form-input mt-1 w-full"
+                value={draft.line.recurringHoursPerMonth ?? ""}
+                onChange={(e) =>
+                  patch({
+                    recurringHoursPerMonth:
+                      e.target.value === "" ? null : Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+            <label className="text-dense">
+              Contribution role
+              <select
+                className="form-input mt-1 w-full"
+                value={draft.line.contributionRole ?? ""}
+                onChange={(e) =>
+                  patch({
+                    contributionRole:
+                      (e.target.value as TeamEffort["contributionRole"]) ||
+                      null,
+                  })
+                }
+              >
+                <option value="">Not specified</option>
+                <option>Responsible</option>
+                <option>Supporting</option>
+              </select>
+            </label>
+            <label className="text-dense">
+              Support order (0 = owner)
+              <input
+                type="number"
+                min="0"
+                step="1"
+                className="form-input mt-1 w-full"
+                value={draft.line.supportOrder ?? ""}
+                onChange={(e) =>
+                  patch({
+                    supportOrder:
+                      e.target.value === "" ? null : Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+          </div>
           {error && (
             <p role="alert" className="text-dense text-critical">
               {error}
@@ -378,7 +453,7 @@ export function TeamEffortEditor({
       )}
       {value.length >= 100 && (
         <p className="text-meta text-muted-foreground">
-          Maximum 100 labor lines per improvement.
+          Maximum 100 labor lines per initiative.
         </p>
       )}
     </section>

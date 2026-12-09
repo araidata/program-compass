@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Segmented } from "@/components/ui/segmented";
-import { pillars, type Pillar } from "@/lib/pillars";
+import { type Pillar } from "@/lib/pillars";
+import { useScopeOptions } from "@/components/use-scope";
 import { cn } from "@/lib/utils";
 import { pillarColor } from "./roadmap-model";
 import type { CoverageTotals } from "./roadmap-summary";
@@ -71,6 +72,7 @@ export function GapCoverage({
   levelNames: string[];
   link: (href: string) => string;
 }) {
+  const pillars = useScopeOptions();
   const [filter, setFilter] = useState<"open" | "all">("open");
   const withOutcome = rows.map((r) => ({
     ...r,
@@ -95,9 +97,7 @@ export function GapCoverage({
   )
     .map((p) => ({
       ...p,
-      color: pillarColor(
-        (pillars.find((x) => x.id === p.id)?.id ?? null) as Pillar["id"] | null,
-      ),
+      color: pillarColor(p.id || null),
       rows: visible
         .filter((r) =>
           scope ? true : (r.capability.pillars[0] ?? "") === p.id,
@@ -119,9 +119,9 @@ export function GapCoverage({
   ];
   const headline =
     totals.openLevels === 0
-      ? "Every assessed capability is at or above target."
+      ? "Every assessed domain is at or above target."
       : totals.potentialLevels === 0
-        ? `${totals.openLevels} maturity levels remain open across ${open.length} capabilities, with no eligible absolute maturity advancement by this date.`
+        ? `${totals.openLevels} maturity levels remain open across ${open.length} domains, with no eligible absolute maturity advancement by this date.`
         : `Planned Maturity closes ${totals.approvedLevels} of ${totals.openLevels} open maturity levels by ${totals.horizonYear}.`;
 
   return (
@@ -140,7 +140,7 @@ export function GapCoverage({
           {totals.potentialLevels === 0 && totals.openLevels > 0 && (
             <p className="mt-1 text-meta text-caution">
               Configure Expected Maturity Upon Completion and its prerequisites
-              in the improvement editor to show eligible coverage here.
+              in the initiative editor to show eligible coverage here.
             </p>
           )}
         </div>
@@ -178,7 +178,7 @@ export function GapCoverage({
       <div className="overflow-clip rounded-xl border bg-card">
         <div className="sticky top-12 z-10 grid grid-cols-[260px_minmax(0,1fr)_72px_150px] items-end gap-4 border-b bg-card/95 px-5 pt-3 pb-2 backdrop-blur">
           <span className="text-meta font-medium text-muted-foreground">
-            Capability
+            Domain
           </span>
           <div className="relative h-8">
             {maturityTicks.map((l) => (
@@ -203,7 +203,7 @@ export function GapCoverage({
           <div className="flex justify-end">
             <Segmented
               size="sm"
-              label="Capabilities shown"
+              label="Domains shown"
               value={filter}
               onChange={setFilter}
               options={[
@@ -247,7 +247,7 @@ export function GapCoverage({
                 <span className="size-2 rounded-full bg-[var(--lane)]" />
                 <span className="text-dense font-semibold">{g.name}</span>
                 <span className="text-meta text-muted-foreground tabular">
-                  {g.rows.length} capabilities ·{" "}
+                  {g.rows.length} domains ·{" "}
                   {g.rows.reduce((s, r) => s + (r.remaining ?? 0), 0)} levels
                   open
                 </span>
@@ -387,8 +387,8 @@ export function GapCoverage({
         {!groups.length && (
           <p className="px-5 py-12 text-center text-dense text-muted-foreground">
             {filter === "open"
-              ? "No open gaps. Every assessed capability is at or above target."
-              : "No applicable capabilities in this scope."}
+              ? "No open gaps. Every assessed domain is at or above target."
+              : "No applicable domains in this scope."}
           </p>
         )}
       </div>
@@ -396,10 +396,10 @@ export function GapCoverage({
       <details className="pc-disclosure">
         <summary>Coverage values as a table</summary>
         <table className="pc-table mt-2">
-          <caption>Planned maturity coverage by capability</caption>
+          <caption>Planned maturity coverage by domain</caption>
           <thead>
             <tr>
-              <th>Capability</th>
+              <th>Domain</th>
               <th>Current</th>
               <th>Target</th>
               <th>Projected {totals.horizonYear}</th>

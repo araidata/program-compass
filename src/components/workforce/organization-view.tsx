@@ -1,4 +1,9 @@
 "use client";
+import { useHistorical } from "@/components/planning/historical-provider";
+import {
+  workforceSetKey,
+  workforceMetrics,
+} from "@/lib/domain/captured-workforce";
 import { Fragment, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,11 +19,10 @@ import { DeleteRecordButton } from "@/components/planning/delete-record-button";
 import {
   leaderEligible,
   organizationPositions,
-  organizationCosts,
   type OrganizationLevel,
 } from "@/lib/domain/workforce-hierarchy";
-import { headcount, statusLabel, today } from "@/lib/domain/position-status";
-import { teamCapacity } from "@/lib/domain/team-capacity";
+import { statusLabel, today } from "@/lib/domain/position-status";
+
 import type { PositionView, WorkforceData } from "@/lib/domain/workforce";
 import type { PositionContext } from "./positions-view";
 
@@ -57,6 +61,7 @@ export function OrganizationView({
   onAddPosition: (context: PositionContext) => void;
   onEditPosition: (position: PositionView) => void;
 }) {
+  const historical = useHistorical();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -136,19 +141,12 @@ export function OrganizationView({
           : p.teamId === node.id,
     );
     const leader = data.positions.find((p) => p.id === node.leadPositionId);
-    const counts = headcount(positions, today());
-    const costGroups = organizationCosts(positions, today());
-    // Reuse position capacity rules on the unique source set, including direct leaders.
-    const capacity = teamCapacity(
-      { id: node.id },
-      {
-        positions: positions.map((p) => ({ ...p, teamId: node.id })),
-        bauWork: data.bauWork ?? [],
-        efforts: [],
-        defaultProductiveHours: data.defaultProductiveHours ?? null,
-      },
-      new Date().getFullYear(),
-    );
+    const metrics = historical
+      ? historical.dataset?.workforceResults?.sets[workforceSetKey(positions)]
+      : workforceMetrics(positions, data, today());
+    const counts = metrics?.counts,
+      capacity = metrics?.capacity,
+      costGroups = metrics?.costGroups;
     const context: PositionContext =
       level === "department"
         ? { departmentId: node.id, pillarId: null, teamId: null }
@@ -188,10 +186,14 @@ export function OrganizationView({
             )}
           </Td>
           <Td align="right">{positions.length}</Td>
-          <Td align="right">{counts.filledFte.toFixed(2)}</Td>
           <Td align="right">
-            {Math.round(capacity.capacityHours).toLocaleString()}
-            {capacity.missingCapacity > 0 && (
+            {counts?.filledFte.toFixed(2) ?? "Not captured"}
+          </Td>
+          <Td align="right">
+            {capacity
+              ? Math.round(capacity.capacityHours).toLocaleString()
+              : "Not captured"}
+            {capacity && capacity.missingCapacity > 0 && (
               <span className="block text-meta text-caution">
                 {capacity.missingCapacity} unknown
               </span>
@@ -199,7 +201,7 @@ export function OrganizationView({
           </Td>
           {showCompensation && (
             <Td align="right">
-              {costGroups.length
+              {costGroups?.length
                 ? costGroups.map(({ currency, costs }) => (
                     <div key={currency}>
                       {currency}{" "}
@@ -214,7 +216,9 @@ export function OrganizationView({
                       )}
                     </div>
                   ))
-                : "—"}
+                : metrics
+                  ? "—"
+                  : "Not captured"}
             </Td>
           )}
           <Td>

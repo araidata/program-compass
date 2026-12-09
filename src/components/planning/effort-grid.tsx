@@ -60,6 +60,7 @@ export function EffortGrid({
           row: r,
           lines: shown,
           hasLines: lines.length > 0,
+          lineOngoing: lines.some((e) => e.recurringHoursPerMonth != null),
           impl,
           recurring,
           scopedImpl: !team
@@ -69,7 +70,13 @@ export function EffortGrid({
               : ownTeam === team
                 ? (impl ?? 0)
                 : 0,
-          scopedOngoing: !team || ownTeam === team ? (recurring ?? 0) : 0,
+          scopedOngoing: !team
+            ? (recurring ?? 0)
+            : lines.some((e) => e.recurringHoursPerMonth != null)
+              ? shown.reduce((s, e) => s + (e.recurringHoursPerMonth ?? 0), 0)
+              : ownTeam === team
+                ? (recurring ?? 0)
+                : 0,
           timing:
             String(r.values.startDate ?? "") ||
             String(r.values.targetPeriod ?? ""),
@@ -332,10 +339,19 @@ export function EffortGrid({
                   )}
                 </Td>
                 <Td align="right" className="py-1">
-                  {editField(
-                    r,
-                    "recurringHoursPerMonth",
-                    "Ongoing hours per month",
+                  {x.lineOngoing ? (
+                    <span
+                      className="inline-block px-2 py-1 font-medium"
+                      title="Sum of team lines"
+                    >
+                      {fmt(x.recurring)}
+                    </span>
+                  ) : (
+                    editField(
+                      r,
+                      "recurringHoursPerMonth",
+                      "Ongoing hours per month",
+                    )
                   )}
                 </Td>
               </Tr>,
@@ -373,7 +389,29 @@ export function EffortGrid({
                         }
                       />
                     </Td>
-                    <Td />
+                    <Td align="right" className="py-1">
+                      <NumberCell
+                        label={`Ongoing hours per month for ${laborUnitLabel(e, teams, pillars)}${e.role ? ` ${e.role}` : ""} on ${String(r.values.title)}`}
+                        value={
+                          `${key}:ongoing` in pending
+                            ? pending[`${key}:ongoing`]
+                            : (e.recurringHoursPerMonth ?? null)
+                        }
+                        disabled={!canEdit}
+                        allowEmpty
+                        min={-100000}
+                        onCommit={(v) =>
+                          save(`${key}:ongoing`, v, r.id, (row) => ({
+                            values: row.values,
+                            teamEfforts: (row.teamEfforts ?? []).map((l) =>
+                              lineKey(l) === lineKey(e)
+                                ? { ...l, recurringHoursPerMonth: v }
+                                : l,
+                            ),
+                          }))
+                        }
+                      />
+                    </Td>
                   </Tr>
                 );
               }),
@@ -400,9 +438,10 @@ export function EffortGrid({
         )}
       </DataTable>
       <p className="text-meta text-muted-foreground">
-        Team lines replace an improvement&apos;s summary estimate and are summed
-        into it. Ongoing hours are recorded per improvement and count against
-        its owning team. Add or remove team lines from the Roadmap.
+        Team line hours replace an improvement&apos;s summary estimates and are
+        summed into it. Once any team line has ongoing hours, the
+        improvement&apos;s ongoing total follows its lines. Add or remove team
+        lines from the Roadmap.
       </p>
     </div>
   );

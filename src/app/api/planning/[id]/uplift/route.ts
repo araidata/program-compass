@@ -22,12 +22,9 @@ export async function PATCH(
       await db().$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
         const before = await tx.initiative.findUnique({ where: { id } });
-        if (!before) throw new HttpError(404, "Improvement not found");
+        if (!before) throw new HttpError(404, "Initiative not found");
         if (before.updatedAt.toISOString() !== body.revision)
-          throw new HttpError(
-            409,
-            "Improvement changed. Reload before saving.",
-          );
+          throw new HttpError(409, "Initiative changed. Reload before saving.");
         const link = await tx.initiativeCapability.findUnique({
           where: {
             initiativeId_capabilityId: {
@@ -37,10 +34,7 @@ export async function PATCH(
           },
         });
         if (!link)
-          throw new HttpError(
-            400,
-            "Capability is not linked to this improvement",
-          );
+          throw new HttpError(400, "Domain is not linked to this initiative");
         await tx.initiativeCapability.update({
           where: {
             initiativeId_capabilityId: {

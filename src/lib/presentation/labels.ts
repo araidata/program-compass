@@ -8,7 +8,17 @@ export function humanize(value: unknown): string {
     .replace(/[-_]+/g, " ")
     .trim()
     .toLowerCase();
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  const label = text.replace(
+    /\b(capability|capabilities|improvement|improvements)\b/g,
+    (word) =>
+      ({
+        capability: "domain",
+        capabilities: "domains",
+        improvement: "initiative",
+        improvements: "initiatives",
+      })[word]!,
+  );
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 const positive = new Set([

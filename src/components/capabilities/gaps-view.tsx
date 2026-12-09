@@ -14,7 +14,6 @@ const sorts = [
   { id: "gap", label: "Largest gap first" },
   { id: "order", label: "Topic order" },
   { id: "review", label: "Review status" },
-  { id: "owner", label: "Accountable owner" },
   { id: "date", label: "Target date" },
 ] as const;
 type SortId = (typeof sorts)[number]["id"];
@@ -39,17 +38,6 @@ function sortItems(items: CapabilityView[], sort: SortId, now: Date) {
           reviewRank[reviewStatus(a, now)] - reviewRank[reviewStatus(b, now)] ||
           (a.assessedAt ?? "").localeCompare(b.assessedAt ?? "") ||
           byOrder(a, b),
-      );
-    case "owner":
-      return list.sort(
-        (a, b) =>
-          (
-            a.ownerPositionTitle ??
-            a.accountableFunctionName ??
-            "~"
-          ).localeCompare(
-            b.ownerPositionTitle ?? b.accountableFunctionName ?? "~",
-          ) || byOrder(a, b),
       );
     case "date":
       return list.sort(
@@ -126,16 +114,13 @@ export function GapsView({
             <th scope="col" className="h-8 px-2 font-medium">
               Exposure
             </th>
-            <th scope="col" className="h-8 px-2 font-medium">
-              Accountable
-            </th>
             <th scope="col" className="h-8 px-3 font-medium">
               Last reviewed
             </th>
           </tr>
         </thead>
         {sorted.length === 0 ? (
-          <EmptyRows colSpan={9} />
+          <EmptyRows colSpan={8} />
         ) : (
           <tbody className="divide-y">
             {sorted.map((item) => {
@@ -195,14 +180,6 @@ export function GapsView({
                   </td>
                   <td className="px-2 py-2 text-xs tabular">
                     {item.riskExposure ?? "Not Assessed"}
-                  </td>
-                  <td className="max-w-[160px] truncate px-2 py-2 text-xs">
-                    {item.ownerPositionTitle ??
-                      item.accountableFunctionName ?? (
-                        <span className="italic text-muted-foreground">
-                          No owner
-                        </span>
-                      )}
                   </td>
                   <td className="px-3 py-2">
                     <ReviewBadge capability={item} now={now} />

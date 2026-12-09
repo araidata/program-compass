@@ -359,7 +359,7 @@ export function planRequirements(
           positionId: null,
         },
         start,
-        n.by.length ? "Required by improvement" : "Added directly",
+        n.by.length ? "Required by initiative" : "Added directly",
       ),
     );
     requirements.push({
@@ -389,7 +389,7 @@ export function planRequirements(
           positionId: n.id,
         },
         start,
-        "Required by improvement",
+        "Required by initiative",
       ),
     );
     requirements.push({

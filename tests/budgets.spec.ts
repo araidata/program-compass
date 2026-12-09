@@ -137,7 +137,7 @@ test("annual budget worksheets, editing, identity, history, release and export",
     const detail = page.getByRole("dialog");
     await detail
       .getByLabel("Business justification", { exact: true })
-      .fill("Build security engineering capability");
+      .fill("Build security engineering domain");
     await detail
       .getByLabel("Row-level account override", { exact: true })
       .selectOption("budget-62050");
@@ -149,7 +149,7 @@ test("annual budget worksheets, editing, identity, history, release and export",
     await page.reload();
     expect(
       (await load()).lines.find((l) => l.id === persisted.id)!.justification,
-    ).toBe("Build security engineering capability");
+    ).toBe("Build security engineering domain");
     await tabs.getByRole("tab", { name: "Software", exact: true }).click();
     await page.getByRole("button", { name: "Add Row", exact: true }).click();
     await page

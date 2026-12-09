@@ -8,7 +8,7 @@ import type { PlanningRow } from "../../src/lib/domain/planning";
 const cap = {
   id: "c",
   code: "C",
-  name: "Capability",
+  name: "Domain",
   applicable: true,
   currentLevel: 2 as number | null,
   targetLevel: 5 as number | null,
@@ -75,7 +75,48 @@ test("absolute professional outcomes jump levels, never add legacy uplift, regre
   assert.equal(p.capabilities[0].years[2].exceedsTarget, true);
   assert.deepEqual(p, project([...rows].reverse()));
 });
-test("unmapped improvements remain valid; baseline-only values and unknown assessments are explicitly disclosed", () => {
+
+test("a shared initiative recognizes only capability-specific outcomes, never its blanket ambition", () => {
+  const shared = row("shared", 6, "2027-12-31", {
+    capabilityIds: ["c", "other"],
+    capabilityOutcomes: [
+      {
+        capabilityId: "c",
+        expectedMaturity: 3,
+        rationale: "Repeatable control ownership and review evidenced",
+      },
+    ],
+  });
+  const p = maturityProjection(
+    [cap, { ...cap, id: "other" }],
+    [shared],
+    [{ id: shared.id, end: "2027-12-31", feasible: true, constraints: [] }],
+    periods,
+  );
+  assert.equal(p.capabilities[0].years[0].projected, 3);
+  assert.equal(p.capabilities[1].years[0].projected, 2);
+  assert.equal(p.program[0].targetGapClosed, 1);
+  delete shared.values.capabilityOutcomes;
+  const legacy = maturityProjection(
+    [cap],
+    [shared],
+    [{ id: shared.id, end: "2027-12-31", feasible: true, constraints: [] }],
+    periods,
+  );
+  assert.equal(legacy.capabilities[0].years[0].projected, 2);
+});
+
+test("target gap closure excludes above-target gains", () => {
+  const p = maturityProjection(
+    [{ ...cap, targetLevel: 3 }],
+    [row("a", 6, "2027-12-31")],
+    [{ id: "a", end: "2027-12-31", feasible: true, constraints: [] }],
+    periods,
+  );
+  assert.equal(p.program[0].targetGapClosed, 1);
+  assert.equal(p.program[0].remainingTargetGap, 0);
+});
+test("unmapped initiatives remain valid; baseline-only values and unknown assessments are explicitly disclosed", () => {
   const rows = [row("a", null, "2027-01-01")];
   let p = project(rows);
   assert.equal(p.capabilities[0].years[0].projected, 2);
@@ -134,7 +175,7 @@ test("feasible staffing and funding completion dates control recognition; omitte
     2,
   );
 });
-test("completed improvements preserve actual assessment and expose unverified expected outcomes", () => {
+test("completed initiatives preserve actual assessment and expose unverified expected outcomes", () => {
   const rows = [
       row("a", 5, "2026-01-01", { status: "completed" }),
       row("b", 6, null, { status: "completed" }),
@@ -170,7 +211,7 @@ test("aggregate projections reuse the unweighted assessed-capability mean and di
   assert.equal(p.capabilities.length, 3);
 });
 
-test("hundreds of mapped improvements with transitive prerequisites remain deterministic across capability cohorts", () => {
+test("hundreds of mapped initiatives with transitive prerequisites remain deterministic across domain cohorts", () => {
   const caps = Array.from({ length: 45 }, (_, n) => ({ ...cap, id: `c${n}` }));
   const rows = Array.from({ length: 500 }, (_, n) =>
     row(
@@ -207,7 +248,7 @@ test("hundreds of mapped improvements with transitive prerequisites remain deter
   );
 });
 
-test("enterprise planned maturity prefers committed completion without funding or approval and includes unmapped assessed capabilities", () => {
+test("enterprise planned maturity prefers committed completion without funding or approval and includes unmapped assessed domains", () => {
   const rows = [row("a", 5, "2027-09-30", { investmentState: "proposed" })];
   const before = JSON.stringify(rows);
   const caps = [cap, { ...cap, id: "baseline", currentLevel: 3 }];

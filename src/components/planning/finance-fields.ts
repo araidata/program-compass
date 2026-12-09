@@ -40,7 +40,7 @@ export function financeFields(
   const resource: FieldSpec[] = [
     select(
       "initiativeId",
-      "Improvement (select exactly one resource)",
+      "Initiative (select exactly one resource)",
       planning.rows
         .filter((r) => r.kind === "initiative")
         .map((r) => ({ id: r.id, label: String(r.values.title) })),
@@ -145,7 +145,7 @@ export function financeFields(
     return [
       ...base,
       scenario,
-      select("capabilityId", "Capability", planning.options.capabilities, true),
+      select("capabilityId", "Domain", planning.options.capabilities, true),
       num("year", "Target year", 2000, 2200),
       num("level", "Annual target level", 0, MAX_LEVEL),
     ];
@@ -161,7 +161,7 @@ export function financeFields(
     ...resource,
     select(
       "capabilityId",
-      "Optional strategic capability driver",
+      "Optional strategic domain driver",
       planning.options.capabilities,
     ),
     select(

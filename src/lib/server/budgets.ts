@@ -5,7 +5,7 @@ import {
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
-import { db } from "./db";
+import { db, nativeTransaction } from "./db";
 import { HttpError } from "./errors";
 import {
   budgetLineInput,
@@ -135,9 +135,15 @@ export async function createBudgetPlan(
     return plan.id;
   });
 }
-export async function saveBudgetLine(actorId: string | null, input: unknown) {
+export async function saveBudgetLine(
+  actorId: string | null,
+  input: unknown,
+  transaction?: Prisma.TransactionClient,
+  createId?: string,
+) {
   const body = budgetLineInput.parse(input);
-  return db().$transaction(
+  return nativeTransaction(
+    transaction,
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
       const plan = await tx.annualBudgetPlan.findUnique({
@@ -216,12 +222,12 @@ export async function saveBudgetLine(actorId: string | null, input: unknown) {
       )
         throw new HttpError(
           400,
-          "Select an Improvement and its one-time or recurring estimate",
+          "Select an Initiative and its one-time or recurring estimate",
         );
       if (initiative && initiative.currency !== plan.currency)
         throw new HttpError(
           400,
-          "Improvement currency must match the fiscal budget; no currency conversion is inferred",
+          "Initiative currency must match the fiscal budget; no currency conversion is inferred",
         );
       const obligation = body.obligationId
         ? await tx.renewalObligation.findUnique({
@@ -244,7 +250,7 @@ export async function saveBudgetLine(actorId: string | null, input: unknown) {
           where: { id: { in: body.improvementIds } },
         }))
       )
-        throw new HttpError(400, "Invalid improvement reference");
+        throw new HttpError(400, "Invalid initiative reference");
       if (body.departmentId !== (before?.departmentId ?? null))
         throw new HttpError(
           400,
@@ -254,7 +260,7 @@ export async function saveBudgetLine(actorId: string | null, input: unknown) {
         body.financialDepartmentId,
         await loadFinancialDepartment(tx),
       );
-      const id = before?.id ?? randomUUID();
+      const id = before?.id ?? createId ?? randomUUID();
       const expenditureId = body.additionalExpense
         ? `budget:${id}`
         : body.technologyId

@@ -267,10 +267,9 @@ export function HistoricalBar() {
       className="print-hidden flex h-9 items-center justify-between gap-4 border-b bg-caution-subtle px-8 text-dense text-foreground"
     >
       <p>
-        <span className="font-medium">Historical snapshot · read only.</span>{" "}
-        <span className="text-muted-foreground">
-          Detail history refers to the live record.
-        </span>
+        <span className="font-medium">
+          Historical snapshot · read only.
+        </span>{" "}
       </p>
       <button
         type="button"

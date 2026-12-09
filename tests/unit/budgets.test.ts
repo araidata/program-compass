@@ -136,7 +136,7 @@ test("server validation rejects extra category fields, negative quantities, comp
       false,
     );
 });
-test("fixed fiscal outputs preserve identity, approval zero and unknown without multiplying improvement links", () => {
+test("fixed fiscal outputs preserve identity, approval zero and unknown without multiplying initiative links", () => {
   const source = line({
     technologyId: "tech",
     expenditureId: "technology:tech",

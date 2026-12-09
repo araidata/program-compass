@@ -110,7 +110,7 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       data: {
         title: `Synthetic integrated deficiency ${run}`,
         description: "Service coverage shortfall",
-        source: "Synthetic capability assessment",
+        source: "Synthetic domain assessment",
         consequence: "Unfunded continuity work remains",
         ownerId: personId,
         openedDate: new Date("2026-01-01"),
@@ -147,7 +147,7 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       data: {
         title: `Synthetic financial initiative ${run}`,
         description: "Synthetic business investment",
-        justification: "Improve business capability",
+        justification: "Improve business domain",
         outcomes: "Close gap",
         deferral: "Gap persists",
         investmentState: "approved",
@@ -199,7 +199,7 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       startDate: "2027-01-01",
       endDate: "2027-06-30",
       source: "Synthetic schedule",
-      deferral: "Capability gap persists while deferred",
+      deferral: "Domain gap persists while deferred",
     };
     const m1 = await create("item", member);
     await create("item", {
@@ -327,8 +327,14 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       page.getByRole("heading", { name: "Known constraints", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText(/2027: known costs.*exceed limit/),
+      page.getByText(/2027: known plan costs.*exceed limit/),
     ).toBeVisible();
+    await expect(
+      page.getByText("New spending awaiting allocation", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Additional funding required", { exact: true }),
+    ).toHaveCount(0);
     await page.getByRole("tab", { name: "Plan", exact: true }).click();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export planning CSV" }).click();

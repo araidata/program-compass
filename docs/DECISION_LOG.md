@@ -1,4 +1,58 @@
+2026-12-08 — Strategic resource planning must distinguish delivery scheduling from full-plan staffing. Reserve existing BAU immediately and new recurring operations only after forecast delivery; include the full positive recurring run rate independently in long-term staffing demand. Do not pre-consume future operating workload to prevent count regressions. Retain conditional implementation dates when sustained operations need additional capacity, without claiming confirmed completion. Preserve pooled team capacity, full-period simulations and native organizational boundary.
+
 # Decision log
+
+2026-12-08 — Three-year strategic requirements must retain blocked work without equating every blocked hour to a hire. Reuse saved resource pools, full ongoing commitments, existing BAU/supply and the existing Add headcount simulation. Present a workload/run-rate lower bound separately from dated partial gaps and validated execution. Preserve strict dependencies and all saved effort, allocations, priorities, status and boundary choices. Development workforce alignment and real availability dates require owner decisions; no implicit Enterprise broadening or name-based remapping.
+
+2026-12-08 — Organizational authority remediation: use existing Workforce IDs/FKs, independently of Domain analysis. Preserve zero delivery capacity through the existing productiveHours field, with explicit owner approval for the additive constraint and 11 Development null-to-zero settings. Preserve all BAU demand and fixed financial bucket. Freeze derived results in existing capture JSON; unavailable older results remain explicit. No Production release, hierarchy correction, allocation restoration or new registry authorized.
+
+2026-12-08 — Preserve operating labor at allocation level. Aaron approved the minimum native changes and cleaned plan population in Development before Production. Detailed monthly hours replace the initiative summary, including explicit zero, and net per existing labor resource; old records retain scalar fallback. Contribution role/order and objective responsible team/completion statement remain typed business fields. No external-resource feature, new organizational units, planning-boundary change or provenance text in application records. Implementation and operating totals are separate measures and never added together.
+
+## 2026-12-08 — Native Workforce Org Chart
+
+Use a transient HTML/SVG projection of existing department/pillar/team placement, leadPositionId and managerPositionId for the graphical Org Chart tab. No graph dependency, separate organization store or planning change. Default to compact executive/pillar overview; focus teams and pillars before revealing positions. Organizational connectors remain distinct from saved position-reporting links. Retain native Security and dual leadership, with a consistent position anchor for reporting. Scoped global CSS follows the established Tailwind/Turbopack pipeline. The source audit found no placement corrections necessary in either environment, so no hierarchy records were rewritten.
+
+## 2026-12-08 — Organizational import and leadership delivery capacity
+
+Aaron directed importing remaining workbook positions into Development then Production, with all existing records, compensation, statuses, leadership, allocations and relationships preserved. New positions are Filled with empty notes. Keep native Information Security planning scope, team labor, boundaries and fractional allocations; do not introduce participation classifications or redesign scenarios. Executive and Director titles remain organizational/financial records but supply no delivery capacity. Reconcile source aliases and repeated rows one-to-one and report retained naming/placement differences. Default scope is configured using the existing boundary model; Development's legacy Security roles remain allocated through that model without moving their records.
+
+## 2026-12-08 — Initiatives own execution relationships
+
+Aaron approved Domains/Initiatives terminology and an Initiative-centered relationship model, explicitly removing all direct Team, Role and Position associations with Domains and Objectives from active planning. Objectives contain Initiatives; impacted Domains and participating resources derive through those Initiatives. Domain advancement contributors likewise derive only through directly impacting Initiatives. Existing organization and BAU assignments remain independent and preserved.
+
+Retain internal model/route/audit identities and inactive historical associations rather than rename schema or delete records. Current write contracts reject retired associations; historical exchange still preserves them. A resource association never creates effort/FTE allocations or maturity advancement. Position membership supplies Team grouping for the same labor line; detailed labor still replaces summary hours. Objective outcome deadlines stay distinct from derived execution timing.
+
+The implementation base was fetched origin/main 16eb17d rather than stale local main cb53b71. Preserve its newer Roadmap, Capacity plan and already-retired automated maturity behavior; do not revive old forecasting interfaces as part of this bounded simplification.
+
+## 2026-12-08 — Capacity plan beside the Roadmap
+
+The owner wants to see when work can finish by priority and team time, ignoring entered dates, and to test added headcount live, but the Roadmap must keep its planned dates. A separate Capacity plan page reuses the Roadmap views. In-progress and completed work keep recorded dates; technology funding gates are not applied; added people copy the team's most common role from a chosen month. What-if headcount is URL state only and is never saved or treated as approved hiring.
+
+## 2026-12-08 — Roadmap as the leadership presentation view
+
+Aaron chose the dark palette direction and objective-based schedule lines after reviewing mockups. Maturity is removed from Roadmap entirely; the summary shows only figures calculated from the plan (counts, objectives on target, this fiscal year's deliveries, effort/FTE, entered costs, capacity shortfalls). A staff-addition what-if was prototyped and then dropped at the owner's request. Light-mode maroon and green-teal pillars were replaced app-wide with violet, cyan-blue and pink; pink is limited to objective progress and GRC. Faded fills were rejected, so tracks are solid. The schedule explanation moved into a tooltip on a short chip.
+
+## 2026-12-07 — Truthful strategic planning demand and outcomes
+
+Aaron authorized correcting the production assessment. Keep the existing platform and validated source identities; reconcile the planning layer rather than reset the database. External work and unvalidated blockers remain visible without implying Information Security hires. Retain operating requirements even when completion is infeasible. Extend the existing capability relationship with independent absolute outcomes instead of duplicating improvements and labor to express maturity.
+
+The owner clarified that existing payroll and maintenance are tracked reference costs, while the new-investment budget is the limiting comparison; requested headcount adds cost. New scenarios explicitly use that basis and old scenarios retain their recorded semantics until deliberately changed. Unknowns, conditional grant eligibility and unmeasured savings remain explicit. Source-data corrections are prepared offline for review and do not authorize a release or infer purchase approvals. Technical contracts are in ARCHITECTURE.
+
+The owner also confirmed that the 12 existing BAU entries are placeholders requiring replacement. Neither their 10,300-hour total nor the derived 6,200 strategic hours is a validated operating baseline. Preserve the records for evidence and obtain observed workloads; scenario replays remain diagnostic until that replacement is complete.
+
+## 2026-12-07 — Efficient AI planning with explicit research and bounded context
+
+Aaron authorized three isolated remediation phases while actively populating Production. Keep one assistant, the configured model, existing data/history, native calculation engines and exact reviewed acceptance. No Production access or deployment is authorized. Use mocked/offline production-shaped fixtures and isolated PostgreSQL for validation.
+
+Research is a per-submission, default-off server permission. Use the same model’s native web search through Gateway Responses with a native call limit: the installed SDK drops inputSchema overrides for provider-executed Perplexity tools, so those overrides cannot enforce retrieval controls. Declare the existing transitive OIDC helper explicitly for fresh authentication. Apply output/source/URL caps and shared submission counters to nested calls and continuations; record incomplete billing honestly.
+
+Replace raw conversation payload replay with the current task, quoted durable guidance and retrievable historical evidence. Apply bounded complete tool pairs before every step; retrieve compact fields and exact detail pages. Validate pending graph edits natively without automatic scenario analysis, and reuse calculations only for identical inputs/full graphs. Supplied-record work receives a compact low-reasoning policy; sophisticated planning retains the complete high-reasoning toolset. These are execution policies, not separate agents or reduced planning functionality. See ARCHITECTURE for implementation details.
+
+## 2026-12-07 — Fiscal calendar, scenario duration and workforce planning boundary
+
+Aaron authorized correcting Production's inherited January methodology through a new audited October–September version, with fiscal years named by ending year, and implementing a real three-year calculation horizon. Preserve prior methods, dated budgets, saved scenarios and all Assistant history. Store optional duration and workforce boundary in existing scenario assumptions; missing values retain legacy five-year/enterprise semantics. New scenarios inherit the configured default boundary, while duplicates retain their source.
+
+Use stable department/pillar/team membership and explicit shared-position allocation fractions, independently of managerial reporting or financial rollups. Reuse one pure workforce projection and exact allocation map across personnel finance, headcount, capacity, scheduling, forecasts and AI. Do not exclude titles, reparent executives or duplicate source planning. Draft refresh is explicit and revision-checked: append a proposal version/evaluation, retain identities/content/history, and never accept business records. No schema migration, dependency or redesign is needed.
 
 ## Roadmap integrity: intended timing, fiscal labels and scenario consistency (2026-12-06)
 
@@ -191,3 +245,19 @@ Aaron identified that direct pillar leaders must be assignable in improvement La
 ## 2026-12-06 — Objective outlook, scenario Roadmap and objective lanes
 
 Aaron rejected "Insufficient planning information" and asked for scenarios to look like the default Roadmap, with objectives on a timeline. The objective outlook now uses the selected scenario's schedule when there is one and otherwise the enterprise plan (committed end date, else capacity forecast), the same dates Planned Maturity already uses; Command always shows the enterprise plan. The generic label is replaced by the specific gap: no desired outcome, no active directly linked improvement, N of M improvements undated or not scheduled, or no dates in an older capture. Cancelled/deferred direct work no longer blocks an outlook. A selected scenario on Roadmap renders through the normal Roadmap layout (summary, toolbar, List/Timeline, capacity strip) with scenario dates, read-only; unscheduled work keeps its requested window drawn as paused and flagged; Gap coverage stays enterprise-only and is hidden for scenarios; resource capacity and the full schedule stay on Planning & Funding. Repeated monthly constraints are grouped into one line with a count and total hours. A committed window ending before the plan starts now says so rather than reporting a capacity shortfall. The timeline can group lanes by objective (target-period marker, projected completion point, "No objective" lane); connectors are omitted in that grouping because an improvement can serve several objectives. No schema change or new forecast rule.
+
+## 2026-12-06 — Phase 5 controlled application-aware assistant
+
+Aaron approved one Vercel AI SDK assistant with controlled application tools and the complete connected strategic planning design, explicitly prioritizing quality over presentation urgency and authorizing implementation without intermediate approvals. Use Gateway for provider flexibility, existing Vercel OIDC, current research and usage visibility; initially high-reasoning openai/gpt-6.2-astra, confirmed through actual authenticated model/tool/research interactions. No cheaper silent fallback, separate agent platform, automatic background AI or new deterministic calculation engine.
+
+Drafts remain separate from business records until an exact selected-set calculation has been reviewed. Reserve native UUIDs before preview, preserve source revisions, use native transactions for accepted changes and retain origin/audit/receipts. Scenario experiments never silently modify Workforce/Technology, and assumptions remain inherited. Work breakdowns feed existing labor, with evidence retained outside task tracking. Supplemental text stays simple and source-aware; partial extraction and unknown facts remain visible. Existing authentication suspension, accounts, graphical timeline, Budget/Maintenance layouts and native infrastructure remain intact. Technical details are in ARCHITECTURE; release operations remain separately authorized.
+
+## 2026-12-07 — Executive strategy presentation and manual maturity
+
+Owner decision: retire automated improvement/scenario maturity advancement from the active workflow. Keep manual capability assessments, targets, gaps and historical assessment information. Preserve historical mappings/captures without executing them in new strategic plans.
+
+Engineering decision: schedule achievable internal work independently of unquantified external participation and explicitly retain conditional overall completion. External dependencies and unassigned work never become implied Information Security hires. Keep specialist capacity boundaries; do not treat nonspecialist spare hours as interchangeable capacity or fabricate hires, prices or automation savings. Timeline presentation uses Planned, In Progress and Completed, with subtle coordination indicators independent of funding/approval/commitment; fiscal three-year objective view is default.
+
+## 2026-12-08 — CISO capacity and visible unscheduled initiatives
+
+Aaron explicitly directed the CISO to use the standard 1,500 productive hours with existing BAU settings. Supersedes the earlier CISO delivery exclusion only; CIO/CPO/Directors retain their existing behavior. Keep IT Security Leadership ownership and all 15 allocations (424 implementation hours / 16 ongoing per month); proposed removals and reassignments were cancelled before any live write. Reuse the shared delivery predicate so capacity, schedule, coverage and what-if calculations agree, with no new staffing or allowance model. Keep unplaced initiatives visible with their actual constraints; do not fabricate dates or rewrite source records.

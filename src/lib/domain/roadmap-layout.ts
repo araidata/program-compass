@@ -1,5 +1,4 @@
-import { committedWork } from "./improvements";
-import { pillars, type PillarId } from "@/lib/pillars";
+import { type PillarId } from "@/lib/pillars";
 
 /**
  * Pure layout rules for the executive roadmap: which pillar lane an
@@ -16,46 +15,26 @@ export function shortTitle(title: string) {
   return lead || title.trim();
 }
 
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/and/g, "")
-    .replace(/[^a-z0-9]/g, "");
-
-/**
- * Roadmap pillar a delivery team belongs to: a team named after a pillar
- * (for example "Security Operations") maps to it; otherwise its organizational
- * pillar when that is a roadmap pillar. Null when neither applies.
- */
+/** Organizational placement comes exclusively from the saved team parent. */
 export function teamPillar(team: {
   label: string;
   name?: string;
   pillar?: string;
 }): PillarId | null {
-  const name = norm(team.name ?? team.label);
-  const named = pillars.find(
-    (p) => norm(p.name) === name || norm(p.short) === name,
-  );
-  return named?.id ?? pillars.find((p) => p.id === team.pillar)?.id ?? null;
+  return team.pillar || null;
 }
 
-/**
- * Lane for an improvement: the lead delivery team's pillar (the team with the
- * most hours, else the assigned team). Without a team that maps to a pillar,
- * the pillar most of its linked capabilities belong to.
- */
+/** The caller supplies the saved responsible team, never ranked contributors. */
 export function improvementPillar(
   teamIds: string[],
   teams: { id: string; label: string; name?: string; pillar?: string }[],
-  capabilityIds: string[],
-  capabilities: { id: string; pillars: string[] }[],
+  _capabilityIds: string[],
+  _capabilities: { id: string; pillars: string[] }[],
 ): PillarId | null {
-  for (const id of teamIds) {
-    const team = teams.find((t) => t.id === id);
-    const pillar = team ? teamPillar(team) : null;
-    if (pillar) return pillar;
-  }
-  return pillarOf(capabilityIds, capabilities);
+  void _capabilityIds;
+  void _capabilities;
+  const team = teams.find((t) => t.id === teamIds[0]);
+  return team ? teamPillar(team) : null;
 }
 
 /**
@@ -68,7 +47,7 @@ export function pillarOf(
 ): PillarId | null {
   const byId = new Map(capabilities.map((c) => [c.id, c.pillars]));
   const counts = new Map<PillarId, number>();
-  const valid = (p: string): p is PillarId => pillars.some((x) => x.id === p);
+  const valid = (p: string): p is PillarId => !!p;
   for (const id of capabilityIds)
     for (const p of byId.get(id) ?? [])
       if (valid(p)) counts.set(p, (counts.get(p) ?? 0) + 1);
@@ -270,32 +249,28 @@ export function packWithDependencies<T>(
   return placed;
 }
 
-/** How committed an improvement is, shown as the bar's fill. */
+/** Lifecycle presentation. Legacy keys remain readable in historical consumers. */
 export type RoadmapFill =
   "funded" | "proposed" | "tentative" | "complete" | "paused";
 
 export const fillLabels: Record<RoadmapFill, string> = {
-  funded: "Committed",
-  proposed: "Intended timing",
-  tentative: "Timing not committed",
-  complete: "Complete",
-  paused: "Blocked or deferred",
+  funded: "In Progress",
+  proposed: "Planned",
+  tentative: "Planned",
+  complete: "Completed",
+  paused: "Planned",
 };
 
 export function roadmapFill(
   status: unknown,
-  investmentState: unknown,
-  basis: string,
+  _investmentState?: unknown,
+  _basis?: string,
 ): RoadmapFill {
+  void _investmentState;
+  void _basis;
   if (status === "completed") return "complete";
-  if (status === "blocked" || status === "deferred" || status === "cancelled")
-    return "paused";
-  // Committed dates on approved or under-way work; intended dates set on proposed
-  // or planned work; everything else is placed by forecast or desired period.
-  if (basis === "Committed" && committedWork({ status, investmentState }))
-    return "funded";
-  if (basis === "Committed" || basis === "Intended") return "proposed";
-  return "tentative";
+  if (status === "in-progress") return "funded";
+  return "proposed";
 }
 
 /** Compact hour figure for headline tiles: 840 → "840", 58 200 → "58.2k". */

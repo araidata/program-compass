@@ -12,6 +12,80 @@ import {
   reviewStatus,
   type CapabilityView,
 } from "../../src/lib/domain/capabilities";
+
+// Saved before the user-facing rename; keep this fixture independent of current defaults.
+const persistedCapabilityLevels = [
+  {
+    level: 0,
+    name: "Nonexistent",
+    definition: "The capability has not been established or implemented.",
+  },
+  {
+    level: 1,
+    name: "Initial",
+    definition:
+      "The capability is informal, reactive, and dependent on individual effort. Outcomes are unpredictable.",
+  },
+  {
+    level: 2,
+    name: "Developing",
+    definition:
+      "The capability is established but lacks consistent processes, execution, or effectiveness.",
+  },
+  {
+    level: 3,
+    name: "Defined",
+    definition:
+      "The capability is formally established, standardized, repeatable, and supported by defined responsibilities and procedures.",
+  },
+  {
+    level: 4,
+    name: "Managed",
+    definition:
+      "The capability is actively monitored, measured, and validated against defined performance and effectiveness objectives.",
+  },
+  {
+    level: 5,
+    name: "Optimized",
+    definition:
+      "The capability is proactively improved, adapted to changing risks, and optimized for effectiveness, efficiency, and sustainability.",
+  },
+  {
+    level: 6,
+    name: "Pioneering",
+    definition:
+      "The capability pioneers and validates innovative practices, demonstrates sustained leading outcomes, and shares proven advances beyond the organization.",
+  },
+];
+
+test("saved approved maturity definitions survive the terminology rename without modifying their source", () => {
+  const original = structuredClone(persistedCapabilityLevels);
+  const parsed = methodValuesSchema.parse({
+    ...defaultMethods.values,
+    levels: persistedCapabilityLevels,
+  });
+  assert.deepEqual(parsed.levels, defaultMethods.values.levels);
+  assert.deepEqual(persistedCapabilityLevels, original);
+  const { projectionCap: _cap, ...legacy } = defaultMethods.values;
+  void _cap;
+  const captured = methodValuesSchema.parse({
+    ...legacy,
+    levels: persistedCapabilityLevels.slice(0, 6),
+  });
+  assert.equal(captured.projectionCap, 5);
+  assert.deepEqual(captured.levels, defaultMethods.values.levels.slice(0, 6));
+  assert.equal(
+    methodValuesSchema.safeParse({
+      ...defaultMethods.values,
+      levels: persistedCapabilityLevels.map((l) =>
+        l.level === 2
+          ? { ...l, definition: "An unapproved replacement definition." }
+          : l,
+      ),
+    }).success,
+    false,
+  );
+});
 test("default planning uses federal fiscal years and rolls forward on October 1", () => {
   const planning = { rows: [] } as unknown as PlanningData;
   for (const [date, year, quarter] of [

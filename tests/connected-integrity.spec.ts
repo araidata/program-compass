@@ -6,12 +6,11 @@ import { defaultMethodValues } from "../src/lib/domain/methods";
 import { newFinanceDraft } from "../src/components/planning/finance-fields";
 import { scenarioReport } from "../src/lib/domain/finance";
 import { buildImprovementPlan } from "../src/lib/domain/improvement-plan";
-import { quarterOf } from "../src/lib/domain/improvements";
 import type { CapabilityView } from "../src/lib/domain/capabilities";
 import { authenticationDisabled } from "../src/lib/auth-mode";
 import { loginPage } from "./helpers";
 
-test("Level 6 flows through assessment, shared improvements, scenario targets, projection and Roadmap", async ({
+test("Level 6 manual assessment and historical mappings remain independent of scenario delivery and Roadmap", async ({
   page,
   request,
 }, info) => {
@@ -193,7 +192,8 @@ test("Level 6 flows through assessment, shared improvements, scenario targets, p
       ],
       report.rows.find((r: { id: string }) => r.id === scenarioId),
     );
-    expect(projected.annual[0].gaps[0].projected).toBe(6);
+    // Historical mappings and saved scenario targets never advance assessments.
+    expect(projected.annual[0].gaps[0].projected).toBe(5);
     expect(projected.annual[0].gaps[0].target).toBe(6);
     expect(
       (await client.capability.findUniqueOrThrow({ where: { id: cap.id } }))
@@ -205,49 +205,31 @@ test("Level 6 flows through assessment, shared improvements, scenario targets, p
       ).json()
     ).data;
     expect(JSON.stringify(leadership)).toContain("Pioneering");
-    await page.goto(`/roadmap?mode=timeline&search=${run}`);
+    // Pillar lanes place this shared prerequisite and its dependent together;
+    // objective lanes intentionally omit arrows across objective groupings.
+    await page.goto(`/roadmap?mode=timeline&lanes=pillar&search=${run}`);
     await expect(
-      page.getByRole("heading", { name: "Improvement roadmap", exact: true }),
+      page.getByRole("heading", { name: "Initiative roadmap", exact: true }),
     ).toBeVisible();
     await expect(page.locator(`[data-roadmap-id="${id}"]`)).toBeVisible();
     await expect(
       page.getByText("Maturity mappings", { exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await page.locator(`[data-roadmap-id="${id}"]`).hover();
-    await expect(
-      page.getByText(/Expected Maturity Upon Completion: 6/),
-    ).toBeVisible();
-    await expect(
-      page.getByText(/^Planned Maturity gap change by/).locator(".."),
-    ).toContainText(/\+1\s*of 1 levels/);
+    await expect(page.getByText(/Maturity ambition: 6/)).toHaveCount(0);
+    await expect(page.getByText(/^Intended target-gap closure by/)).toHaveCount(
+      0,
+    );
     await expect(
       page.getByText(/Expected maturity is an absolute level/),
-    ).toBeVisible();
-    await expect(
-      page.getByText(/Capacity uses a rolling current-fiscal-year window:/),
-    ).toContainText(
-      `The timeline uses the configured planning horizon: ${methods.values.planStartYear}–${methods.values.planStartYear + 4}.`,
-    );
-    const firstFy = Math.floor(
-      quarterOf(
-        new Date().toISOString().slice(0, 10),
-        methods.values.fiscalStartMonth,
-      ) / 4,
-    );
-    for (let fy = firstFy; fy < firstFy + 5; fy++) {
-      await expect(
-        page.getByRole("columnheader", {
-          name: `FY${fy} Selected demand Total team shortfall`,
-          exact: true,
-        }),
-      ).toBeVisible();
-    }
+    ).toHaveCount(0);
+    // Team demand tables live on the Capacity Plan, not the Roadmap.
     await expect(
       page.getByRole("columnheader", {
         name: "Base capacity / yr",
         exact: true,
       }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(
       page.locator('path[marker-end^="url(#roadmap-arrow-"]'),
     ).toHaveCount(1);
@@ -263,7 +245,7 @@ test("Level 6 flows through assessment, shared improvements, scenario targets, p
     await page.goto(`/capabilities?topic=${cap.id}`);
     await page
       .getByRole("dialog")
-      .getByRole("tab", { name: /^Improvements/ })
+      .getByRole("tab", { name: /^Initiatives/ })
       .click();
     await page
       .getByRole("button", { name: `Details for ${values.title}`, exact: true })

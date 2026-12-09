@@ -24,9 +24,19 @@ export type StripColumn = {
 };
 
 const hours = (n: number | null) =>
-  n == null ? "Unknown" : `${Math.round(n).toLocaleString("en-US")} h`;
+  n == null
+    ? "Unknown"
+    : n > 0 && n < 1
+      ? "<1 h"
+      : `${Math.round(n).toLocaleString("en-US")} h`;
 const percent = (p: number | null) =>
-  p == null ? null : `${Math.round(p * 100)}%`;
+  p == null
+    ? null
+    : p > 0 && p < 0.001
+      ? "<0.1%"
+      : p > 0 && p < 0.1
+        ? `${(p * 100).toFixed(1)}%`
+        : `${Math.round(p * 100)}%`;
 
 const loadClass: Record<Load, string> = {
   idle: "text-subtle-foreground shadow-[inset_0_0_0_1px_var(--hairline)]",
@@ -130,7 +140,7 @@ export function CapacityStrip({
             Team capacity
           </h3>
           <p className="mt-0.5 text-meta text-muted-foreground">
-            Planned hours as a share of hours free for improvements
+            Planned hours as a share of hours free for initiatives
           </p>
         </div>
         <div className="flex items-center justify-end gap-2 px-4 py-2.5">
@@ -202,7 +212,9 @@ export function CapacityStrip({
                     load === "unknown"
                       ? "?"
                       : load === "idle"
-                        ? "—"
+                        ? free != null && free > 0
+                          ? "0%"
+                          : "—"
                         : (percent(pct) ?? "No free hours");
                   return (
                     <div
@@ -223,6 +235,9 @@ export function CapacityStrip({
                       >
                         {label}
                       </div>
+                      <p className="mt-1 text-center text-[11px] text-muted-foreground tabular">
+                        {hours(planned)} planned / {hours(free)} free
+                      </p>
                     </div>
                   );
                 })}
@@ -296,7 +311,7 @@ function LaneDetail({
     >
       {row(
         <span className="font-medium text-foreground">
-          Free for improvements (h)
+          Free for initiatives (h)
         </span>,
         free.map(fmt),
         "text-foreground",
@@ -341,7 +356,8 @@ function LaneDetail({
             row(
               <span title={p.title}>{p.title}</span>,
               columns.map((c) => {
-                const a = total(p.available, c) ?? 0;
+                const a = total(p.available, c);
+                if (a === null) return "Unknown";
                 if (!p.planned) return fmt(a);
                 const u = total(p.planned, c) ?? 0;
                 return a || u ? `${fmt(u)} / ${fmt(a)}` : "—";
@@ -352,7 +368,7 @@ function LaneDetail({
           )}
           {lane.recurring.some((v) => v > 0) &&
             row(
-              "Less upkeep of finished improvements",
+              "Less upkeep of finished initiatives",
               columns.map((c) => {
                 const r = total(lane.recurring, c) ?? 0;
                 return r ? `−${fmt(r)}` : "—";
@@ -364,7 +380,7 @@ function LaneDetail({
       {lane.work.length > 0 && (
         <>
           <p className="pt-2 pb-0.5 pl-10 text-[11px] font-medium text-subtle-foreground">
-            Improvements · planned hours
+            Initiatives · planned hours
           </p>
           {lane.work.map((w) =>
             row(
@@ -378,13 +394,13 @@ function LaneDetail({
       )}
       {lane.undatedHours > 0 && (
         <p className="pt-1.5 pl-10 text-[11px] text-caution">
-          {fmt(lane.undatedHours)} h belong to improvements without dates and
-          are not placed.
+          {fmt(lane.undatedHours)} h belong to initiatives without dates and are
+          not placed.
         </p>
       )}
       {!lane.work.length && !lane.undatedHours && (
         <p className="pt-1.5 pl-10 text-[11px] text-muted-foreground">
-          No improvement hours are planned for this team in this window.
+          No initiative hours are planned for this team in this window.
         </p>
       )}
     </div>

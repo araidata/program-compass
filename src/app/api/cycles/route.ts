@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     // Capture a consistent database snapshot; the as-of instant is server time.
     const result = await db().$transaction(
       async (tx) => {
-        const dataset = await captureDataset(tx);
+        const dataset = await captureDataset(tx, { saveResults: true });
         const capabilities = dataset.capabilities;
         const cycle = await tx.planningCycle.create({
           data: {

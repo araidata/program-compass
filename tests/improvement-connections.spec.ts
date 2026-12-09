@@ -13,7 +13,7 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
   page.setDefaultTimeout(15000);
   const db = database();
   const run = randomUUID();
-  const title = `Connected improvement ${run}`;
+  const title = `Connected initiative ${run}`;
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let capabilityId = "",
@@ -62,7 +62,7 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
       await db.capability.create({
         data: {
           code: `REPAIR.${run}`,
-          name: `Repair capability ${run}`,
+          name: `Repair domain ${run}`,
           catalogue: "synthetic-test",
           groupCode: "PR",
           pillars: { create: { pillarId: pillar.id } },
@@ -72,12 +72,12 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(`/capabilities?topic=${capabilityId}`);
     const panel = page.getByRole("dialog");
-    await panel.getByRole("tab", { name: /^Improvements/ }).click();
+    await panel.getByRole("tab", { name: /^Initiatives/ }).click();
     await panel
-      .getByRole("textbox", { name: "New improvement", exact: true })
+      .getByRole("textbox", { name: "New initiative", exact: true })
       .fill(title);
     await panel
-      .getByRole("textbox", { name: "New improvement", exact: true })
+      .getByRole("textbox", { name: "New initiative", exact: true })
       .press("Enter");
     await expect(
       panel.getByRole("button", { name: `Details for ${title}`, exact: true }),
@@ -238,7 +238,7 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
       }
     }
     await page.reload();
-    await panel.getByRole("tab", { name: /^Improvements/ }).click();
+    await panel.getByRole("tab", { name: /^Initiatives/ }).click();
     await panel
       .getByRole("button", { name: `Details for ${title}`, exact: true })
       .click();
@@ -261,9 +261,9 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
       },
     });
     expect(saved.ok()).toBe(true);
-    await page.goto(`/roadmap?search=${encodeURIComponent(title)}`);
+    await page.goto(`/roadmap?mode=list&search=${encodeURIComponent(title)}`);
     const forecastRow = page
-      .getByRole("table", { name: "Improvement forecast" })
+      .getByRole("table", { name: "Initiative forecast" })
       .getByRole("row")
       .filter({ hasText: title });
     await expect(
@@ -297,7 +297,7 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
     await expect(roadmapEditor).not.toBeVisible();
     await page.getByRole("tab", { name: "Timeline", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Improvement roadmap", exact: true }),
+      page.getByRole("heading", { name: "Initiative roadmap", exact: true }),
     ).toBeVisible();
     await expect(
       forecastRow.getByRole("cell", { name: "Q2 2027", exact: true }).first(),

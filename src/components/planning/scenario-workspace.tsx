@@ -1,4 +1,5 @@
 "use client";
+import { AssistantLink } from "@/components/assistant/assistant-link";
 import { useState } from "react";
 import { ScopedLink } from "@/components/scoped-link";
 import { useRouter } from "next/navigation";
@@ -31,7 +32,10 @@ import {
   type FinanceRow,
   type Scenario,
 } from "@/lib/domain/finance";
-import { readScenarioAssumptions } from "@/lib/domain/scenario-assumptions";
+import {
+  readScenarioAssumptions,
+  scenarioHorizon,
+} from "@/lib/domain/scenario-assumptions";
 import { staffingNeed, type YearNeed } from "@/lib/domain/plan-need";
 import { useScope } from "@/components/use-scope";
 import { startingPoints, sumMoney } from "@/lib/domain/scenario-workspace";
@@ -46,14 +50,13 @@ import { downloadCsv } from "@/lib/domain/csv";
 import { useMethods } from "./method-provider";
 import { useHistorical } from "./historical-provider";
 import { RecordEditor, type RecordDraft } from "./record-editor";
-import { financeFields, newFinanceDraft } from "./finance-fields";
+import { financeFields } from "./finance-fields";
 import { InvestmentChooser, type InvestmentMember } from "./investment-chooser";
 import {
   scenarioSchedule,
   type ScenarioSchedule,
 } from "@/lib/domain/scenario-schedule";
-import { ScheduleResults } from "./schedule-results";
-import { MaturityResults } from "./maturity-results";
+import { ScheduleResults, ResourceRequirements } from "./schedule-results";
 type Props = {
   initial: FinanceData;
   planning: PlanningData;
@@ -96,6 +99,7 @@ export function ScenarioWorkspace(props: Props) {
   const [start, setStart] =
     useState<(typeof startingPoints)[number]>("Custom Selection");
   const [sourceId, setSourceId] = useState("");
+  const [horizonYears, setHorizonYears] = useState(5);
   const [year, setYear] = useState(
     props.initial.methods[0]?.values.planStartYear ??
       new Date().getUTCFullYear(),
@@ -163,6 +167,11 @@ export function ScenarioWorkspace(props: Props) {
               </Button>
               {selected && (
                 <>
+                  <AssistantLink
+                    kind="scenario"
+                    recordId={selected.id}
+                    title={String(selected.values.title)}
+                  />
                   <Button
                     variant="outline"
                     disabled={busy || dirty}
@@ -309,6 +318,7 @@ export function ScenarioWorkspace(props: Props) {
                   title: name,
                   startingPoint: start,
                   startYear: year,
+                  horizonYears,
                   sourceId: sourceId || null,
                 });
                 await refresh();
@@ -367,15 +377,31 @@ export function ScenarioWorkspace(props: Props) {
                     />
                   </label>
                 )}
+                {start !== "Duplicate Existing Scenario" && (
+                  <label className="block text-dense">
+                    Planning horizon (years)
+                    <select
+                      className="form-input mt-1 w-full"
+                      value={horizonYears}
+                      onChange={(e) => setHorizonYears(Number(e.target.value))}
+                    >
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <p className="text-meta text-muted-foreground">
                   Inherits fiscal month {methods.values.fiscalStartMonth},{" "}
                   {methods.values.currency}, compensation and workforce
-                  assumptions. Five-year horizon.
+                  assumptions. Duplicates preserve their recorded duration.
                 </p>
                 <p className="text-meta text-muted-foreground">
                   Current Staffing and Funding includes baseline obligations and
                   authorized positions. Funded investment flags are unavailable.
-                  Approved Investments adds approved improvements and recorded
+                  Approved Investments adds approved initiatives and recorded
                   budget approvals; Technology has no approval flag. Approval
                   does not establish funding or delivery feasibility.
                 </p>
@@ -474,7 +500,6 @@ function ScenarioEditor({
   );
   const [showCompensation, setShowCompensation] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([selected.id]);
-  const [targetDraft, setTargetDraft] = useState<RecordDraft | null>(null);
   const scenario = selected.values as Scenario;
   const currentMembers = Object.fromEntries(
     data.rows
@@ -562,9 +587,9 @@ function ScenarioEditor({
   ): { report: Report | null; error: string } => {
     try {
       return {
-        report:
-          historical?.dataset?.scenarioResults?.[row.id] ??
-          scenarioReport(source, planning, workforce, capabilities, row),
+        report: historical
+          ? (historical.dataset?.scenarioResults?.[row.id] ?? null)
+          : scenarioReport(source, planning, workforce, capabilities, row),
         error: "",
       };
     } catch (e) {
@@ -664,6 +689,7 @@ function ScenarioEditor({
       i.id,
       {
         end: i.end,
+        internalEnd: i.internalEnd,
         late: i.late,
         reason: i.late || !i.end ? reasonFor(i) : null,
       },
@@ -676,11 +702,16 @@ function ScenarioEditor({
     .map((i) => ({
       id: i.id,
       title: i.title,
-      status: i.end ? `Late · finishes ${i.end}` : "Not scheduled",
+      status: i.end
+        ? `Late · finishes ${i.end}`
+        : i.internalEnd
+          ? `Internal work through ${i.internalEnd}; completion unconfirmed`
+          : "Not scheduled",
       reason: reasonFor(i),
     }));
-  const need =
-    schedule && Array.isArray(schedule.resources)
+  const need = historical
+    ? (historical.dataset?.scenarioSchedules?.[selected.id]?.staffingNeed ?? [])
+    : schedule && Array.isArray(schedule.resources)
       ? staffingNeed(schedule, scenario.startYear)
       : [];
   return (
@@ -804,12 +835,12 @@ function ScenarioEditor({
             }
           />
           <Metric
-            label="Five-year plan cost"
+            label="Plan cost"
             value={money(report.cumulative)}
-            detail={`${scenario.startYear}–${scenario.startYear + 4} · ${scenario.currency}`}
+            detail={`${scenario.startYear}–${scenario.startYear + scenarioHorizon(scenario) - 1} · ${scenario.currency}`}
           />
           <Metric
-            label="Additional funding required"
+            label="New spending awaiting allocation"
             value={
               report.annual.some((a) => a.coverage.notRequested === null)
                 ? "Unknown"
@@ -819,12 +850,18 @@ function ScenarioEditor({
                     ),
                   )
             }
-            detail="Five years · not yet requested in Annual Budget"
+            detail={`${scenarioHorizon(selected.values)} years · not yet requested in Annual Budget`}
           />
           <Metric
-            label="New positions"
-            value={positions.length}
-            detail={`${positions.reduce((s, p) => s + p.fte, 0)} FTE needed by selected improvements`}
+            label="Additional internal capacity"
+            value={
+              need.some((year) => year.fte === null)
+                ? "Unknown"
+                : need.length
+                  ? `${Math.max(...need.map((year) => year.fte!)).toLocaleString("en-US", { maximumFractionDigits: 1 })} FTE`
+                  : "Not calculated"
+            }
+            detail={`Peak annual specialist shortfall · ${positions.length} proposed positions`}
           />
         </MetricStrip>
       )}
@@ -850,8 +887,8 @@ function ScenarioEditor({
         <>
           {scope && (
             <p className="text-meta text-muted-foreground">
-              Showing {scope.name} improvements · plan totals are
-              enterprise-wide
+              Showing {scope.name} initiatives · personnel totals use the
+              scenario’s recorded workforce planning boundary
             </p>
           )}
           <NeedByYear
@@ -861,8 +898,16 @@ function ScenarioEditor({
             teams={workforce.teams ?? []}
             attention={attention}
           />
+          {schedule && (
+            <ResourceRequirements
+              schedule={schedule}
+              planning={planning}
+              workforce={workforce}
+            />
+          )}
           <fieldset disabled={busy} className="min-w-0 space-y-5">
             <InvestmentChooser
+              frozenLines={historical ? report.lines : undefined}
               resources={resources}
               members={merged}
               requirements={report?.requirements ?? []}
@@ -937,7 +982,6 @@ function ScenarioEditor({
               }
             />
           </fieldset>
-          <MaturityResults projection={schedule?.maturity} summaryOnly />
           {report.fundingNotices.length > 0 && (
             <InlineNotice tone="caution">
               {report.fundingNotices.join(" ")}{" "}
@@ -977,7 +1021,7 @@ function ScenarioEditor({
                   setDirty(true);
                 }}
               >
-                Apply first-year funding to all five years
+                Apply first-year funding to all plan years
               </Button>
             )}
           </Section>
@@ -1076,116 +1120,11 @@ function ScenarioEditor({
       )}
       {tab === "outcomes" && report && (
         <>
-          <MaturityResults
-            projection={schedule?.maturity}
-            title="Scenario Maturity"
-          />
-          <InlineNotice>
-            {schedule
-              ? "Resource-constrained projected contribution under stated scenario assumptions. Current assessed maturity and verified achievement remain unchanged."
-              : "Historical planned contribution; this capture has no frozen resource-constrained schedule."}
-          </InlineNotice>
-          {!schedule?.maturity && (
-            <Section
-              title="Capability outcomes"
-              description="Targets are inherited; saved annual overrides remain effective. Existing strongest eligible uplift method, Level 0–6 (Pioneering)."
-            >
-              <DataTable>
-                <thead>
-                  <tr>
-                    <Th>Capability</Th>
-                    <Th>Actual</Th>
-                    <Th>Target</Th>
-                    <Th>Three-year planned</Th>
-                    <Th>Five-year planned</Th>
-                    <Th>Remaining gap</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(schedule?.annual[4].gaps ?? report.annual[4].gaps).map(
-                    (g) => (
-                      <Tr key={g.id}>
-                        <RowHeader>
-                          {g.code} · {g.name}
-                        </RowHeader>
-                        <Td>{g.actual ?? "Not assessed"}</Td>
-                        <Td>{g.target ?? "Unknown"}</Td>
-                        <Td>
-                          {(
-                            schedule?.annual[2].gaps ?? report.annual[2].gaps
-                          ).find((c) => c.id === g.id)?.projected ?? "Unknown"}
-                        </Td>
-                        <Td>
-                          {g.projected === 6
-                            ? "6 · Pioneering"
-                            : (g.projected ?? "Unknown")}
-                        </Td>
-                        <Td>
-                          {g.projected === null || g.target === null
-                            ? "Unknown"
-                            : Math.max(0, g.target - g.projected)}
-                        </Td>
-                      </Tr>
-                    ),
-                  )}
-                </tbody>
-              </DataTable>
-            </Section>
-          )}
-          <details className="pc-disclosure">
-            <summary>Optional annual target overrides</summary>
-            <div className="space-y-2 p-4">
-              <p className="text-meta text-muted-foreground">
-                Capability targets are inherited unless an annual scenario
-                override exists. Overrides do not change assessments or
-                enterprise targets.
-              </p>
-              {data.rows
-                .filter(
-                  (r) =>
-                    r.kind === "target" && r.values.scenarioId === selected.id,
-                )
-                .map((r) => (
-                  <Button
-                    key={r.id}
-                    variant="outline"
-                    disabled={!editable || dirty || busy}
-                    onClick={() =>
-                      setTargetDraft({
-                        kind: r.kind,
-                        id: r.id,
-                        revision: r.revision,
-                        values: r.values,
-                      })
-                    }
-                  >
-                    {r.values.title} · {r.values.year} · Level {r.values.level}
-                  </Button>
-                ))}
-              {editable && (
-                <Button
-                  variant="outline"
-                  disabled={dirty || busy}
-                  onClick={() => {
-                    const draft = newFinanceDraft(
-                      "target",
-                      report.methods,
-                      selected.id,
-                    );
-                    draft.values.year = scenario.startYear;
-                    setTargetDraft(draft);
-                  }}
-                >
-                  Add annual target override
-                </Button>
-              )}
-            </div>
-          </details>
-          <Section title="Improvement selection">
+          <Section title="Initiative selection">
             <DataTable>
               <thead>
                 <tr>
-                  <Th>Improvement</Th>
+                  <Th>Initiative</Th>
                   <Th>Selection / timing</Th>
                   <Th>Direct objective contribution</Th>
                 </tr>
@@ -1292,7 +1231,7 @@ function ScenarioEditor({
       {tab === "compare" && (
         <Section
           title="Compare investment strategies"
-          description="Known costs and projected maturity; fiscal start years, currencies and horizons remain explicit."
+          description="Compare delivery, workforce and investment across plans."
         >
           <ScopedLink
             className="text-dense text-link hover:underline"
@@ -1313,7 +1252,7 @@ function ScenarioEditor({
             <thead>
               <tr>
                 <Th>Scenario</Th>
-                <Th>Three / five-year cost</Th>
+                <Th>Three-year / total plan cost</Th>
                 <Th>Investment / expense mix</Th>
                 <Th>Known funding shortfall</Th>
                 <Th>Investments / workforce</Th>
@@ -1355,8 +1294,6 @@ function ScenarioEditor({
                     r.members.some((i) => i.positionId === p.id && i.included),
                 );
                 const comparedSchedule = result.schedule;
-                const gaps =
-                  comparedSchedule?.annual[4].gaps ?? r.annual[4].gaps;
                 const work = r.planningRows.filter(
                   (i) => i.kind === "initiative",
                 );
@@ -1365,8 +1302,9 @@ function ScenarioEditor({
                     <RowHeader>
                       {r.scenario.title}
                       <p className="text-meta font-normal">
-                        {r.scenario.startYear}–{r.scenario.startYear + 4} ·{" "}
-                        {r.scenario.currency}
+                        {r.scenario.startYear}–
+                        {r.scenario.startYear + scenarioHorizon(r.scenario) - 1}{" "}
+                        · {r.scenario.currency}
                         <br />
                         {r.complete
                           ? "Complete known costs"
@@ -1409,7 +1347,9 @@ function ScenarioEditor({
                               r.annual.map((a) =>
                                 Prisma.Decimal.max(
                                   0,
-                                  new Prisma.Decimal(a.total).minus(a.budget!),
+                                  new Prisma.Decimal(
+                                    a.fundingRequirement ?? a.total,
+                                  ).minus(a.budget!),
                                 ).toFixed(2),
                               ),
                             ),
@@ -1422,32 +1362,17 @@ function ScenarioEditor({
                             : m(
                                 Prisma.Decimal.max(
                                   0,
-                                  new Prisma.Decimal(a.total).minus(a.budget),
+                                  new Prisma.Decimal(
+                                    a.fundingRequirement ?? a.total,
+                                  ).minus(a.budget),
                                 ).toFixed(2),
                               )}
                         </p>
                       ))}
                     </Td>
                     <Td>
-                      {comparedSchedule?.maturity && (
-                        <p className="mb-2 text-meta">
-                          Projected program maturity (1 / 3 / 5 years):{" "}
-                          {comparedSchedule.maturity.program
-                            .filter((_, n) => [0, 2, 4].includes(n))
-                            .map((p) => p.projected?.toFixed(2) ?? "Unknown")
-                            .join(" / ")}
-                          <br />
-                          {comparedSchedule.maturity.program[4].atTarget}{" "}
-                          at/above target ·{" "}
-                          {comparedSchedule.maturity.program[4].aboveTarget}{" "}
-                          exceed target ·{" "}
-                          {comparedSchedule.maturity.program[4].insufficient}{" "}
-                          with unavailable/outstanding information. Baselines
-                          included; unknown assessments excluded.
-                        </p>
-                      )}
                       {work.length} included /{" "}
-                      {improvements.length - work.length} excluded improvements
+                      {improvements.length - work.length} excluded initiatives
                       <br />
                       {
                         planning.rows.filter(
@@ -1509,8 +1434,9 @@ function ScenarioEditor({
                           strategic h.
                           <br />
                           Year 3 / 5 completions:{" "}
-                          {comparedSchedule.annual[2].completed} /{" "}
-                          {comparedSchedule.annual[4].completed}.<br />
+                          {comparedSchedule.annual[2]?.completed ??
+                            "Unavailable"}{" "}
+                          / {comparedSchedule.annual.at(-1)!.completed}.<br />
                           {
                             comparedSchedule.improvements.filter(
                               (i) =>
@@ -1547,34 +1473,6 @@ function ScenarioEditor({
                     </Td>
                     <Td>
                       {
-                        gaps.filter(
-                          (g) =>
-                            g.target !== null &&
-                            g.projected !== null &&
-                            g.projected >= g.target,
-                        ).length
-                      }{" "}
-                      at target
-                      <br />
-                      {gaps.filter((g) => g.projected === 6).length} Pioneering
-                      <br />
-                      {
-                        gaps.filter(
-                          (g) =>
-                            g.target !== null &&
-                            (g.projected === null || g.projected < g.target),
-                        ).length
-                      }{" "}
-                      maturity gaps
-                      <br />
-                      {
-                        gaps.filter(
-                          (g) => g.projected === null || g.target === null,
-                        ).length
-                      }{" "}
-                      unknown
-                      <br />
-                      {
                         new Set(
                           work.flatMap(
                             (i) => i.values.objectiveIds as string[],
@@ -1606,86 +1504,7 @@ function ScenarioEditor({
               })}
             </tbody>
           </DataTable>
-          <details className="pc-disclosure mt-4">
-            <summary>Capability maturity by scenario</summary>
-            <div className="p-3">
-              <DataTable caption="Projected capability maturity comparison">
-                <thead>
-                  <tr>
-                    <Th>Capability</Th>
-                    <Th>Assessed / target</Th>
-                    {compareIds.map((id) => (
-                      <Th key={id}>
-                        {String(
-                          data.rows.find((r) => r.id === id)?.values.title ??
-                            id,
-                        )}
-                      </Th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {capabilities
-                    .filter((c) => c.applicable)
-                    .map((c) => (
-                      <Tr key={c.id}>
-                        <RowHeader>
-                          {c.code} · {c.name}
-                        </RowHeader>
-                        <Td>
-                          {c.currentLevel ?? "Not assessed"} /{" "}
-                          {c.targetLevel ?? "Not set"}
-                        </Td>
-                        {compareIds.map((id) => {
-                          const p = comparisons
-                            .get(id)
-                            ?.schedule?.maturity?.capabilities.find(
-                              (p) => p.id === c.id,
-                            );
-                          return (
-                            <Td key={id}>
-                              {p ? (
-                                <>
-                                  {p.years[2].year}:{" "}
-                                  {p.years[2].projected ?? "Unknown"} ·{" "}
-                                  {p.years[4].year}:{" "}
-                                  {p.years[4].projected ?? "Unknown"}
-                                  <br />
-                                  Target date:{" "}
-                                  {p.targetDate ?? "Not established"}
-                                  <br />
-                                  {p.outcomes.length} mapped outcomes ·{" "}
-                                  {p.unmapped} unmapped improvements
-                                  {p.outcomes.some((o) => !o.date)
-                                    ? " · Outstanding constraints"
-                                    : ""}
-                                </>
-                              ) : (
-                                "Maturity mappings unavailable in this capture"
-                              )}
-                            </Td>
-                          );
-                        })}
-                      </Tr>
-                    ))}
-                </tbody>
-              </DataTable>
-            </div>
-          </details>
         </Section>
-      )}
-      {targetDraft && (
-        <RecordEditor
-          draft={targetDraft}
-          fields={financeFields("target", data, planning, workforce)}
-          title="Annual scenario target override"
-          endpoint="/api/finance"
-          onClose={() => setTargetDraft(null)}
-          onSaved={() => {
-            setTargetDraft(null);
-            void run(refresh);
-          }}
-        />
       )}
     </div>
   );
@@ -1784,7 +1603,7 @@ function FinancialTable({
     },
     { label: "In a draft Annual Budget", sub: true, values: covered("draft") },
     {
-      label: "Additional funding required (not yet requested)",
+      label: "New spending awaiting budget allocation",
       sub: true,
       values: covered("notRequested"),
     },
@@ -1809,12 +1628,41 @@ function FinancialTable({
       values: report.annual.map((a) =>
         a.budget === null ||
         (a.missing.length > 0 &&
-          !new Prisma.Decimal(a.total).greaterThan(a.budget))
+          !new Prisma.Decimal(a.fundingRequirement ?? a.total).greaterThan(
+            a.budget,
+          ))
           ? null
-          : delta(a.budget, a.total),
+          : delta(a.budget, a.fundingRequirement ?? a.total),
       ),
     },
   ];
+  if (report.budgetReferences) {
+    const refs = report.budgetReferences;
+    const reference = (value: unknown) =>
+      report.annual.map((a) =>
+        Number(refs.year) === a.year &&
+        (typeof value === "string" || typeof value === "number") &&
+        /^\d+(\.\d+)?$/.test(String(value))
+          ? String(value)
+          : null,
+      );
+    categories.unshift(
+      {
+        label: "Salary budget reference (not a funding limit)",
+        personnel: true,
+        values: reference(refs.salary),
+      },
+      {
+        label: "Maintenance budget reference (not a funding limit)",
+        values: reference(refs.maintenance),
+      },
+      {
+        label: "Approved new budget reference",
+        values: reference(refs.newInvestment),
+      },
+    );
+  }
+
   return (
     <DataTable tableClassName="table-fixed">
       <thead>
@@ -1854,7 +1702,11 @@ function FinancialTable({
           </Tr>
         ))}
         <Tr>
-          <RowHeader>Funding target (optional, comparison only)</RowHeader>
+          <RowHeader>
+            {report.annual[0]?.fundingLimitBasis === "new-investment"
+              ? "New investment funding limit (excludes existing payroll and renewals)"
+              : "Total plan funding limit (legacy comparison)"}
+          </RowHeader>
           {report.annual.map((a) => (
             <Td key={a.year}>
               {editable ? (
@@ -1910,8 +1762,12 @@ function NeedByYear({
 }) {
   const money = (v: string | null) =>
     v == null ? "Unknown" : formatMoney(v, currency);
-  const fte = (n: number) =>
-    n < 0.05 ? "—" : n.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  const fte = (n: number | null) =>
+    n === null
+      ? "Unknown"
+      : n < 0.05
+        ? "—"
+        : n.toLocaleString(undefined, { maximumFractionDigits: 1 });
   const team = (id: string | null) =>
     teams.find((t) => t.id === id)?.name ?? "Unassigned work";
   const requested = (a: Report["annual"][number]) =>
@@ -1927,16 +1783,23 @@ function NeedByYear({
     ["Approved in Annual Budget", (a) => money(a.coverage.approved)],
     ["Requested or in draft", (a) => money(requested(a))],
     [
-      "Additional funding required",
+      "New spending awaiting budget allocation",
       (a) => money(a.coverage.notRequested),
-      "Not yet requested, including estimates above approved or requested amounts.",
+      "Not yet linked to a covering budget request. This is not the additional cash needed above the available new budget.",
     ],
     [
-      "FTE needed to meet target dates",
+      "Additional new funding required",
+      (a) => money(a.additionalFundingRequired ?? null),
+      "Known requirement above the applicable funding limit. Unknown requirements remain provisional; existing payroll and renewals are tracked separately for new-investment plans.",
+    ],
+    [
+      "Dated scheduling shortfall (partial FTE)",
       (_a, i) => {
         const y = need[i];
         if (!y) return "—";
-        const top = y.teams.filter((t) => t.fte >= 0.05).slice(0, 2);
+        const top = y.teams
+          .filter((t) => t.fte !== null && t.fte >= 0.05)
+          .slice(0, 2);
         return (
           <>
             {fte(y.fte)}
@@ -1948,13 +1811,31 @@ function NeedByYear({
           </>
         );
       },
-      "Hours that fall after their target date, or exceed available hours, ÷ productive hours per FTE.",
+      "Validated internal capacity gaps and ongoing operating shortfalls, ÷ productive hours per FTE. External dependencies and work awaiting validation are excluded.",
+    ],
+    [
+      "Work awaiting validation (hours)",
+      (_a, i) => {
+        const y = need[i];
+        return y?.unvalidatedHours ? (
+          <>
+            {Math.round(y.unvalidatedHours).toLocaleString()}
+            <span className="block text-meta text-muted-foreground">
+              {Math.round(y.externalHours).toLocaleString()} external; remaining
+              work blocked or unassigned
+            </span>
+          </>
+        ) : (
+          "—"
+        );
+      },
+      "These hours require coordination before they can support a hiring decision within the selected planning boundary.",
     ],
   ];
   return (
     <Section
       title="What this plan needs"
-      description="Calculated from the selected improvements, their requirements and the schedule. Committed costs come from Workforce, Maintenance and Technology; new spending is matched to Annual Budget automatically."
+      description="Calculated from the selected initiatives, their requirements and the schedule. Committed costs come from Workforce, Maintenance and Technology; new spending is matched to Annual Budget automatically."
     >
       <DataTable caption="Need by fiscal year">
         <thead>
@@ -1990,8 +1871,8 @@ function NeedByYear({
       {attention.length > 0 && (
         <details className="pc-disclosure mt-3" open={attention.length <= 3}>
           <summary>
-            {attention.length} improvement{attention.length === 1 ? "" : "s"}{" "}
-            late or not scheduled
+            {attention.length} initiative{attention.length === 1 ? "" : "s"}{" "}
+            need attention
           </summary>
           <ul className="space-y-1.5 p-3 text-dense">
             {attention.slice(0, 12).map((a) => (

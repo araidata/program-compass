@@ -13,7 +13,7 @@ const topic = (partial: Partial<CapabilityView>): CapabilityView => ({
   id: "c",
   code: "GV.01",
   groupCode: "GV",
-  name: "Capability",
+  name: "Domain",
   description: null,
   applicable: true,
   currentLevel: null,
@@ -99,12 +99,12 @@ test("maturity definitions retain the exact approved wording", () => {
   assert.deepEqual(
     maturityLevels.slice(0, 6).map((l) => l.definition),
     [
-      "The capability has not been established or implemented.",
-      "The capability is informal, reactive, and dependent on individual effort. Outcomes are unpredictable.",
-      "The capability is established but lacks consistent processes, execution, or effectiveness.",
-      "The capability is formally established, standardized, repeatable, and supported by defined responsibilities and procedures.",
-      "The capability is actively monitored, measured, and validated against defined performance and effectiveness objectives.",
-      "The capability is proactively improved, adapted to changing risks, and optimized for effectiveness, efficiency, and sustainability.",
+      "The domain has not been established or implemented.",
+      "The domain is informal, reactive, and dependent on individual effort. Outcomes are unpredictable.",
+      "The domain is established but lacks consistent processes, execution, or effectiveness.",
+      "The domain is formally established, standardized, repeatable, and supported by defined responsibilities and procedures.",
+      "The domain is actively monitored, measured, and validated against defined performance and effectiveness objectives.",
+      "The domain is proactively improved, adapted to changing risks, and optimized for effectiveness, efficiency, and sustainability.",
     ],
   );
 });

@@ -15,17 +15,17 @@ export default function GuidePage() {
       <section className="rounded-lg border bg-card p-5">
         <h2 className="text-section">Your first pass</h2>
         <p className="mt-2 max-w-4xl text-dense">
-          Start by assessing one capability: record current maturity and set a
-          target. Use business objectives and capability deficiencies to
-          prioritize the gap, then propose an initiative. Add workforce,
-          technology, and costs as you learn what the work needs. You can return
-          to any step; this is an iterative planning process.
+          Start by assessing one domain: record current maturity and set a
+          target. Use business objectives and domain deficiencies to prioritize
+          the gap, then propose an initiative. Add workforce, technology, and
+          costs as you learn what the work needs. You can return to any step;
+          this is an iterative planning process.
         </p>
         <ScopedLink
           href="/capabilities"
           className="mt-4 inline-flex h-8 items-center rounded-md bg-primary px-3 text-dense font-medium text-primary-foreground hover:bg-primary/90"
         >
-          Assess capabilities →
+          Assess domains →
         </ScopedLink>
         <div className="mt-5 grid grid-cols-3 gap-6 border-t border-hairline pt-4 text-dense text-muted-foreground">
           <p>
@@ -39,10 +39,10 @@ export default function GuidePage() {
             change that capture.
           </p>
           <p>
-            <strong>Saving:</strong> Inline capability ratings save
-            automatically; editor forms have a Save action. Wait for
-            confirmation. If a record changed elsewhere, keep a copy of your
-            edits before reloading and reconciling the conflict.
+            <strong>Saving:</strong> Inline domain ratings save automatically;
+            editor forms have a Save action. Wait for confirmation. If a record
+            changed elsewhere, keep a copy of your edits before reloading and
+            reconciling the conflict.
           </p>
         </div>
       </section>
@@ -171,14 +171,14 @@ export default function GuidePage() {
         </p>
         <ol className="mt-4 list-decimal space-y-3 pl-5 text-dense">
           <li>
-            <strong>Capabilities:</strong> after assessing your actual
-            practices, you might record current level 2 and target level 3, with
-            a rationale. The gap is one maturity level.
+            <strong>Domains:</strong> after assessing your actual practices, you
+            might record current level 2 and target level 3, with a rationale.
+            The gap is one maturity level.
           </li>
           <li>
             <strong>Objectives:</strong> record an objective such as “Restore
             critical services promptly after an incident” and link the relevant
-            capability.
+            domain.
           </li>
           <li>
             <strong>Deficiencies and responsibilities:</strong> describe
@@ -193,9 +193,8 @@ export default function GuidePage() {
           </li>
           <li>
             <strong>Roadmap:</strong> add an initiative to update and rehearse
-            the procedures. Link the objective, capability, issue,
-            responsibilities, and resource needs; set dates and the expected
-            uplift rationale.
+            the procedures. Link the objective, domain, issue, responsibilities,
+            and resource needs; set dates and the expected uplift rationale.
           </li>
           <li>
             <strong>Five-year plan:</strong> include the initiative and resource
@@ -204,8 +203,8 @@ export default function GuidePage() {
           </li>
           <li>
             <strong>Reports and review:</strong> explain the investment to
-            leadership. When work finishes, reassess the capability using
-            observed results, then capture a cycle to preserve the review.
+            leadership. When work finishes, reassess the domain using observed
+            results, then capture a cycle to preserve the review.
           </li>
         </ol>
       </section>
@@ -217,16 +216,16 @@ export default function GuidePage() {
         <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-5 text-dense">
           {[
             [
-              "Capability",
-              "A capability is something your security program needs to do. Assess its maturity and coverage, describe its deficiencies, and plan improvements.",
+              "Domain",
+              "A domain is something your security program needs to do. Assess its maturity and coverage, describe its deficiencies, and plan initiatives.",
             ],
             [
               "Current / target / projected maturity",
               "Current is the recorded assessment. Target is the intended level. Projected is the modelled effect of eligible approved work; it is not a new assessment.",
             ],
             [
-              "Deficiency / responsibility / improvement",
-              "A deficiency describes a specific gap in a capability and its consequence; objectives and improvements address it. A responsibility identifies ongoing accountable work. An improvement is a dated effort to change something.",
+              "Deficiency / responsibility / initiative",
+              "A deficiency describes a specific gap in a domain and its consequence; objectives and initiatives address it. A responsibility identifies ongoing accountable work. An initiative is a dated effort to change something.",
             ],
             [
               "Workload / capacity / FTE",
@@ -246,7 +245,7 @@ export default function GuidePage() {
             ],
             [
               "Coverage",
-              "Capability coverage describes how broadly an assessed capability is implemented across its intended organizational scope. Leave it Not Assessed when unknown.",
+              "Domain coverage describes how broadly an assessed domain is implemented across its intended organizational scope. Leave it Not Assessed when unknown.",
             ],
           ].map(([term, meaning]) => (
             <div key={term}>

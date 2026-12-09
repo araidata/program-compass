@@ -1,8 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resourceSchedule } from "../../src/lib/domain/resource-schedule";
+import { staffingNeed } from "../../src/lib/domain/plan-need";
+import { buildImprovementPlan } from "../../src/lib/domain/improvement-plan";
 import { scenarioSchedule } from "../../src/lib/domain/scenario-schedule";
-import { schedulingAssumptions } from "../../src/lib/domain/scenario-assumptions";
+import {
+  schedulingAssumptions,
+  scenarioHorizon,
+  scenarioAssumptions,
+} from "../../src/lib/domain/scenario-assumptions";
 import { defaultMethods } from "../../src/lib/domain/methods";
 import { operationalHoursInYear } from "../../src/lib/domain/team-capacity";
 import type {
@@ -80,6 +86,253 @@ function setup() {
     funding: {},
   } satisfies Parameters<typeof resourceSchedule>[0];
 }
+
+test("completed recurring allocations charge each team once instead of the initiative summary", () => {
+  const input = setup();
+  input.workforce.bauWork = [];
+  input.workforce.positions.push(position("support", { teamId: "support" }));
+  input.rows[0].values.status = "completed";
+  input.rows[0].values.recurringHoursPerMonth = 999;
+  input.rows[0].teamEfforts = [
+    {
+      teamId: "team",
+      hours: 20,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+      recurringHoursPerMonth: 10,
+    },
+    {
+      teamId: "support",
+      hours: 20,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+      recurringHoursPerMonth: 25,
+    },
+  ];
+  const result = resourceSchedule(input);
+  assert.equal(
+    result.resources.find((r) => r.id === "p")!.months[0].operational,
+    10,
+  );
+  assert.equal(
+    result.resources.find((r) => r.id === "support")!.months[0].operational,
+    25,
+  );
+});
+test("same-team operating demand and savings are netted before checking capacity", () => {
+  for (const reverse of [false, true])
+    for (const completed of [false, true]) {
+      const input = setup();
+      input.workforce.bauWork = [];
+      input.rows[0].values.status = completed ? "completed" : "planned";
+      const lines = [
+        {
+          teamId: "team",
+          positionId: "p",
+          hours: 10,
+          role: "",
+          startDate: null,
+          endDate: null,
+          notes: "",
+          recurringHoursPerMonth: 120,
+        },
+        {
+          teamId: "team",
+          positionId: null,
+          hours: 10,
+          role: "",
+          startDate: null,
+          endDate: null,
+          notes: "",
+          recurringHoursPerMonth: -50,
+        },
+      ];
+      input.rows[0].teamEfforts = reverse ? lines.reverse() : lines;
+      const result = resourceSchedule(input);
+      assert.equal(result.resources[0].months[1].operational, 70);
+      if (!completed) assert.equal(result.improvements[0].feasible, true);
+    }
+});
+
+test("planned recurring support demand survives an owner operating shortfall", () => {
+  const input = setup();
+  input.workforce.bauWork = [];
+  input.workforce.positions.push(position("support", { teamId: "support" }));
+  input.rows[0].values.recurringHoursPerMonth = 999;
+  input.rows[0].teamEfforts = [
+    {
+      teamId: "team",
+      hours: 10,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+      recurringHoursPerMonth: 120,
+    },
+    {
+      teamId: "support",
+      hours: 10,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+      recurringHoursPerMonth: 25,
+    },
+  ];
+  const result = resourceSchedule(input);
+  assert.equal(result.improvements[0].feasible, false);
+  assert.equal(
+    result.resources.find((r) => r.id === "p")!.months[1].operational,
+    120,
+  );
+  assert.equal(
+    result.resources.find((r) => r.id === "support")!.months[1].operational,
+    25,
+  );
+});
+
+test("external collaboration preserves calculated internal work without guaranteeing delivery", () => {
+  const input = { ...setup(), horizonYears: 1 };
+  input.rows[0].values.endDate = "2027-12-31";
+  input.rows[0].teamEfforts = [
+    {
+      teamId: "team",
+      positionId: "p",
+      hours: 100,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+    {
+      teamId: "external-it",
+      positionId: null,
+      hours: 900,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+  ];
+  const schedule = resourceSchedule(input);
+  const need = staffingNeed(schedule, 2027)[0];
+  assert.equal(schedule.improvements[0].unmetHours, 900);
+  assert.equal(schedule.improvements[0].internalStart, "2027-01-01");
+  assert.equal(schedule.improvements[0].internalEnd, "2027-02-28");
+  assert.equal(schedule.improvements[0].internalScheduled, true);
+  assert.equal(schedule.improvements[0].end, null);
+  assert.equal(
+    schedule.improvements[0].allocations.reduce((sum, a) => sum + a.hours, 0),
+    100,
+  );
+  assert.equal(schedule.improvements[0].feasible, false);
+  assert.equal(need.fte, 0);
+  assert.equal(need.unvalidatedHours, 900);
+  assert.equal(need.externalHours, 900);
+});
+
+test("enterprise roadmap does not convert an unstaffed collaboration team into a security hiring requirement", () => {
+  const input = setup();
+  input.workforce.teams = [
+    {
+      id: "external-it",
+      name: "External IT",
+      pillarId: "other",
+      active: true,
+      description: "",
+      revision: "r",
+      responsibilityCount: 0,
+    },
+  ];
+  input.rows[0].values.teamId = "external-it";
+  input.rows[0].values.endDate = "2027-12-31";
+  const data: PlanningData = {
+    rows: input.rows,
+    options: { functions: [], positions: [], capabilities: [], objectives: [] },
+  };
+  const plan = buildImprovementPlan(
+    data,
+    input.workforce,
+    defaultMethods,
+    "2027-01-01",
+  );
+  assert.equal(
+    plan.teams.find((t) => t.id === "external-it")!.years[0].fteNeeded,
+    null,
+  );
+});
+
+test("known internal unmet capacity remains attributed to its actual team", () => {
+  const input = { ...setup(), horizonYears: 1 };
+  input.rows[0].values.effortHours = 1000;
+  input.rows[0].values.endDate = "2027-12-31";
+  const need = staffingNeed(resourceSchedule(input), 2027)[0];
+  assert.equal(need.hours, 400);
+  assert.equal(need.teams[0].teamId, "team");
+  assert.equal(need.unvalidatedHours, 0);
+});
+
+test("infeasible ongoing operations retain demand and reveal the annual staffing deficit", () => {
+  const input = { ...setup(), horizonYears: 1 };
+  input.rows[0].values.effortHours = 1;
+  input.rows[0].values.recurringHoursPerMonth = 120;
+  input.rows[0].values.endDate = "2027-12-31";
+  const schedule = resourceSchedule(input);
+  assert.equal(schedule.improvements[0].end, null);
+  assert.equal(schedule.improvements[0].feasible, false);
+  assert.equal(schedule.improvements[0].unmetHours, 0);
+  assert.equal(schedule.resources[0].months[1].operational, 170);
+  assert.equal(schedule.resources[0].months[1].remaining, -70);
+  assert.equal(staffingNeed(schedule, 2027)[0].hours, 770);
+});
+
+test("external and unassigned ongoing operations remain visible in their actual years without internal hires", () => {
+  for (const owner of ["external-it", null]) {
+    const input = { ...setup(), horizonYears: 2 };
+    input.workforce.bauWork = [];
+    input.rows[0].values.teamId = owner;
+    input.rows[0].values.recurringHoursPerMonth = 120;
+    input.rows[0].values.endDate = "2027-12-31";
+    input.rows[0].teamEfforts = [
+      {
+        teamId: "team",
+        positionId: "p",
+        hours: 100,
+        role: "",
+        startDate: null,
+        endDate: null,
+        notes: "",
+      },
+    ];
+    const schedule = resourceSchedule(input),
+      need = staffingNeed(schedule, 2027);
+    assert.equal(schedule.improvements[0].feasible, false);
+    assert.equal(need[0].fte, 0);
+    assert.equal(need[0].externalHours, owner ? 1320 : 0);
+    assert.equal(need[1].externalHours, owner ? 1440 : 0);
+  }
+});
+
+test("a fixed window blocked by a completed predecessor discloses all unplaced work", () => {
+  const input = setup();
+  input.rows = [
+    improvement("done", 0, { status: "completed", endDate: "2027-06-30" }),
+    improvement("fixed", 100, {
+      investmentState: "approved",
+      startDate: "2027-01-01",
+      endDate: "2027-03-31",
+      dependencyIds: ["done"],
+    }),
+  ];
+  input.selectedIds = ["fixed"];
+  const need = staffingNeed(resourceSchedule(input), 2027)[0];
+  assert.equal(need.fte, 0);
+  assert.equal(need.unvalidatedHours, 100);
+});
 
 test("pillar leader and team member labor consume their own unique position capacity", () => {
   const input = setup();
@@ -303,6 +556,7 @@ test("dates on proposed or planned work are desired, not commitments", () => {
 test("priority, in-progress reservations, defaults, dated BAU and scenario workload overrides use existing records", () => {
   const input = setup();
   input.workforce.positions[0].productiveHours = null;
+  input.workforce.defaultProductiveHours = 1500;
   input.workforce.bauWork![0].startDate = "2027-07-01";
   input.assumptions.operationalMultiplier = 0.5;
   input.rows = [
@@ -466,7 +720,7 @@ test("dated operational annualization reconciles the team view with monthly sche
     Math.abs(r.resources[0].months[1].operational - (50 * 15) / 29) < 1e-8,
   );
 });
-test("resource availability dependencies and retirement limit eligibility; post-implementation operations cannot overallocate earlier work", () => {
+test("resource availability and retirement limit eligibility; infeasible operations preserve demand without changing implementation allocations", () => {
   const input = setup();
   input.workforce.bauWork = [];
   input.workforce.positions.push(position("q", { teamId: "other" }));
@@ -480,7 +734,18 @@ test("resource availability dependencies and retirement limit eligibility; post-
   r = resourceSchedule(input);
   assert.equal(r.improvements[0].feasible, false);
   assert.ok(r.improvements[0].constraints.some((c) => c.type === "capacity"));
-  assert.ok(r.resources.every((p) => p.months.every((m) => m.remaining >= 0)));
+  assert.equal(
+    r.resources.find((p) => p.id === "p")!.months[1].remaining,
+    -100,
+  );
+  assert.equal(
+    r.resources.find((p) => p.id === "p")!.months[1].operational,
+    200,
+  );
+  assert.equal(
+    r.improvements[0].allocations.reduce((s, a) => s + a.hours, 0),
+    50,
+  );
   input.rows = [improvement("a", 0)];
   r = resourceSchedule({ ...input, funding: { a: { from: "2033-01-01" } } });
   assert.equal(r.improvements[0].end, null);
@@ -513,7 +778,7 @@ test("unknown staffing finance cannot create new capacity; assumptions validate 
     false,
   );
 });
-test("hundreds of improvements and multiple resource streams remain deterministic without excess allocations", () => {
+test("hundreds of initiatives and multiple resource streams remain deterministic without excess allocations", () => {
   const input = setup();
   input.workforce.bauWork = [];
   input.workforce.positions = Array.from({ length: 12 }, (_, n) =>
@@ -534,7 +799,7 @@ test("hundreds of improvements and multiple resource streams remain deterministi
       p.months.every((m) => m.allocated <= m.productive + 1e-6),
     ),
   );
-  assert.ok(elapsed < 5000, `500 improvements took ${elapsed} ms`);
+  assert.ok(elapsed < 5000, `500 initiatives took ${elapsed} ms`);
   assert.deepEqual(
     r,
     resourceSchedule({ ...input, rows: [...input.rows].reverse() }),
@@ -603,6 +868,10 @@ test("a committed window that ends before the plan starts says so instead of bla
     ),
   );
   assert.ok(!r.constraints.some((c) => c.type === "capacity"));
+  assert.equal(
+    r.unallocated?.reduce((sum, line) => sum + line.hours, 0),
+    100,
+  );
 });
 
 test("repeated monthly constraints collapse into one line with a count and total hours", async () => {
@@ -647,4 +916,177 @@ test("equal priority goes to the earlier intended or desired completion, not the
   const b = s.improvements.find((i) => i.id === "b")!;
   assert.equal(b.fixed, false);
   assert.equal(b.targetEnd, "2027-02-28");
+});
+
+test("three-year resource allocation stops at month 36 and keeps legacy five-year default", () => {
+  const input = {
+    ...setup(),
+    startYear: 2027,
+    fiscalStartMonth: 10,
+    horizonYears: 3,
+  };
+  const result = resourceSchedule(input);
+  assert.equal(result.months.length, 36);
+  assert.equal(result.start, "2026-10-01");
+  assert.equal(result.end, "2029-09-30");
+  assert.ok(result.resources.every((r) => r.months.length === 36));
+  assert.ok(
+    result.improvements.every((r) => r.allocations.every((a) => a.month < 36)),
+  );
+  assert.equal(resourceSchedule(setup()).months.length, 60);
+});
+
+test("scenario duration validates one through five years and legacy defaults stay five", () => {
+  assert.equal(scenarioHorizon({}), 5);
+  for (let horizonYears = 1; horizonYears <= 5; horizonYears++) {
+    assert.equal(
+      scenarioHorizon({ assumptions: JSON.stringify({ horizonYears }) }),
+      horizonYears,
+    );
+    assert.equal(
+      resourceSchedule({ ...setup(), horizonYears }).months.length,
+      horizonYears * 12,
+    );
+  }
+  for (const horizonYears of [0, 6, 2.5])
+    assert.equal(
+      scenarioAssumptions.safeParse({ horizonYears }).success,
+      false,
+    );
+});
+
+test("unassigned implementation work is an assignment issue rather than external participation", () => {
+  const input = setup();
+  input.rows[0].values.teamId = null;
+  const result = resourceSchedule(input).improvements[0];
+  assert.ok(result.constraints.some((c) => c.type === "assignment"));
+  assert.ok(!result.constraints.some((c) => c.type === "external"));
+  assert.ok(!result.constraints.some((c) => c.type === "horizon"));
+  assert.equal(result.unallocated?.[0].reason, "assignment");
+  const need = staffingNeed(resourceSchedule(input), 2027)[0];
+  assert.equal(need.fte, 0);
+  assert.equal(need.externalHours, 0);
+  assert.equal(need.unvalidatedHours, 100);
+});
+
+test("external resource messages use team names and never resource identifiers", () => {
+  const input = setup();
+  input.workforce.teams = [
+    {
+      id: "outside-uuid",
+      name: "Network & Telecom",
+      pillarId: "other",
+      active: true,
+      description: "",
+      revision: "r",
+      responsibilityCount: 0,
+    },
+  ];
+  input.rows[0].values.teamId = "outside-uuid";
+  const result = resourceSchedule(input).improvements[0];
+  assert.ok(
+    result.constraints.some((c) => c.message.includes("Network & Telecom")),
+  );
+  assert.ok(
+    result.constraints.every((c) => !c.message.includes("outside-uuid")),
+  );
+});
+
+test("mixed collaboration retains a genuine internal shortage without treating collaborator hours as hires", () => {
+  const input = { ...setup(), horizonYears: 1 };
+  input.rows[0].values.endDate = "2027-12-31";
+  input.rows[0].teamEfforts = [
+    {
+      teamId: "team",
+      positionId: "p",
+      hours: 1000,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+    {
+      teamId: "external-it",
+      positionId: null,
+      hours: 900,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+  ];
+  const schedule = resourceSchedule(input),
+    work = schedule.improvements[0];
+  assert.equal(
+    work.allocations.reduce((sum, a) => sum + a.hours, 0),
+    600,
+  );
+  assert.equal(work.internalScheduled, false);
+  assert.equal(work.internalEnd, null);
+  assert.equal(work.unmetHours, 1300);
+  const need = staffingNeed(schedule, 2027)[0];
+  assert.equal(need.hours, 400);
+  assert.equal(need.externalHours, 900);
+});
+
+test("conditional ongoing demand stays visible while external delivery is unconfirmed", () => {
+  const input = { ...setup(), horizonYears: 1 };
+  input.rows[0].values.recurringHoursPerMonth = 30;
+  input.rows[0].teamEfforts = [
+    {
+      teamId: "team",
+      positionId: "p",
+      hours: 50,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+    {
+      teamId: "external-it",
+      positionId: null,
+      hours: 20,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+  ];
+  const schedule = resourceSchedule(input);
+  assert.equal(schedule.improvements[0].internalEnd, "2027-01-31");
+  assert.equal(schedule.improvements[0].end, null);
+  assert.equal(
+    schedule.unvalidatedOperations?.reduce((sum, op) => sum + op.hours, 0),
+    330,
+  );
+  assert.equal(schedule.resources[0].months[1].operational, 50);
+  assert.equal(staffingNeed(schedule, 2027)[0].externalHours, 20);
+  assert.equal(staffingNeed(schedule, 2027)[0].unvalidatedHours, 350);
+});
+
+test("ongoing capacity failures keep prerequisites blocked without dropping dependent resource demand", () => {
+  const input = { ...setup(), horizonYears: 1 };
+  input.workforce.bauWork = [];
+  input.workforce.positions.push(position("b", { teamId: "other" }));
+  input.rows = [
+    improvement("root", 100, { recurringHoursPerMonth: 200 }),
+    improvement("child", 100, { teamId: "other", dependencyIds: ["root"] }),
+  ];
+  input.selectedIds = ["root", "child"];
+  const s = resourceSchedule(input),
+    root = s.improvements.find((i) => i.id === "root")!,
+    child = s.improvements.find((i) => i.id === "child")!;
+  assert.equal(root.feasible, false);
+  assert.equal(root.internalScheduled, true);
+  assert.equal(
+    child.allocations.reduce((n, a) => n + a.hours, 0),
+    0,
+  );
+  assert.equal(
+    child.unallocated?.reduce((n, line) => n + line.hours, 0),
+    100,
+  );
+  assert.equal(s.resourceRequirements?.implementationHours, 200);
+  assert.equal(child.start, null);
+  assert.ok(s.resources.some((r) => r.months.some((m) => m.remaining < 0)));
 });

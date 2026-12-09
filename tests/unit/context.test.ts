@@ -5,11 +5,11 @@ import {
   contextInput,
   threatInput,
 } from "../../src/lib/domain/context";
-test("objective supporting capabilities use only explicit links", () => {
+test("legacy direct objective-domain links do not determine current impacts", () => {
   const o = { id: "o", capabilityIds: ["a", "a"] } as Parameters<
     typeof objectiveCapabilities
   >[0];
-  assert.deepEqual(objectiveCapabilities(o), ["a"]);
+  assert.deepEqual(objectiveCapabilities(o), []);
 });
 test("context rejects duplicate links, invented fields and out-of-range estimates", () => {
   const input = {

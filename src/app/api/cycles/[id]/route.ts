@@ -1,3 +1,6 @@
+import { readCycle } from "@/lib/server/snapshots";
+import { capturedSearchRecords } from "@/lib/domain/record-search";
+import { capturedScopeOptions } from "@/lib/pillars";
 import { api, input, json } from "@/lib/server/api";
 import { db } from "@/lib/server/db";
 import { HttpError } from "@/lib/server/access";
@@ -7,8 +10,16 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   return api(request, "read", async () => {
+    const { id } = await params;
+    if (new URL(request.url).searchParams.get("view") === "navigation") {
+      const cycle = await readCycle(id);
+      return json({
+        options: capturedScopeOptions(cycle.dataset),
+        records: capturedSearchRecords(cycle.dataset, cycle.capabilities),
+      });
+    }
     const cycle = await db().planningCycle.findUnique({
-      where: { id: (await params).id },
+      where: { id },
       include: { snapshots: true },
     });
     if (!cycle) throw new HttpError(404, "Cycle not found");

@@ -1,6 +1,14 @@
+import {
+  planningWorkforce,
+  planningPositionAllocations,
+} from "./planning-boundary";
 import type { BudgetsData } from "./budgets";
 import { fundingCoverage, type CoverageStatus } from "./plan-funding";
-import { assumptionsText } from "./scenario-assumptions";
+import {
+  readScenarioAssumptions,
+  assumptionsText,
+  scenarioHorizon,
+} from "./scenario-assumptions";
 import { reconcileRenewals } from "./renewal-finance";
 import type { RenewalsData } from "./renewals";
 import { MAX_LEVEL } from "./maturity";
@@ -15,7 +23,6 @@ import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
 import type { Methods } from "./methods";
 import type { PlanningData } from "./planning";
-import { projectedLevel } from "./planning";
 import type { WorkforceData } from "./workforce";
 import { costStart } from "./position-status";
 import type { CapabilityView } from "./capabilities";
@@ -246,6 +253,11 @@ export function costLines(
   workforce: WorkforceData,
   scenario: Scenario,
 ): ResolvedCostLine[] {
+  const boundary = readScenarioAssumptions(
+    scenario.assumptions,
+  ).planningBoundary;
+  const allocations = planningPositionAllocations(workforce, boundary);
+  workforce = planningWorkforce(workforce, boundary);
   const lines = new Map<string, ResolvedCostLine>();
   const horizonStart = fiscalYearStartIso(
     scenario.startYear,
@@ -426,7 +438,19 @@ export function costLines(
   for (const r of data.rows.filter((r) => r.kind === "cost")) {
     const v = r.values as Cost;
     const identity = costIdentity(v);
-    if (v.active) lines.set(identity, { ...v, identity, derived: false });
+    if (v.positionId && !allocations.has(v.positionId)) continue;
+    if (v.active)
+      lines.set(identity, {
+        ...v,
+        amount:
+          v.positionId && v.amount != null
+            ? new Prisma.Decimal(v.amount)
+                .times(allocations.get(v.positionId)!)
+                .toFixed(2)
+            : v.amount,
+        identity,
+        derived: false,
+      });
   }
   // A whole-technology recurring override replaces its split licensing/operating estimate,
   // regardless of explicit line ordering. Component overrides remain separate otherwise.
@@ -612,6 +636,11 @@ export function scenarioReport(
   scenarioRow: FinanceRow,
 ) {
   const scenario = scenarioRow.values as Scenario;
+  const sourceWorkforce = workforce;
+  workforce = planningWorkforce(
+    workforce,
+    readScenarioAssumptions(scenario.assumptions).planningBoundary,
+  );
   const methods = data.methods.find((m) => m.id === scenario.methodVersionId);
   if (!methods) throw new Error("Scenario method version unavailable");
   // Commitments are always counted; selected improvements bring their requirements.
@@ -626,14 +655,15 @@ export function scenarioReport(
     scenario,
   );
   const members = plan.members;
-  const lines = costLines(data, planning, workforce, scenario);
+  const lines = costLines(data, planning, sourceWorkforce, scenario);
   // Standalone/additional obligations have no Technology fallback after their
   // recorded terms. Preserve an unknown future requirement rather than implying
   // that continuing operations become free or that a quote is confirmed forever.
   if (data.renewals) {
     const horizonEnd = new Date(
       Date.UTC(
-        fiscalCalendarYear(scenario.startYear, scenario.fiscalStartMonth) + 5,
+        fiscalCalendarYear(scenario.startYear, scenario.fiscalStartMonth) +
+          scenarioHorizon(scenario),
         scenario.fiscalStartMonth - 1,
         0,
       ),
@@ -706,7 +736,7 @@ export function scenarioReport(
     return member ? member.included : line.baseline;
   };
   const fundingNotices: string[] = [];
-  const annual = Array.from({ length: 5 }, (_, i) => {
+  const annual = Array.from({ length: scenarioHorizon(scenario) }, (_, i) => {
     const year = scenario.startYear + i;
     const missing: { identity: string; title: string; fields: string[] }[] = [];
     let baseline = new Prisma.Decimal(0),
@@ -851,6 +881,18 @@ export function scenarioReport(
         r.values.scenarioId === scenarioRow.id &&
         r.values.year === year,
     )?.values.amount as string | null | undefined;
+    const fundingLimitBasis =
+      readScenarioAssumptions(scenario.assumptions).fundingLimitBasis ??
+      "total-plan";
+    const limitedDetails =
+      fundingLimitBasis === "new-investment"
+        ? details.filter((d) => !d.existing && !d.renewalBasis)
+        : details;
+    const fundingRequirement = limitedDetails.reduce(
+      (sum, d) => sum.plus(d.total ?? 0),
+      new Prisma.Decimal(0),
+    );
+    const fundingComplete = limitedDetails.every((d) => d.total !== null);
     if (!baselineComplete && !missing.length)
       missing.push({
         identity: "scenario:baseline",
@@ -868,14 +910,6 @@ export function scenarioReport(
     )
       .toISOString()
       .slice(0, 10);
-    const targets = data.rows
-      .filter(
-        (r) =>
-          r.kind === "target" &&
-          r.values.scenarioId === scenarioRow.id &&
-          r.values.year === year,
-      )
-      .map((r) => r.values as Target);
     const gaps = capabilities
       .filter((c) => c.applicable)
       .map((c) => ({
@@ -883,15 +917,8 @@ export function scenarioReport(
         code: c.code,
         name: c.name,
         actual: c.currentLevel,
-        projected: projectedLevel(
-          c.currentLevel,
-          projectedRows,
-          c.id,
-          end,
-          methods.values,
-        ),
-        target:
-          targets.find((t) => t.capabilityId === c.id)?.level ?? c.targetLevel,
+        projected: c.currentLevel,
+        target: c.targetLevel,
       }));
     return {
       year,
@@ -902,10 +929,24 @@ export function scenarioReport(
       incremental: moneyString(total.minus(baseline)),
       total: moneyString(total),
       budget: budget ?? null,
+      fundingLimitBasis,
+      fundingRequirement: moneyString(fundingRequirement),
+      fundingComplete,
+      additionalFundingRequired:
+        budget == null ||
+        (!fundingComplete && !fundingRequirement.greaterThan(budget))
+          ? null
+          : moneyString(
+              Prisma.Decimal.max(0, fundingRequirement.minus(budget)),
+            ),
       overBudget:
         budget === null || budget === undefined
           ? null
-          : total.greaterThan(budget),
+          : !fundingComplete &&
+              !fundingRequirement.greaterThan(budget) &&
+              fundingLimitBasis === "new-investment"
+            ? null
+            : fundingRequirement.greaterThan(budget),
       missing,
       details,
       coverage,
@@ -952,7 +993,7 @@ export function scenarioReport(
       constraints.push({
         type: "Budget exceeded",
         recordId: scenarioRow.id,
-        message: `${a.year}: known costs ${a.total} exceed limit ${a.budget} ${scenario.currency}`,
+        message: `${a.year}: known ${a.fundingLimitBasis === "new-investment" ? "new investment and requested headcount" : "plan"} costs ${a.fundingRequirement} exceed limit ${a.budget} ${scenario.currency}`,
       });
     if (a.missing.length)
       constraints.push({
@@ -964,6 +1005,13 @@ export function scenarioReport(
   return {
     scenario,
     methods,
+    budgetReferences: {
+      year: workforce.configuration?.budget.fiscal_year ?? null,
+      salary: workforce.configuration?.budget.security_salary ?? null,
+      maintenance: workforce.configuration?.budget.security_maintenance ?? null,
+      newInvestment:
+        workforce.configuration?.budget.security_new_budget ?? null,
+    },
     annual,
     lines,
     members,
@@ -976,10 +1024,12 @@ export function scenarioReport(
       annual.reduce((s, a) => s.plus(a.total), new Prisma.Decimal(0)),
     ),
     complete: annual.every((a) => !a.missing.length),
-    remainingDeficiencies: annual[4].gaps.filter(
-      (g) =>
-        g.target !== null && (g.projected === null || g.projected < g.target),
-    ),
+    remainingDeficiencies: annual
+      .at(-1)!
+      .gaps.filter(
+        (g) =>
+          g.target !== null && (g.projected === null || g.projected < g.target),
+      ),
   };
 }
 

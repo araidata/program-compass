@@ -1,7 +1,9 @@
 "use client";
+import { workforceSetKey } from "@/lib/domain/captured-workforce";
 import { CompensationToggle } from "@/components/compensation-visibility";
 import { PositionCompensation } from "./position-compensation";
 import { OrganizationView } from "./organization-view";
+import dynamic from "next/dynamic";
 import { positionDepartmentId } from "@/lib/domain/workforce-hierarchy";
 import { TeamsView } from "./teams-view";
 import {
@@ -34,6 +36,8 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { useScope } from "@/components/use-scope";
+import { useHistorical } from "@/components/planning/historical-provider";
+import { domainResources } from "@/lib/domain/context";
 import {
   descendants,
   type WorkforceData,
@@ -50,6 +54,9 @@ import {
 import { withScope } from "@/lib/pillars";
 
 type Draft = { kind: "position"; value: PositionView };
+const OrgChartView = dynamic(() =>
+  import("./org-chart-view").then((m) => m.OrgChartView),
+);
 export function WorkforceWorkspace({
   initial,
   canEdit,
@@ -69,14 +76,17 @@ export function WorkforceWorkspace({
   const hydrated = useHydrated();
   const router = useRouter();
   const scope = useScope();
+  const historical = useHistorical();
   const view =
-    params.get("view") === "organization"
-      ? "organization"
-      : params.get("view") === "ownership"
-        ? "ownership"
-        : params.get("view") === "positions"
-          ? "positions"
-          : "teams";
+    params.get("view") === "chart"
+      ? "chart"
+      : params.get("view") === "organization"
+        ? "organization"
+        : params.get("view") === "ownership"
+          ? "ownership"
+          : params.get("view") === "positions"
+            ? "positions"
+            : "teams";
   const search = params.get("search") ?? "";
   const positionId = params.get("position") ?? "";
   const rollup = params.get("rollup") === "true";
@@ -136,12 +146,24 @@ export function WorkforceWorkspace({
         )
       : new Set([positionId])
     : null;
-  const owned = data.ownership.filter(
-    (c) =>
-      (!scope || c.pillarKeys.includes(scope.id)) &&
-      (!ownerIds || (c.ownerPositionId && ownerIds.has(c.ownerPositionId))) &&
-      `${c.code} ${c.name}`.toLowerCase().includes(search.toLowerCase()),
-  );
+  const owned = data.ownership
+    .map((c) =>
+      historical
+        ? {
+            ...c,
+            positionIds: domainResources(
+              c.id,
+              historical.dataset?.planning ?? null,
+            ).positionIds,
+          }
+        : c,
+    )
+    .filter(
+      (c) =>
+        (!scope || c.pillarKeys.includes(scope.id)) &&
+        (!ownerIds || c.positionIds?.some((id) => ownerIds.has(id))) &&
+        `${c.code} ${c.name}`.toLowerCase().includes(search.toLowerCase()),
+    );
   function filter(key: string, value: string) {
     setFilters({ [key]: value });
   }
@@ -230,11 +252,20 @@ export function WorkforceWorkspace({
   function exportView() {
     if (view === "ownership")
       downloadCsv("ownership.csv", [
-        ["Capability", "Name", "Owner", "Target date", "Current", "Target"],
+        [
+          "Domain",
+          "Name",
+          "Contributing positions",
+          "Target date",
+          "Current",
+          "Target",
+        ],
         ...owned.map((c) => [
           c.code,
           c.name,
-          data.positions.find((p) => p.id === c.ownerPositionId)?.title,
+          (c.positionIds ?? [])
+            .map((id) => data.positions.find((p) => p.id === id)?.title ?? id)
+            .join("; "),
           c.targetDate,
           c.currentLevel,
           c.targetLevel,
@@ -286,15 +317,24 @@ export function WorkforceWorkspace({
         ]),
       ]);
   }
-  const asOf = today();
-  const counts = headcount(scopedPositions, asOf);
-  const costs = personnelCosts(scopedPositions, asOf);
+  const asOf = historical?.dataset?.capturedAt.slice(0, 10) ?? today();
+  const frozenMetrics =
+    historical?.dataset?.workforceResults?.sets[
+      workforceSetKey(scopedPositions)
+    ];
+  const metricsUnavailable = !!historical && !frozenMetrics;
+  const counts =
+    frozenMetrics?.counts ?? headcount(historical ? [] : scopedPositions, asOf);
+  const costs =
+    frozenMetrics?.costs ??
+    personnelCosts(historical ? [] : scopedPositions, asOf);
   const needsReview = scopedPositions.filter((p) => p.statusReview).length;
   const money = (n: number) =>
     n.toLocaleString("en-US", { maximumFractionDigits: 0 });
   const unknownNote = (n: number) => (n ? ` · ${n} without a cost` : "");
   const tab = view;
   const isOrganization = view === "organization";
+  const isChart = view === "chart";
   const isTeams = view === "teams";
   const rowsShown = (view === "positions" ? visiblePositions : owned).length;
   return (
@@ -303,31 +343,38 @@ export function WorkforceWorkspace({
       aria-label="Workforce workspace"
       className="min-w-0 space-y-5"
     >
-      <div className="space-y-3">
-        <section aria-label="Position summary">
-          <MetricStrip columns={4}>
-            <Metric
-              label="Authorized FTE"
-              value={counts.authorizedFte.toFixed(2)}
-              detail="Filled, vacant and approved positions"
-            />
-            <Metric
-              label="Filled FTE"
-              value={counts.filledFte.toFixed(2)}
-              detail="The only positions that supply hours"
-            />
-            <Metric
-              label="Vacant FTE"
-              value={counts.vacantFte.toFixed(2)}
-              detail="Supply no hours until filled"
-            />
-            <Metric
-              label="Future and proposed FTE"
-              value={(counts.futureFte + counts.proposedFte).toFixed(2)}
-              detail={`${counts.futureFte.toFixed(2)} approved · ${counts.proposedFte.toFixed(2)} proposed`}
-            />
-          </MetricStrip>
-        </section>
+      <div className={isChart ? "hidden" : "space-y-3"}>
+        {metricsUnavailable ? (
+          <p role="note">
+            Workforce metrics were not captured. Recorded positions and
+            relationships remain available below.
+          </p>
+        ) : (
+          <section aria-label="Position summary">
+            <MetricStrip columns={4}>
+              <Metric
+                label="Authorized FTE"
+                value={counts.authorizedFte.toFixed(2)}
+                detail="Filled, vacant and approved positions"
+              />
+              <Metric
+                label="Filled FTE"
+                value={counts.filledFte.toFixed(2)}
+                detail="The only positions that supply hours"
+              />
+              <Metric
+                label="Vacant FTE"
+                value={counts.vacantFte.toFixed(2)}
+                detail="Supply no hours until filled"
+              />
+              <Metric
+                label="Future and proposed FTE"
+                value={(counts.futureFte + counts.proposedFte).toFixed(2)}
+                detail={`${counts.futureFte.toFixed(2)} approved · ${counts.proposedFte.toFixed(2)} proposed`}
+              />
+            </MetricStrip>
+          </section>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CompensationToggle
             visible={showCompensation}
@@ -353,7 +400,7 @@ export function WorkforceWorkspace({
             )}
           </p>
         </div>
-        {showCompensation ? (
+        {showCompensation && !metricsUnavailable ? (
           <section aria-label="Compensation summary">
             <MetricStrip columns={4}>
               <Metric
@@ -387,7 +434,7 @@ export function WorkforceWorkspace({
       <div className="space-y-3">
         <Toolbar
           actions={
-            isTeams || isOrganization ? null : (
+            isTeams || isOrganization || isChart ? null : (
               <>
                 <Button variant="outline" size="sm" onClick={exportView}>
                   <Download aria-hidden="true" />
@@ -422,23 +469,22 @@ export function WorkforceWorkspace({
             value={tab}
             options={[
               { value: "organization", label: "Organization" },
+              { value: "chart", label: "Org Chart" },
               { value: "teams", label: "Teams and capacity" },
               { value: "positions", label: "Positions" },
-              { value: "ownership", label: "Assigned capabilities" },
+              { value: "ownership", label: "Domain contributions" },
             ]}
             onChange={(v) => filter("view", v)}
           />
         </Toolbar>
-        {!isTeams && !isOrganization && (
+        {!isTeams && !isOrganization && !isChart && (
           <Toolbar>
             <SearchField
               label="Search"
               value={search}
               onChange={(v) => filter("search", v)}
               placeholder={
-                view === "ownership"
-                  ? "Search capabilities"
-                  : "Search positions"
+                view === "ownership" ? "Search domains" : "Search positions"
               }
             />
             {view === "ownership" && (
@@ -574,7 +620,18 @@ export function WorkforceWorkspace({
           ? ` · Position: ${data.positions.find((p) => p.id === positionId)?.title ?? "Unknown"} · ${rollup ? "Includes reports" : "Direct assignments"}`
           : ""}
       </p>
-      {isOrganization ? (
+      {isChart ? (
+        <OrgChartView
+          key={scope?.id ?? "enterprise"}
+          data={data}
+          scopeKey={scope?.id ?? null}
+          canEdit={canEdit}
+          onOpenPosition={(p) => {
+            setError("");
+            setDraft({ kind: "position", value: { ...p } });
+          }}
+        />
+      ) : isOrganization ? (
         <OrganizationView
           data={data}
           canEdit={canEdit}
@@ -619,11 +676,11 @@ export function WorkforceWorkspace({
         />
       ) : (
         <>
-          <DataTable caption="Assigned capabilities">
+          <DataTable caption="Domain contributions">
             <thead>
               <tr>
-                <Th className="w-[38%]">Capability</Th>
-                <Th>Owner</Th>
+                <Th className="w-[38%]">Domain</Th>
+                <Th>Contributing positions</Th>
                 <Th className="w-56">Current → target</Th>
                 <Th>Due</Th>
               </tr>
@@ -640,8 +697,12 @@ export function WorkforceWorkspace({
                     </Link>
                   </Td>
                   <Td>
-                    {data.positions.find((p) => p.id === c.ownerPositionId)
-                      ?.title ?? (
+                    {(c.positionIds ?? [])
+                      .map(
+                        (id) =>
+                          data.positions.find((p) => p.id === id)?.title ?? id,
+                      )
+                      .join(" · ") || (
                       <span className="text-subtle-foreground">Unassigned</span>
                     )}
                   </Td>
@@ -669,15 +730,15 @@ export function WorkforceWorkspace({
               {!owned.length && (
                 <EmptyRow
                   colSpan={4}
-                  title="No matching capabilities"
-                  description="Assign positions from capability details to build this worklist."
+                  title="No matching domains"
+                  description="Contributions are derived from the positions associated with initiatives that impact each domain."
                 />
               )}
             </tbody>
           </DataTable>
           <p className="text-meta text-muted-foreground">
-            Assigned record counts describe accountability, not hours or
-            staffing demand. Rollup counts each capability once across the
+            Contributions are derived through initiatives; they do not allocate
+            hours or staffing. Rollup counts each domain once across the
             reporting subtree.
           </p>
         </>
@@ -827,7 +888,7 @@ export function WorkforceWorkspace({
                   Productive hours per year at 1.0 FTE
                   <input
                     type="number"
-                    min="1"
+                    min="0"
                     max="8784"
                     step="1"
                     placeholder={`Default ${data.defaultProductiveHours ?? "unknown; configure in Settings"}`}
@@ -848,7 +909,7 @@ export function WorkforceWorkspace({
                   />
                   <span className="mt-1 block font-normal text-meta text-muted-foreground">
                     Paid hours minus holidays, leave, training and admin. Leave
-                    blank to use the default.
+                    blank to use the default. Enter 0 for no delivery capacity.
                   </span>
                 </label>
                 <label className="block">

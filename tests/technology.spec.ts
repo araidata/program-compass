@@ -38,7 +38,7 @@ test("technology needs, product choices, departments and ongoing effort persist 
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Technology need or product name").fill(title);
     await dialog
-      .getByLabel("Technology / capability type")
+      .getByLabel("Technology / domain type")
       .fill("Endpoint detection");
     await dialog
       .getByRole("combobox", { name: /^Record type/ })
@@ -203,7 +203,7 @@ test("technology needs, product choices, departments and ongoing effort persist 
   }
 });
 
-test("capability planning uses the shared product candidate editor and persists selection", async ({
+test("domain planning uses the shared product candidate editor and persists selection", async ({
   page,
   request,
 }) => {
@@ -231,7 +231,7 @@ test("capability planning uses the shared product candidate editor and persists 
     await page.setViewportSize({ width: 1280, height: 960 });
     await page.goto(`/capabilities?topic=${cap.id}`);
     const panel = page.getByRole("dialog");
-    await panel.getByRole("tab", { name: /^Improvements/ }).click();
+    await panel.getByRole("tab", { name: /^Initiatives/ }).click();
     await panel
       .getByRole("button", {
         name: `Details for Synthetic shared initiative ${suffix}`,
@@ -265,7 +265,7 @@ test("capability planning uses the shared product candidate editor and persists 
       )
       .toBe("Shared candidate");
     await page.reload();
-    await panel.getByRole("tab", { name: /^Improvements/ }).click();
+    await panel.getByRole("tab", { name: /^Initiatives/ }).click();
     await panel
       .getByRole("button", {
         name: `Details for Synthetic shared initiative ${suffix}`,

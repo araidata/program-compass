@@ -23,6 +23,7 @@ import type {
   WorkforceData,
 } from "@/lib/domain/workforce";
 import { positionStatusMeta, statusLabel } from "@/lib/domain/position-status";
+import { useHistorical } from "@/components/planning/historical-provider";
 import { TeamLeadSelect } from "./team-lead-select";
 
 type Draft =
@@ -53,7 +54,10 @@ export function TeamsView({
   onChanged: (message: string) => Promise<void>;
   onEditPosition: (p: PositionView) => void;
 }) {
-  const thisYear = new Date().getFullYear();
+  const historical = useHistorical();
+  const thisYear = Number(
+    historical?.dataset?.capturedAt.slice(0, 4) ?? new Date().getFullYear(),
+  );
   const [year, setYear] = useState(thisYear);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -80,16 +84,18 @@ export function TeamsView({
   );
   const rows = visible.map((t) => ({
     team: t,
-    cap: teamCapacity(
-      t,
-      {
-        positions: data.positions,
-        bauWork,
-        efforts: data.teamEfforts ?? [],
-        defaultProductiveHours: defaultHours,
-      },
-      year,
-    ),
+    cap: historical
+      ? historical.dataset?.workforceResults?.teams[year]?.[t.id]
+      : teamCapacity(
+          t,
+          {
+            positions: data.positions,
+            bauWork,
+            efforts: data.teamEfforts ?? [],
+            defaultProductiveHours: defaultHours,
+          },
+          year,
+        ),
   }));
   const unassigned = data.positions.filter(
     (p) =>
@@ -98,7 +104,11 @@ export function TeamsView({
       (!scopeKey ||
         data.pillars.find((x) => x.id === p.pillarId)?.key === scopeKey),
   );
-  const totals = rows.reduce(
+  const unavailable = rows.some((row) => !row.cap);
+  const knownRows = rows.filter(
+    (row): row is typeof row & { cap: TeamCapacity } => !!row.cap,
+  );
+  const totals = knownRows.reduce(
     (s, { cap }) => ({
       capacity: s.capacity + cap.capacityHours,
       bau: s.bau + cap.bauHours,
@@ -184,10 +194,17 @@ export function TeamsView({
   const byPillar = data.pillars
     .map((p) => ({
       pillar: p,
-      rows: rows.filter((r) => r.team.pillarId === p.id),
+      rows: knownRows.filter((r) => r.team.pillarId === p.id),
     }))
     .filter((g) => g.rows.length);
 
+  if (unavailable)
+    return (
+      <p role="note">
+        Team capacity was not captured for this year. Recorded positions and BAU
+        remain available in the Positions view.
+      </p>
+    );
   return (
     <div className="space-y-4">
       <MetricStrip columns={4}>
@@ -211,7 +228,7 @@ export function TeamsView({
           detail={`${hours(totals.bau)} h of recurring work`}
         />
         <Metric
-          label="Committed to improvements"
+          label="Committed to initiatives"
           value={hours(totals.initiative)}
           unit="h"
           detail={`Scheduled in ${year}`}
@@ -250,7 +267,7 @@ export function TeamsView({
         <p className="text-meta text-muted-foreground">
           Capacity = filled positions × FTE × productive hours (default{" "}
           {hours(defaultHours)} h). Available = capacity − BAU. Remaining =
-          available − improvement hours scheduled this year.
+          available − initiative hours scheduled this year.
         </p>
       </Toolbar>
       <DataTable caption="Teams, BAU load and remaining capacity">
@@ -264,7 +281,7 @@ export function TeamsView({
             <Th align="right">BAU h</Th>
             <Th align="right">BAU %</Th>
             <Th align="right">Available h</Th>
-            <Th align="right">Improvements h</Th>
+            <Th align="right">Initiatives h</Th>
             <Th align="right">Remaining h</Th>
             <Th align="right">FTE needed</Th>
             {canEdit && (
@@ -974,7 +991,7 @@ function TeamRows({
                 </caption>
                 <thead className="text-meta text-muted-foreground">
                   <tr>
-                    <th className="py-1 text-left font-medium">Improvement</th>
+                    <th className="py-1 text-left font-medium">Initiative</th>
                     <th className="py-1 text-left font-medium">Status</th>
                     <th className="py-1 text-left font-medium">Dates</th>
                     <th className="py-1 text-right font-medium">Total h</th>
@@ -1014,8 +1031,8 @@ function TeamRows({
                   {!cap.efforts.length && (
                     <tr>
                       <td colSpan={5} className="py-2 text-muted-foreground">
-                        No open improvements assign hours to this team. Add team
-                        effort from the improvement editor on the Roadmap.
+                        No open initiatives assign hours to this team. Add team
+                        effort from the initiative editor on the Roadmap.
                       </td>
                     </tr>
                   )}

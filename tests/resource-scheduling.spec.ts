@@ -46,7 +46,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
     bauId = b.id;
     const i = await db.initiative.create({
       data: {
-        title: `Synthetic scheduled improvement ${run}`,
+        title: `Synthetic scheduled initiative ${run}`,
         description: "Isolated",
         justification: "Strategic capacity decision",
         outcomes: "Projected only",
@@ -89,7 +89,10 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(`/roadmap/plan?scenario=${s.id}&view=timeline`);
     await expect(
-      page.getByRole("heading", { name: "Resource capacity", exact: true }),
+      page.getByRole("heading", {
+        name: "Planning boundary capacity",
+        exact: true,
+      }),
     ).toBeVisible();
     const schedule = page.getByLabel("Resource-constrained schedule", {
       exact: true,
@@ -98,7 +101,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
       schedule.getByRole("row").filter({
         has: page.getByRole("rowheader", { name: i.title, exact: false }),
       });
-    await expect(work()).toContainText("2027-02-28");
+    await expect(work()).toContainText("Feb 28, 2027");
     // Capacity is inherited from Workforce: an override stored by an older scenario
     // is still readable but no longer applied, and the scenario offers none.
     await db.planningScenario.update({
@@ -117,29 +120,20 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
           .productiveHours,
       ),
     ).toBe(1200);
-    await expect(work()).toContainText("2027-02-28");
+    await expect(work()).toContainText("Feb 28, 2027");
     await page.getByRole("tab", { name: "Plan", exact: true }).click();
     await page
       .getByRole("link", { name: "Calculated scenario Roadmap", exact: true })
       .click();
     await expect(
       page.getByRole("combobox", {
-        name: "Roadmap planning scenario",
+        name: "Schedule",
         exact: true,
       }),
-    ).toHaveValue(s.id);
+    ).toHaveValue(`scenario:${s.id}`);
     await expect(
-      page.getByRole("heading", {
-        name: "Calculated improvement schedule",
-        exact: true,
-      }),
+      page.getByText("Funding scenario schedule", { exact: true }),
     ).toBeVisible();
-    await page
-      .getByLabel("Capacity quarter", { exact: true })
-      .selectOption("0");
-    await page
-      .getByLabel("Capacity grouping", { exact: true })
-      .selectOption("team");
     for (const theme of ["light", "dark"]) {
       await page.getByRole("button", { name: "Theme", exact: true }).click();
       await page
@@ -159,14 +153,9 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
         ),
       ).toBe(true);
     }
-    await page
-      .getByLabel("Roadmap planning scenario", { exact: true })
-      .selectOption("");
+    await page.getByLabel("Schedule", { exact: true }).selectOption("");
     await expect(
-      page.getByRole("heading", {
-        name: "Calculated improvement schedule",
-        exact: true,
-      }),
+      page.getByText("Funding scenario schedule", { exact: true }),
     ).toHaveCount(0);
     expect(
       (await db.initiative.findUniqueOrThrow({ where: { id: i.id } }))
@@ -190,13 +179,13 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
           scenarioSchedules: Record<string, unknown>;
         }
       ).scenarioSchedules[s.id],
-    ).toBeTruthy();
+    ).toMatchObject({ staffingNeed: expect.any(Array) });
     await db.position.update({
       where: { id: p.id },
       data: { productiveHours: 600 },
     });
     await page.reload();
-    await expect(work()).toContainText("2027-02-28");
+    await expect(work()).toContainText("Feb 28, 2027");
     expect(
       JSON.stringify(
         (await db.planningCycle.findUniqueOrThrow({ where: { id: cycleId } }))
@@ -204,14 +193,10 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
       ),
     ).toBe(frozen);
     await page.goto(`/roadmap?scenario=${s.id}&cycle=${cycleId}`);
+    // The frozen scenario schedule draws on the historical Roadmap timeline.
     await expect(
-      page
-        .getByLabel("Resource-constrained schedule", { exact: true })
-        .getByRole("row")
-        .filter({
-          has: page.getByRole("rowheader", { name: i.title, exact: false }),
-        }),
-    ).toContainText("2027-02-28");
+      page.locator(`[data-roadmap-id="${i.id}"]`),
+    ).toHaveAccessibleName(/Feb 2027/);
     const malformed = await request.patch(`/api/workforce/${b.id}`, {
       data: {
         kind: "bau",

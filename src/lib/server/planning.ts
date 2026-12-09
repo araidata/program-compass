@@ -1,4 +1,5 @@
 import "server-only";
+import { laborBasis } from "@/lib/domain/assistant-proposals";
 import { laborPositionMatches } from "@/lib/domain/labor";
 import { randomUUID } from "node:crypto";
 import { db } from "./db";
@@ -91,12 +92,16 @@ function include(kind: PlanningKind) {
       : []),
   ]);
 }
-function view(kind: PlanningKind, raw: Raw): PlanningRow {
+function view(
+  kind: PlanningKind,
+  raw: Raw,
+  roleSource: "current" | "stored" = "current",
+): PlanningRow {
   const values: Record<string, FieldValue> = {};
   const joins = new Set(Object.values(relations[kind]).map((r) => r.relation));
   for (const [key, v] of Object.entries(raw)) {
     if (
-      ["id", "createdAt", "updatedAt"].includes(key) ||
+      ["id", "createdAt", "updatedAt", "estimationEvidence"].includes(key) ||
       joins.has(key) ||
       (["capabilities", "teamEfforts"].includes(key) && kind === "initiative")
     )
@@ -119,9 +124,17 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
           uplift: number;
           rationale: string;
           requiredForTarget: boolean;
+          expectedMaturity: number | null;
         }[])
       : undefined;
   if (uplifts) {
+    values.capabilityOutcomes = uplifts
+      .filter((u) => u.expectedMaturity !== null)
+      .map((u) => ({
+        capabilityId: u.capabilityId,
+        expectedMaturity: u.expectedMaturity,
+        rationale: u.rationale,
+      }));
     values.capabilityIds = uplifts.map((u) => u.capabilityId);
     values.enhancementCapabilityIds = uplifts
       .filter((u) => !u.requiredForTarget)
@@ -139,9 +152,12 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
           startDate: Date | null;
           endDate: Date | null;
           notes: string;
+          recurringHoursPerMonth: unknown;
+          contributionRole: "Responsible" | "Supporting" | null;
+          supportOrder: number | null;
         }[])
       : undefined;
-  return {
+  const row: PlanningRow = {
     id: raw.id,
     kind,
     revision: raw.updatedAt.toISOString(),
@@ -161,8 +177,14 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
             teamId: e.teamId,
             pillarId: e.pillarId,
             positionId: e.positionId,
-            role: e.position?.title ?? "",
+            role: roleSource === "stored" ? e.role : (e.position?.title ?? ""),
             hours: Number(e.hours),
+            recurringHoursPerMonth:
+              e.recurringHoursPerMonth == null
+                ? null
+                : Number(e.recurringHoursPerMonth),
+            contributionRole: e.contributionRole,
+            supportOrder: e.supportOrder,
             startDate: e.startDate?.toISOString().slice(0, 10) ?? null,
             endDate: e.endDate?.toISOString().slice(0, 10) ?? null,
             notes: e.notes,
@@ -170,7 +192,34 @@ function view(kind: PlanningKind, raw: Raw): PlanningRow {
         }
       : {}),
   };
+  const evidence = raw.estimationEvidence as {
+    basis: string;
+    workBreakdown: NonNullable<
+      PlanningRow["estimationEvidence"]
+    >["workBreakdown"];
+  } | null;
+  if (evidence)
+    row.estimationEvidence = {
+      workBreakdown: evidence.workBreakdown,
+      stale: evidence.basis !== laborBasis(values, row.teamEfforts),
+    };
+  return row;
 }
+/** Audit final values after all relationship and labor writes, including the role saved on each line. */
+export async function readPlanningAuditRows(
+  tx: Prisma.TransactionClient,
+  kind: PlanningKind,
+  ids: string[],
+) {
+  const records = await store(tx, models[kind]).findMany({
+    where: { id: { in: ids } },
+    include: include(kind),
+  });
+  if (records.length !== ids.length)
+    throw new HttpError(409, "Saved planning record unavailable");
+  return records.map((record) => view(kind, record, "stored"));
+}
+
 export async function loadPlanning(
   tx: Prisma.TransactionClient = db(),
 ): Promise<PlanningData> {
@@ -213,7 +262,12 @@ export async function loadPlanning(
   return {
     rows,
     options: {
-      pillars: pillars.map((p) => ({ id: p.id, label: p.name, key: p.key })),
+      pillars: pillars.map((p) => ({
+        id: p.id,
+        label: p.name,
+        key: p.key,
+        departmentId: p.departmentId,
+      })),
       functions: functions.map((f) => ({
         id: f.id,
         label:
@@ -227,6 +281,8 @@ export async function loadPlanning(
           active: f.active,
           name: f.name,
           pillar: f.pillar.key,
+          pillarId: f.pillarId,
+          departmentId: f.pillar.departmentId,
         }))
         .sort((a, b) => a.label.localeCompare(b.label)),
       positions: positionOptions(
@@ -376,7 +432,9 @@ export async function savePlanningInTransaction(
         [id ? "set" : "connect"]: keys.map((id) => ({ id })),
       };
     } else if (
-      (key === "capabilityIds" || key === "enhancementCapabilityIds") &&
+      (key === "capabilityIds" ||
+        key === "enhancementCapabilityIds" ||
+        key === "capabilityOutcomes") &&
       kind === "initiative"
     )
       continue;
@@ -432,7 +490,7 @@ export async function savePlanningInTransaction(
     if (
       (await tx.capability.count({ where: { id: { in: ids } } })) !== ids.length
     )
-      throw new HttpError(400, "Capability not found");
+      throw new HttpError(400, "Domain not found");
     const old = await tx.initiativeCapability.findMany({
       where: { initiativeId: recordId },
     });
@@ -442,15 +500,24 @@ export async function savePlanningInTransaction(
     await tx.initiativeCapability.createMany({
       data: ids.map((capabilityId) => {
         const prior = old.find((v) => v.capabilityId === capabilityId);
+        const outcome = (
+          values.capabilityOutcomes as
+            import("@/lib/domain/planning").CapabilityOutcome[] | undefined
+        )?.find((o) => o.capabilityId === capabilityId);
         return {
           initiativeId: recordId,
           capabilityId,
+          expectedMaturity:
+            values.capabilityOutcomes !== undefined
+              ? (outcome?.expectedMaturity ?? null)
+              : (prior?.expectedMaturity ?? null),
           uplift:
             options.uplifts?.find((u) => u.capabilityId === capabilityId)
               ?.uplift ??
             prior?.uplift ??
             0,
           rationale:
+            outcome?.rationale ??
             options.uplifts?.find((u) => u.capabilityId === capabilityId)
               ?.rationale ??
             prior?.rationale ??
@@ -513,6 +580,9 @@ export async function savePlanningInTransaction(
           positionId: e.positionId,
           role: positions.find((p) => p.id === e.positionId)?.title ?? "",
           hours: e.hours,
+          recurringHoursPerMonth: e.recurringHoursPerMonth,
+          contributionRole: e.contributionRole,
+          supportOrder: e.supportOrder,
           notes: e.notes,
           startDate: e.startDate ? new Date(`${e.startDate}T00:00:00Z`) : null,
           endDate: e.endDate ? new Date(`${e.endDate}T00:00:00Z`) : null,
@@ -524,7 +594,14 @@ export async function savePlanningInTransaction(
       )
         await tx.initiative.update({
           where: { id: recordId },
-          data: { effortHours: null },
+          data: {
+            effortHours: null,
+            ...((before?.teamEfforts as TeamEffort[] | undefined)?.some(
+              (e) => e.recurringHoursPerMonth != null,
+            )
+              ? { recurringHoursPerMonth: null }
+              : {}),
+          },
         });
       // The initiative's total stays in step with its team estimates.
       if (teamEfforts.length)
@@ -532,11 +609,41 @@ export async function savePlanningInTransaction(
           where: { id: recordId },
           data: {
             effortHours: teamEfforts.reduce((s, e) => s + e.hours, 0),
+            ...(teamEfforts.some((e) => e.recurringHoursPerMonth != null)
+              ? {
+                  recurringHoursPerMonth: teamEfforts.reduce(
+                    (s, e) => s + (e.recurringHoursPerMonth ?? 0),
+                    0,
+                  ),
+                }
+              : {}),
           },
         });
     }
   }
   if (kind === "initiative") {
+    const effectiveEfforts =
+      teamEfforts ?? (before?.teamEfforts as TeamEffort[] | undefined) ?? [];
+    if (effectiveEfforts.some((e) => e.recurringHoursPerMonth != null))
+      await tx.initiative.update({
+        where: { id: recordId },
+        data: {
+          recurringHoursPerMonth: effectiveEfforts.reduce(
+            (sum, e) => sum + Number(e.recurringHoursPerMonth ?? 0),
+            0,
+          ),
+        },
+      });
+    else if (
+      teamEfforts &&
+      (before?.teamEfforts as TeamEffort[] | undefined)?.some(
+        (e) => e.recurringHoursPerMonth != null,
+      )
+    )
+      await tx.initiative.update({
+        where: { id: recordId },
+        data: { recurringHoursPerMonth: null },
+      });
     const prior = ((before?.objectives ?? []) as { id: string }[]).map(
       (o) => o.id,
     );
@@ -550,7 +657,8 @@ export async function savePlanningInTransaction(
         data: { updatedAt: new Date() },
       });
   }
-  if (options.audit !== false)
+  if (options.audit !== false) {
+    const [after] = await readPlanningAuditRows(tx, kind, [recordId]);
     await tx.changeEvent.create({
       data: {
         actorId,
@@ -559,11 +667,12 @@ export async function savePlanningInTransaction(
         action: `${kind}.${id ? "updated" : "created"}`,
         details: {
           before: before ? view(kind, before).values : null,
-          after: values,
-          ...(teamEfforts ? { teamEfforts } : {}),
+          after: after.values,
+          ...(after.teamEfforts ? { teamEfforts: after.teamEfforts } : {}),
         } as Prisma.InputJsonObject,
       },
     });
+  }
   return { id: record.id };
 }
 export async function deletePlanning(

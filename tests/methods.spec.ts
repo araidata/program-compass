@@ -3,6 +3,58 @@ import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 import { authenticationDisabled } from "../src/lib/auth-mode";
 import { loginPage, signIn } from "./helpers";
+import { defaultMethods } from "../src/lib/domain/methods";
+
+test("saved pre-rename maturity settings load across the application without rewriting stored definitions", async ({
+  page,
+  request,
+}) => {
+  const client = database();
+  const values = structuredClone(defaultMethods.values);
+  values.levels = values.levels.map((level) => ({
+    ...level,
+    definition: level.definition.replace(/\bdomain\b/g, "capability"),
+  }));
+  const version = await client.planningMethodVersion.create({
+    data: {
+      values,
+      basis: `Synthetic pre-rename settings ${randomUUID()}`,
+      effectiveDate: new Date("2026-12-08T00:00:00Z"),
+      provisional: true,
+    },
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    const methods = await request.get("/api/methods");
+    expect(methods.status()).toBe(200);
+    expect((await methods.json()).data.values.levels).toEqual(
+      defaultMethods.values.levels,
+    );
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const path of [
+      "/",
+      "/capabilities",
+      "/roadmap",
+      "/settings?tab=methods",
+    ]) {
+      const response = await page.goto(path);
+      expect(response?.status(), path).toBe(200);
+      await expect(page.locator("main")).toBeVisible();
+    }
+    expect(errors).toEqual([]);
+    expect(
+      (
+        await client.planningMethodVersion.findUniqueOrThrow({
+          where: { id: version.id },
+        })
+      ).values,
+    ).toEqual(values);
+  } finally {
+    await client.planningMethodVersion.delete({ where: { id: version.id } });
+    await client.$disconnect();
+  }
+});
 test("method versions, captured context/positions and shared cycle selection preserve historical facts", async ({
   page,
   request,
@@ -106,7 +158,7 @@ test("method versions, captured context/positions and shared cycle selection pre
     });
     await page.goto(`/capabilities?cycle=${cycleId}`);
     await expect(
-      page.getByRole("heading", { name: "Capabilities", exact: true }),
+      page.getByRole("heading", { name: "Domains", exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("radiogroup")).toHaveCount(0);
     const cycle = await client.planningCycle.findUniqueOrThrow({

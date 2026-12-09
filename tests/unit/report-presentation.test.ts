@@ -1,5 +1,8 @@
 import { plannedMaturity } from "../../src/lib/domain/maturity-projection";
-import { executiveReport } from "../../src/lib/domain/executive-report";
+import {
+  executiveReport,
+  executiveComparison,
+} from "../../src/lib/domain/executive-report";
 import { improvementTiming } from "../../src/lib/domain/improvement-plan";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -218,16 +221,19 @@ test("presentation reconciles exact amounts with authoritative report and leaves
   }
   assert.equal(JSON.stringify(data), before);
 });
-test("projections keep a stable assessed cohort and never turn unknown maturity into zero", () => {
+test("reports keep a stable assessed cohort and never turn unknown maturity into zero", () => {
   const model = buildPresentation(fixture(), options);
   assert.equal(model.cohortCount, 1);
-  assert.equal(model.trajectory[0].projected, 3);
+  assert.equal(
+    model.trajectory.every((p) => p.projected === null),
+    true,
+  );
   assert.equal(model.summary.unassessed, 1);
   assert.equal(model.summary.averageCurrent, 2);
   assert.equal(model.priorities.length, 1);
 });
 
-test("reports reuse frozen absolute scenario outcomes without changing financial totals or original data", () => {
+test("reports preserve captured records without displaying retired maturity projections", () => {
   const data = fixture();
   const scenario = data.finance!.rows.find((r) => r.kind === "scenario")!;
   const scheduled = scenarioSchedule(
@@ -240,7 +246,10 @@ test("reports reuse frozen absolute scenario outcomes without changing financial
   data.scenarioSchedules = { [scenario.id]: scheduled };
   const before = JSON.stringify(data),
     model = buildPresentation(data, options);
-  assert.equal(model.trajectory[0].projected, 2); // Effort/capacity is missing, so the dated absolute level 3 is not feasible.
+  assert.equal(
+    model.trajectory.every((p) => p.projected === null),
+    true,
+  );
   assert.equal(model.summary.averageCurrent, 2);
   assert.equal(JSON.stringify(data), before);
 });
@@ -298,7 +307,7 @@ test("executive priorities honor the application's 5-highest priority scale", ()
   assert.equal(model.priorities.at(-1)?.id, "low");
 });
 
-test("all improvements remain in reports while funding selection stays explicit", () => {
+test("all initiatives remain in reports while funding selection stays explicit", () => {
   const source = fixture();
   const original = source.planning!.rows[0];
   source.planning!.rows.push({
@@ -357,7 +366,7 @@ test("all improvements remain in reports while funding selection stays explicit"
   assert.equal(report.improvementPlan!.currentQ, 2026 * 4 + 3);
 });
 
-test("historical improvement projections use captured fiscal methods and date", () => {
+test("historical initiative projections use captured fiscal methods and date", () => {
   const source = fixture();
   source.capturedAt = "2025-11-01T00:00:00Z";
   source.methods = {
@@ -406,7 +415,7 @@ test("timeline bars distinguish desired, forecast and committed dates", () => {
   );
 });
 
-test("reports reconcile shared selected technology once and retain both improvements", () => {
+test("reports reconcile shared selected technology once and retain both initiatives", () => {
   const source = fixture();
   const original = source.planning!.rows[0];
   original.values.technologyIds = ["technology"];
@@ -446,7 +455,7 @@ test("reports reconcile shared selected technology once and retain both improvem
   );
 });
 
-test("executive reporting reconciles ledger totals, selected periods and absolute maturity without source writes", async () => {
+test("executive reporting reconciles ledger totals and selected periods without maturity forecasts or source writes", async () => {
   const { executiveReport } =
     await import("../../src/lib/domain/executive-report");
   const data = fixture();
@@ -462,7 +471,7 @@ test("executive reporting reconciles ledger totals, selected periods and absolut
   data.scenarioResults = { s1: financial };
   data.scenarioSchedules = { s1: schedule };
   const before = JSON.stringify(data);
-  for (const horizon of [1, 3, 5] as const) {
+  for (const horizon of [1, 2, 3, 4, 5] as const) {
     const result = executiveReport(data, { ...options, horizon });
     assert.equal(result.knownTotal, (horizon * 0.1).toFixed(2));
     assert.equal(
@@ -470,16 +479,16 @@ test("executive reporting reconciles ledger totals, selected periods and absolut
       horizon,
     );
     assert.equal(
-      result.sections.find((s) => s.id === "forecast")!.columns.length,
-      horizon + 4,
+      result.sections.some((s) => s.id === "forecast"),
+      false,
     );
-    assert.deepEqual(result.projection, schedule.maturity);
+    assert.equal(result.projection, undefined);
     assert.equal(result.end, financial.annual[horizon - 1].end);
     assert.deepEqual(
       result.model.report.financial!.annual.map((a) => a.total),
       financial.annual.map((a) => a.total),
     );
-    assert.ok(result.insufficient > 0);
+    assert.equal(result.model.summary.averageCurrent, 2);
   }
   assert.equal(JSON.stringify(data), before);
 });
@@ -492,8 +501,8 @@ test("executive historical evidence never substitutes missing schedules or fabri
   assert.equal(result.projection, undefined);
   assert.equal(result.schedule, undefined);
   assert.equal(
-    result.sections.find((s) => s.id === "forecast")!.rows.length,
-    0,
+    result.sections.some((s) => s.id === "forecast"),
+    false,
   );
   assert.equal(
     result.sections.find((s) => s.id === "resources-executive")!.rows.length,
@@ -535,7 +544,7 @@ test("executive objectives use direct feasible work and retain owner-confirmed o
         revision: "r",
         title: "Strategic outcome",
         rationale: "Business need",
-        desiredOutcome: "Verified operating capability",
+        desiredOutcome: "Verified operating domain",
         outcomeConfirmation: "",
         targetPeriod: "FY2027",
         lifecycleStatus: "in-progress",
@@ -566,7 +575,7 @@ test("executive objectives use direct feasible work and retain owner-confirmed o
   data.planning!.rows[0].values.objectiveIds = [];
   assert.equal(
     executiveReport(data, { ...options, horizon: 3 }).objectives[0].outlook,
-    "No active improvements linked directly",
+    "No active initiatives linked directly",
   );
   data.planning!.rows[0].values.objectiveIds = ["o"];
   data.context.objectives[0].desiredOutcome = "";
@@ -590,7 +599,7 @@ test("executive objectives use enterprise dates when no scenario is selected", a
         revision: "r",
         title: "Strategic outcome",
         rationale: "Business need",
-        desiredOutcome: "Verified operating capability",
+        desiredOutcome: "Verified operating domain",
         outcomeConfirmation: "",
         targetPeriod: "FY2027",
         lifecycleStatus: "in-progress",
@@ -608,7 +617,7 @@ test("executive objectives use enterprise dates when no scenario is selected", a
   data.plannedDates = [{ id: row.id, end: null }];
   assert.equal(
     executiveReport(data, noScenario).objectives[0].outlook,
-    "1 of 1 improvement without an end date or forecast",
+    "1 of 1 initiative without an end date or forecast",
   );
   data.plannedDates = [{ id: row.id, end: "2026-06-30" }];
   const dated = executiveReport(data, noScenario).objectives[0];
@@ -627,7 +636,7 @@ test("executive objectives use enterprise dates when no scenario is selected", a
   );
 });
 
-test("executive scope preserves Enterprise costs while restricting capability and objective evidence", async () => {
+test("executive scope preserves Enterprise costs while restricting domain and objective evidence", async () => {
   const { executiveReport } =
     await import("../../src/lib/domain/executive-report");
   const data = fixture();
@@ -668,13 +677,13 @@ test("executive staffing justification exposes excluded demand separately from a
       .rows.some(
         (r) =>
           r[0] ===
-            "Excluded source improvements / known excluded effort / missing estimates" &&
+            "Excluded source initiatives / known excluded effort / missing estimates" &&
           String(r[1]).includes("2400 hours"),
       ),
   );
 });
 
-test("enterprise presentation and both report packs share planned maturity without a scenario or finance module", () => {
+test("enterprise reports preserve historical projections while showing manual assessments", () => {
   const data = fixture();
   delete data.finance;
   const cap = data.capabilities[0];
@@ -696,19 +705,464 @@ test("enterprise presentation and both report packs share planned maturity witho
   const opts = { ...options, scenarioId: null };
   const model = buildPresentation(data, opts);
   const report = executiveReport(data, { ...opts, horizon: 5 });
-  assert.equal(model.maturityLabel, "Planned Maturity");
-  assert.equal(model.trajectory[0].projected, 4);
-  assert.equal(report.projection, data.plannedMaturity);
   assert.equal(
-    report.projection!.capabilities.find((c) => c.id === cap.id)!.years[0]
-      .projected,
-    5,
+    model.trajectory.every((p) => p.projected === null),
+    true,
   );
-  assert.equal(buildReport(data, opts).maturity, data.plannedMaturity);
+  assert.equal(report.projection, undefined);
+  assert.equal(buildReport(data, opts).maturity, undefined);
+  assert.equal(model.summary.averageCurrent, 2.5);
   assert.equal(JSON.stringify(data), before);
   delete data.plannedMaturity;
   assert.equal(
     executiveReport(data, { ...opts, horizon: 5 }).projection,
     undefined,
   );
+});
+
+test("executive report limits a requested five-year view to a saved three-year calculation", () => {
+  const data = fixture();
+  data.finance!.rows[0].values.assumptions = JSON.stringify({
+    horizonYears: 3,
+  });
+  const result = executiveReport(data, { ...options, horizon: 5 });
+  assert.equal(
+    result.sections.find((s) => s.id === "financial-outlook")!.rows.length,
+    3,
+  );
+  assert.equal(
+    result.sections.some((s) => s.id === "forecast"),
+    false,
+  );
+});
+
+test("executive comparison declines numeric differences across different scenario durations", () => {
+  const data = fixture();
+  const baseline = executiveReport(data, { ...options, horizon: 3 });
+  data.finance!.rows[0].values.assumptions = JSON.stringify({
+    horizonYears: 3,
+  });
+  const alternative = executiveReport(data, { ...options, horizon: 3 });
+  assert.equal(
+    executiveComparison(baseline, alternative, 3).rows[0][3],
+    "Not comparable",
+  );
+});
+test("presentation responsibility capacity follows saved scenario boundary instead of configured default", () => {
+  const d = fixture();
+  d.workforce = {
+    ...d.workforce!,
+    pillars: [{ id: "security", key: "sec", name: "Security" }],
+    positions: ["internal", "external"].map((id) => ({
+      id,
+      title: id,
+      revision: "r",
+      status: "filled" as const,
+      fte: 1,
+      pillarId: id === "internal" ? "security" : null,
+      annualCost: 100,
+      currency: "USD",
+      startYear: null,
+      justification: null,
+    })),
+    configuration: {
+      capacity: {
+        gross_hours: null,
+        holidays: null,
+        vacation: null,
+        sick: null,
+        training: null,
+        administration: null,
+      },
+      budget: {},
+      context: {},
+      defaultPlanningBoundary: {
+        kind: "pillar",
+        id: "security",
+        sharedPositions: [{ positionId: "external", allocation: 0.25 }],
+      },
+    },
+  };
+  d.planning!.rows.push({
+    id: "responsibility",
+    kind: "responsibility",
+    revision: "r",
+    values: {
+      title: "Service",
+      active: true,
+      capabilityIds: ["c1"],
+      positionIds: [],
+      source: "",
+    },
+  });
+  d.capacity = {
+    nice: [],
+    niceRelations: [],
+    rows: ["internal", "external"].map((positionId) => ({
+      id: `assignment:${positionId}`,
+      kind: "assignment" as const,
+      revision: "r",
+      values: {
+        title: positionId,
+        source: "",
+        active: true,
+        positionId,
+        responsibilityId: "responsibility",
+        startDate: "2027-01-01",
+        endDate: null,
+        allocatedFte: 1,
+        paidHours: 2000,
+        productiveHours: 1000,
+        runShare: 1,
+      },
+    })),
+  };
+  const opts = {
+    scope: null,
+    year: 2027,
+    scenarioId: "s1",
+    pack: "executive" as const,
+  };
+  const legacy = buildPresentation(d, opts);
+  assert.equal(legacy.capacity?.availableFte, 2);
+  assert.deepEqual(
+    legacy.report.sections
+      .find((s) => s.id === "capacity")
+      ?.rows.find((r) => r[0] === "Known productive capacity hours"),
+    ["Known productive capacity hours", 2000],
+  );
+  assert.equal(
+    buildPresentation(d, { ...opts, scenarioId: null }).capacity?.availableFte,
+    1.25,
+  );
+  const saved = d.finance!.rows.find((r) => r.id === "s1")!;
+  saved.values.assumptions = JSON.stringify({
+    planningBoundary: { kind: "enterprise" },
+  });
+  assert.equal(buildPresentation(d, opts).capacity?.knownCapacity, 2000);
+  saved.values.assumptions = JSON.stringify({
+    planningBoundary: {
+      kind: "pillar",
+      id: "security",
+      sharedPositions: [{ positionId: "external", allocation: 0.5 }],
+    },
+  });
+  const scoped = buildPresentation(d, opts);
+  assert.equal(scoped.capacity?.availableFte, 1.5);
+  assert.equal(scoped.capacity?.knownCapacity, 1500);
+  assert.equal(d.workforce.positions[1].fte, 1);
+});
+
+test("executive delivery shows allocated internal dates while external completion stays unconfirmed", () => {
+  const data = fixture();
+  const schedule = scenarioSchedule(
+    data.finance!,
+    data.planning!,
+    data.workforce!,
+    data.capabilities,
+    data.finance!.rows[0],
+  );
+  const work = schedule.improvements[0];
+  work.start = null;
+  work.end = null;
+  work.internalStart = "2027-02-01";
+  work.internalEnd = "2027-06-30";
+  work.internalScheduled = true;
+  work.feasible = false;
+  work.constraints = [
+    { type: "external", message: "Confirm external participation" },
+  ];
+  data.scenarioSchedules = { s1: schedule };
+  const result = executiveReport(data, { ...options, horizon: 3 });
+  const delivery = result.sections.find((s) => s.id === "strategic-delivery")!
+    .rows[0][2];
+  assert.match(String(delivery), /Internal work.*2027-02-01.*2027-06-30/);
+  assert.match(String(delivery), /completion unconfirmed/);
+  assert.equal(work.end, null);
+});
+
+test("organizational reports preserve responsible and contributing visibility and split labor by saved parent", () => {
+  const data = fixture();
+  const planning = data.planning!;
+  const row = planning.rows[0];
+  planning.options.pillars = ["a", "b", "c", "d"].map((id) => ({
+    id,
+    key: "key-" + id,
+    label: "Same name",
+  }));
+  planning.options.teams = ["a", "b", "c"].map((id) => ({
+    id: "team-" + id,
+    pillarId: id,
+    label: "Same team",
+    active: true,
+  }));
+  planning.options.positions = [
+    { id: "pos", label: "Same position", pillarId: "b" },
+  ];
+  row.values = {
+    ...row.values,
+    teamId: "team-a",
+    capabilityIds: ["c1"],
+    objectiveIds: ["obj"],
+    effortHours: 999,
+    recurringHoursPerMonth: 999,
+  };
+  const effort = { role: "", notes: "", startDate: null, endDate: null };
+  row.teamEfforts = [
+    { ...effort, teamId: "team-b", hours: 8, recurringHoursPerMonth: 2 },
+    {
+      ...effort,
+      teamId: null,
+      pillarId: "c",
+      hours: 12,
+      recurringHoursPerMonth: 3,
+    },
+  ];
+  data.context = {
+    profile: null,
+    threats: [],
+    positions: [],
+    objectives: [
+      {
+        id: "obj",
+        revision: "r",
+        title: "Objective",
+        active: true,
+        responsibleTeamId: "team-c",
+        ownerId: null,
+        rationale: "",
+        desiredOutcome: "",
+        priority: null,
+        targetPeriod: null,
+        lifecycleStatus: "planning",
+        outcomeConfirmation: "",
+        capabilityIds: [],
+        deficiencyIds: [],
+      },
+    ],
+  };
+  data.capabilities[0].pillarKeys = ["key-d"];
+  for (const [scope, hours, monthly] of [
+    [null, 20, 5],
+    ["key-a", 0, 0],
+    ["key-b", 8, 2],
+    ["key-c", 12, 3],
+  ] as const) {
+    const model = executiveReport(data, {
+      ...options,
+      scenarioId: null,
+      scope,
+      horizon: 3,
+    });
+    assert.deepEqual(
+      model.model.priorities.map((r) => r.id),
+      ["i1"],
+    );
+    assert.deepEqual(
+      model.objectives.map((o) => [o.objective.id, o.delivery.knownHours]),
+      [["obj", hours]],
+    );
+    const labor = String(
+      model.model.report.sections.find((s) => s.id === "initiatives")
+        ?.rows[0]?.[4],
+    );
+    assert.ok(labor.startsWith(hours + " h"), labor);
+    assert.ok(labor.includes(monthly + " h/month"), labor);
+  }
+  for (const scope of ["unknown", "key-d"]) {
+    const model = executiveReport(data, {
+      ...options,
+      scope,
+      scenarioId: null,
+      horizon: 3,
+    });
+    assert.equal(model.model.priorities.length, 0);
+    assert.equal(model.objectives.length, 0);
+    assert.equal(model.model.summary.total, scope === "key-d" ? 1 : 0);
+  }
+  row.values.teamId = null;
+  row.values.positionIds = ["pos"];
+  row.teamEfforts = [];
+  row.values.capabilityIds = [];
+  data.context.objectives[0].responsibleTeamId = "team-c";
+  assert.equal(
+    executiveReport(data, {
+      ...options,
+      scenarioId: null,
+      scope: "key-b",
+      horizon: 1,
+    }).model.priorities.length,
+    1,
+  );
+  const ownerOnly = executiveReport(data, {
+    ...options,
+    scenarioId: null,
+    scope: "key-c",
+    horizon: 1,
+  });
+  assert.equal(ownerOnly.objectives.length, 1);
+  assert.equal(ownerOnly.model.priorities.length, 0);
+});
+
+test("scoped workload follows the service owner and supply follows each allocated position", () => {
+  const d = fixture();
+  delete d.finance;
+  const p = d.planning!;
+  p.options.pillars = ["a", "b"].map((id) => ({ id, key: id, label: id }));
+  p.options.teams = ["a", "b"].map((id) => ({
+    id: "team-" + id,
+    pillarId: id,
+    label: id,
+    active: true,
+  }));
+  p.options.positions = ["a", "b"].map((id) => ({
+    id,
+    teamId: "team-" + id,
+    label: id,
+  }));
+  p.rows.push({
+    id: "resp",
+    kind: "responsibility",
+    revision: "r",
+    values: {
+      title: "Service",
+      functionId: "team-a",
+      active: true,
+      capabilityIds: [],
+      positionIds: [],
+      source: "",
+    },
+  });
+  d.workforce!.positions = ["a", "b"].map((id) => ({
+    id,
+    teamId: "team-" + id,
+    pillarId: id,
+    title: id,
+    revision: "r",
+    status: "filled",
+    fte: 1,
+    annualCost: null,
+    currency: "USD",
+    startYear: null,
+    justification: "",
+  }));
+  d.capacity = {
+    nice: [],
+    niceRelations: [],
+    rows: [
+      {
+        id: "activity",
+        revision: "r",
+        kind: "activity",
+        values: {
+          title: "Service demand",
+          active: true,
+          year: 2027,
+          responsibilityId: "resp",
+          volume: 1,
+          frequency: 1,
+          hoursPerUnit: 30,
+          fixedHours: 0,
+          projectHours: 0,
+          growth: 1,
+          outsourcedHours: 0,
+          automatedHours: 0,
+          productiveHoursPerFte: 1000,
+        },
+      },
+      ...["a", "b"].map((positionId) => ({
+        id: "as-" + positionId,
+        revision: "r",
+        kind: "assignment" as const,
+        values: {
+          positionId,
+          responsibilityId: "resp",
+          active: true,
+          startDate: "2027-01-01",
+          endDate: null,
+          allocatedFte: 1,
+          productiveHours: 1000,
+          paidHours: 1000,
+          runShare: 1,
+        },
+      })),
+    ],
+  };
+  const orgA = buildPresentation(d, {
+    ...options,
+    scenarioId: null,
+    scope: "a",
+  });
+  const orgB = buildPresentation(d, {
+    ...options,
+    scenarioId: null,
+    scope: "b",
+  });
+  assert.equal(orgA.capacity?.activities.length, 1);
+  assert.equal(orgB.capacity?.activities.length, 0);
+  assert.equal(orgA.capacity?.knownCapacity, 1000);
+  assert.equal(orgB.capacity?.knownCapacity, 1000);
+});
+
+test("historical reports retain frozen forecasts and disclose missing scenario or plan results", () => {
+  const d = fixture();
+  const initial = buildReport(d, options);
+  d.historical = true;
+  d.improvementPlan = initial.improvementPlan!;
+  d.scenarioResults = { s1: initial.financial! };
+  const frozen = buildReport(d, options);
+  assert.equal(frozen.improvementPlan, d.improvementPlan);
+  assert.equal(frozen.financial, d.scenarioResults.s1);
+  delete d.scenarioResults;
+  delete d.improvementPlan;
+  const historic = buildReport(d, options);
+  assert.equal(historic.financial, null);
+  assert.equal(historic.improvementPlan, null);
+  assert.equal(
+    historic.sections.find((s) => s.id === "initiatives")?.rows.length,
+    1,
+  );
+  assert.match(JSON.stringify(historic.sections), /not captured/i);
+});
+
+test("the technology catalogue shows saved owning and funding teams independently from Domain analysis", () => {
+  const d = fixture();
+  const planning = d.planning!;
+  planning.options.pillars = ["a", "b"].map((id) => ({
+    id,
+    key: id,
+    label: "Same",
+  }));
+  planning.options.teams = ["a", "b"].map((id) => ({
+    id: "team-" + id,
+    pillarId: id,
+    label: "Same",
+    active: true,
+  }));
+  planning.rows.push({
+    id: "tech",
+    kind: "technology",
+    revision: "r",
+    values: {
+      title: "Tool",
+      owningDepartmentId: "team-a",
+      payingDepartmentId: "team-b",
+      capabilityIds: [],
+    },
+  });
+  for (const scope of ["a", "b"]) {
+    const report = buildReport(d, { ...options, scope, scenarioId: null });
+    assert.equal(
+      report.sections.find((s) => s.id === "technology")?.rows.length,
+      1,
+    );
+  }
+});
+
+test("historical brief uses recorded completion instead of desired timing", () => {
+  const d = fixture();
+  d.historical = true;
+  d.plannedDates = [{ id: d.planning!.rows[0].id, end: "2028-12-31" }];
+  const report = buildPresentation(d, { ...options, scenarioId: null });
+  assert.equal(report.priorities[0].end, "2028-12-31");
 });

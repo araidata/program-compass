@@ -1,8 +1,12 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import type { SpreadsheetPlan } from "@/lib/domain/spreadsheet-import";
-import { savePlanningInTransaction } from "./planning";
-import { planningSchemas, teamEffortsInput } from "@/lib/domain/planning";
+import { readPlanningAuditRows, savePlanningInTransaction } from "./planning";
+import {
+  planningSchemas,
+  teamEffortsInput,
+  type PlanningRow,
+} from "@/lib/domain/planning";
 
 /** New-record batches avoid thousands of network round trips. The caller holds
  * the business locks and has validated the complete graph against that snapshot.
@@ -10,7 +14,6 @@ import { planningSchemas, teamEffortsInput } from "@/lib/domain/planning";
 async function createSpreadsheetRecords(
   tx: Prisma.TransactionClient,
   plan: SpreadsheetPlan,
-  actorId: string | null,
 ) {
   const scalar = (change: SpreadsheetPlan["changes"][number]) => {
     const values = planningSchemas[change.kind].parse(change.after.values);
@@ -141,6 +144,9 @@ async function createSpreadsheetRecords(
       positionId: e.positionId ?? null,
       role: positions.find((p) => p.id === e.positionId)?.title ?? "",
       hours: e.hours,
+      recurringHoursPerMonth: e.recurringHoursPerMonth,
+      contributionRole: e.contributionRole,
+      supportOrder: e.supportOrder,
       notes: e.notes,
       startDate: e.startDate ? new Date(`${e.startDate}T00:00:00Z`) : null,
       endDate: e.endDate ? new Date(`${e.endDate}T00:00:00Z`) : null,
@@ -148,32 +154,12 @@ async function createSpreadsheetRecords(
   );
   if (efforts.length)
     await tx.initiativeTeamEffort.createMany({ data: efforts });
-  if (plan.changes.length)
-    await tx.changeEvent.createMany({
-      data: plan.changes.map((change) => ({
-        actorId,
-        entityType: change.kind === "issue" ? "planningIssue" : change.kind,
-        entityId: change.id,
-        action: `${change.kind}.created`,
-        details: {
-          source: "spreadsheet",
-          before: null,
-          after: change.after,
-        } as unknown as Prisma.InputJsonObject,
-      })),
-    });
 }
-
-/** Persist only reviewed planning records. This does not invoke relational restore. */
-export async function persistSpreadsheetPlan(
+async function saveSpreadsheetChanges(
   tx: Prisma.TransactionClient,
   plan: SpreadsheetPlan,
   actorId: string | null,
 ) {
-  if (plan.changes.every((c) => c.action === "create")) {
-    await createSpreadsheetRecords(tx, plan, actorId);
-    return;
-  }
   // Create parents without business relationships, allowing forward/circular cross-links.
   // Dependency cycles have already been rejected against the final graph.
   for (const change of plan.changes.filter((c) => c.action === "create")) {
@@ -215,18 +201,36 @@ export async function persistSpreadsheetPlan(
       change.kind === "initiative" ? change.after.teamEfforts : undefined,
       { validatedBatch: true, uplifts: change.after.uplifts, audit: false },
     );
-    await tx.changeEvent.create({
-      data: {
-        actorId,
-        entityType: change.kind === "issue" ? "planningIssue" : change.kind,
-        entityId: change.id,
-        action: `${change.kind}.${change.action === "create" ? "created" : "updated"}`,
-        details: {
-          source: "spreadsheet",
-          before: change.before,
-          after: change.after,
-        } as unknown as Prisma.InputJsonObject,
-      },
-    });
   }
+}
+
+/** Persist the reviewed planning changes, then audit their final state within the same transaction. */
+export async function persistSpreadsheetPlan(
+  tx: Prisma.TransactionClient,
+  plan: SpreadsheetPlan,
+  actorId: string | null,
+) {
+  if (!plan.changes.length) return;
+  if (plan.changes.every((c) => c.action === "create"))
+    await createSpreadsheetRecords(tx, plan);
+  else await saveSpreadsheetChanges(tx, plan, actorId);
+  const after = new Map<string, PlanningRow>();
+  for (const kind of new Set(plan.changes.map((c) => c.kind))) {
+    const ids = plan.changes.filter((c) => c.kind === kind).map((c) => c.id);
+    for (const row of await readPlanningAuditRows(tx, kind, ids))
+      after.set(`${kind}:${row.id}`, row);
+  }
+  await tx.changeEvent.createMany({
+    data: plan.changes.map((change) => ({
+      actorId,
+      entityType: change.kind === "issue" ? "planningIssue" : change.kind,
+      entityId: change.id,
+      action: `${change.kind}.${change.action === "create" ? "created" : "updated"}`,
+      details: {
+        source: "spreadsheet",
+        before: change.before,
+        after: after.get(`${change.kind}:${change.id}`)!,
+      } as unknown as Prisma.InputJsonObject,
+    })),
+  });
 }

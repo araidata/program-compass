@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { MaturityLegend } from "@/components/analytics/visuals";
-import { pillars } from "@/lib/pillars";
+import { useScopeOptions } from "@/components/use-scope";
 import { useMethods } from "@/components/planning/method-provider";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import { riskOptions } from "@/lib/domain/capability-assessment";
@@ -62,7 +62,6 @@ export function Disclosure({
 
 export function AssessmentTab({
   item,
-  positions,
   disabled,
   onUpdate,
   readyForReassessment,
@@ -84,9 +83,9 @@ export function AssessmentTab({
       <section aria-label="Assessment" className="space-y-4 px-6 py-4">
         {readyForReassessment && (
           <p className="rounded-md border border-hairline bg-positive-subtle px-3 py-2 text-meta">
-            All improvements needed for the target are complete. This capability
-            may be ready for reassessment — confirm the actual maturity level;
-            it is not raised automatically.
+            All initiatives needed for the target are complete. This domain may
+            be ready for reassessment — confirm the actual maturity level; it is
+            not raised automatically.
           </p>
         )}
         <div className="grid grid-cols-2 gap-x-6 gap-y-3">
@@ -150,33 +149,15 @@ export function AssessmentTab({
               />
             )}
           </Field>
-          <Field label="Accountable position">
-            <select
-              aria-label="Accountable position"
-              className={selectClass}
-              value={item.ownerPositionId ?? ""}
-              disabled={disabled}
-              onChange={(e) =>
-                onUpdate({ ownerPositionId: e.target.value || null })
-              }
-            >
-              <option value="">Unassigned</option>
-              {positions.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </Field>
           <Field label="Desired by">
             <p className="text-dense" aria-label="Desired by">
               {item.targetPeriod ?? "Not set"}
               <span className="block text-meta text-muted-foreground">
                 {item.targetSource === "objective"
-                  ? "Earliest linked objective"
+                  ? "Earliest objective through initiatives"
                   : item.targetSource === "capability"
-                    ? "Recorded earlier on this capability"
-                    : "Link an objective to set timing (optional)"}
+                    ? "Recorded earlier on this domain"
+                    : "Link an initiative to its objective to derive timing (optional)"}
               </span>
             </p>
           </Field>
@@ -195,7 +176,7 @@ export function AssessmentTab({
             value={item.targetState ?? ""}
             disabled={disabled}
             rows={4}
-            placeholder="What this capability looks like at the target maturity"
+            placeholder="What this domain looks like at the target maturity"
             onCommit={(v) => onUpdate({ targetState: v || null })}
           />
         </div>
@@ -203,13 +184,13 @@ export function AssessmentTab({
           {item.assessedAt
             ? `Last assessed ${item.assessedAt.slice(0, 10)}${item.assessedByName ? ` by ${item.assessedByName}` : ""}. `
             : "Not assessed yet. "}
-          The efforts needed to reach the target belong in Improvements.
+          The efforts needed to reach the target belong in Initiatives.
         </p>
       </section>
 
       <Disclosure
         title="More details"
-        hint="Description, Capability group, pillars, applicability"
+        hint="Description, Domain group, pillars, applicability"
       >
         <MoreDetails item={item} disabled={disabled} onUpdate={onUpdate} />
       </Disclosure>
@@ -227,6 +208,7 @@ function MoreDetails({
   disabled: boolean;
   onUpdate: (patch: CapabilityPatch) => void;
 }) {
+  const pillars = useScopeOptions();
   const [description, setDescription] = useState(item.description ?? "");
   return (
     <div className="grid grid-cols-3 gap-x-4 gap-y-3 px-6">
@@ -247,7 +229,7 @@ function MoreDetails({
           }}
         />
       </label>
-      <Field label="Capability group">
+      <Field label="Domain group">
         <select
           className={selectClass}
           disabled={disabled}
@@ -305,13 +287,7 @@ function MoreDetails({
                     onUpdate({
                       pillarKeys: checked
                         ? item.pillarKeys.filter((key) => key !== pillar.id)
-                        : pillars
-                            .map((entry) => entry.id)
-                            .filter(
-                              (key) =>
-                                key === pillar.id ||
-                                item.pillarKeys.includes(key),
-                            ),
+                        : [...item.pillarKeys, pillar.id],
                     })
                   }
                 />

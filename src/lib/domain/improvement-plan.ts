@@ -1,7 +1,12 @@
 import {
+  planningWorkforce,
+  defaultPlanningBoundary,
+} from "./planning-boundary";
+import {
   forecastSchedule,
   improvementFromRow,
   improvementLabor,
+  improvementOperations,
   quarterOf,
   readiness,
   teamPlans,
@@ -54,6 +59,11 @@ export function buildImprovementPlan(
   methods: Methods,
   today: string,
 ): ImprovementPlan {
+  if (workforce)
+    workforce = planningWorkforce(
+      workforce,
+      defaultPlanningBoundary(workforce),
+    );
   const fsm = methods.values.fiscalStartMonth;
   const currentQ = quarterOf(today, fsm);
   const firstFy = Math.floor(currentQ / 4);
@@ -96,7 +106,10 @@ export function buildImprovementPlan(
     return {
       id: team.id,
       name: team.name,
-      availableHours: cap.missingCapacity ? null : cap.availableHours,
+      availableHours:
+        cap.missingCapacity || cap.roles.length === 0
+          ? null
+          : cap.availableHours,
       filledFte: cap.filledFte,
     };
   });
@@ -111,9 +124,13 @@ export function buildImprovementPlan(
           ? null
           : t.availableHours -
             improvements
-              .filter((i) => i.status === "completed" && i.teamId === t.id)
+              .filter((i) => i.status === "completed")
               .reduce(
-                (sum, i) => sum + (i.recurringHoursPerMonth ?? 0) * 12,
+                (sum, i) =>
+                  sum +
+                  improvementOperations(i)
+                    .filter((l) => l.teamId === t.id)
+                    .reduce((n, l) => n + l.hours * 12, 0),
                 0,
               ),
       ]),

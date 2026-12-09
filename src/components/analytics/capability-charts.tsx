@@ -7,7 +7,7 @@ import {
   MaturityTrack,
 } from "@/components/analytics/maturity";
 import { PillarTag } from "@/components/pillar-tag";
-import { parsePillar } from "@/lib/pillars";
+
 import { ConfiguredLevelName } from "@/components/planning/method-provider";
 import { levelFill } from "@/lib/domain/maturity";
 import {
@@ -109,7 +109,11 @@ export function GroupProfile({
             <th scope="row" className="whitespace-nowrap px-4 py-2 font-medium">
               {pillarLabels ? (
                 <PillarTag
-                  pillar={parsePillar(entry.key)}
+                  pillar={{
+                    id: entry.key,
+                    name: entry.name,
+                    short: entry.name,
+                  }}
                   label="name"
                   className="text-[13px]"
                 />

@@ -1,44 +1,47 @@
-export const pillars = [
-  {
-    id: "secops",
-    name: "Security Operations",
-    short: "SecOps",
-  },
-  {
-    id: "sae",
-    name: "Security Architecture & Engineering",
-    short: "SA&E",
-  },
-  {
-    id: "grc",
-    name: "Governance, Risk & Compliance",
-    short: "GRC",
-  },
-] as const;
+import type { SnapshotDataset } from "./server/capture";
+/** Saved keys remain URL/serialization identifiers; record IDs carry ancestry. */
+export type PillarId = string;
+export type Pillar = {
+  id: PillarId;
+  name: string;
+  short: string;
+  recordId?: string;
+  departmentId?: string | null;
+};
 
-export type PillarId = (typeof pillars)[number]["id"];
-export type Pillar = { id: PillarId; name: string; short: string };
-
-/** Use editable organizational names while preserving the catalogue's stable keys. */
 export function configuredPillars(
-  records: { key: string; name: string }[],
+  records: {
+    id?: string;
+    key: string;
+    name: string;
+    departmentId?: string | null;
+  }[],
 ): Pillar[] {
-  return records.flatMap((record) => {
-    const definition = pillars.find((pillar) => pillar.id === record.key);
-    return definition
-      ? [{ id: definition.id, name: record.name, short: record.name }]
-      : [];
-  });
+  return records.map((record) => ({
+    id: record.key,
+    name: record.name,
+    short: record.name,
+    ...(record.id ? { recordId: record.id } : {}),
+    ...(record.departmentId !== undefined
+      ? { departmentId: record.departmentId }
+      : {}),
+  }));
 }
 
 /** URL search parameter that holds the global pillar scope. */
 export const PILLAR_PARAM = "pillar";
 
 export function parsePillar(
-  value: string | null | undefined,
-  options: readonly Pillar[] = pillars,
+  value: string | string[] | null | undefined,
+  options: readonly Pillar[],
 ): Pillar | null {
-  return options.find((pillar) => pillar.id === value) ?? null;
+  if (Array.isArray(value))
+    throw new Error("Ambiguous pillar scope. Choose one saved scope.");
+  if (!value) return null;
+  const pillar = options.find((pillar) => pillar.id === value);
+  if (!pillar)
+    throw new Error(`Unknown pillar scope: ${value}. Choose a saved scope.`);
+  return pillar;
 }
 
 /** Appends the current pillar scope to an internal href. */
@@ -53,6 +56,7 @@ export function withScope(href: string, pillar: Pillar | null): string {
 export function withCycle(href: string, cycle: string | null) {
   if (
     !cycle ||
+    href.startsWith("/assistant") ||
     href.startsWith("/settings") ||
     href.startsWith("/reports/data")
   )
@@ -60,4 +64,13 @@ export function withCycle(href: string, cycle: string | null) {
   const url = new URL(href, "http://local.invalid");
   url.searchParams.set("cycle", cycle);
   return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/** Older cycles may retain only the recorded keys and labels. */
+export function capturedScopeOptions(
+  data: Pick<SnapshotDataset, "workforce" | "functionOptions"> | null,
+) {
+  return configuredPillars(
+    data?.workforce?.pillars ?? data?.functionOptions ?? [],
+  );
 }

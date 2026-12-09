@@ -1,4 +1,7 @@
 "use client";
+import type { ResourceSchedule } from "@/lib/domain/resource-schedule";
+import { useScope } from "@/components/use-scope";
+import { resourceInScope } from "@/lib/domain/context";
 import { laborResourceId } from "@/lib/domain/labor";
 import { useState } from "react";
 import type { ScenarioSchedule } from "@/lib/domain/scenario-schedule";
@@ -18,6 +21,7 @@ import {
 import { FilterSelect, Toolbar } from "@/components/ui/toolbar";
 import { Badge } from "@/components/ui/badge";
 import { InlineNotice } from "@/components/ui/states";
+import { readableDate } from "@/lib/domain/report-presentation";
 import { humanize } from "@/lib/presentation/labels";
 const hours = (n: number) =>
   n.toLocaleString("en-US", { maximumFractionDigits: 1 });
@@ -84,7 +88,7 @@ export function ScheduleResults({
       previous.remaining += m.remaining;
       previous.fte += m.fte / values.length;
     }
-    previous.productiveHours += p.productiveHours;
+    previous.productiveHours += p.productiveHours ?? 0;
     previous.unknown ||= !!p.uncertainty;
     groups.set(key, previous);
   }
@@ -110,19 +114,9 @@ export function ScheduleResults({
   const annual = schedule.annual[Number(year)];
   return (
     <div className="space-y-4" aria-label="Resource-constrained schedule">
-      <InlineNotice>
-        Monthly planning uses {hours(schedule.defaultProductiveHours)}{" "}
-        productive hours/FTE/year unless a position overrides it. Leave and
-        administration are already excluded. Team effort uses residual position
-        capacity; resource streams may run independently. Dependencies finish in
-        a preceding month. Scenario results do not change source dates or
-        assessments. Funding never delays work: the schedule shows the hires,
-        technology and timing the selected improvements require. Vacancies
-        supply hours from their anticipated fill date.
-      </InlineNotice>
       <MetricStrip columns={4}>
         <Metric
-          label="Staffing"
+          label="Planning boundary staffing"
           value={`${schedule.staffing.filled} filled / ${schedule.staffing.authorized} authorized`}
           detail={`${schedule.staffing.vacant} vacant · ${schedule.staffing.proposed} scenario proposed`}
         />
@@ -132,12 +126,17 @@ export function ScheduleResults({
           detail="Annual average, including dated scenario hires"
         />
         <Metric
-          label="Completed by year 3 / 5"
-          value={`${schedule.annual[2].completed} / ${schedule.annual[4].completed}`}
+          label="Internal work scheduled"
+          value={`${schedule.improvements.filter((i) => i.internalScheduled || i.feasible).length} / ${schedule.improvements.filter((i) => i.state !== "deferred").length}`}
         />
         <Metric
-          label="Unscheduled / deferred"
-          value={`${schedule.improvements.filter((i) => i.state === "unscheduled").length} / ${schedule.improvements.filter((i) => i.state === "deferred").length}`}
+          label="External coordination"
+          value={
+            schedule.improvements.filter((i) =>
+              i.constraints.some((c) => c.type === "external"),
+            ).length
+          }
+          detail={`${schedule.improvements.filter((i) => i.constraints.some((c) => c.type === "assignment")).length} need internal assignment`}
         />
       </MetricStrip>
       {schedule.resources
@@ -152,10 +151,7 @@ export function ScheduleResults({
           {schedule.annual
             .map((a, n) => ({
               value: String(n),
-              label:
-                Number(schedule.start.slice(5, 7)) === 1
-                  ? `${a.year} calendar/fiscal year`
-                  : `${a.year}–${a.year + 1} fiscal period`,
+              label: `FY${a.year}`,
             }))
             .map((o) => (
               <option key={o.value} value={o.value}>
@@ -207,10 +203,12 @@ export function ScheduleResults({
                 value: `pillar:${p.id}`,
                 label: `${p.name} (pillar positions)`,
               })),
-            ...(workforce.teams ?? []).map((t) => ({
-              value: t.id,
-              label: t.name,
-            })),
+            ...(workforce.teams ?? [])
+              .filter((t) => schedule.resources.some((r) => r.teamId === t.id))
+              .map((t) => ({
+                value: t.id,
+                label: t.name,
+              })),
           ].map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -224,10 +222,12 @@ export function ScheduleResults({
         >
           {[
             { value: "", label: "All positions" },
-            ...workforce.positions.map((p) => ({
-              value: p.id,
-              label: p.title,
-            })),
+            ...workforce.positions
+              .filter((p) => schedule.resources.some((r) => r.id === p.id))
+              .map((p) => ({
+                value: p.id,
+                label: p.title,
+              })),
           ].map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -236,19 +236,18 @@ export function ScheduleResults({
         </FilterSelect>
       </Toolbar>
       <Section
-        title="Resource capacity"
-        description={`Selected period: ${hours(sum("productive"))} productive − ${hours(sum("operational"))} operational − ${hours(sum("allocated"))} improvement = ${hours(sum("remaining"))} remaining hours. Negative remaining hours include operational overload and fixed commitments.`}
+        title="Planning boundary capacity"
+        description={`${hours(sum("productive"))} productive hours · ${hours(sum("operational"))} BAU · ${hours(sum("allocated"))} projects · ${hours(sum("remaining"))} remaining. Capacity is specific to each team and skill.`}
       >
         <DataTable>
           <thead>
             <tr>
               <Th>Resource</Th>
-              <Th>FTE</Th>
-              <Th>Productive h</Th>
-              <Th>Operational h</Th>
-              <Th>Strategic h</Th>
-              <Th>Planned h</Th>
-              <Th>Remaining h</Th>
+              <Th>Productive capacity</Th>
+              <Th>BAU workload</Th>
+              <Th>Available for projects</Th>
+              <Th>Planned projects</Th>
+              <Th>Remaining capacity</Th>
               <Th>Utilization</Th>
             </tr>
           </thead>
@@ -272,27 +271,32 @@ export function ScheduleResults({
               return (
                 <Tr key={id}>
                   <RowHeader>{g.title}</RowHeader>
-                  <Td>{hours(g.fte)}</Td>
                   <Td>{hours(g.productive)}</Td>
                   <Td>{hours(g.operational)}</Td>
                   <Td>{hours(g.productive - g.operational)}</Td>
                   <Td>{hours(g.allocated)}</Td>
+                  <Td>{hours(g.remaining)}</Td>
                   <Td>
-                    {hours(g.remaining)}
-                    {g.remaining < 0 && !g.unknown && (
-                      <p className="text-meta">
-                        Illustrative additional FTE:{" "}
-                        {hours(
-                          (-g.remaining /
-                            (group === "position"
-                              ? g.productiveHours
-                              : schedule.defaultProductiveHours)) *
-                            (quarter ? 4 : 1),
-                        )}
-                      </p>
-                    )}
-                  </Td>
-                  <Td>
+                    <div
+                      className="mb-1.5 flex h-2 w-40 overflow-hidden rounded-full bg-muted"
+                      role="img"
+                      aria-label={`${hours(g.operational)} BAU hours, ${hours(g.allocated)} project hours, ${hours(Math.max(0, g.remaining))} remaining hours`}
+                    >
+                      <span
+                        className="bg-neutral"
+                        style={{
+                          width: `${g.productive > 0 ? Math.min(100, Math.max(0, (g.operational / g.productive) * 100)) : 0}%`,
+                        }}
+                      />
+                      <span
+                        className={
+                          g.remaining < 0 ? "bg-caution" : "bg-primary"
+                        }
+                        style={{
+                          width: `${g.productive > 0 ? Math.min(100, Math.max(0, (g.allocated / g.productive) * 100)) : 0}%`,
+                        }}
+                      />
+                    </div>
                     <Badge tone={g.remaining < 0 ? "caution" : "neutral"}>
                       {label}
                     </Badge>{" "}
@@ -320,6 +324,7 @@ export function ScheduleResults({
               "dependency",
               "estimate",
               "external",
+              "assignment",
               "commitment",
               "target",
               "invalid",
@@ -332,12 +337,12 @@ export function ScheduleResults({
           ))}
         </FilterSelect>
         <FilterSelect
-          label="Schedule capability"
+          label="Schedule domain"
           value={capability}
           onChange={setCapability}
         >
           {[
-            { value: "", label: "All capabilities" },
+            { value: "", label: "All domains" },
             ...planning.options.capabilities.map((c) => ({
               value: c.id,
               label: c.label,
@@ -389,17 +394,16 @@ export function ScheduleResults({
         </FilterSelect>
       </Toolbar>
       <Section
-        title="Calculated improvement schedule"
-        description="Requested dates remain distinct. Fixed demand may exceed capacity and is labelled as a conflict; automatic allocation respects known capacity. Missing external capacity prevents a feasible completion."
+        title="Full scenario schedule"
+        description="Internal work uses available team capacity. External participation is coordinated separately; completion remains conditional where dependencies are unresolved."
       >
         <DataTable>
           <thead>
             <tr>
-              <Th>Improvement</Th>
-              <Th>Requested / committed</Th>
-              <Th>Earliest eligible</Th>
-              <Th>Calculated start / finish</Th>
-              <Th>Constraints</Th>
+              <Th>Initiative</Th>
+              <Th>Intended implementation</Th>
+              <Th>Internal work schedule</Th>
+              <Th>Needs attention</Th>
             </tr>
           </thead>
           <tbody>
@@ -408,28 +412,35 @@ export function ScheduleResults({
                 <RowHeader>
                   {i.title}
                   <p className="text-meta font-normal">
-                    {humanize(i.state)} ·{" "}
-                    {i.fixed ? "Fixed commitment" : "Preferred dates"}
+                    {i.state === "completed"
+                      ? "Completed"
+                      : i.state === "deferred"
+                        ? "Deferred"
+                        : i.feasible
+                          ? "Scheduled"
+                          : i.allocations.length
+                            ? "Internal work planned"
+                            : "Planning needed"}
                   </p>
                 </RowHeader>
                 <Td>
-                  {i.requestedStart ?? "No start"}
+                  {readableDate(i.requestedStart)}
                   <br />
-                  {i.targetEnd ?? "No target"}
+                  {readableDate(i.targetEnd)}
                 </Td>
-                <Td>{i.earliestStart ?? "Unverified"}</Td>
                 <Td>
-                  {i.start ?? "Unscheduled"}
-                  <br />
-                  {i.end ?? "Beyond horizon / unverified"}
-                  <p className="text-meta">
-                    {i.durationMonths == null
-                      ? ""
-                      : `${i.durationMonths} months`}
-                    {i.feasible
-                      ? " · Feasible under stated assumptions"
-                      : " · Feasibility unverified"}
-                  </p>
+                  {i.start ? readableDate(i.start) : "Needs planning"}
+                  {(i.end || i.internalEnd) && (
+                    <>
+                      <br />
+                      {readableDate(i.end ?? i.internalEnd)}
+                    </>
+                  )}
+                  {!i.feasible && i.allocations.length > 0 && (
+                    <p className="text-meta text-muted-foreground">
+                      Overall completion depends on coordination
+                    </p>
+                  )}
                 </Td>
                 <Td>
                   {summarizeConstraints(i.constraints).map((c, n) => (
@@ -437,12 +448,8 @@ export function ScheduleResults({
                       {humanize(c.type)}: {c.message}
                     </p>
                   ))}
-                  {i.unmetHours > 0 && (
-                    <p>
-                      {hours(i.unmetHours)} h unmet · illustrative{" "}
-                      {hours(i.unmetHours / schedule.defaultProductiveHours)}{" "}
-                      FTE-years, not a staffing recommendation.
-                    </p>
+                  {!i.constraints.length && (
+                    <span className="text-muted-foreground">—</span>
                   )}
                 </Td>
               </Tr>
@@ -452,13 +459,13 @@ export function ScheduleResults({
       </Section>
       <Section
         title="Strategic objective dependencies"
-        description="Completion support is a projection, not confirmation that an objective or maturity state has been achieved."
+        description="Supporting implementation progress across the selected plan."
       >
         <DataTable>
           <thead>
             <tr>
               <Th>Objective</Th>
-              <Th>Supporting improvements feasible by year 5</Th>
+              <Th>Supporting delivery by plan end</Th>
               <Th>Outstanding / constraints</Th>
             </tr>
           </thead>
@@ -471,7 +478,7 @@ export function ScheduleResults({
                 </Td>
                 <Td>
                   {o.outstanding.join(", ") ||
-                    "All linked improvements feasible"}
+                    "All linked initiatives feasible"}
                   <br />
                   {o.constraints.map(humanize).join(", ")}
                 </Td>
@@ -481,12 +488,114 @@ export function ScheduleResults({
               <EmptyRow
                 colSpan={3}
                 title="No objective links"
-                description="Link improvements to existing strategic objectives to evaluate their delivery dependencies."
+                description="Link initiatives to existing strategic objectives to evaluate their delivery dependencies."
               />
             )}
           </tbody>
         </DataTable>
       </Section>
     </div>
+  );
+}
+
+/** Full workload requirements remain visible even when the existing-resource schedule cannot finish. */
+export function ResourceRequirements({
+  schedule,
+  planning,
+  workforce,
+}: {
+  schedule: ResourceSchedule;
+  planning: PlanningData;
+  workforce: WorkforceData;
+}) {
+  const scope = useScope();
+  const result = schedule.resourceRequirements;
+  if (!result)
+    return (
+      <InlineNotice>
+        Whole-plan resource requirements were not recorded in this capture.
+      </InlineNotice>
+    );
+  const teams = result.teams.filter((t) =>
+    resourceInScope(t.teamId, planning, scope?.id ?? null),
+  );
+  const name = (id: string | null) =>
+    workforce.teams?.find((t) => t.id === id)?.name ??
+    workforce.pillars.find((p) => `pillar:${p.id}` === id)?.name ??
+    "Unassigned work";
+  const total = (
+    key:
+      | "implementationHours"
+      | "scheduledHours"
+      | "unscheduledHours"
+      | "ongoingHoursPerMonth",
+  ) => hours(teams.reduce((n, t) => n + t[key], 0));
+  return (
+    <Section
+      title={`Resource requirements · ${result.years} years`}
+      description="All required implementation is counted, including work awaiting prerequisites or capacity. Demand follows organizational scope; available supply follows the saved planning boundary."
+    >
+      <p className="text-dense">
+        {total("implementationHours")} implementation hours ·{" "}
+        {total("scheduledHours")} allocated · {total("unscheduledHours")} not
+        allocated · {total("ongoingHoursPerMonth")} ongoing hours/month when the
+        plan is operational.
+      </p>
+      <DataTable caption="Complete plan resource requirements">
+        <thead>
+          <Tr>
+            <Th>Team</Th>
+            <Th align="right">Implementation h</Th>
+            <Th align="right">Not allocated h</Th>
+            <Th align="right">Ongoing h/mo</Th>
+            <Th align="right">Additional FTE, at least</Th>
+            <Th align="right">Whole positions, at least</Th>
+          </Tr>
+        </thead>
+        <tbody>
+          {teams.map((t) => (
+            <Tr key={t.teamId ?? "none"}>
+              <Td>
+                {name(t.teamId)}
+                {t.additionalFte === null && (
+                  <span className="block text-meta text-caution">
+                    {t.managed
+                      ? "Confirm productive hours / staffing assumptions"
+                      : "Outside planning boundary or unassigned: confirm availability"}
+                  </span>
+                )}
+              </Td>
+              <Td align="right">{hours(t.implementationHours)}</Td>
+              <Td align="right">{hours(t.unscheduledHours)}</Td>
+              <Td align="right">{hours(t.ongoingHoursPerMonth)}</Td>
+              <Td align="right">
+                {t.additionalFte === null
+                  ? "Unknown"
+                  : t.additionalFte.toLocaleString("en-US", {
+                      maximumFractionDigits: 2,
+                    })}
+              </Td>
+              <Td align="right">{t.minimumPositions ?? "Unknown"}</Td>
+            </Tr>
+          ))}
+        </tbody>
+      </DataTable>
+      {!result.complete && (
+        <InlineNotice tone="caution">
+          The staffing total is incomplete. Confirm the indicated team
+          availability, ownership, productive hours and any missing effort
+          estimates; unknown requirements are not zero.
+        </InlineNotice>
+      )}
+      <p className="text-meta text-muted-foreground">
+        FTE uses {schedule.defaultProductiveHours ?? "unknown"} productive hours
+        per additional full-time position per year. FTE is a lower bound: the
+        greater of the full implementation/recorded operating deficit averaged
+        over this period and the ongoing run-rate deficit at the end. BAU and
+        existing supply are deducted once. Unknown contributors are not zero.
+        Use Add headcount to verify dependency timing, named roles and hiring
+        dates; these minimums do not guarantee completion within three years.
+      </p>
+    </Section>
   );
 }

@@ -279,8 +279,34 @@ export type LaborSource = {
     pillarId?: string | null;
     role?: string;
     hours: number;
+    recurringHoursPerMonth?: number | null;
   }[];
 };
+/** Detailed monthly demand replaces the legacy owner summary, including zero. */
+export function improvementOperations(
+  source: LaborSource & { recurringHoursPerMonth?: number | null },
+) {
+  const efforts = source.teamEfforts ?? [];
+  const lines = efforts.some((e) => e.recurringHoursPerMonth != null)
+    ? efforts
+        .filter((e) => e.recurringHoursPerMonth != null)
+        .map((e) => ({
+          teamId: laborResourceId(e),
+          hours: e.recurringHoursPerMonth!,
+        }))
+    : source.recurringHoursPerMonth == null
+      ? []
+      : [
+          {
+            teamId: source.teamId ?? null,
+            hours: source.recurringHoursPerMonth,
+          },
+        ];
+  const totals = new Map<string | null, number>();
+  for (const line of lines)
+    totals.set(line.teamId, (totals.get(line.teamId) ?? 0) + line.hours);
+  return [...totals].map(([teamId, hours]) => ({ teamId, hours }));
+}
 /**
  * A detailed breakdown replaces the summary estimate; the two are never added.
  * A team-level estimate is used as-is without inventing role allocations.
@@ -425,6 +451,7 @@ export type ImprovementInput = {
     pillarId?: string | null;
     role?: string;
     hours: number;
+    recurringHoursPerMonth?: number | null;
   }[];
   oneTimeCost: number | null;
   recurringCost: number | null;
@@ -671,7 +698,7 @@ export function forecastSchedule(input: ScheduleInput): Schedule {
         ...none,
         state: "unknown-capacity",
         reasons: unknownTeams.map(
-          (t) => `${t} has no known improvement capacity`,
+          (t) => `${t} has no known initiative capacity`,
         ),
       });
       continue;
@@ -861,10 +888,11 @@ export function teamPlans(input: {
       }
     }
     for (const imp of input.improvements) {
-      const monthly = imp.recurringHoursPerMonth;
+      const monthly = improvementOperations(imp)
+        .filter((l) => l.teamId === team.id)
+        .reduce((s, l) => s + l.hours, 0);
       if (!monthly || imp.status === "deferred" || imp.status === "cancelled")
         continue;
-      if ((imp.teamId ?? null) !== team.id) continue;
       const opQ = operationalQuarter(imp, input.forecasts[imp.id], fsm);
       if (opQ == null) continue;
       for (const row of yearRows) {
@@ -987,7 +1015,7 @@ export function capabilitySummary(input: {
     const l = improvementLabor(i);
     if (l.totalHours == null) unestimated++;
     else totalHours += l.totalHours;
-    recurring += i.recurringHoursPerMonth ?? 0;
+    recurring += improvementOperations(i).reduce((sum, l) => sum + l.hours, 0);
   }
   const { oneTime, annual } = investment(active, input.technologies);
   const open = required.filter((i) => i.status !== "completed");
@@ -1033,7 +1061,9 @@ export function parsePastedRows(text: string): string[][] {
     .filter((cells) => cells.some((c) => c));
   if (
     rows.length > 1 &&
-    /^(improvement|deficiency|name|title|description)$/i.test(rows[0][0] ?? "")
+    /^(initiative|improvement|deficiency|name|title|description)$/i.test(
+      rows[0][0] ?? "",
+    )
   )
     rows.shift();
   return rows;
@@ -1069,6 +1099,7 @@ type RowLike = {
     pillarId?: string | null;
     role?: string;
     hours: number;
+    recurringHoursPerMonth?: number | null;
   }[];
 };
 const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
