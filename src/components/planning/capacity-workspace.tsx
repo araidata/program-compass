@@ -747,7 +747,7 @@ export function CapacityWorkspace({
                       : undefined
                     : constraintStatus(
                         r.values as Constraint,
-                        scopeData,
+                        data,
                         workforce,
                         asOf,
                       )

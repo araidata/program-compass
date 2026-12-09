@@ -259,3 +259,52 @@ test("scheduler exposes missing hours as unknown without manufacturing supply", 
     0,
   );
 });
+
+test("explicit zero preserves BAU demand without scenario supply", () => {
+  const zero = { ...role("zero", "Any title"), productiveHours: 0 };
+  const w = {
+    ...workforce,
+    positions: [zero],
+    bauWork: [
+      { ...workforce.bauWork![0], positionId: "zero", hoursPerYear: 120 },
+    ],
+  };
+  const cap = teamCapacity(
+    { id: "team" },
+    {
+      positions: w.positions,
+      bauWork: w.bauWork,
+      efforts: [],
+      defaultProductiveHours: 1500,
+    },
+    2027,
+  );
+  assert.equal(cap.capacityHours, 0);
+  assert.equal(cap.bauHours, 120);
+  assert.equal(cap.availableHours, -120);
+  const s = resourceSchedule({
+    startYear: 2027,
+    fiscalStartMonth: 1,
+    horizonYears: 1,
+    workforce: w,
+    rows: [],
+    selectedIds: [],
+    members: [],
+    funding: {},
+    assumptions: schedulingAssumptions.parse({
+      productiveHours: 2000,
+      positionHours: { zero: 2500 },
+    }),
+  });
+  assert.equal(s.resources.length, 1);
+  assert.equal(s.resources[0].productiveHours, 0);
+  assert.equal(
+    s.resources[0].months.reduce((n, m) => n + m.productive, 0),
+    0,
+  );
+  assert.ok(
+    Math.abs(
+      s.resources[0].months.reduce((n, m) => n + m.operational, 0) - 120,
+    ) < 1e-7,
+  );
+});

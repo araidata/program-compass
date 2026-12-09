@@ -101,10 +101,7 @@ async function CommandContent({
       : null;
   let scope;
   try {
-    scope = parsePillar(
-      typeof raw === "string" ? raw : null,
-      capturedScopeOptions(data),
-    );
+    scope = parsePillar(raw, capturedScopeOptions(data));
   } catch {
     return (
       <p role="alert" className="py-6 text-dense">

@@ -17,7 +17,12 @@ export function useScope() {
   const options = useScopeOptions();
   const value = searchParams.get(PILLAR_PARAM);
   try {
-    return parsePillar(value, options);
+    return parsePillar(
+      searchParams.getAll(PILLAR_PARAM).length > 1
+        ? searchParams.getAll(PILLAR_PARAM)
+        : value,
+      options,
+    );
   } catch {
     // Retain the requested filter so an invalid URL cannot broaden to Enterprise.
     return {

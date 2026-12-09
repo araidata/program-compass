@@ -1,4 +1,4 @@
-import { planningWorkforce } from "./planning-boundary";
+import { planningWorkforce, boundaryResourceKinds } from "./planning-boundary";
 import { planScheduling, scenarioHorizon } from "./scenario-assumptions";
 import { withInheritedPriority } from "./planning";
 import { fiscalYearStartIso } from "./improvements";
@@ -38,36 +38,11 @@ export function scenarioSchedule(
   workforce = planningWorkforce(workforce, boundary);
   // Retain organization names while only positions inside the saved boundary
   // supply capacity. Collaborators need coordination, not a copied workforce plan.
-  const internalPillar = (id: string) =>
-    boundary.kind === "enterprise" ||
-    (boundary.kind === "pillar" && boundary.id === id) ||
-    (boundary.kind === "department" &&
-      sourceWorkforce.pillars.some(
-        (p) => p.id === id && p.departmentId === boundary.id,
-      ));
-  const resourceKinds: Record<string, "managed" | "external"> =
-    Object.fromEntries([
-      ...sourceWorkforce.pillars.map((p) => [
-        `pillar:${p.id}`,
-        internalPillar(p.id) ? "managed" : "external",
-      ]),
-      ...(sourceWorkforce.teams ?? []).map((t) => [
-        t.id,
-        boundary.kind === "team"
-          ? boundary.id === t.id
-            ? "managed"
-            : "external"
-          : internalPillar(t.pillarId)
-            ? "managed"
-            : "external",
-      ]),
-    ]);
-  for (const position of workforce.positions) {
-    const id =
-      position.teamId ||
-      (position.pillarId ? `pillar:${position.pillarId}` : null);
-    if (id) resourceKinds[id] = "managed";
-  }
+  const resourceKinds = boundaryResourceKinds(
+    sourceWorkforce,
+    workforce,
+    boundary,
+  );
   // Effective members: chosen improvements, their prerequisites and requirements.
   const members: ScenarioItem[] = financial.members;
   const start = fiscalYearStartIso(

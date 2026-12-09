@@ -221,3 +221,149 @@ test("a saved workload total remains fixed and unmatched scope, year, or selecti
   );
   assert.equal(results.scopes[0].workspace.report.knownHours, 0);
 });
+
+test("captured workforce metrics remain at captured date and retain zero-hour demand", async () => {
+  const { captureWorkforceResults, workforceSetKey } =
+    await import("../../src/lib/domain/captured-workforce");
+  const source = {
+    ...workforce,
+    defaultProductiveHours: 1500,
+    positions: [
+      {
+        id: "p",
+        title: "CIO",
+        status: "approved_future" as const,
+        effectiveDate: "2027-01-01",
+        productiveHours: 0,
+        fte: 1,
+        teamId: "team",
+        pillarId: "p-id",
+        currency: "USD",
+        annualCost: 100,
+        revision: "r",
+        startYear: null,
+        justification: null,
+      },
+    ],
+    bauWork: [
+      {
+        id: "b",
+        positionId: "p",
+        hoursPerYear: 120,
+        active: true,
+        title: "Operations",
+        notes: "",
+        revision: "r",
+      },
+    ],
+  };
+  const frozen = captureWorkforceResults(source, "2026-12-08");
+  const original = structuredClone(frozen);
+  source.positions[0].title = "Renamed";
+  source.positions[0].effectiveDate = "2025-01-01";
+  source.positions[0].productiveHours = 1500;
+  assert.deepEqual(frozen, original);
+  assert.equal(
+    frozen.sets[workforceSetKey(source.positions)].counts.authorizedFte,
+    0,
+  );
+  assert.equal(frozen.teams[2026].team.capacityHours, 0);
+  assert.equal(frozen.teams[2026].team.roles[0].bauHours, 120);
+});
+
+test("captured scoped service coverage retains collaborating assignments and exact selected totals", async () => {
+  const { captureCapacityResults, capturedCapacityResult } =
+    await import("../../src/lib/domain/captured-capacity");
+  const w = {
+    ...workforce,
+    defaultProductiveHours: 1000,
+    positions: [
+      {
+        id: "p",
+        title: "Contributor",
+        status: "filled" as const,
+        fte: 1,
+        teamId: null,
+        pillarId: "other",
+        currency: "USD",
+        annualCost: null,
+        revision: "r",
+        startYear: null,
+        justification: null,
+      },
+    ],
+    pillars: [
+      ...workforce.pillars,
+      { id: "other", key: "other", name: "Other" },
+    ],
+  };
+  const p = structuredClone(planning);
+  p.rows = ["a", "b"].map((id) => ({
+    id,
+    revision: "r",
+    kind: "responsibility" as const,
+    values: { title: id, active: true, functionId: "team" },
+  }));
+  const assignment = {
+    title: "Delivery",
+    source: "",
+    active: true,
+    positionId: "p",
+    startDate: "2027-01-01",
+    endDate: null,
+    allocatedFte: 0.5,
+    paidHours: 1000,
+    productiveHours: 1000,
+    runShare: 0,
+  };
+  const c = {
+    title: "Independent",
+    source: "",
+    active: true,
+    responsibilityId: "a",
+    conflictingResponsibilityId: "b",
+    kind: "separation-of-duties",
+    minimumPeople: null,
+    minimumFte: null,
+    niceElementId: null,
+    minimumSkill: null,
+    consequence: "",
+    alternatives: "",
+  };
+  const data = {
+    rows: [
+      {
+        id: "aa",
+        kind: "assignment",
+        revision: "r",
+        values: { ...assignment, responsibilityId: "a" },
+      },
+      {
+        id: "ab",
+        kind: "assignment",
+        revision: "r",
+        values: { ...assignment, responsibilityId: "b" },
+      },
+      { id: "c", kind: "constraint", revision: "r", values: c },
+    ],
+    nice: [],
+    niceRelations: [],
+  } as unknown as import("../../src/lib/domain/capacity").CapacityData;
+  const saved = captureCapacityResults(data, p, w, 2027);
+  const dataset = { capacityResults: saved } as SnapshotDataset;
+  assert.equal(
+    capturedCapacityResult(dataset, 2027, "old-key", "workspace")?.coverage.c
+      .status,
+    "Conflict",
+  );
+  assert.equal(
+    capturedCapacityResult(dataset, 2027, "old-key", "workspace", "a")?.coverage
+      .c.status,
+    "Conflict",
+  );
+  assert.equal(
+    capturedCapacityResult(dataset, 2027, null, "workspace", "a")?.report
+      .knownCapacity,
+    500,
+  );
+});

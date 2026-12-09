@@ -465,12 +465,17 @@ export function executiveReport(
     unmet:
       options.scope === null
         ? i.unmetHours
-        : (i.unallocated
-            ?.filter((l) =>
-              resourceInScope(l.teamId, data.planning, options.scope),
-            )
-            .reduce((sum, l) => sum + l.hours, 0) ??
-          (i.unmetHours === 0 ? 0 : null)),
+        : Math.abs(
+              (i.unallocated ?? []).reduce((sum, line) => sum + line.hours, 0) -
+                i.unmetHours,
+            ) > 1e-6
+          ? null
+          : (i.unallocated
+              ?.filter((l) =>
+                resourceInScope(l.teamId, data.planning, options.scope),
+              )
+              .reduce((sum, l) => sum + l.hours, 0) ??
+            (i.unmetHours === 0 ? 0 : null)),
   });
   add(
     "resource-demand",

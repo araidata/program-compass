@@ -227,3 +227,47 @@ test("Capacity Plan corrects 177000 enterprise hours to the configured 16500 bou
   assert.equal(sum({ ...scoped, configuration: undefined }), 177000);
   assert.equal(sum(scoped), 16500);
 });
+
+test("Capacity Plan retains outside collaborators without borrowing supply", () => {
+  const w: WorkforceData = {
+    ...workforce,
+    pillars: [
+      { id: "inside", key: "inside", name: "Inside" },
+      { id: "outside", key: "outside", name: "Outside" },
+    ],
+    teams: [
+      {
+        id: "eng",
+        pillarId: "inside",
+        name: "Engineering",
+        description: "",
+        active: true,
+        revision: "r",
+        responsibilityCount: 0,
+      },
+    ],
+    positions: [
+      position("p1", { pillarId: "inside" }),
+      position("collaborator", { pillarId: "outside", teamId: null }),
+    ],
+    configuration: {
+      defaultPlanningBoundary: { kind: "pillar", id: "inside" },
+    } as WorkforceData["configuration"],
+  };
+  const s = priorityCapacitySchedule({
+    ...base,
+    workforce: w,
+    planning: planning([
+      improvement("a", 3, { effortHours: 80, positionIds: ["collaborator"] }),
+    ]),
+  });
+  assert.equal(
+    s.improvements[0].allocations.reduce((n, a) => n + a.hours, 0),
+    80,
+  );
+  assert.ok(s.improvements[0].constraints.some((c) => c.type === "external"));
+  assert.deepEqual(
+    s.resources.map((r) => r.id),
+    ["p1"],
+  );
+});

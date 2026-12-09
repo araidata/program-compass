@@ -53,3 +53,7 @@ test("every saved pillar and parent identity survives duplicate labels and renam
   );
   assert.throws(() => parsePillar("unknown", options), /Unknown pillar/);
 });
+
+test("ambiguous repeated scope never defaults to Enterprise", () => {
+  assert.throws(() => parsePillar(["missing", "missing"], []), /scope/i);
+});

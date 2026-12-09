@@ -1,4 +1,5 @@
 "use client";
+import { workforceSetKey } from "@/lib/domain/captured-workforce";
 import { CompensationToggle } from "@/components/compensation-visibility";
 import { PositionCompensation } from "./position-compensation";
 import { OrganizationView } from "./organization-view";
@@ -316,9 +317,17 @@ export function WorkforceWorkspace({
         ]),
       ]);
   }
-  const asOf = today();
-  const counts = headcount(scopedPositions, asOf);
-  const costs = personnelCosts(scopedPositions, asOf);
+  const asOf = historical?.dataset?.capturedAt.slice(0, 10) ?? today();
+  const frozenMetrics =
+    historical?.dataset?.workforceResults?.sets[
+      workforceSetKey(scopedPositions)
+    ];
+  const metricsUnavailable = !!historical && !frozenMetrics;
+  const counts =
+    frozenMetrics?.counts ?? headcount(historical ? [] : scopedPositions, asOf);
+  const costs =
+    frozenMetrics?.costs ??
+    personnelCosts(historical ? [] : scopedPositions, asOf);
   const needsReview = scopedPositions.filter((p) => p.statusReview).length;
   const money = (n: number) =>
     n.toLocaleString("en-US", { maximumFractionDigits: 0 });
@@ -335,30 +344,37 @@ export function WorkforceWorkspace({
       className="min-w-0 space-y-5"
     >
       <div className={isChart ? "hidden" : "space-y-3"}>
-        <section aria-label="Position summary">
-          <MetricStrip columns={4}>
-            <Metric
-              label="Authorized FTE"
-              value={counts.authorizedFte.toFixed(2)}
-              detail="Filled, vacant and approved positions"
-            />
-            <Metric
-              label="Filled FTE"
-              value={counts.filledFte.toFixed(2)}
-              detail="The only positions that supply hours"
-            />
-            <Metric
-              label="Vacant FTE"
-              value={counts.vacantFte.toFixed(2)}
-              detail="Supply no hours until filled"
-            />
-            <Metric
-              label="Future and proposed FTE"
-              value={(counts.futureFte + counts.proposedFte).toFixed(2)}
-              detail={`${counts.futureFte.toFixed(2)} approved · ${counts.proposedFte.toFixed(2)} proposed`}
-            />
-          </MetricStrip>
-        </section>
+        {metricsUnavailable ? (
+          <p role="note">
+            Workforce metrics were not captured. Recorded positions and
+            relationships remain available below.
+          </p>
+        ) : (
+          <section aria-label="Position summary">
+            <MetricStrip columns={4}>
+              <Metric
+                label="Authorized FTE"
+                value={counts.authorizedFte.toFixed(2)}
+                detail="Filled, vacant and approved positions"
+              />
+              <Metric
+                label="Filled FTE"
+                value={counts.filledFte.toFixed(2)}
+                detail="The only positions that supply hours"
+              />
+              <Metric
+                label="Vacant FTE"
+                value={counts.vacantFte.toFixed(2)}
+                detail="Supply no hours until filled"
+              />
+              <Metric
+                label="Future and proposed FTE"
+                value={(counts.futureFte + counts.proposedFte).toFixed(2)}
+                detail={`${counts.futureFte.toFixed(2)} approved · ${counts.proposedFte.toFixed(2)} proposed`}
+              />
+            </MetricStrip>
+          </section>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CompensationToggle
             visible={showCompensation}
@@ -384,7 +400,7 @@ export function WorkforceWorkspace({
             )}
           </p>
         </div>
-        {showCompensation ? (
+        {showCompensation && !metricsUnavailable ? (
           <section aria-label="Compensation summary">
             <MetricStrip columns={4}>
               <Metric

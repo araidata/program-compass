@@ -1,3 +1,11 @@
+## Organizational authority remediation (2026-12-08)
+
+Workforce IDs and saved parent FKs determine ownership, participation and scope. All saved pillar keys are resolved dynamically; legacy keys remain presentation palettes only. Initiative primary ownership follows its responsible team; scoped effort follows detailed allocations once. Domain membership remains independent. Unknown/ambiguous scopes do not become Enterprise. Bootstrap does not recreate legacy organizations or memberships.
+
+Existing productiveHours=0 explicitly supplies no delivery hours; names/titles do not control eligibility. BAU remains demand even with zero supply. Capacity Plan and scenarios share boundary pool metadata and apply shared fractions once. Native/AI/import/restore moves and deletions protect saved references; future audits read reconciled persisted values.
+
+The existing capture JSON envelope freezes Roadmap/forecast/scenario, recorded capacity selections and Workforce metrics. Historical navigation uses captured IDs/names and captured dates. Missing legacy results are disclosed rather than recalculated. No tables or classification layer were added. Financial bucket design and financial amounts are unchanged. Development alone received the owner-approved additive zero-hours constraint and exact 11 null-to-zero position settings; Production is unreleased.
+
 # Architecture and development guide
 
 ## Team operating allocations and objective ownership (2026-12-08)
@@ -14,7 +22,7 @@ Objective: retain complete strategic outcomes and team-attributed implementation
 
 `src/app/styles/org-chart.css` uses prefixed `org-chart-*` selectors and existing Meridian tokens, imported through `src/app/globals.css`. This follows the existing global stylesheet pipeline because the custom `*.css` Tailwind Turbopack rule does not export CSS-module class mappings. Keep chart rules scoped by their prefix; the established design system remains visual authority.
 
-## Workforce delivery capacity (2026-12-08)
+## Workforce delivery capacity (2026-12-08, superseded by organizational remediation)
 
 `isDeliveryPosition` in `domain/position-status.ts` excludes CIO/CPO and Director titles (including expanded chief titles and assistant directors) from delivery calculations only. Team/pillar capacity, monthly scheduling, capacity assignments/coverage and what-if headcount templates reuse it. Filled occupancy, source hours/BAU/allocations, compensation, financial calculations and organizational/AI records remain stored unchanged. CISO titles, including Chief Information Security Officer, participate in the existing productive-hours default/override and BAU calculation (owner-directed exception, 2026-12-08); other excluded leaders remain rostered with zero delivery hours. AI context states this boundary and that allocations are planning assumptions. No schema, participation classification, planning-boundary or scenario-model change.
 

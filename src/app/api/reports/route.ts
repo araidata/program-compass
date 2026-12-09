@@ -27,7 +27,12 @@ export async function GET(request: Request) {
       throw new HttpError(400, "Invalid report year");
     let scope;
     try {
-      scope = parsePillar(params.get("pillar"), capturedScopeOptions(data));
+      scope = parsePillar(
+        params.getAll("pillar").length > 1
+          ? params.getAll("pillar")
+          : params.get("pillar"),
+        capturedScopeOptions(data),
+      );
     } catch {
       throw new HttpError(400, "Unknown pillar scope. Choose a saved scope.");
     }

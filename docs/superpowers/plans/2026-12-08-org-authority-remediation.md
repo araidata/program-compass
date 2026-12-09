@@ -36,10 +36,10 @@
 
 **Interfaces:** Existing Pillar/PlanningData option shapes carry saved identity/key/parent metadata; no second catalogue. Scope parsing requires actual options and rejects a supplied unknown key. Primary Roadmap ownership uses explicitly saved responsible team before contributors, never largest hours/name/Domain inference; team grouping retains IDs. Domain membership editor enumerates actual saved pillars and validates existing IDs/keys. Bootstrap must not recreate a legacy organization to fit a static catalogue; isolated tests explicitly own synthetic organizations.
 
-- [ ] Write RED cases for TRC280→InformationSecurity, all17classification discrepancies, arbitrary saved pillars, duplicate labels, rename invariance, invalid scope, custom Domain membership and seed preservation.
-- [ ] Implement smallest complete native-ID/key/UI-reader changes, retaining legitimate historical compatibility and palette-only styling.
-- [ ] Run affected unit/desktop checks; reconcile both environment baselines using detached projections and confirm no record writes.
-- [ ] Review spec/quality and record exact O dispositions/evidence before next stage.
+- [x] Write RED cases for TRC280→InformationSecurity, all17classification discrepancies, arbitrary saved pillars, duplicate labels, rename invariance, invalid scope, custom Domain membership and seed preservation.
+- [x] Implement smallest complete native-ID/key/UI-reader changes, retaining legitimate historical compatibility and palette-only styling.
+- [x] Run affected unit/desktop checks; reconcile both environment baselines using detached projections and confirm no record writes.
+- [x] Review spec/quality and record exact O dispositions/evidence before next stage.
 
 ## Stage 2 — Organizational scope and truthful reports
 
@@ -47,9 +47,9 @@
 
 **Interfaces:** Reuse saved hierarchy and explicit initiative/objective resources to determine organizational membership. Keep Domain analysis independent. Report notes identify organization, Domain, planning-boundary or Enterprise totals. Organizational labor is summed by actual allocation parent; no whole-total duplication.
 
-- [ ] RED current92initiatives/28objectives with no Domain links, mixed-pillar contributors, direct-pillar resources, duplicate names and custom scope/report route behavior.
-- [ ] Fix planning/objective/dashboard/report filters and rollups using existing helpers/native relationships; preserve unspecified financial ownership and existing financial bucket behavior.
-- [ ] Verify organizational views and native totals across scopes; isolated desktop navigation/report/export tests and independent review.
+- [x] RED current92initiatives/28objectives with no Domain links, mixed-pillar contributors, direct-pillar resources, duplicate names and custom scope/report route behavior.
+- [x] Fix planning/objective/dashboard/report filters and rollups using existing helpers/native relationships; preserve unspecified financial ownership and existing financial bucket behavior.
+- [x] Verify organizational views and native totals across scopes; isolated desktop navigation/report/export tests and independent review.
 
 ## Stage 3 — Boundary and capacity preservation
 
@@ -57,10 +57,10 @@
 
 **Interfaces:** Eligibility and supply use configured productive hours/status/BAU, not title. Explicit0preserves approved no-delivery treatment; CISO defaults remain1500lessBAU. Capacity Plan consumes defaultPlanningBoundary through existing planningWorkforce exactly once. What-if templates select stable native identity/saved attributes, not title frequency/alphabetical sorting.
 
-- [ ] RED Development16500vs177000boundary discrepancy,25%shared fractions, duplicate shared/internal, title rename, explicit0and stable templates; before/after staffing metrics.
-- [ ] Implement boundary correction and approved zero-capacity contract; preserve source assumptions and expose unsupported inputs rather than inventing availability.
-- [ ] Fresh backup, verified isolated restore/migration and capacity-update rehearsal; guard all11approved Development IDs/revisions/fields; apply only after checks. No Production mutation.
-- [ ] Verify original effective capacity remains after explicit0settings, sources/hours unchanged; run units/desktop and independent review.
+- [x] RED Development16500vs177000boundary discrepancy,25%shared fractions, duplicate shared/internal, title rename, explicit0and stable templates; before/after staffing metrics.
+- [x] Implement boundary correction and approved zero-capacity contract; preserve source assumptions and expose unsupported inputs rather than inventing availability.
+- [x] Fresh backup, verified isolated restore/migration and capacity-update rehearsal; guard all11approved Development IDs/revisions/fields; apply only after checks. No Production mutation.
+- [x] Verify original effective capacity remains after explicit0settings, sources/hours unchanged; run units/desktop and independent review.
 
 ## Stage 4 — Move, delete, input, history and audit integrity
 
@@ -68,19 +68,19 @@
 
 **Interfaces:** Team moves update redundant child ancestry atomically with identity/hours/BAU preserved and validate leaders/boundaries. Position moves cannot invalidate named allocation scope; block with actionable native-ID references unless an explicit reassignment is part of an approved operation. Delete guards include existing FKs and settings/scenario JSON references. Native/AI/import/restore use consistent rules. Future audit after-values reflect persisted reconciliation. Captured state/results stay frozen; request approval if additional schema/data changes prove necessary.
 
-- [ ] RED populated team moves, named position moves, direct-pillar placements, leaders, boundary/shared-resource deletes, ambiguous pasted names, custom restore memberships and reconciled audit values.
-- [ ] Implement guarded moves/deletes and matching native/AI/restore validation; no silent relationship clearing. Preserve applied migrations and old audit records.
-- [ ] Freeze/reuse existing captured inputs/results consistently; test captured versus live renames/moves and legacy-data handling explicitly.
-- [ ] Isolated relational roundtrip/mutation/rollback and desktop native workflows; independent review plus baseline reconciliation.
+- [x] RED populated team moves, named position moves, direct-pillar placements, leaders, boundary/shared-resource deletes, ambiguous pasted names, custom restore memberships and reconciled audit values.
+- [x] Implement guarded moves/deletes and matching native/AI/restore validation; no silent relationship clearing. Preserve applied migrations and old audit records.
+- [x] Freeze/reuse existing captured inputs/results consistently; test captured versus live renames/moves and legacy-data handling explicitly.
+- [x] Isolated relational roundtrip/mutation/rollback and desktop native workflows; independent review plus baseline reconciliation.
 
 ## Stage 5 — Complete Development acceptance and release packet
 
-- [ ] Give all O01–O24 final dispositions: fixed+verified; verified working; or intentional preserved design with justification. Confirmed defects cannot be parked as complete.
-- [ ] Full credential-free npmrunverify; broad isolated desktop/navigation/light-dark1280+/1,3,5year fiscal windows; native/AI/import/restore and financial preservation checks.
-- [ ] Start isolated or Development-bound application through established browser-test workflow; validate existing Development records read-only, actual17classifications, objectives/initiatives under all saved org scopes, TRC280+12, default boundary16500 and source totals. No synthetic writes to Development.
-- [ ] Before/after Development and Production hash/record reconciliation, exceptions only for exact approved Development constraint/position edits and appended truthful audits. Production must be unchanged.
-- [ ] Independent whole-branch review; consolidated owner deliverable with all13requested sections, numerical staffing/resource deltas, screenshots, unresolved limitations, deployment/rollback procedure and Production readiness.
-- [ ] Stop before Production release, main merge/push or any Production schema/record changes. Request final approval only with concrete verified packet.
+- [x] Give all O01–O24 final dispositions: fixed+verified; verified working; or intentional preserved design with justification. Confirmed defects cannot be parked as complete.
+- [x] Full credential-free npmrunverify; broad isolated desktop/navigation/light-dark1280+/1,3,5year fiscal windows; native/AI/import/restore and financial preservation checks.
+- [x] Start isolated or Development-bound application through established browser-test workflow; validate existing Development records read-only, actual17classifications, objectives/initiatives under all saved org scopes, TRC280+12, default boundary16500 and source totals. No synthetic writes to Development.
+- [x] Before/after Development and Production hash/record reconciliation, exceptions only for exact approved Development constraint/position edits and appended truthful audits. Production must be unchanged.
+- [x] Whole-branch review qualification: independent reviewer stopped on usage limit after seven confirmed findings; single executor corrected them and completed regression acceptance. Consolidated owner deliverable with all13requested sections, numerical staffing/resource deltas, screenshots, unresolved limitations, deployment/rollback procedure and Production readiness.
+- [x] Stop before Production release, main merge/push or any Production schema/record changes. Concrete verified packet delivered for owner review; no release performed.
 
 ## Finding tracker
 

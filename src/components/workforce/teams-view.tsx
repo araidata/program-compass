@@ -23,6 +23,7 @@ import type {
   WorkforceData,
 } from "@/lib/domain/workforce";
 import { positionStatusMeta, statusLabel } from "@/lib/domain/position-status";
+import { useHistorical } from "@/components/planning/historical-provider";
 import { TeamLeadSelect } from "./team-lead-select";
 
 type Draft =
@@ -53,7 +54,10 @@ export function TeamsView({
   onChanged: (message: string) => Promise<void>;
   onEditPosition: (p: PositionView) => void;
 }) {
-  const thisYear = new Date().getFullYear();
+  const historical = useHistorical();
+  const thisYear = Number(
+    historical?.dataset?.capturedAt.slice(0, 4) ?? new Date().getFullYear(),
+  );
   const [year, setYear] = useState(thisYear);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -80,16 +84,18 @@ export function TeamsView({
   );
   const rows = visible.map((t) => ({
     team: t,
-    cap: teamCapacity(
-      t,
-      {
-        positions: data.positions,
-        bauWork,
-        efforts: data.teamEfforts ?? [],
-        defaultProductiveHours: defaultHours,
-      },
-      year,
-    ),
+    cap: historical
+      ? historical.dataset?.workforceResults?.teams[year]?.[t.id]
+      : teamCapacity(
+          t,
+          {
+            positions: data.positions,
+            bauWork,
+            efforts: data.teamEfforts ?? [],
+            defaultProductiveHours: defaultHours,
+          },
+          year,
+        ),
   }));
   const unassigned = data.positions.filter(
     (p) =>
@@ -98,7 +104,11 @@ export function TeamsView({
       (!scopeKey ||
         data.pillars.find((x) => x.id === p.pillarId)?.key === scopeKey),
   );
-  const totals = rows.reduce(
+  const unavailable = rows.some((row) => !row.cap);
+  const knownRows = rows.filter(
+    (row): row is typeof row & { cap: TeamCapacity } => !!row.cap,
+  );
+  const totals = knownRows.reduce(
     (s, { cap }) => ({
       capacity: s.capacity + cap.capacityHours,
       bau: s.bau + cap.bauHours,
@@ -184,10 +194,17 @@ export function TeamsView({
   const byPillar = data.pillars
     .map((p) => ({
       pillar: p,
-      rows: rows.filter((r) => r.team.pillarId === p.id),
+      rows: knownRows.filter((r) => r.team.pillarId === p.id),
     }))
     .filter((g) => g.rows.length);
 
+  if (unavailable)
+    return (
+      <p role="note">
+        Team capacity was not captured for this year. Recorded positions and BAU
+        remain available in the Positions view.
+      </p>
+    );
   return (
     <div className="space-y-4">
       <MetricStrip columns={4}>

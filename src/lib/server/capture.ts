@@ -1,3 +1,4 @@
+import { captureWorkforceResults } from "@/lib/domain/captured-workforce";
 import "server-only";
 import { staffingNeed, type YearNeed } from "@/lib/domain/plan-need";
 import { captureCapacityResults } from "@/lib/domain/captured-capacity";
@@ -35,6 +36,7 @@ import type { ContextData } from "@/lib/domain/context";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import type { Prisma } from "@/generated/prisma/client";
 export type SnapshotDataset = {
+  workforceResults?: ReturnType<typeof captureWorkforceResults>;
   assessmentName?: string | null;
   version: 2;
   /** Applied in memory when reading an immutable saved cycle. */
@@ -193,6 +195,10 @@ export async function captureDataset(
   return JSON.parse(
     JSON.stringify({
       version: 2,
+      workforceResults:
+        options.saveResults && workforce
+          ? captureWorkforceResults(workforce, capturedAt.slice(0, 10))
+          : undefined,
       assessmentName,
       improvementPlan: plan,
       capacityResults:

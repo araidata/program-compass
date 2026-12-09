@@ -99,7 +99,7 @@ export function teamCapacity(
         ? (p.productiveHours ?? input.defaultProductiveHours)
         : 0;
       const capacityHours = p.fte * (productiveHours ?? 0);
-      const bauHours = (delivery ? input.bauWork : [])
+      const bauHours = input.bauWork
         .filter((b) => b.active && b.positionId === p.id)
         .reduce((s, b) => s + operationalHoursInYear(b, year), 0);
       return {

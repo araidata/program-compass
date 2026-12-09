@@ -28,6 +28,7 @@ export default async function setup() {
   const hashed = await hashPassword(password);
   const users: Record<string, { id: string; email: string }> = {};
   try {
+    await seedFoundation(client);
     // Synthetic organization belongs only to this loopback-guarded test setup.
     for (const [sortOrder, definition] of [
       { key: "secops", name: "Security Operations" },
@@ -49,7 +50,6 @@ export default async function setup() {
         }
       }
     }
-    await seedFoundation(client);
     const pillars = await client.pillar.findMany();
     for (const topic of standardCapabilities) {
       await client.capabilityPillar.createMany({

@@ -19,10 +19,24 @@ export function captureCapacityResults(
     (r) => r.kind === "responsibility",
   );
   const active = responsibilities.filter((r) => r.values.active);
-  function result(scope: string | null, rows: PlanningRow[]) {
-    const scoped = capacityDataInScope(data, planning, scope, rows);
+  function result(
+    scope: string | null,
+    rows: PlanningRow[],
+    selectedYear: number,
+    selection?: string,
+  ) {
+    const initial = capacityDataInScope(data, planning, scope, rows);
+    const scoped = selection
+      ? {
+          ...initial,
+          rows: initial.rows.filter(
+            (r) =>
+              r.kind === "skill" || r.values.responsibilityId === selection,
+          ),
+        }
+      : initial;
     return {
-      report: capacityReport(scoped, workforce, year),
+      report: capacityReport(scoped, workforce, selectedYear),
       coverage: Object.fromEntries(
         scoped.rows
           .filter((r) => r.kind === "constraint")
@@ -32,23 +46,40 @@ export function captureCapacityResults(
                 r.id,
                 constraintStatus(
                   r.values as Constraint,
-                  scoped,
+                  data,
                   workforce,
-                  `${year}-12-31`,
+                  `${selectedYear}-12-31`,
                 ),
               ] as const,
           ),
       ),
     };
   }
-  return {
-    year,
+  const years = [
+    ...new Set([
+      year,
+      ...data.rows
+        .filter(
+          (r) => r.kind === "activity" && typeof r.values.year === "number",
+        )
+        .map((r) => Number(r.values.year)),
+    ]),
+  ];
+  const entries = years.map((selectedYear) => ({
+    year: selectedYear,
     scopes: [null, ...workforce.pillars.map((p) => p.key)].map((scope) => ({
       scope,
-      workspace: result(scope, responsibilities),
-      report: result(scope, active),
+      workspace: result(scope, responsibilities, selectedYear),
+      report: result(scope, active, selectedYear),
+      responsibilities: Object.fromEntries(
+        responsibilities.map((r) => [
+          r.id,
+          result(scope, responsibilities, selectedYear, r.id),
+        ]),
+      ),
     })),
-  };
+  }));
+  return { ...entries[0], years: entries };
 }
 
 /** Match only the recorded year, scope and unfiltered population. */
@@ -60,6 +91,11 @@ export function capturedCapacityResult(
   selection?: string | null,
 ) {
   const saved = data?.capacityResults;
-  if (!saved || saved.year !== year || selection) return null;
-  return saved.scopes.find((s) => s.scope === scope)?.[view] ?? null;
+  const entry =
+    saved?.years?.find((e) => e.year === year) ??
+    (saved?.year === year ? saved : null);
+  const group = entry?.scopes.find((s) => s.scope === scope);
+  return selection
+    ? (group?.responsibilities?.[selection] ?? null)
+    : (group?.[view] ?? null);
 }

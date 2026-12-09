@@ -202,7 +202,14 @@ export function resourceSchedule(input: {
   const defaultProductiveHours =
     assumptions.productiveHours ?? workforce.defaultProductiveHours ?? null;
   const resources: ScheduleResource[] = workforce.positions
-    .filter((p) => p.status !== "eliminated" && isDeliveryPosition(p))
+    .filter(
+      (p) =>
+        p.status !== "eliminated" &&
+        (isDeliveryPosition(p) ||
+          (workforce.bauWork ?? []).some(
+            (b) => b.active && b.positionId === p.id,
+          )),
+    )
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((p) => {
       const member = input.members.find((m) => m.positionId === p.id);
@@ -232,11 +239,13 @@ export function resourceSchedule(input: {
           ? (member?.startDate ?? months[0])
           : (hire ?? horizonEnd);
       const hours =
-        assumptions.positionHours[p.id] ??
-        assumptions.productiveHours ??
-        p.productiveHours ??
-        workforce.defaultProductiveHours ??
-        null;
+        p.productiveHours === 0
+          ? 0
+          : (assumptions.positionHours[p.id] ??
+            assumptions.productiveHours ??
+            p.productiveHours ??
+            workforce.defaultProductiveHours ??
+            null);
       return {
         id: p.id,
         title: p.title,
@@ -574,6 +583,11 @@ export function resourceSchedule(input: {
         "commitment",
         `Fixed window conflicts with earliest eligible start ${earliest} or verified funding coverage.`,
       );
+      r.unallocated = requirements.map((l) => ({
+        teamId: l.teamId,
+        hours: l.hours,
+        reason: "blocked" as const,
+      }));
       results.set(id, r);
       return r;
     }
@@ -584,6 +598,11 @@ export function resourceSchedule(input: {
         "horizon",
         `Committed finish ${r.targetEnd} is before the plan starts (${months[0]}). Mark it completed or move its dates into the plan.`,
       );
+      r.unallocated = requirements.map((l) => ({
+        teamId: l.teamId,
+        hours: l.hours,
+        reason: "blocked" as const,
+      }));
       results.set(id, r);
       return r;
     }

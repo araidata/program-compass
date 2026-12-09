@@ -1158,3 +1158,11 @@ test("the technology catalogue shows saved owning and funding teams independentl
     );
   }
 });
+
+test("historical brief uses recorded completion instead of desired timing", () => {
+  const d = fixture();
+  d.historical = true;
+  d.plannedDates = [{ id: d.planning!.rows[0].id, end: "2028-12-31" }];
+  const report = buildPresentation(d, { ...options, scenarioId: null });
+  assert.equal(report.priorities[0].end, "2028-12-31");
+});

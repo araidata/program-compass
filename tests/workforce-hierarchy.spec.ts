@@ -74,7 +74,7 @@ test("one position can lead its pillar and team with independent reporting and u
       .selectOption("filled");
     await dialog
       .getByRole("spinbutton", { name: /^Productive hours/ })
-      .fill("1000");
+      .fill("0");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog).not.toBeVisible();
     const cio = await db.position.findFirstOrThrow({ where: { title } });

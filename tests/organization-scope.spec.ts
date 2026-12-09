@@ -122,3 +122,17 @@ test("saved pillar scopes include domain-free objectives and initiatives and exp
     await db.$disconnect();
   }
 });
+
+test("repeated unknown pillar parameters fail closed", async ({
+  page,
+  request,
+}) => {
+  const response = await request.get(
+    "/api/reports?pillar=missing&pillar=missing",
+  );
+  expect(response.status()).toBe(400);
+  await page.goto("/?pillar=missing&pillar=missing");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Unknown pillar scope" }),
+  ).toBeVisible();
+});

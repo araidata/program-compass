@@ -29,7 +29,7 @@ function Switcher() {
       >
         {current && !options.some((p) => p.id === current.id) && (
           <option value={current.id} disabled>
-            Unknown pillar � choose a saved scope
+            Unknown pillar: choose a saved scope
           </option>
         )}
         <option value="">Enterprise</option>

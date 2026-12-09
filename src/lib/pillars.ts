@@ -32,9 +32,11 @@ export function configuredPillars(
 export const PILLAR_PARAM = "pillar";
 
 export function parsePillar(
-  value: string | null | undefined,
+  value: string | string[] | null | undefined,
   options: readonly Pillar[],
 ): Pillar | null {
+  if (Array.isArray(value))
+    throw new Error("Ambiguous pillar scope. Choose one saved scope.");
   if (!value) return null;
   const pillar = options.find((pillar) => pillar.id === value);
   if (!pillar)

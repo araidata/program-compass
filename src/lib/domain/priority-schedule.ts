@@ -3,6 +3,7 @@ import { isDeliveryPosition } from "./position-status";
 import {
   defaultPlanningBoundary,
   planningWorkforce,
+  boundaryResourceKinds,
 } from "./planning-boundary";
 import { withInheritedPriority, type PlanningData } from "./planning";
 import {
@@ -135,6 +136,16 @@ export function priorityCapacitySchedule(input: {
     members: [],
     assumptions: schedulingAssumptions.parse({}),
     funding: {},
+    resourceKinds: boundaryResourceKinds(
+      input.workforce,
+      workforce,
+      defaultPlanningBoundary(input.workforce),
+    ),
+    collaboratorPositions: input.workforce.positions
+      .filter(
+        (p) => !workforce.positions.some((included) => included.id === p.id),
+      )
+      .map((p) => ({ id: p.id, title: p.title })),
   });
 }
 

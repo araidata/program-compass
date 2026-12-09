@@ -1,5 +1,7 @@
 # Decision log
 
+2026-12-08 — Organizational authority remediation: use existing Workforce IDs/FKs, independently of Domain analysis. Preserve zero delivery capacity through the existing productiveHours field, with explicit owner approval for the additive constraint and 11 Development null-to-zero settings. Preserve all BAU demand and fixed financial bucket. Freeze derived results in existing capture JSON; unavailable older results remain explicit. No Production release, hierarchy correction, allocation restoration or new registry authorized.
+
 2026-12-08 — Preserve operating labor at allocation level. Aaron approved the minimum native changes and cleaned plan population in Development before Production. Detailed monthly hours replace the initiative summary, including explicit zero, and net per existing labor resource; old records retain scalar fallback. Contribution role/order and objective responsible team/completion statement remain typed business fields. No external-resource feature, new organizational units, planning-boundary change or provenance text in application records. Implementation and operating totals are separate measures and never added together.
 
 ## 2026-12-08 — Native Workforce Org Chart

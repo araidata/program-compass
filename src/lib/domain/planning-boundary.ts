@@ -133,3 +133,42 @@ export function planningWorkforce(
       })),
   };
 }
+
+/** Organizational resource pools use the same saved boundary in every scheduler. */
+export function boundaryResourceKinds(
+  source: WorkforceData,
+  projected: WorkforceData,
+  boundary: PlanningBoundary,
+): Record<string, "managed" | "external"> {
+  const internalPillar = (id: string) =>
+    boundary.kind === "enterprise" ||
+    (boundary.kind === "pillar" && boundary.id === id) ||
+    (boundary.kind === "department" &&
+      source.pillars.some(
+        (p) => p.id === id && p.departmentId === boundary.id,
+      ));
+  const resourceKinds: Record<string, "managed" | "external"> =
+    Object.fromEntries([
+      ...source.pillars.map((p) => [
+        `pillar:${p.id}`,
+        internalPillar(p.id) ? "managed" : "external",
+      ]),
+      ...(source.teams ?? []).map((t) => [
+        t.id,
+        boundary.kind === "team"
+          ? boundary.id === t.id
+            ? "managed"
+            : "external"
+          : internalPillar(t.pillarId)
+            ? "managed"
+            : "external",
+      ]),
+    ]);
+  for (const position of projected.positions) {
+    const id =
+      position.teamId ||
+      (position.pillarId ? `pillar:${position.pillarId}` : null);
+    if (id) resourceKinds[id] = "managed";
+  }
+  return resourceKinds;
+}

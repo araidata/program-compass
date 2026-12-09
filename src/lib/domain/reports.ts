@@ -424,7 +424,7 @@ export function buildReport(
             ? captured?.coverage[c.id]
             : constraintStatus(
                 c.values as Constraint,
-                capacity,
+                data.capacity!,
                 workforce,
                 `${options.year}-12-31`,
                 selectedBoundary,

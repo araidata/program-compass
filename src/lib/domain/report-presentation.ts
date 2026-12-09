@@ -126,6 +126,24 @@ export function buildPresentation(
           .filter(Boolean)
           .join(" · ") || "Unassigned",
       ...(() => {
+        const savedItem = data.roadmapResults?.items[r.id];
+        const savedScenario = options.scenarioId
+          ? data.scenarioSchedules?.[options.scenarioId]?.improvements.find(
+              (item) => item.id === r.id,
+            )
+          : undefined;
+        const savedDate = data.plannedDates?.find((item) => item.id === r.id);
+        if (data.historical) {
+          const timing = options.scenarioId ? savedScenario : savedItem;
+          return {
+            start: timing?.start ?? null,
+            end:
+              timing?.end ??
+              (!options.scenarioId ? savedDate?.end : null) ??
+              null,
+            timingBasis: timing || savedDate ? "Captured" : "Not captured",
+          };
+        }
         const timing = improvementTiming(
           improvementFromRow(r),
           report.improvementPlan?.forecasts[r.id],

@@ -868,6 +868,10 @@ test("a committed window that ends before the plan starts says so instead of bla
     ),
   );
   assert.ok(!r.constraints.some((c) => c.type === "capacity"));
+  assert.equal(
+    r.unallocated?.reduce((sum, line) => sum + line.hours, 0),
+    100,
+  );
 });
 
 test("repeated monthly constraints collapse into one line with a count and total hours", async () => {
