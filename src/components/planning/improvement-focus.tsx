@@ -31,7 +31,12 @@ export function ImprovementFocus({
   const ids = (key: string) =>
     Array.isArray(row.values[key]) ? (row.values[key] as string[]) : [];
   const labor = improvementLabor(improvementFromRow(row));
-  const owner = planningAccountability(row.values, data.options.positions);
+  const owner = [
+    data.options.teams?.find((t) => t.id === row.values.teamId)?.label,
+    planningAccountability(row.values, data.options.positions),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const dependencies = ids("dependencyIds")
     .map((id) => data.rows.find((r) => r.id === id))
     .filter((r) => !!r);
@@ -98,7 +103,7 @@ export function ImprovementFocus({
           {(item?.teams.length ? item.teams : teamNames).join(", ") ||
             "Assignment to be refined"}
         </dd>
-        <dt className="text-muted-foreground">Implementation effort</dt>
+        <dt className="text-muted-foreground">Total initiative effort</dt>
         <dd>
           {labor.totalHours == null
             ? "Estimate to be refined"

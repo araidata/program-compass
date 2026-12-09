@@ -47,6 +47,10 @@ export function PlanningLinks({ capabilityId }: { capabilityId: string }) {
           </h3>
           <p className="text-sm">
             {[
+              ...resources.pillarIds.map(
+                (id) =>
+                  data.options.pillars?.find((p) => p.id === id)?.label ?? id,
+              ),
               ...resources.teamIds.map(
                 (id) =>
                   data.options.teams?.find((t) => t.id === id)?.label ??

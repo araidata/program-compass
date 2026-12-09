@@ -248,7 +248,7 @@ export function ExecutiveAnalysis({
     )
     .filter((s): s is ReportSection => !!s && !omitted.includes(s.id));
   const context = `${history ? "Frozen historical capture" : "Current organizational data / live scenario calculations"} · ${scope?.name ?? "Enterprise"} · ${model.title} · ${model.startYear}–${model.startYear + horizon - 1} · fiscal start month ${model.report.financial?.scenario.fiscalStartMonth ?? data.methods.values.fiscalStartMonth} · ${model.currency}`;
-  const filterNote = `Maturity detail filters: ${query || "all domains"}; ${status || "all statuses"}; ${owner || "all owners"}. Summary totals retain full selected scope. Financial and capacity totals cover Enterprise.`;
+  const filterNote = `Maturity detail filters: ${query || "all domains"}; ${status || "all statuses"}; ${owner || "all owners"}. Summary totals retain full selected scope. Financial totals cover the full scenario ledger. Staffing and capacity use the scenario planning boundary.`;
   function exportCsv() {
     downloadCsv(`program-compass-${preset}-${model.startYear}.csv`, [
       [title || strategicPresets[preset]],

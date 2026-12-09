@@ -16,6 +16,7 @@ import { useMethods } from "@/components/planning/method-provider";
 import {
   objectiveDelivery,
   objectiveCapabilities,
+  objectiveInScope,
   objectiveStatuses,
   type ContextData,
   type Objective,
@@ -56,12 +57,7 @@ export function ContextWorkspace({
         `${o.title} ${o.desiredOutcome ?? ""} ${o.rationale}`
           .toLowerCase()
           .includes(search.toLowerCase()) &&
-        (!scope ||
-          capabilities.some(
-            (c) =>
-              objectiveCapabilities(o, planning).includes(c.id) &&
-              c.pillarKeys.includes(scope.id),
-          )),
+        objectiveInScope(o, planning, scope?.id ?? null),
     )
     .sort(
       (a, b) =>
@@ -214,6 +210,7 @@ export function ContextWorkspace({
           asOf,
           methods.values.fiscalStartMonth,
           timing,
+          scope?.id ?? null,
         );
         return [
           o.title,
@@ -223,6 +220,11 @@ export function ContextWorkspace({
           planning?.options.teams?.find((t) => t.id === o.responsibleTeamId)
             ?.label ?? "",
           [
+            ...d.resources.pillarIds.map(
+              (id) =>
+                planning?.options.pillars?.find((p) => p.id === id)?.label ??
+                id,
+            ),
             ...d.resources.teamIds.map(
               (id) =>
                 planning?.options.teams?.find((t) => t.id === id)?.label ?? id,

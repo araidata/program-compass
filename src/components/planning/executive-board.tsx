@@ -219,7 +219,7 @@ export function ExecutiveBoard({
             }
             detail={
               model.complete
-                ? "Entered costs · Enterprise financial scope"
+                ? "Full scenario ledger · boundary personnel costs"
                 : "Known subtotal only when sourced; inputs incomplete"
             }
           />

@@ -1,4 +1,13 @@
 "use client";
+import {
+  initiativeLaborInScope,
+  planningRowInScope,
+  resourceInScope,
+} from "@/lib/domain/context";
+import {
+  defaultPlanningBoundary,
+  planningWorkforce,
+} from "@/lib/domain/planning-boundary";
 import { buildImprovementPlan } from "@/lib/domain/improvement-plan";
 import type { FinanceData } from "@/lib/domain/finance";
 import type { CapabilityView } from "@/lib/domain/capabilities";
@@ -7,7 +16,6 @@ import { InlineNotice } from "@/components/ui/states";
 import {
   fiscalCalendarYear,
   improvementFromRow,
-  improvementLabor,
 } from "@/lib/domain/improvements";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import { ImprovementForecast } from "./improvement-forecast";
@@ -36,6 +44,7 @@ import { ScheduleResults } from "./schedule-results";
 import {
   buildRoadmapItems,
   objectiveLanes,
+  planningRecordFlags,
   scenarioRoadmapItems,
 } from "./roadmap-model";
 import { RecordHistory } from "./record-history";
@@ -161,10 +170,9 @@ export function PlanningWorkspace({
       .filter((c) => !scope || c.pillars.includes(scope.id))
       .map((c) => c.id),
   );
-  const scopedRows = data.rows.filter(
-    (r) =>
-      !scope ||
-      (r.values.capabilityIds as string[]).some((id) => scopedCapIds.has(id)),
+  const scopeKey = scope?.id ?? null;
+  const scopedRows = data.rows.filter((r) =>
+    planningRowInScope(r, data, scopeKey, scopedCapIds),
   );
   const kindRows = scopedRows.filter((r) => r.kind === kind);
   const rows = kindRows.filter(
@@ -180,14 +188,16 @@ export function PlanningWorkspace({
   );
   const link = (href: string) =>
     withCycle(withScope(href, scope), historical?.cycleId ?? null);
-  const improvementPlan = kinds.includes("initiative")
-    ? buildImprovementPlan(
-        data,
-        workforce,
-        { ...methods, values: methods.values },
-        today,
-      )
-    : null;
+  const improvementPlan = historical
+    ? (historical.dataset?.improvementPlan ?? null)
+    : kinds.includes("initiative")
+      ? buildImprovementPlan(
+          data,
+          workforce,
+          { ...methods, values: methods.values },
+          today,
+        )
+      : null;
   useEffect(() => {
     if (historical) return;
     let active = true;
@@ -263,36 +273,8 @@ export function PlanningWorkspace({
           },
     );
   }
-  function overdue(r: PlanningRow) {
-    return (
-      r.kind === "issue" &&
-      ["open", "in-progress"].includes(String(r.values.status)) &&
-      typeof r.values.dueDate === "string" &&
-      r.values.dueDate < today
-    );
-  }
   function flagList(r: PlanningRow) {
-    const found: string[] = [];
-    if (overdue(r)) found.push("Overdue");
-    if (!planningAccountability(r.values, data.options.positions))
-      found.push("No owner");
-    if (r.kind === "initiative") {
-      if (!r.values.startDate || !r.values.endDate)
-        found.push("No implementation dates");
-      for (const id of r.values.dependencyIds as string[]) {
-        const dep = data.rows.find((d) => d.id === id);
-        if (dep && dep.values.status !== "completed")
-          found.push(`Prerequisite outstanding: ${dep.values.title}`);
-        if (
-          dep &&
-          (!dep.values.endDate ||
-            !r.values.startDate ||
-            String(dep.values.endDate) > String(r.values.startDate))
-        )
-          found.push(`Dependency timing unresolved: ${dep.values.title}`);
-      }
-    }
-    return found;
+    return planningRecordFlags(r, data, today);
   }
   const selectedScenario = finance?.rows.find(
     (r) => r.kind === "scenario" && r.id === params.get("scenario"),
@@ -345,7 +327,7 @@ export function PlanningWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [liveMode, data, workforce, planStartYear, planFiscalStart],
   );
-  const liveSchedule = useMemo(
+  const whatIfSchedule = useMemo(
     () =>
       baseLive && workforce && addedKey
         ? priorityCapacitySchedule({
@@ -360,6 +342,10 @@ export function PlanningWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [baseLive, addedKey, hireFrom],
   );
+  const liveSchedule =
+    historical && capacityPage
+      ? historical.dataset?.capacitySchedule
+      : whatIfSchedule;
   const teamName = (teamId: string | null) =>
     workforce?.teams?.find((t) => t.id === teamId)?.name ??
     workforce?.pillars.find((x) => `pillar:${x.id}` === teamId)?.name ??
@@ -367,10 +353,16 @@ export function PlanningWorkspace({
   const pressure = useMemo(
     () =>
       baseLive && workforce
-        ? teamPressure(baseLive, teamName, headcountTemplates(workforce))
+        ? teamPressure(
+            baseLive,
+            teamName,
+            headcountTemplates(
+              planningWorkforce(workforce, defaultPlanningBoundary(workforce)),
+            ),
+          ).filter((t) => resourceInScope(t.id, data, scopeKey))
         : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseLive, workforce],
+    [baseLive, workforce, data, scopeKey],
   );
   const impact =
     baseLive && liveSchedule && addedKey
@@ -380,10 +372,28 @@ export function PlanningWorkspace({
     baseLive && addedKey
       ? new Map(baseLive.improvements.map((i) => [i.id, i.end]))
       : undefined;
-  const enterpriseItems =
-    kind === "initiative" && improvementPlan
+  const capturedRoadmap = historical?.dataset?.roadmapResults;
+  const sourceOnly =
+    !!historical &&
+    kind === "initiative" &&
+    (!capturedRoadmap ||
+      (capacityPage && !liveSchedule) ||
+      (scenarioView && !selectedSchedule));
+  const allItems = historical
+    ? rows.flatMap((row) => {
+        const item = capturedRoadmap?.items[row.id];
+        return item ? [{ ...item, row }] : [];
+      })
+    : kind === "initiative" && improvementPlan
       ? buildRoadmapItems(rows, improvementPlan, data, flagList)
       : [];
+  const enterpriseItems =
+    scopeKey === null
+      ? allItems
+      : allItems.map((item) => ({
+          ...item,
+          hours: initiativeLaborInScope(item.row, data, scopeKey).totalHours,
+        }));
   // A scenario's own priority replaces the default in every Roadmap view.
   const scenarioPriority = selectedScenario
     ? readScenarioAssumptions(selectedScenario.values.assumptions).scheduling
@@ -409,7 +419,7 @@ export function PlanningWorkspace({
                 : i,
           )
       : enterpriseItems;
-  const roadmapCapacity =
+  const fullCapacity =
     selectedSchedule && workforce
       ? scheduleCapacity(selectedSchedule, teamName)
       : liveSchedule
@@ -418,32 +428,43 @@ export function PlanningWorkspace({
             basis:
               "Planned hours are placed by priority and free team time; entered dates for unstarted work are ignored.",
           }
-        : kind === "initiative" && improvementPlan
-          ? enterpriseCapacity({
-              items: buildRoadmapItems(
-                data.rows.filter((r) => r.kind === "initiative"),
-                improvementPlan,
-                data,
-                flagList,
-              ).map((i) => ({
-                id: i.row.id,
-                title: i.short,
-                start: i.start,
-                end: i.end,
-                improvement: improvementFromRow(i.row),
-              })),
-              improvements: data.rows
-                .filter((r) => r.kind === "initiative")
-                .map(improvementFromRow),
-              plan: improvementPlan,
-              workforce,
-              startYear: fiscalCalendarYear(
-                methods.values.planStartYear,
-                methods.values.fiscalStartMonth,
-              ),
-              timelineStartMonth: methods.values.fiscalStartMonth,
-            })
-          : undefined;
+        : historical
+          ? capturedRoadmap?.capacity
+          : kind === "initiative" && improvementPlan
+            ? enterpriseCapacity({
+                items: buildRoadmapItems(
+                  data.rows.filter((r) => r.kind === "initiative"),
+                  improvementPlan,
+                  data,
+                  flagList,
+                ).map((i) => ({
+                  id: i.row.id,
+                  title: i.short,
+                  start: i.start,
+                  end: i.end,
+                  improvement: improvementFromRow(i.row),
+                })),
+                improvements: data.rows
+                  .filter((r) => r.kind === "initiative")
+                  .map(improvementFromRow),
+                plan: improvementPlan,
+                workforce,
+                startYear: fiscalCalendarYear(
+                  methods.values.planStartYear,
+                  methods.values.fiscalStartMonth,
+                ),
+                timelineStartMonth: methods.values.fiscalStartMonth,
+              })
+            : undefined;
+  const roadmapCapacity =
+    scopeKey && fullCapacity
+      ? {
+          ...fullCapacity,
+          lanes: fullCapacity.lanes.filter((l) =>
+            resourceInScope(l.id, data, scopeKey),
+          ),
+        }
+      : fullCapacity;
   const roadmapLanes =
     kind === "initiative"
       ? objectiveLanes(
@@ -465,6 +486,9 @@ export function PlanningWorkspace({
         "State",
         "Domains",
         "Planning flags",
+        ...(kind === "initiative"
+          ? ["Implementation hours in scope", "Ongoing hours/month in scope"]
+          : []),
         "Details JSON",
         "Scope",
         "Method version",
@@ -477,6 +501,12 @@ export function PlanningWorkspace({
         rowState(r),
         (r.values.capabilityIds as string[]).join(";"),
         alerts(r),
+        ...(kind === "initiative"
+          ? [
+              initiativeLaborInScope(r, data, scopeKey).totalHours,
+              initiativeLaborInScope(r, data, scopeKey).monthlyHours,
+            ]
+          : []),
         JSON.stringify(r.values),
         scope?.name ?? "Enterprise",
         methods.id,
@@ -487,7 +517,8 @@ export function PlanningWorkspace({
   const capLabel = (id: string) =>
     data.options.capabilities.find((c) => c.id === id)?.label ?? id;
   const states = [...new Set(kindRows.map(rowState))].sort();
-  const isTimeline = kind === "initiative" && mode === "timeline";
+  const isTimeline =
+    kind === "initiative" && mode === "timeline" && !sourceOnly;
   const isGaps = false;
   const isTechCoverage =
     kind === "technology" && (mode === "coverage" || mode === "gaps-only");
@@ -610,29 +641,32 @@ export function PlanningWorkspace({
           impact={impact}
         />
       )}
-      {scenarioView && !selectedSchedule && (
+      {sourceOnly && (
         <InlineNotice>
-          This historical capture predates frozen resource schedules. Select
-          Enterprise planned dates to view its original Roadmap.
+          Calculated results for this view were not saved in this capture. The
+          table shows its recorded initiatives.
         </InlineNotice>
       )}
       {kind === "initiative" ? (
-        <RoadmapSummary
-          items={
-            scenarioView
-              ? roadmapItems.filter((i) => i.basis !== "Not in this scenario")
-              : roadmapItems
-          }
-          lanes={roadmapLanes}
-          capacity={roadmapCapacity}
-          pressure={liveMode ? pressure : undefined}
-          today={today}
-          fiscalStartMonth={
-            selectedSchedule
-              ? Number(selectedSchedule.start.slice(5, 7))
-              : methods.values.fiscalStartMonth
-          }
-        />
+        !sourceOnly && (
+          <RoadmapSummary
+            scoped={!!scope}
+            items={
+              scenarioView
+                ? roadmapItems.filter((i) => i.basis !== "Not in this scenario")
+                : roadmapItems
+            }
+            lanes={roadmapLanes}
+            capacity={roadmapCapacity}
+            pressure={liveMode ? pressure : undefined}
+            today={today}
+            fiscalStartMonth={
+              selectedSchedule
+                ? Number(selectedSchedule.start.slice(5, 7))
+                : methods.values.fiscalStartMonth
+            }
+          />
+        )
       ) : kind === "technology" ? (
         <TechnologyMetrics
           rows={kindRows}
@@ -654,7 +688,11 @@ export function PlanningWorkspace({
           />
           <Metric
             label="Overdue deficiencies"
-            value={scopedRows.filter(overdue).length}
+            value={
+              scopedRows.filter(
+                (r) => r.kind === "issue" && flagList(r).includes("Overdue"),
+              ).length
+            }
             detail="Open deficiencies past due date"
           />
           <Metric label={kindMetric.label} value={kindMetric.value} />
@@ -885,7 +923,7 @@ export function PlanningWorkspace({
               : undefined
           }
         />
-      ) : kind === "initiative" ? (
+      ) : kind === "initiative" && !sourceOnly ? (
         <RoadmapList
           pillarLabels={pillarLabels}
           items={roadmapItems}
@@ -976,7 +1014,9 @@ export function PlanningWorkspace({
                     <button
                       type="button"
                       className="text-left font-medium text-foreground hover:text-primary hover:underline"
-                      onClick={() => edit(r)}
+                      onClick={() =>
+                        r.kind === "initiative" ? setOverview(r) : edit(r)
+                      }
                     >
                       {String(r.values.title)}
                     </button>
@@ -1007,12 +1047,11 @@ export function PlanningWorkspace({
                     (r.teamEfforts?.length || r.values.effortHours) ? (
                       <p className="mt-1 text-meta text-muted-foreground">
                         <span className="font-medium text-foreground tabular">
-                          {Number(
-                            r.teamEfforts?.length
-                              ? (improvementLabor(improvementFromRow(r))
-                                  .totalHours ?? 0)
-                              : r.values.effortHours,
-                          ).toLocaleString("en-US")}{" "}
+                          {initiativeLaborInScope(
+                            r,
+                            data,
+                            scopeKey,
+                          ).totalHours?.toLocaleString("en-US")}{" "}
                           h
                         </span>
                         {r.teamEfforts?.length
@@ -1133,6 +1172,7 @@ export function PlanningWorkspace({
           planning={data}
           plan={improvementPlan}
           selectedRows={rows}
+          scope={scopeKey}
         />
       )}
       {draft && (

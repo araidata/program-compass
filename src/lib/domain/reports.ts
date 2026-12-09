@@ -1,3 +1,4 @@
+import { capturedCapacityResult } from "./captured-capacity";
 import { readScenarioAssumptions } from "./scenario-assumptions";
 import { humanize } from "../presentation/labels";
 import { buildImprovementPlan } from "./improvement-plan";
@@ -6,7 +7,6 @@ import {
   forecastLabels,
   quarterLabel,
   improvementFromRow,
-  improvementLabor,
   technologyFromRow,
   technologyCost,
   investment,
@@ -17,17 +17,16 @@ import type { SnapshotDataset } from "../server/snapshots";
 import { summarize, indicatorStatus, gap } from "./capabilities";
 import {
   objectiveDelivery,
-  objectiveCapabilities,
+  objectiveInScope,
+  initiativeInScope,
+  initiativeLaborInScope,
+  planningRowInScope,
+  resourceInScope,
+  capacityDataInScope,
   initiativeResources,
   objectiveStatuses,
 } from "./context";
-import {
-  capacityReport,
-  activityDemand,
-  constraintStatus,
-  type Activity,
-  type Constraint,
-} from "./capacity";
+import { capacityReport, constraintStatus, type Constraint } from "./capacity";
 import { scenarioReport } from "./finance";
 export type ReportCell =
   string | number | null | { label: string; href: string };
@@ -83,7 +82,7 @@ export function buildReport(
   add(
     "summary",
     "Leadership summary",
-    "Scope totals exclude unknown observations from means and disclose them separately.",
+    "Domain totals use saved Domain membership. Unknown observations are excluded from means and disclosed separately.",
     ["Measure", "Value"],
     [
       ["Applicable domains", summary.applicable],
@@ -147,11 +146,7 @@ export function buildReport(
         ...data.context.objectives
           .filter(
             (o) =>
-              o.active &&
-              (!options.scope ||
-                objectiveCapabilities(o, data.planning).some((id) =>
-                  capIds.has(id),
-                )),
+              o.active && objectiveInScope(o, data.planning, options.scope),
           )
           .map((o) => {
             const r = objectiveDelivery(
@@ -162,6 +157,7 @@ export function buildReport(
               options.scenarioId
                 ? data.scenarioSchedules?.[options.scenarioId]?.improvements
                 : undefined,
+              options.scope,
             );
             return [
               link(
@@ -235,8 +231,7 @@ export function buildReport(
       (r) =>
         r.kind === "responsibility" &&
         r.values.active &&
-        (!options.scope ||
-          (r.values.capabilityIds as string[]).some((id) => capIds.has(id))),
+        planningRowInScope(r, planning, options.scope, capIds),
     ) ?? [];
   if (planning) {
     add(
@@ -275,8 +270,7 @@ export function buildReport(
     const issues = planning.rows.filter(
       (r) =>
         r.kind === "issue" &&
-        (!options.scope ||
-          (r.values.capabilityIds as string[]).some((id) => capIds.has(id))),
+        planningRowInScope(r, planning, options.scope, capIds),
     );
     add(
       "deficiencies",
@@ -328,7 +322,7 @@ export function buildReport(
     add(
       "technology",
       "Technology portfolio and investment alternatives",
-      "Separate missing technology from utilization, staffing and process deficiencies. Costs are reconciled through unique financial identities below.",
+      "Includes technology with a saved owning team, funding team, owner position or Domain in scope. Costs reconcile by financial identity.",
       [
         "Technology",
         "State / deficiency",
@@ -340,10 +334,7 @@ export function buildReport(
         .filter(
           (r) =>
             r.kind === "technology" &&
-            (!options.scope ||
-              (r.values.capabilityIds as string[]).some((id) =>
-                capIds.has(id),
-              )),
+            planningRowInScope(r, planning, options.scope, capIds),
         )
         .map((r) => [
           link(
@@ -357,39 +348,64 @@ export function buildReport(
         ]),
     );
   }
+  let workload: ReturnType<typeof capacityReport> | null = null;
   if (data.capacity && data.workforce) {
-    const capacity = data.capacity,
+    const capacity = capacityDataInScope(
+        data.capacity,
+        planning,
+        options.scope,
+        planning?.rows.filter(
+          (r) => r.kind === "responsibility" && r.values.active,
+        ) ?? [],
+      ),
       workforce = data.workforce;
     const ids = responsibilities.map((r) => r.id);
-    const r = capacityReport(
-      capacity,
-      workforce,
-      options.year,
-      ids,
-      selectedBoundary,
-    );
+    const captured = data.historical
+      ? capturedCapacityResult(
+          data,
+          options.year,
+          options.scope,
+          "report",
+          options.scenarioId,
+        )
+      : null;
+    const r = data.historical
+      ? (captured?.report ?? null)
+      : capacityReport(
+          capacity,
+          workforce,
+          options.year,
+          undefined,
+          selectedBoundary,
+        );
+    workload = r;
     add(
       "capacity",
       "Workforce capacity and position justification",
-      "Unique workload, entered productive hours and dated allocations; vacancies have no actual capacity. Coverage requirements remain separate from workload FTE.",
+      "Workload follows the responsibility’s owning team. Productive supply uses dated allocations within the planning boundary and selected organization; vacancies have no actual capacity. Coverage requirements remain separate from workload FTE.",
       ["Measure", "Value / input completeness"],
-      [
-        ["Known demand hours", n(r.knownHours)],
-        ["Known productive capacity hours", n(r.knownCapacity)],
-        ["Workload FTE", n(r.requiredFte)],
-        ["Actual allocated FTE-years", n(r.availableFte)],
-        ["Paid hours", n(r.paidHours)],
-        ["Demand shortfall hours", n(r.shortfall)],
-        [
-          "Incomplete activities / capacity assignments",
-          `${r.missingDemand.length} / ${r.missingCapacity.length}`,
-        ],
-        ["Run demand / capacity", `${n(r.runDemand)} / ${n(r.runCapacity)}`],
-        [
-          "Change demand / capacity",
-          `${n(r.changeDemand)} / ${n(r.changeCapacity)}`,
-        ],
-      ],
+      r
+        ? [
+            ["Known demand hours", n(r.knownHours)],
+            ["Known productive capacity hours", n(r.knownCapacity)],
+            ["Workload FTE", n(r.requiredFte)],
+            ["Actual allocated FTE-years", n(r.availableFte)],
+            ["Paid hours", n(r.paidHours)],
+            ["Demand shortfall hours", n(r.shortfall)],
+            [
+              "Incomplete activities / capacity assignments",
+              `${r.missingDemand.length} / ${r.missingCapacity.length}`,
+            ],
+            [
+              "Run demand / capacity",
+              `${n(r.runDemand)} / ${n(r.runCapacity)}`,
+            ],
+            [
+              "Change demand / capacity",
+              `${n(r.changeDemand)} / ${n(r.changeCapacity)}`,
+            ],
+          ]
+        : [["Historical calculation", "Not captured for this selection"]],
     );
     add(
       "coverage",
@@ -404,15 +420,20 @@ export function buildReport(
             ids.includes(String(c.values.responsibilityId)),
         )
         .map((c) => {
-          const s = constraintStatus(
-            c.values as Constraint,
-            capacity,
-            workforce,
-            `${options.year}-12-31`,
-          );
+          const s = data.historical
+            ? captured?.coverage[c.id]
+            : constraintStatus(
+                c.values as Constraint,
+                capacity,
+                workforce,
+                `${options.year}-12-31`,
+                selectedBoundary,
+              );
           return [
             link(String(c.values.title), "/workforce/planning?view=coverage"),
-            `${s.status}; ${s.people} filled positions / ${n(s.fte)} FTE`,
+            s
+              ? `${s.status}; ${s.people} filled positions / ${n(s.fte)} FTE`
+              : "Not captured for this selection",
             String(c.values.alternatives),
             String(c.values.consequence),
           ];
@@ -449,13 +470,15 @@ export function buildReport(
                   a.values.responsibilityId === r.id,
               ),
           );
-          const result = capacityReport(
-            capacity,
-            workforce,
-            options.year,
-            linked.map((r) => r.id),
-            selectedBoundary,
-          );
+          const result = data.historical
+            ? null
+            : capacityReport(
+                capacity,
+                workforce,
+                options.year,
+                linked.map((r) => r.id),
+                selectedBoundary,
+              );
           const constraints = capacity.rows.filter(
             (c) =>
               c.kind === "constraint" &&
@@ -465,7 +488,9 @@ export function buildReport(
           return [
             link(p.title, "/workforce/planning?view=justifications"),
             p.justification,
-            `${n(result.knownHours)} hours / ${n(result.shortfall) ?? "incomplete"} shortfall; workload FTE ${n(result.requiredFte) ?? "unknown"}`,
+            result
+              ? `${n(result.knownHours)} hours / ${n(result.shortfall) ?? "incomplete"} shortfall; workload FTE ${n(result.requiredFte) ?? "unknown"}`
+              : "Not captured for this position",
             `${options.showCompensation ? `${p.annualCost === null ? "unknown" : p.annualCost} ${p.currency}` : "Compensation hidden"} / ${p.startYear ?? "unscheduled"}`,
             constraints
               .map((c) => `${c.values.alternatives}; ${c.values.consequence}`)
@@ -484,18 +509,27 @@ export function buildReport(
           "Demand / FTE",
           "Source / effective date",
         ],
-        r.activities.map((a) => {
-          const d = activityDemand(a.values as Activity);
-          return [
-            link(
-              `${a.values.workKey} · ${a.values.title}`,
-              `/workforce/planning?year=${options.year}&search=${encodeURIComponent(String(a.values.title))}`,
-            ),
-            `${a.values.volume ?? "?"} × ${a.values.frequency ?? "?"} × ${a.values.hoursPerUnit ?? "?"}; fixed ${a.values.fixedHours ?? "?"}, project ${a.values.projectHours ?? "?"}, growth ${a.values.growth ?? "?"}, outsourced ${a.values.outsourcedHours ?? "?"}, automated ${a.values.automatedHours ?? "?"}, hours/FTE ${a.values.productiveHoursPerFte ?? "?"}`,
-            `${n(d.hours) ?? "unknown"} hours / ${n(d.fte) ?? "unknown"} FTE`,
-            `${a.values.source} / ${a.values.effectiveDate}`,
-          ];
-        }),
+        capacity.rows
+          .filter(
+            (a) =>
+              a.kind === "activity" &&
+              a.values.active &&
+              a.values.year === options.year,
+          )
+          .map((a) => {
+            const d = r?.demands.find((v) => v.id === a.id);
+            return [
+              link(
+                `${a.values.workKey} · ${a.values.title}`,
+                `/workforce/planning?year=${options.year}&search=${encodeURIComponent(String(a.values.title))}`,
+              ),
+              `${a.values.volume ?? "?"} × ${a.values.frequency ?? "?"} × ${a.values.hoursPerUnit ?? "?"}; fixed ${a.values.fixedHours ?? "?"}, project ${a.values.projectHours ?? "?"}, growth ${a.values.growth ?? "?"}, outsourced ${a.values.outsourcedHours ?? "?"}, automated ${a.values.automatedHours ?? "?"}, hours/FTE ${a.values.productiveHoursPerFte ?? "?"}`,
+              d
+                ? `${n(d.hours) ?? "unknown"} hours / ${n(d.fte) ?? "unknown"} FTE`
+                : "Not captured for this selection",
+              `${a.values.source} / ${a.values.effectiveDate}`,
+            ];
+          }),
       );
   }
   const selected = data.finance?.rows.find(
@@ -505,17 +539,21 @@ export function buildReport(
   if (selected && data.finance && planning && data.workforce) {
     financial =
       data.scenarioResults?.[selected.id] ??
-      scenarioReport(
-        data.finance,
-        planning,
-        data.workforce,
-        data.capabilities,
-        selected,
-      );
+      (data.historical
+        ? null
+        : scenarioReport(
+            data.finance,
+            planning,
+            data.workforce,
+            data.capabilities,
+            selected,
+          ));
+  }
+  if (financial && selected) {
     add(
       "finances",
-      "Funding and strategic plan — Enterprise costs",
-      "Financial totals cover the Enterprise. Shared costs are not arbitrarily prorated to a pillar. Exact Decimal arithmetic, monthly proration, line-year cent rounding; incomplete subtotals are identified. Cost scope and evidence: " +
+      "Funding and strategic plan — full scenario costs",
+      "Financial totals cover the full selected scenario ledger. Personnel follows its saved planning boundary. Shared costs remain unprorated. Exact Decimal arithmetic, monthly proration, line-year cent rounding; incomplete subtotals are identified. Cost scope and evidence: " +
         financial.scenario.source,
       [
         "Year / detail",
@@ -542,7 +580,7 @@ export function buildReport(
     if (options.pack === "management")
       add(
         "cost-lines",
-        "Financial cost identity reconciliation — Enterprise",
+        "Financial cost identity reconciliation — full scenario",
         "Each identity appears once per year. Shared positions/tools must not also be claimed inside another initiative's lump-sum estimate.",
         [
           "Year",
@@ -571,20 +609,21 @@ export function buildReport(
         ),
       );
   }
-  const improvementPlan = planning
-    ? buildImprovementPlan(
-        planning,
-        data.workforce,
-        data.methods,
-        data.capturedAt.slice(0, 10),
-      )
-    : null;
-  if (planning && improvementPlan) {
+  const improvementPlan =
+    data.improvementPlan ??
+    (planning && !data.historical
+      ? buildImprovementPlan(
+          planning,
+          data.workforce,
+          data.methods,
+          data.capturedAt.slice(0, 10),
+        )
+      : null);
+  if (planning) {
     const initiatives = planning.rows.filter(
       (r) =>
         r.kind === "initiative" &&
-        (!options.scope ||
-          (r.values.capabilityIds as string[]).some((id) => capIds.has(id))),
+        initiativeInScope(r, planning, options.scope),
     );
     const technologies = planning.rows
       .filter((r) => r.kind === "technology")
@@ -606,7 +645,7 @@ export function buildReport(
     add(
       "initiatives",
       "Initiatives and operational progress",
-      "All scoped initiatives, including work outside the selected funding scenario. Desired, capacity-based forecast and committed timing are separate; completion never changes assessed maturity. " +
+      "Initiatives appear for their responsible team and participating resources. Labor shows only the selected organization’s allocations. Desired, capacity-based forecast and committed timing are separate; completion never changes assessed maturity. " +
         (!data.workforce?.teams
           ? "Historical team capacity inputs were not captured; capacity remains unknown."
           : ""),
@@ -621,9 +660,9 @@ export function buildReport(
       ],
       initiatives.map((r) => {
         const imp = improvementFromRow(r);
-        const labor = improvementLabor(imp);
-        const f = improvementPlan.forecasts[r.id];
-        const ready = improvementPlan.readiness[r.id];
+        const labor = initiativeLaborInScope(r, planning, options.scope);
+        const f = improvementPlan?.forecasts[r.id];
+        const ready = improvementPlan?.readiness[r.id];
         const costs = investment([imp], technologies);
         const forecast = f
           ? (f.endQ != null ? quarterLabel(f.endQ) : forecastLabels[f.state]) +
@@ -631,8 +670,13 @@ export function buildReport(
           : "Unavailable";
         return [
           link(imp.title, "/roadmap?search=" + encodeURIComponent(imp.title)),
-          planningAccountability(r.values, planning.options.positions) ??
-            "Unassigned",
+          [
+            planning.options.teams?.find((t) => t.id === r.values.teamId)
+              ?.label,
+            planningAccountability(r.values, planning.options.positions),
+          ]
+            .filter(Boolean)
+            .join(" · ") || "Unassigned",
           (selected
             ? (included(r.id) ? "Included in " : "Outside ") +
               String(selected.values.title)
@@ -652,6 +696,9 @@ export function buildReport(
           (labor.totalHours == null
             ? "Unknown hours"
             : labor.totalHours + " h") +
+            (labor.monthlyHours === null
+              ? " · Ongoing hours unknown"
+              : ` · ${labor.monthlyHours} h/month`) +
             "\n" +
             labor.lines
               .map(
@@ -665,8 +712,8 @@ export function buildReport(
               )
               .join("; ") +
             "\n" +
-            readinessLabels[ready.level] +
-            (ready.missing.length
+            (ready ? readinessLabels[ready.level] : "Readiness not captured") +
+            (ready?.missing.length
               ? "; missing " + ready.missing.join(", ")
               : ""),
           "One-time: " +
@@ -716,7 +763,7 @@ export function buildReport(
       add(
         "improvement-team-demand",
         "Initiative team demand and capacity",
-        "Enterprise team totals, counted once across domain mappings. Missing capacity remains unknown; BAU and recurring completed work reduce available hours.",
+        "Team demand follows saved allocations within the selected organization. Supply uses the configured planning boundary. Missing capacity remains unknown; BAU and recurring completed work reduce available hours.",
         [
           "Team",
           "Fiscal year",
@@ -725,18 +772,39 @@ export function buildReport(
           "Shortfall hours",
           "Additional FTE",
         ],
-        improvementPlan.teams.flatMap((t) =>
-          t.years.map((y) => [
-            t.name,
-            y.fy,
-            n(y.demand),
-            n(y.available),
-            n(y.shortfall),
-            n(y.fteNeeded),
-          ]),
-        ),
+        (improvementPlan?.teams ?? [])
+          .filter((t) => resourceInScope(t.id, planning, options.scope))
+          .flatMap((t) =>
+            t.years.map((y) => [
+              t.name,
+              y.fy,
+              n(y.demand),
+              n(y.available),
+              n(y.shortfall),
+              n(y.fteNeeded),
+            ]),
+          ),
       );
     }
+  }
+  if (
+    data.historical &&
+    ((selected && !financial) || (planning && !improvementPlan))
+  ) {
+    add(
+      "historical-results",
+      "Historical results",
+      "Only recorded calculation results are available for this capture.",
+      ["Result", "Availability"],
+      [
+        ...(selected && !financial
+          ? [["Scenario financial ledger", "Not captured"]]
+          : []),
+        ...(planning && !improvementPlan
+          ? [["Initiative forecasts and team capacity", "Not captured"]]
+          : []),
+      ],
+    );
   }
   add(
     "assumptions",
@@ -773,6 +841,7 @@ export function buildReport(
     sections,
     summary,
     financial,
+    workload,
     improvementPlan,
     completeModules: {
       context: !!data.context,

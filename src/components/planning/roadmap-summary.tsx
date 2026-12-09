@@ -37,6 +37,7 @@ export function RoadmapSummary({
   items,
   lanes = [],
   capacity,
+  scoped = false,
   today,
   fiscalStartMonth = 1,
   pressure,
@@ -44,6 +45,7 @@ export function RoadmapSummary({
   items: RoadmapItem[];
   lanes?: ObjectiveLane[];
   capacity?: CapacityView;
+  scoped?: boolean;
   today: string;
   fiscalStartMonth?: number;
   /** Capacity-placed schedules never over-allocate: show where teams are
@@ -204,7 +206,7 @@ export function RoadmapSummary({
         }
       />
       <Metric
-        label="Known cost"
+        label={scoped ? "Initiative cost" : "Known cost"}
         value={currency && oneTime ? currencyFormat(oneTime, currency) : "—"}
         unit={currency && oneTime ? "one-time" : undefined}
         detail={

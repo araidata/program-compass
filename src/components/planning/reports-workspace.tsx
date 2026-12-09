@@ -316,9 +316,10 @@ export function ReportsWorkspace({ data }: { data: SnapshotDataset }) {
             <p className="mt-2 text-meta text-muted-foreground">
               Filter: {query || "All detail rows"}. Summary totals cover the
               selected pillar/Enterprise; text search filters detail rows only.
-              Financial sections retain Enterprise costs. Source links lead to
-              the same cycle when one is selected. Missing historical modules
-              are disclosed.
+              Financial sections show the full scenario ledger, including
+              personnel inside its planning boundary. Source links lead to the
+              same cycle when one is selected. Missing historical modules are
+              disclosed.
             </p>
             {Object.entries(report.completeModules)
               .filter(([, present]) => !present)

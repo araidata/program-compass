@@ -1,3 +1,4 @@
+import { initiativeLaborInScope, resourceInScope } from "@/lib/domain/context";
 import { DataTable, Th, Td } from "@/components/ui/table";
 import { Section } from "@/components/ui/section";
 import type { ImprovementPlan } from "@/lib/domain/improvements";
@@ -5,7 +6,6 @@ import type { PlanningData, PlanningRow } from "@/lib/domain/planning";
 import {
   forecastLabels,
   improvementFromRow,
-  improvementLabor,
   parsePeriod,
   quarterLabel,
   readinessLabels,
@@ -30,11 +30,13 @@ export function ImprovementForecast({
   planning,
   selectedRows,
   planningStartYear,
+  scope = null,
 }: {
   plan: ImprovementPlan;
   planning: PlanningData;
   selectedRows: PlanningRow[];
   planningStartYear: number;
+  scope?: string | null;
 }) {
   const teamName = new Map(
     [
@@ -48,7 +50,7 @@ export function ImprovementForecast({
   const capability = new Map(
     planning.options.capabilities.map((c) => [c.id, c.label]),
   );
-  const improvements = planning.rows
+  const improvements = selectedRows
     .filter((r) => r.kind === "initiative")
     .map((r) => ({ row: r, imp: improvementFromRow(r) }))
     .filter(({ imp }) => !["cancelled"].includes(imp.status))
@@ -62,11 +64,15 @@ export function ImprovementForecast({
   const teams = selectedTeamDemand(
     plan,
     selectedRows.filter((r) => r.kind === "initiative").map(improvementFromRow),
-  );
-  const counts = Object.values(plan.forecasts).reduce<Record<string, number>>(
-    (acc, f) => ({ ...acc, [f.state]: (acc[f.state] ?? 0) + 1 }),
-    {},
-  );
+  ).filter((t) => resourceInScope(t.id, planning, scope));
+  const counts = improvements
+    .flatMap(({ row }) =>
+      plan.forecasts[row.id] ? [plan.forecasts[row.id]] : [],
+    )
+    .reduce<Record<string, number>>(
+      (acc, f) => ({ ...acc, [f.state]: (acc[f.state] ?? 0) + 1 }),
+      {},
+    );
   return (
     <div className="mt-8 space-y-8">
       <Section
@@ -199,7 +205,7 @@ export function ImprovementForecast({
           <tbody>
             {improvements.map(({ row, imp }) => {
               const f = plan.forecasts[row.id];
-              const labor = improvementLabor(imp);
+              const labor = initiativeLaborInScope(row, planning, scope);
               const desired = parsePeriod(
                 imp.targetPeriod ?? imp.endDate,
                 plan.fiscalStartMonth,

@@ -1,5 +1,6 @@
 "use client";
 
+import { initiativeInScope } from "@/lib/domain/context";
 import { Fragment, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -68,6 +69,7 @@ export function InvestmentChooser({
   onPriority,
   delivery = {},
   readOnly = false,
+  frozenLines,
 }: {
   deferred?: Record<string, boolean>;
   /** Scenario priority (1–5, 5 highest); absent means the inherited default. */
@@ -96,15 +98,18 @@ export function InvestmentChooser({
   workforce: WorkforceData;
   scenario: Scenario;
   readOnly?: boolean;
+  frozenLines?: ReturnType<typeof costLines>;
 }) {
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState("");
   const [status, setStatus] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
-  const lines = costLines(data, planning, workforce, {
-    ...scenario,
-    baselineAnnualCost: null,
-  });
+  const lines =
+    frozenLines ??
+    costLines(data, planning, workforce, {
+      ...scenario,
+      baselineAnnualCost: null,
+    });
   const prerequisite = (id: string) =>
     requirements.find((r) => r.kind === "improvement" && r.id === id);
   const chosen = (key: string) => members[key]?.included ?? false;
@@ -114,12 +119,10 @@ export function InvestmentChooser({
   const scope = useScope();
   const inScope = (id: string) => {
     if (!scope) return true;
-    const caps = planning.rows.find((p) => p.id === id)?.values.capabilityIds;
-    return (Array.isArray(caps) ? (caps as string[]) : []).some((c) =>
-      planning.options.capabilities
-        .find((o) => o.id === c)
-        ?.pillars?.includes(scope.id),
+    const row = planning.rows.find(
+      (p) => p.id === id && p.kind === "initiative",
     );
+    return !!row && initiativeInScope(row, planning, scope.id);
   };
   const matches = resources.filter(
     (r) =>

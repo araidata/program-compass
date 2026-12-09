@@ -55,11 +55,16 @@ export function ObjectivesTable({
       asOf,
       methods.values.fiscalStartMonth,
       timing,
+      scope?.id ?? null,
     );
   const participants = (o: Objective) => {
     const r = delivery(o).resources;
     return (
       [
+        ...r.pillarIds.map(
+          (id) =>
+            planning?.options.pillars?.find((p) => p.id === id)?.label ?? id,
+        ),
         ...r.teamIds.map(
           (id) =>
             planning?.options.teams?.find((t) => t.id === id)?.label ??
@@ -351,6 +356,11 @@ function ObjectiveDetails({
         </p>
         <p>
           {[
+            ...d.resources.pillarIds.map(
+              (id) =>
+                planning?.options.pillars?.find((p) => p.id === id)?.label ??
+                id,
+            ),
             ...d.resources.teamIds.map(
               (id) =>
                 planning?.options.teams?.find((t) => t.id === id)?.label ?? id,

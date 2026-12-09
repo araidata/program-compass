@@ -1,7 +1,14 @@
+import { laborResourceId } from "./labor";
 import { improvementStage } from "./improvements";
 import { z } from "zod";
+import type { CapacityData } from "./capacity";
 import type { PlanningData, PlanningRow } from "./planning";
-import { improvementLabor, parsePeriod } from "./improvements";
+import {
+  improvementFromRow,
+  improvementLabor,
+  improvementOperations,
+  parsePeriod,
+} from "./improvements";
 const text = z.string().trim().max(4000);
 /** Narrative fields are optional: blank or null is stored as an empty string. */
 const optionalText = text.nullable().transform((v) => v ?? "");
@@ -142,7 +149,159 @@ export function objectiveCapabilities(
 const links = (v: PlanningRow["values"][string]) =>
   Array.isArray(v) ? (v as string[]) : [];
 
-/** Participation describes explicit Initiative relationships, never an allocation. */
+type PlanningOrganization = Pick<PlanningData, "options"> | null | undefined;
+
+/** The picker stores a pillar key; labor pools reference the saved team or pillar ID. */
+export function resourceInScope(
+  id: unknown,
+  planning: PlanningOrganization,
+  scope: string | null,
+) {
+  if (scope === null) return true;
+  if (typeof id !== "string" || !planning) return false;
+  const { pillars, teams } = planning.options;
+  if (id.startsWith("pillar:"))
+    return (
+      pillars?.some((p) => p.id === id.slice(7) && p.key === scope) ?? false
+    );
+  const team = teams?.find((t) => t.id === id);
+  return team?.pillarId
+    ? (pillars?.some((p) => p.id === team.pillarId && p.key === scope) ?? false)
+    : team?.pillar === scope;
+}
+
+export function positionInScope(
+  id: unknown,
+  planning: PlanningOrganization,
+  scope: string | null,
+) {
+  if (scope === null) return true;
+  const position = planning?.options.positions.find((p) => p.id === id);
+  return (
+    !!position &&
+    resourceInScope(
+      position.teamId ??
+        (position.pillarId ? `pillar:${position.pillarId}` : null),
+      planning,
+      scope,
+    )
+  );
+}
+
+export function initiativeInScope(
+  row: PlanningRow,
+  planning: PlanningOrganization,
+  scope: string | null,
+) {
+  if (scope === null) return true;
+  return (
+    resourceInScope(row.values.teamId, planning, scope) ||
+    (row.teamEfforts ?? []).some(
+      (e) =>
+        resourceInScope(laborResourceId(e), planning, scope) ||
+        positionInScope(e.positionId, planning, scope),
+    ) ||
+    [row.values.ownerId, ...links(row.values.positionIds)].some((id) =>
+      positionInScope(id, planning, scope),
+    )
+  );
+}
+
+export function objectiveInScope(
+  objective: Objective,
+  planning: PlanningData | null | undefined,
+  scope: string | null,
+) {
+  return (
+    scope === null ||
+    resourceInScope(objective.responsibleTeamId, planning, scope) ||
+    !!planning?.rows.some(
+      (r) =>
+        r.kind === "initiative" &&
+        links(r.values.objectiveIds).includes(objective.id) &&
+        initiativeInScope(r, planning, scope),
+    )
+  );
+}
+
+/** A responsibility has a saved owning function; Domains describe the service it supports. */
+export function planningRowInScope(
+  row: PlanningRow,
+  planning: PlanningOrganization,
+  scope: string | null,
+  domainIds: Set<string>,
+) {
+  if (scope === null) return true;
+  if (row.kind === "initiative") return initiativeInScope(row, planning, scope);
+  if (row.kind === "responsibility")
+    return resourceInScope(row.values.functionId, planning, scope);
+  if (
+    row.kind === "technology" &&
+    [row.values.owningDepartmentId, row.values.payingDepartmentId].some((id) =>
+      resourceInScope(id, planning, scope),
+    )
+  )
+    return true;
+  if (positionInScope(row.values.ownerId, planning, scope)) return true;
+  return links(row.values.capabilityIds).some((id) => domainIds.has(id));
+}
+
+/** Work belongs to its owning service. Capacity and skills belong to the assigned position. */
+export function capacityDataInScope(
+  data: CapacityData,
+  planning: PlanningData | null | undefined,
+  scope: string | null,
+  responsibilities: PlanningRow[],
+) {
+  const active = new Set(responsibilities.map((r) => r.id));
+  const owned = new Set(
+    responsibilities
+      .filter((r) => resourceInScope(r.values.functionId, planning, scope))
+      .map((r) => r.id),
+  );
+  return {
+    ...data,
+    rows: data.rows.filter((r) => {
+      if (r.kind === "skill")
+        return positionInScope(r.values.positionId, planning, scope);
+      const responsibilityId = String(r.values.responsibilityId);
+      if (r.kind === "assignment")
+        return (
+          active.has(responsibilityId) &&
+          positionInScope(r.values.positionId, planning, scope)
+        );
+      return owned.has(responsibilityId);
+    }),
+  };
+}
+
+/** Detailed demand supersedes summary fields; membership alone never supplies hours. */
+export function initiativeLaborInScope(
+  row: PlanningRow,
+  planning: PlanningOrganization,
+  scope: string | null,
+) {
+  const imp = improvementFromRow(row);
+  const labor = improvementLabor(imp);
+  const lines = labor.lines.filter((l) =>
+    resourceInScope(l.teamId, planning, scope),
+  );
+  const operations = improvementOperations(imp);
+  return {
+    lines,
+    totalHours:
+      labor.totalHours === null
+        ? null
+        : lines.reduce((sum, l) => sum + l.hours, 0),
+    monthlyHours: operations.length
+      ? operations
+          .filter((l) => resourceInScope(l.teamId, planning, scope))
+          .reduce((sum, l) => sum + l.hours, 0)
+      : null,
+  };
+}
+
+/** Display the saved team, direct-pillar and named-position relationships. */
 export function initiativeResources(
   rows: PlanningRow[],
   positions: PlanningData["options"]["positions"] = [],
@@ -182,7 +341,14 @@ export function initiativeResources(
       ),
     ),
   ];
-  return { positionIds, teamIds, roles };
+  const pillarIds = [
+    ...new Set(
+      work.flatMap((r) =>
+        (r.teamEfforts ?? []).flatMap((e) => (e.pillarId ? [e.pillarId] : [])),
+      ),
+    ),
+  ];
+  return { positionIds, teamIds, pillarIds, roles };
 }
 
 /** The same derivation applies to current records and retained capture inputs. */
@@ -237,6 +403,7 @@ export function objectiveDelivery(
     end: string | null;
     basis?: string;
   }[],
+  scope: string | null = null,
 ) {
   const rows = planning?.rows ?? [];
   const capabilityIds = objectiveCapabilities(objective, planning);
@@ -267,11 +434,7 @@ export function objectiveDelivery(
     (r) => r.values.status === "completed",
   ).length;
   const hours = (r: PlanningRow) =>
-    improvementLabor({
-      teamEfforts: r.teamEfforts,
-      effortHours:
-        typeof r.values.effortHours === "number" ? r.values.effortHours : null,
-    }).totalHours;
+    initiativeLaborInScope(r, planning, scope).totalHours;
   const committed = delivery.filter(
     (r) => r.values.investmentState === "approved",
   );
