@@ -1,4 +1,5 @@
 import type { PositionView, WorkforceData } from "./workforce";
+import { laborPositionMatches, type LaborScope } from "./labor";
 import { personnelCosts } from "./position-status";
 
 /** Each group carries the placement used by its Add position action. */
@@ -90,6 +91,38 @@ export function leaderEligible(
     return p.departmentId === id && !p.pillarId && !p.teamId;
   if (level === "pillar") return p.pillarId === id && !p.departmentId;
   return p.teamId === id;
+}
+
+/** Keep saved leadership and named labor eligible for a position's new placement. */
+export function positionMoveError(
+  id: string,
+  next: Pick<PositionView, "status" | "departmentId" | "pillarId" | "teamId">,
+  hierarchy: {
+    departments?: { id: string; leadPositionId?: string | null }[];
+    pillars: { id: string; leadPositionId?: string | null }[];
+    teams?: { id: string; leadPositionId?: string | null }[];
+  },
+  labor: (LaborScope & { positionId?: string | null; initiativeId: string })[],
+): string | null {
+  for (const [level, nodes] of [
+    ["department", hierarchy.departments],
+    ["pillar", hierarchy.pillars],
+    ["team", hierarchy.teams],
+  ] as const) {
+    const assignment = nodes?.find(
+      (n) => n.leadPositionId === id && !leaderEligible(next, level, n.id),
+    );
+    if (assignment)
+      return `Reassign the ${level} leader for ${assignment.id} before moving or eliminating position ${id}.`;
+  }
+  const line = labor.find(
+    (line) =>
+      line.positionId === id &&
+      (next.status === "eliminated" || !laborPositionMatches(line, next)),
+  );
+  if (line)
+    return `Reassign the named labor for position ${id} on initiative ${line.initiativeId} before moving or eliminating it.`;
+  return null;
 }
 
 /** Filter the source position set once; never add parent totals to child totals. */

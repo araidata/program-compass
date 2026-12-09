@@ -56,44 +56,22 @@ const forecastTone: Record<string, string> = {
   late: "text-caution",
 };
 
-/** Match a pasted team name ("SAE", "SecOps", "GRC") to a configured team. */
+/** IDs take precedence. Names and labels must identify exactly one saved team. */
 export function matchTeam(
   text: string,
-  teams: { id: string; label: string }[],
+  teams: { id: string; label: string; name?: string; active?: boolean }[],
 ): string | null {
-  const raw = text.toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (!raw) return null;
-  // Common abbreviations that initials alone do not produce.
-  const aliases: Record<string, string> = {
-    secops: "securityoperations",
-    soc: "securityoperations",
-    sae: "securityarchitectureengineering",
-    saande: "securityarchitectureengineering",
-    grc: "governanceriskcompliance",
-  };
-  const q = aliases[raw] ?? raw;
-  const forms = (name: string) => {
-    const words = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
-    return [
-      name.toLowerCase().replace(/[^a-z0-9]/g, ""),
-      words
-        .map((w) => w[0])
-        .join("")
-        .toLowerCase(),
-      words
-        .map((w) => w.slice(0, 3))
-        .join("")
-        .toLowerCase(),
-    ];
-  };
-  // The team's own name first, then its pillar ("SAE" → first SAE team).
-  for (const t of teams) if (forms(teamName(t.label)).includes(q)) return t.id;
-  for (const t of teams)
-    if (forms(t.label.split(" · ")[0]).includes(q)) return t.id;
-  const partial = teams.find((t) =>
-    teamName(t.label).toLowerCase().includes(text.trim().toLowerCase()),
+  const input = text.trim();
+  if (!input) return null;
+  const byId = teams.find((t) => t.id === input);
+  if (byId) return byId.active === false ? null : byId.id;
+  const label = input.toLowerCase();
+  const matches = teams.filter(
+    (t) => t.label.toLowerCase() === label || t.name?.toLowerCase() === label,
   );
-  return partial?.id ?? null;
+  return matches.length === 1 && matches[0].active !== false
+    ? matches[0].id
+    : null;
 }
 
 export function ImprovementsTab({
@@ -119,7 +97,7 @@ export function ImprovementsTab({
   );
   const teamOptions = teams.map((t) => ({
     value: t.id,
-    label: teamName(t.label),
+    label: t.label,
   }));
   const periods = periodOptions(
     plan?.currentQ ??
@@ -133,6 +111,7 @@ export function ImprovementsTab({
   );
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState({ title: "", team: "", hours: "" });
+  const [pasteError, setPasteError] = useState("");
   const liveSelected = [...selected].filter((id) =>
     rows.some((r) => r.id === id),
   );
@@ -145,17 +124,27 @@ export function ImprovementsTab({
   function addRows(text: string) {
     const lines = parsePastedRows(text);
     if (!lines.length) return;
+    const teamIds = lines.map(([, team]) =>
+      team ? matchTeam(team, data?.options.teams ?? []) : null,
+    );
+    const invalid = lines.findIndex(([, team], i) => team && !teamIds[i]);
+    if (invalid !== -1) {
+      setPasteError(
+        `“${lines[invalid][1]}” on row ${invalid + 1} does not identify one active team. Use its exact team ID or full configured label and paste the rows again.`,
+      );
+      return;
+    }
+    setPasteError("");
     planning.batch(async ({ send }) => {
-      for (const [title, team, hrs, priority, target, status] of lines) {
+      for (const [
+        i,
+        [title, , hrs, priority, target, status],
+      ] of lines.entries()) {
         const values = newImprovement(
           item,
           title.slice(0, 150),
           {
-            ...(team
-              ? {
-                  teamId: matchTeam(team, teams) ?? null,
-                }
-              : {}),
+            ...(teamIds[i] ? { teamId: teamIds[i] } : {}),
             effortHours: parseHours(hrs),
             ...(parsePriority(priority)
               ? { priority: parsePriority(priority) }
@@ -569,6 +558,11 @@ export function ImprovementsTab({
                   Paste columns: Initiative, Team, Hours, Default priority
                   (optional), Desired by, Status
                 </span>
+                {pasteError && (
+                  <p role="alert" className="text-dense text-destructive">
+                    {pasteError}
+                  </p>
+                )}
               </td>
             </tr>
           </tfoot>

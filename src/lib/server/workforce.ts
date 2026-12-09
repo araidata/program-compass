@@ -1,8 +1,11 @@
 import "server-only";
 import { laborResourceId } from "@/lib/domain/labor";
+import type { PlanningBoundary } from "@/lib/domain/planning-boundary";
+import { readScenarioAssumptions } from "@/lib/domain/scenario-assumptions";
 import {
   leaderEligible,
   placementError,
+  positionMoveError,
 } from "@/lib/domain/workforce-hierarchy";
 import { positionCompensation } from "@/lib/domain/compensation";
 import {
@@ -305,30 +308,19 @@ export async function saveWorkforce(
       }
     } else if (input.kind === "team") {
       const values = input.values;
+      const existing = before;
       if (!(await tx.pillar.findUnique({ where: { id: values.pillarId } })))
         throw new HttpError(400, "Pillar not found");
-      if (
-        values.leadPositionId &&
-        !(await tx.position.findUnique({
-          where: { id: values.leadPositionId },
-        }))
-      )
-        throw new HttpError(400, "Team lead position not found");
-      if (values.leadPositionId) {
-        const existing = id
-          ? await tx.organizationalFunction.findUnique({ where: { id } })
-          : null;
-        const lead = await tx.position.findUniqueOrThrow({
-          where: { id: values.leadPositionId },
-        });
-        // Preserve preexisting cross-team leader links; new selections sit in their team.
-        if (
-          existing?.leadPositionId !== values.leadPositionId &&
-          (!id || !leaderEligible(lead, "team", id))
-        )
+      const leadId =
+        values.leadPositionId === undefined
+          ? existing?.leadPositionId
+          : values.leadPositionId;
+      if (leadId) {
+        const lead = await tx.position.findUnique({ where: { id: leadId } });
+        if (!id || !lead || !leaderEligible(lead, "team", id))
           throw new HttpError(
             400,
-            "Assign the leader position to this team first",
+            "Assign a non-eliminated leader position to this team first",
           );
       }
       const clash = await tx.organizationalFunction.findFirst({
@@ -343,19 +335,49 @@ export async function saveWorkforce(
           400,
           "A team with this name already exists in the pillar",
         );
-      if (id) {
-        const mismatched = await tx.position.count({
-          where: {
-            teamId: id,
-            pillarId: { not: values.pillarId },
-            NOT: { pillarId: null },
+      if (existing && existing.pillarId !== values.pillarId) {
+        // Planning writes share this lock while validating and replacing named labor.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
+        const members = await tx.position.findMany({
+          where: { teamId: existing.id },
+          include: {
+            ledDepartments: true,
+            ledPillars: true,
+            ledTeams: true,
+            initiativeEfforts: {
+              select: {
+                initiativeId: true,
+                positionId: true,
+                teamId: true,
+                pillarId: true,
+              },
+            },
           },
         });
-        if (mismatched)
-          throw new HttpError(
-            400,
-            "Positions in this team belong to another pillar. Move them first.",
+        for (const member of members) {
+          if (member.departmentId)
+            throw new HttpError(
+              409,
+              `Correct the conflicting direct department on position ${member.id} before moving this team.`,
+            );
+          const conflict = positionMoveError(
+            member.id,
+            { ...member, pillarId: values.pillarId },
+            {
+              departments: member.ledDepartments,
+              pillars: member.ledPillars,
+              teams: member.ledTeams.filter(
+                (t) => t.id !== existing.id || leadId === member.id,
+              ),
+            },
+            member.initiativeEfforts,
           );
+          if (conflict) throw new HttpError(409, conflict);
+        }
+        await tx.position.updateMany({
+          where: { teamId: existing.id },
+          data: { pillarId: values.pillarId },
+        });
       }
       record = id
         ? await tx.organizationalFunction.update({
@@ -456,6 +478,8 @@ export async function saveWorkforce(
         !(await tx.pillar.findUnique({ where: { id: values.pillarId } }))
       )
         throw new HttpError(400, "Pillar not found");
+      if (values.teamId === undefined)
+        values.teamId = oldPosition?.teamId ?? null;
       if (values.teamId) {
         const team = await tx.organizationalFunction.findUnique({
           where: { id: values.teamId },
@@ -480,34 +504,18 @@ export async function saveWorkforce(
       const invalidPlacement = placementError(hierarchy, values);
       if (invalidPlacement) throw new HttpError(400, invalidPlacement);
       if (id) {
-        for (const [level, nodes] of [
-          ["department", hierarchy.departments],
-          ["pillar", hierarchy.pillars],
-        ] as const) {
-          if (
-            nodes.some(
-              (n) =>
-                n.leadPositionId === id && !leaderEligible(values, level, n.id),
-            )
-          )
-            throw new HttpError(
-              409,
-              "Reassign or clear this position's leadership before moving or eliminating it",
-            );
-        }
-        if (
-          oldPosition &&
-          hierarchy.teams.some(
-            (t) =>
-              t.leadPositionId === id &&
-              leaderEligible(oldPosition, "team", t.id) &&
-              !leaderEligible(values, "team", t.id),
-          )
-        )
-          throw new HttpError(
-            409,
-            "Reassign or clear this position's team leadership before moving or eliminating it",
-          );
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
+        const namedLabor = await tx.initiativeTeamEffort.findMany({
+          where: { positionId: id },
+          select: {
+            initiativeId: true,
+            positionId: true,
+            teamId: true,
+            pillarId: true,
+          },
+        });
+        const conflict = positionMoveError(id, values, hierarchy, namedLabor);
+        if (conflict) throw new HttpError(409, conflict);
         const assignments = await tx.capacityAssignment.findMany({
           where: { positionId: id },
         });
@@ -563,7 +571,14 @@ async function findRecord(
   tx: Prisma.TransactionClient,
   kind: WorkforceKind,
   id: string,
-): Promise<{ updatedAt: Date; name?: string; title?: string } | null> {
+): Promise<{
+  id: string;
+  updatedAt: Date;
+  name?: string;
+  title?: string;
+  pillarId?: string | null;
+  leadPositionId?: string | null;
+} | null> {
   if (kind === "department")
     return tx.workforceDepartment.findUnique({ where: { id } });
   if (kind === "pillar") return tx.pillar.findUnique({ where: { id } });
@@ -572,8 +587,62 @@ async function findRecord(
     return tx.organizationalFunction.findUnique({ where: { id } });
   return tx.bauWork.findUnique({ where: { id } });
 }
-function plural(n: number, word: string) {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
+function referencedCounts<K extends string>(
+  counts: Record<K, number>,
+  labels: Record<K, string>,
+) {
+  return (Object.keys(labels) as K[])
+    .filter((key) => counts[key] > 0)
+    .map((key) => `${labels[key]} (${counts[key]})`);
+}
+
+function boundaryUses(
+  boundary: PlanningBoundary | undefined,
+  kind: WorkforceKind,
+  id: string,
+) {
+  return (
+    boundary &&
+    ((boundary.kind === kind && boundary.id === id) ||
+      (kind === "position" &&
+        boundary.sharedPositions?.some((p) => p.positionId === id)))
+  );
+}
+
+async function planningDeleteBlockers(
+  tx: Prisma.TransactionClient,
+  kind: WorkforceKind,
+  id: string,
+) {
+  const [settings, scenarios] = await Promise.all([
+    tx.applicationSettings.findUnique({
+      where: { id: "application" },
+      select: { workforceConfiguration: true },
+    }),
+    tx.planningScenario.findMany({
+      select: { title: true, id: true, assumptions: true },
+    }),
+  ]);
+  const blockers: string[] = [];
+  const config =
+    settings?.workforceConfiguration &&
+    workforceConfigurationSchema.parse(settings.workforceConfiguration);
+  if (config && boundaryUses(config.defaultPlanningBoundary, kind, id))
+    blockers.push("default planning boundary");
+  for (const scenario of scenarios) {
+    const { planningBoundary, scheduling } = readScenarioAssumptions(
+      scenario.assumptions,
+    );
+    if (
+      boundaryUses(planningBoundary, kind, id) ||
+      (kind === "position" && Object.hasOwn(scheduling.positionHours, id)) ||
+      (kind === "team" && Object.hasOwn(scheduling.teamKinds, id))
+    )
+      blockers.push(
+        `planning assumptions for scenario “${scenario.title}” (${scenario.id})`,
+      );
+  }
+  return blockers;
 }
 export async function deleteWorkforce(
   actorId: string | null,
@@ -582,17 +651,23 @@ export async function deleteWorkforce(
   revision?: string,
 ) {
   return db().$transaction(async (tx) => {
+    // Match lock ordering used by Settings, assistant acceptance, planning and finance.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(87341602)`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 1)`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 2)`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 4)`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
     const before = await findRecord(tx, kind, id);
     if (!before) throw new HttpError(404, "Record not found");
     if (revision && revision !== before.updatedAt.toISOString())
       throw new HttpError(409, "This record changed. Reload before deleting.");
-    const blockers: string[] = [];
     if (kind === "pillar")
       throw new HttpError(
         400,
         "Pillars are reference data and cannot be deleted here",
       );
+    const blockers =
+      kind === "bau" ? [] : await planningDeleteBlockers(tx, kind, id);
     if (kind === "department") {
       const pillars = await tx.pillar.count({ where: { departmentId: id } });
       const positions = await tx.position.count({
@@ -603,69 +678,74 @@ export async function deleteWorkforce(
           409,
           "Move this department's pillars and positions before deleting it",
         );
+      if (blockers.length)
+        throw new HttpError(
+          409,
+          `Reassign ${blockers.join(", ")} before deleting this department.`,
+        );
       await tx.workforceDepartment.delete({ where: { id } });
     } else if (kind === "bau") {
       await tx.bauWork.delete({ where: { id } });
     } else if (kind === "team") {
-      const [positions, responsibilities, efforts] = await Promise.all([
-        tx.position.count({ where: { teamId: id } }),
-        tx.responsibility.count({ where: { functionId: id } }),
-        tx.initiativeTeamEffort.count({ where: { teamId: id } }),
-      ]);
-      if (positions) blockers.push(plural(positions, "position"));
-      if (responsibilities)
-        blockers.push(plural(responsibilities, "responsibility"));
-      if (efforts) blockers.push(`effort on ${plural(efforts, "initiative")}`);
+      const { _count } = await tx.organizationalFunction.findUniqueOrThrow({
+        where: { id },
+        select: { _count: true },
+      });
+      blockers.push(
+        ...referencedCounts<keyof Prisma.OrganizationalFunctionCountOutputType>(
+          _count,
+          {
+            responsibleObjectives: "responsible objectives",
+            annualBudgetLines: "annual budget lines",
+            renewalCycles: "renewal cycles",
+            accountableFor: "accountable Domains",
+            responsibilities: "responsibilities",
+            positions: "positions",
+            initiativeEfforts: "initiative labor lines",
+            improvements: "responsible initiatives",
+            ownedTechnologies: "owned technologies",
+            fundedTechnologies: "funded technologies",
+          },
+        ),
+      );
       if (blockers.length)
         throw new HttpError(
           409,
-          `Cannot delete: ${blockers.join(", ")}. Move those first, or mark the team inactive.`,
-        );
-      if (await tx.renewalCycle.count({ where: { departmentId: id } }))
-        throw new HttpError(
-          409,
-          "Renewal history retains this paying department; mark it inactive instead",
+          `Cannot delete this team. Reassign ${blockers.join(", ")}, or mark the team inactive.`,
         );
       await tx.organizationalFunction.delete({ where: { id } });
     } else {
-      const departmentLeads = await tx.workforceDepartment.count({
-        where: { leadPositionId: id },
+      const { _count } = await tx.position.findUniqueOrThrow({
+        where: { id },
+        select: { _count: true },
       });
-      const pillarLeads = await tx.pillar.count({
-        where: { leadPositionId: id },
-      });
-      if (departmentLeads || pillarLeads)
-        blockers.push(
-          "organizational leadership; clear or reassign the leader first",
-        );
-      const renewalOwners = await tx.renewalCycle.count({
-        where: { ownerId: id },
-      });
-      if (renewalOwners)
-        blockers.push(
-          `${renewalOwners} renewal cycles retain this accountable position`,
-        );
-      const [reporting, items, costs, assignments, skills, efforts] =
-        await Promise.all([
-          tx.position.count({ where: { managerPositionId: id } }),
-          tx.scenarioItem.count({ where: { positionId: id } }),
-          tx.financialCost.count({ where: { positionId: id } }),
-          tx.capacityAssignment.count({ where: { positionId: id } }),
-          tx.skillObservation.count({ where: { positionId: id } }),
-          tx.initiativeTeamEffort.count({ where: { positionId: id } }),
-        ]);
-      if (reporting)
-        blockers.push(`${plural(reporting, "position")} report to it`);
-      if (items) blockers.push(`used by ${plural(items, "scenario item")}`);
-      if (costs) blockers.push(`has ${plural(costs, "financial cost")}`);
-      if (assignments)
-        blockers.push(plural(assignments, "capacity assignment"));
-      if (skills) blockers.push(plural(skills, "skill observation"));
-      if (efforts) blockers.push(plural(efforts, "initiative labor line"));
+      blockers.push(
+        ...referencedCounts<keyof Prisma.PositionCountOutputType>(_count, {
+          ledDepartments: "department leadership",
+          ledPillars: "pillar leadership",
+          ledTeams: "team leadership",
+          renewalCycles: "renewal cycles",
+          initiativeEfforts: "initiative labor lines",
+          ownedCapabilities: "owned Domains",
+          ownedObjectives: "owned objectives",
+          ownedResponsibilities: "owned responsibilities",
+          ownedIssues: "owned deficiencies",
+          ownedInitiatives: "owned initiatives",
+          ownedTechnologies: "owned technologies",
+          skillObservations: "skill observations",
+          reportingPositions: "reporting positions",
+          scenarioItems: "scenario items",
+          financialCosts: "financial costs",
+          capacityAssignments: "capacity assignments",
+          bauWork: "BAU work",
+          responsibilities: "assigned responsibilities",
+          initiatives: "assigned initiatives",
+        }),
+      );
       if (blockers.length)
         throw new HttpError(
           409,
-          `Cannot delete: ${blockers.join(", ")}. Reassign or delete those first, or set its status to Eliminated.`,
+          `Cannot delete this position. Reassign ${blockers.join(", ")} before deleting it.`,
         );
       await tx.position.delete({ where: { id } });
     }

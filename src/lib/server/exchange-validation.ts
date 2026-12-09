@@ -18,6 +18,7 @@ import { loadCapacity } from "./capacity";
 import { loadFinance } from "./finance";
 import {
   positionInput,
+  teamInput,
   positionAnnualCost,
   reportingCycle,
   departmentInput,
@@ -63,13 +64,20 @@ export async function validateRestoredData(
   }
   for (const pillar of workforce.pillars) {
     pillarOrganizationInput.parse({
+      name: pillar.name,
       departmentId: pillar.departmentId ?? null,
       leadPositionId: pillar.leadPositionId ?? null,
     });
   }
+  for (const team of workforce.teams ?? []) {
+    teamInput.parse(strip(team, ["id", "revision", "responsibilityCount"]));
+    if (!workforce.pillars.some((p) => p.id === team.pillarId))
+      throw new ExchangeError(400, "Team pillar not found");
+  }
   for (const [level, nodes] of [
     ["department", workforce.departments ?? []],
     ["pillar", workforce.pillars],
+    ["team", workforce.teams ?? []],
   ] as const) {
     for (const node of nodes)
       if (node.leadPositionId) {
@@ -77,7 +85,7 @@ export async function validateRestoredData(
         if (!p || !leaderEligible(p, level, node.id))
           throw new ExchangeError(
             400,
-            "Leader must be a non-eliminated position within its pillar or directly within its department",
+            `The ${level} leader must be a non-eliminated position in the selected ${level} (${node.id})`,
           );
       }
   }
@@ -141,12 +149,14 @@ export async function validateRestoredData(
           effort.positionId &&
           !workforce.positions.some(
             (p) =>
-              p.id === effort.positionId && laborPositionMatches(effort, p),
+              p.id === effort.positionId &&
+              p.status !== "eliminated" &&
+              laborPositionMatches(effort, p),
           )
         )
           throw new ExchangeError(
             400,
-            "Labor position must belong to its team",
+            "Labor position must be non-eliminated and belong directly to its selected team or pillar",
           );
     }
     if (r.kind === "initiative" || r.kind === "technology") {
@@ -237,15 +247,14 @@ export async function validateRestoredData(
   }
   for (const m of finance.methods) methodValuesSchema.parse(m.values);
   for (const c of await tx.capability.findMany({
-    include: { pillars: true, indicators: true },
+    include: { indicators: true },
   })) {
     if (
-      c.pillars.length === 0 ||
       [c.currentLevel, c.targetLevel].some(
         (v) => v !== null && (v < 0 || v > MAX_LEVEL),
       )
     )
-      throw new ExchangeError(400, "Domain maturity/scope is invalid");
+      throw new ExchangeError(400, "Domain maturity is invalid");
     capabilityUpdateSchema.parse({
       coverage: c.coverage,
       riskExposure: c.riskExposure,

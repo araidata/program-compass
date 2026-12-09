@@ -638,7 +638,21 @@ export async function savePlanningInTransaction(
         data: { updatedAt: new Date() },
       });
   }
-  if (options.audit !== false)
+  if (options.audit !== false) {
+    const persisted = await target.findUnique({
+      where: { id: recordId },
+      include: include(kind),
+    });
+    if (!persisted)
+      throw new HttpError(409, "Saved planning record unavailable");
+    const after = view(kind, persisted);
+    // The planning view shows current position titles. Audit the role text actually stored on each line.
+    const storedEfforts = persisted.teamEfforts as
+      { role: string }[] | undefined;
+    const auditedEfforts = storedEfforts?.map((line, i) => ({
+      ...after.teamEfforts![i],
+      role: line.role,
+    }));
     await tx.changeEvent.create({
       data: {
         actorId,
@@ -647,11 +661,12 @@ export async function savePlanningInTransaction(
         action: `${kind}.${id ? "updated" : "created"}`,
         details: {
           before: before ? view(kind, before).values : null,
-          after: values,
-          ...(teamEfforts ? { teamEfforts } : {}),
+          after: after.values,
+          ...(auditedEfforts ? { teamEfforts: auditedEfforts } : {}),
         } as Prisma.InputJsonObject,
       },
     });
+  }
   return { id: record.id };
 }
 export async function deletePlanning(
