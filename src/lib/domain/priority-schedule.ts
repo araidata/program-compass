@@ -12,7 +12,11 @@ import {
   type ScheduledImprovement,
 } from "./resource-schedule";
 import { schedulingAssumptions } from "./scenario-assumptions";
-import type { PositionView, WorkforceData } from "./workforce";
+import {
+  positionInput,
+  type PositionView,
+  type WorkforceData,
+} from "./workforce";
 
 /** Additional people per delivery team for a what-if schedule. */
 export type AddedHeadcount = Record<string, number>;
@@ -57,7 +61,7 @@ export function headcountTemplates(workforce: WorkforceData) {
     if (!team) continue;
     byTeam.set(team, [...(byTeam.get(team) ?? []), p]);
   }
-  return new Map(
+  const templates = new Map(
     [...byTeam].map(([team, list]) => {
       const template = list.toSorted(
         (a, b) =>
@@ -67,6 +71,34 @@ export function headcountTemplates(workforce: WorkforceData) {
       return [team, template];
     }),
   );
+  // A real empty team can be simulated using the configured standard FTE.
+  // No persisted position or shared-position setup is required.
+  const kinds = boundaryResourceKinds(
+    workforce,
+    workforce,
+    defaultPlanningBoundary(workforce),
+  );
+  if ((workforce.defaultProductiveHours ?? 0) > 0)
+    for (const team of workforce.teams ?? []) {
+      if (templates.has(team.id) || kinds[team.id] !== "managed") continue;
+      templates.set(team.id, {
+        ...positionInput.parse({
+          title: "Team position",
+          teamId: team.id,
+          pillarId: team.pillarId,
+          status: "proposed",
+          fte: 1,
+          annualCost: null,
+          currency: "USD",
+          startYear: null,
+          justification: null,
+          productiveHours: workforce.defaultProductiveHours,
+        }),
+        id: `template:${team.id}`,
+        revision: "simulation",
+      });
+    }
+  return templates;
 }
 
 /** Calculated schedule that ignores entered start and completion dates for
@@ -102,6 +134,8 @@ export function priorityCapacitySchedule(input: {
         anticipatedFillDate: input.hireFrom,
         managerPositionId: null,
         fte: 1,
+        productiveHours:
+          base.defaultProductiveHours ?? template.productiveHours,
       }));
     },
   );
@@ -154,7 +188,7 @@ export type TeamPressure = {
   id: string;
   name: string;
   role: string;
-  /** Share of free hours used by planned improvement work, first three years. */
+  /** Whole strategic workload divided by productive capacity over the horizon. */
   utilization: number | null;
   /** Improvement hours that could not be placed for lack of this team's time. */
   unmetHours: number;
@@ -168,17 +202,9 @@ export function teamPressure(
   teamName: (id: string) => string,
   templates: Map<string, PositionView>,
 ): TeamPressure[] {
-  const window = Math.min(36, schedule.months.length);
-  const teams = new Map<string, { free: number; used: number }>();
-  for (const r of schedule.resources) {
-    if (!r.teamId) continue;
-    const t = teams.get(r.teamId) ?? { free: 0, used: 0 };
-    for (const m of r.months.slice(0, window)) {
-      t.free += Math.max(0, m.productive - m.operational);
-      t.used += m.allocated;
-    }
-    teams.set(r.teamId, t);
-  }
+  const teams = new Set(
+    schedule.resources.map((r) => r.teamId).filter((id): id is string => !!id),
+  );
   const unmet = new Map<string, number>();
   const waiting = new Map<string, Set<string>>();
   const late = (i: ScheduledImprovement) => i.state === "unscheduled" || i.late;
@@ -197,17 +223,31 @@ export function teamPressure(
     ))
       waiting.set(team, (waiting.get(team) ?? new Set()).add(i.id));
   }
+  const requirements = new Map(
+    schedule.resourceRequirements?.teams.map((t) => [t.teamId, t]),
+  );
   return [...teams]
-    .filter(([id]) => templates.has(id))
-    .map(([id, t]) => ({
+    .filter((id) => templates.has(id))
+    .map((id) => ({
       id,
       name: teamName(id),
       role: templates.get(id)!.title,
       utilization: (() => {
         const req = requirements.get(id);
         return req?.productiveHours != null && req.productiveHours > 0
-          ? (req.implementationHours + req.operationalHours) / req.productiveHours
-          : null;
+          ? (req.implementationHours +
+              (req.operationalHours ??
+                schedule.resources
+                  .filter((r) => r.teamId === id)
+                  .reduce(
+                    (n, r) =>
+                      n + r.months.reduce((s, m) => s + m.operational, 0),
+                    0,
+                  ))) /
+              req.productiveHours
+          : req?.productiveHours === 0
+            ? Infinity
+            : null;
       })(),
       unmetHours: Math.round(unmet.get(id) ?? 0),
       waiting: waiting.get(id)?.size ?? 0,
@@ -269,6 +309,7 @@ export function deliveryOutcome(schedule: ResourceSchedule) {
   );
   const scheduled = active.filter((i) => i.state === "scheduled" && i.end);
   const unscheduled = active.length - scheduled.length;
+  const conditional = scheduled.filter((i) => i.conditional).length;
   const unplacedHours = Math.round(
     active.reduce(
       (s, i) => s + (i.unallocated ?? []).reduce((n, u) => n + u.hours, 0),
@@ -282,12 +323,14 @@ export function deliveryOutcome(schedule: ResourceSchedule) {
       .at(-1) ?? null;
   return {
     active: active.length,
+    conditional,
     scheduled: scheduled.length,
     unscheduled,
     unplacedHours,
     late: scheduled.filter((i) => i.late).length,
     lastScheduledEnd,
-    allComplete: unscheduled === 0 ? lastScheduledEnd : null,
+    allComplete:
+      unscheduled === 0 && conditional === 0 ? lastScheduledEnd : null,
   };
 }
 export type DeliveryOutcome = ReturnType<typeof deliveryOutcome>;

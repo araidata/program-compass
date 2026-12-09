@@ -67,7 +67,7 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     });
     ids.push(b.id);
     await page.setViewportSize({ width: 1280, height: 1000 });
-    await page.goto(`/roadmap?mode=timeline&search=${run}`);
+    await page.goto(`/roadmap?basis=planned&mode=timeline&search=${run}`);
     const timeline = page.getByRole("region", {
       name: "Initiative roadmap",
       exact: true,

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ArrowRight, Minus, Plus, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { Segmented } from "@/components/ui/segmented";
@@ -9,11 +9,13 @@ import { laborResourceId } from "@/lib/domain/labor";
 import { resourceInScope } from "@/lib/domain/context";
 import {
   defaultPlanningBoundary,
+  boundaryResourceKinds,
   planningWorkforce,
 } from "@/lib/domain/planning-boundary";
 import {
   deliveryOutcome,
   headcountTemplates,
+  isAddedPosition,
   teamPressure,
   type AddedHeadcount,
   type DeliveryOutcome,
@@ -25,6 +27,7 @@ import type {
 import type { PlanningData } from "@/lib/domain/planning";
 import type { WorkforceData } from "@/lib/domain/workforce";
 import { cn } from "@/lib/utils";
+
 import { monthYear } from "./roadmap-model";
 
 const fmt = (n: number, digits = 0) =>
@@ -64,9 +67,6 @@ export function CapacityPlan({
   simulated,
   added,
   onAdded,
-  hireFrom,
-  hireOptions,
-  onHireFrom,
   years,
   onYears,
   roadmapHref,
@@ -82,9 +82,6 @@ export function CapacityPlan({
   simulated: ResourceSchedule | null;
   added: AddedHeadcount;
   onAdded: (next: AddedHeadcount) => void;
-  hireFrom: string;
-  hireOptions: string[];
-  onHireFrom: (iso: string) => void;
   years: "3" | "5";
   onYears: (years: "3" | "5") => void;
   roadmapHref: string;
@@ -106,8 +103,10 @@ export function CapacityPlan({
   });
   const before = deliveryOutcome(scopedSchedule(baseline));
   const after = simulated ? deliveryOutcome(scopedSchedule(simulated)) : null;
-  const totalAdded = Object.values(added).reduce((s, n) => s + n, 0);
   const current = simulated ?? baseline;
+  const totalAdded = current.resources.filter(
+    (r) => isAddedPosition(r.id) && scoped(r.teamId),
+  ).length;
 
   // Headcount by status within the planning boundary and scope.
   const mixByTeam = new Map<string, Mix>();
@@ -129,7 +128,10 @@ export function CapacityPlan({
       mixByTeam.set(team, mix);
     }
   }
-  const projected = total.filled + total.vacant + total.proposed + totalAdded;
+  const unassigned = boundary.positions.filter(
+    (p) => p.status !== "eliminated" && !laborResourceId(p),
+  );
+  const projected = total.filled + totalAdded;
 
   // Team rows: managed teams with work or headcount; collaborators summarized.
   const pressureBase = new Map(
@@ -149,9 +151,18 @@ export function CapacityPlan({
   const reqSim = new Map(
     (current.resourceRequirements?.teams ?? []).map((t) => [t.teamId ?? "", t]),
   );
+  const kinds = boundaryResourceKinds(
+    workforce,
+    boundary,
+    defaultPlanningBoundary(workforce),
+  );
   const managedIds = new Set(
     [
       ...templates.keys(),
+      ...mixByTeam.keys(),
+      ...(workforce.teams ?? [])
+        .filter((t) => kinds[t.id] === "managed")
+        .map((t) => t.id),
       ...[...reqBase.values()].filter((t) => t.managed).map((t) => t.teamId!),
     ].filter((id) => id && scoped(id)),
   );
@@ -162,13 +173,21 @@ export function CapacityPlan({
       const p = pressureSim?.get(id) ?? pressureBase.get(id);
       return {
         id,
-        name: teamName(id),
+        name: workforce.teams?.some((t) => t.id === id)
+          ? teamName(id)
+          : `${teamName(id)} · direct positions`,
+        pillarName:
+          workforce.pillars.find(
+            (p) => p.id === workforce.teams?.find((t) => t.id === id)?.pillarId,
+          )?.name ?? "",
+        actualTeam: workforce.teams?.some((t) => t.id === id) ?? false,
         role: templates.get(id)?.title ?? null,
         mix: mixByTeam.get(id) ?? emptyMix(),
         utilization: p?.utilization ?? null,
         unplacedBefore: Math.round(rb?.unscheduledHours ?? 0),
         unplacedAfter: Math.round(rs?.unscheduledHours ?? 0),
         implementation: Math.round(rb?.implementationHours ?? 0),
+        demand: (rs?.implementationHours ?? 0) + (rs?.operationalHours ?? 0),
         stillNeeded: rs?.additionalFte ?? null,
         capacityKnown: rs?.capacityKnown ?? true,
         added: added[id] ?? 0,
@@ -176,21 +195,26 @@ export function CapacityPlan({
     })
     .filter(
       (t) =>
+        (reqSim.get(t.id)?.ongoingHoursPerMonth ?? 0) > 0 ||
+        t.actualTeam ||
         t.implementation > 0 ||
         t.added > 0 ||
         t.mix.filled + t.mix.vacant + t.mix.proposed > 0,
     )
     .sort(
       (a, b) =>
+        Number(b.actualTeam) - Number(a.actualTeam) ||
+        a.pillarName.localeCompare(b.pillarName) ||
         b.unplacedBefore - a.unplacedBefore ||
         (b.stillNeeded ?? 0) - (a.stillNeeded ?? 0) ||
         (b.utilization ?? 0) - (a.utilization ?? 0) ||
         a.name.localeCompare(b.name),
     );
   const external = [...reqSim.values()].filter(
-    (t) => !t.managed && scoped(t.teamId),
+    (t) => !!t.teamId && !t.managed && scoped(t.teamId),
   );
-  const externalHours = external.reduce((n, t) => n + t.unscheduledHours, 0);
+  const unassignedDemand = reqSim.get("");
+  const externalHours = external.reduce((n, t) => n + t.implementationHours, 0);
   const stillNeededTotal = teams.reduce((n, t) => n + (t.stillNeeded ?? 0), 0);
 
   const set = (id: string, n: number) =>
@@ -250,22 +274,6 @@ export function CapacityPlan({
           {fyLabel} · placed by priority, prerequisites and team capacity
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {!readOnly && (
-            <label className="flex items-center gap-2 text-meta text-muted-foreground">
-              Simulated hires start
-              <select
-                value={hireFrom}
-                onChange={(e) => onHireFrom(e.target.value)}
-                className="h-7 rounded-md border bg-card px-2 text-meta text-foreground"
-              >
-                {hireOptions.map((d) => (
-                  <option key={d} value={d}>
-                    {monthYear(d)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           {totalAdded > 0 && !readOnly && (
             <button
               type="button"
@@ -292,6 +300,11 @@ export function CapacityPlan({
           added={totalAdded}
           projected={projected}
           stillNeeded={stillNeededTotal}
+          incomplete={
+            teams.some((t) => t.demand > 0 && t.stillNeeded === null) ||
+            external.length > 0 ||
+            !!unassignedDemand
+          }
           className="col-span-12 xl:col-span-5"
         />
         <OutcomePanel
@@ -303,17 +316,41 @@ export function CapacityPlan({
         />
       </div>
 
+      <p className="text-meta text-muted-foreground tabular">
+        Strategic workload:{" "}
+        {fmt(
+          [...reqSim.values()]
+            .filter((t) => scoped(t.teamId))
+            .reduce((n, t) => n + t.implementationHours, 0),
+        )}{" "}
+        implementation h ·{" "}
+        {fmt(
+          [...reqSim.values()]
+            .filter((t) => scoped(t.teamId))
+            .reduce((n, t) => n + t.ongoingHoursPerMonth, 0),
+        )}{" "}
+        additional operating h/month. Workforce:{" "}
+        {fmt(
+          current.resources
+            .filter((r) => scoped(r.teamId))
+            .reduce(
+              (n, r) => n + r.months.reduce((s, m) => s + m.productive, 0),
+              0,
+            ),
+        )}{" "}
+        productive h over {fyLabel}, before BAU and new operating workload.
+      </p>
       <div className="grid grid-cols-12 items-start gap-3">
         <section
           aria-label="Team staffing"
-          className="col-span-12 overflow-hidden rounded-lg border bg-card xl:col-span-8"
+          className="col-span-12 overflow-hidden rounded-lg border bg-card 2xl:col-span-8"
         >
           <header className="flex items-baseline justify-between gap-3 border-b border-hairline px-4 py-2.5">
             <h2 className="text-dense font-semibold text-foreground">
               Team staffing
             </h2>
             <span className="text-meta text-muted-foreground">
-              Ordered by unplaced work · FTE
+              Workforce hierarchy · FTE
             </span>
           </header>
           <table className="w-full table-fixed text-dense tabular">
@@ -329,18 +366,22 @@ export function CapacityPlan({
             </colgroup>
             <thead>
               <tr className="text-left text-meta text-muted-foreground">
-                <th className="px-4 py-2 font-medium">Team</th>
+                <th className="px-4 py-2 font-medium">Organization</th>
                 <th className="px-2 py-2 text-right font-medium">Filled</th>
                 <th className="px-2 py-2 text-right font-medium">Vacant</th>
                 <th className="px-2 py-2 text-right font-medium">Proposed</th>
-                <th className="px-3 py-2 font-medium">Load</th>
+                <th className="px-3 py-2 font-medium">
+                  <Tooltip content="All implementation, BAU and recurring demand divided by productive capacity over the selected horizon, including simulated staff.">
+                    <span tabIndex={0}>Demand / capacity</span>
+                  </Tooltip>
+                </th>
                 <th className="px-2 py-2 text-right font-medium">
                   <Tooltip content="Implementation hours the schedule could not place within the horizon. Baseline → with simulated hires.">
                     <span tabIndex={0}>Unplaced h</span>
                   </Tooltip>
                 </th>
                 <th className="px-2 py-2 text-right font-medium">
-                  <Tooltip content="Lower-bound additional FTE still required after simulated hires, from the whole-plan requirement.">
+                  <Tooltip content="Additional FTE for all implementation effort, existing BAU and the full recurring run rate across the horizon. Unknown capacity is excluded from this subtotal.">
                     <span tabIndex={0}>Still needed</span>
                   </Tooltip>
                 </th>
@@ -350,69 +391,93 @@ export function CapacityPlan({
               </tr>
             </thead>
             <tbody>
-              {teams.map((t) => (
-                <tr
-                  key={t.id}
-                  className={cn(
-                    "border-t border-hairline",
-                    t.added > 0 && "bg-primary/5",
+              {teams.map((t, index) => (
+                <Fragment key={t.id}>
+                  {(index === 0 ||
+                    t.actualTeam !== teams[index - 1].actualTeam ||
+                    t.pillarName !== teams[index - 1].pillarName) && (
+                    <tr className="border-t border-hairline bg-muted/40">
+                      <th
+                        scope="rowgroup"
+                        colSpan={8}
+                        className="px-4 py-2 text-left text-meta font-medium text-muted-foreground"
+                      >
+                        {t.actualTeam
+                          ? t.pillarName || "Teams"
+                          : "Direct pillar positions · separate from team headcount"}
+                      </th>
+                    </tr>
                   )}
-                >
-                  <td className="px-4 py-1.5">
-                    <span
-                      className="block truncate font-medium text-foreground"
-                      title={t.name}
-                    >
-                      {t.name}
-                    </span>
-                    {(t.role || t.id.startsWith("pillar:")) && (
-                      <span className="block truncate text-meta text-muted-foreground">
-                        {t.id.startsWith("pillar:") ? "Pillar-level · " : ""}
-                        {t.role}
-                      </span>
+                  <tr
+                    data-staffing-team={t.actualTeam ? t.id : undefined}
+                    data-staffing-pool={!t.actualTeam ? t.id : undefined}
+                    className={cn(
+                      "border-t border-hairline",
+                      t.added > 0 && "bg-primary/5",
                     )}
-                  </td>
-                  <Num value={t.mix.filled} />
-                  <Num value={t.mix.vacant} tone="caution" />
-                  <Num value={t.mix.proposed} />
-                  <td className="w-28 px-3 py-1.5">
-                    <LoadBar value={t.utilization} />
-                  </td>
-                  <td className="px-2 py-1.5 text-right whitespace-nowrap">
-                    <Delta
-                      before={t.unplacedBefore}
-                      after={simulated ? t.unplacedAfter : null}
-                      format={(n) => compactNumber(n)}
-                    />
-                  </td>
-                  <td className="px-2 py-1.5 text-right">
-                    {!t.implementation ? (
-                      <span className="text-muted-foreground/60">–</span>
-                    ) : t.stillNeeded === null || !t.capacityKnown ? (
-                      <span className="text-muted-foreground">Unknown</span>
-                    ) : t.stillNeeded > 0.005 ? (
-                      <span className="font-semibold text-caution">
-                        {fmt(t.stillNeeded, 1)}
+                  >
+                    <td className="px-4 py-1.5">
+                      <span
+                        className="block truncate font-medium text-foreground"
+                        title={t.name}
+                      >
+                        {t.name}
                       </span>
-                    ) : (
-                      <span className="text-positive">0</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-1.5">
-                    {t.role && !readOnly ? (
-                      <Stepper
-                        team={t.name}
-                        role={t.role}
-                        value={t.added}
-                        onChange={(n) => set(t.id, n)}
+                      {(t.role || t.id.startsWith("pillar:")) && (
+                        <span className="block truncate text-meta text-muted-foreground">
+                          {t.id.startsWith("pillar:") ? "Pillar-level · " : ""}
+                          {t.role}
+                        </span>
+                      )}
+                    </td>
+                    <Num value={t.mix.filled} />
+                    <Num value={t.mix.vacant} tone="caution" />
+                    <Num value={t.mix.proposed} />
+                    <td className="w-28 px-3 py-1.5">
+                      {t.demand > 0 ? (
+                        <LoadBar value={t.utilization} />
+                      ) : (
+                        <span className="text-meta text-muted-foreground">
+                          –
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-2 py-1.5 text-right whitespace-nowrap">
+                      <Delta
+                        before={t.unplacedBefore}
+                        after={simulated ? t.unplacedAfter : null}
+                        format={(n) => compactNumber(n)}
                       />
-                    ) : (
-                      <span className="block text-right text-meta text-muted-foreground">
-                        {t.role ? `+${t.added}` : "No delivery role"}
-                      </span>
-                    )}
-                  </td>
-                </tr>
+                    </td>
+                    <td className="px-2 py-1.5 text-right">
+                      {!t.demand ? (
+                        <span className="text-muted-foreground/60">–</span>
+                      ) : t.stillNeeded === null || !t.capacityKnown ? (
+                        <span className="text-muted-foreground">Unknown</span>
+                      ) : t.stillNeeded > 0.005 ? (
+                        <span className="font-semibold text-caution">
+                          {fmt(t.stillNeeded, 1)}
+                        </span>
+                      ) : (
+                        <span className="text-positive">0</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-1.5">
+                      {t.role && !readOnly ? (
+                        <Stepper
+                          team={t.name}
+                          role={t.role}
+                          value={t.added}
+                          onChange={(n) => set(t.id, n)}
+                        />
+                      ) : (
+                        <span className="block text-right text-meta text-muted-foreground">
+                          {t.role ? `+${t.added}` : "No delivery role"}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                </Fragment>
               ))}
               {external.length > 0 && (
                 <tr className="border-t border-hairline bg-muted/40">
@@ -428,7 +493,8 @@ export function CapacityPlan({
                           Outside the planning boundary
                         </span>{" "}
                         · {plural(external.length, "team")} ·{" "}
-                        {fmt(externalHours)} h need coordination, not hires
+                        {fmt(externalHours)} h · confirm availability outside
+                        this boundary
                       </span>
                       <span>{showExternal ? "Hide" : "Show"}</span>
                     </button>
@@ -447,7 +513,8 @@ export function CapacityPlan({
                                 {t.teamId ? teamName(t.teamId) : "Unassigned"}
                               </span>
                               <span className="text-muted-foreground tabular">
-                                {fmt(t.unscheduledHours)} h
+                                {fmt(t.implementationHours)} h ·{" "}
+                                {fmt(t.ongoingHoursPerMonth)} h/mo
                               </span>
                             </li>
                           ))}
@@ -462,7 +529,7 @@ export function CapacityPlan({
 
         <section
           aria-label="Unscheduled work"
-          className="col-span-12 overflow-hidden rounded-lg border bg-card xl:col-span-4"
+          className="col-span-12 overflow-hidden rounded-lg border bg-card 2xl:col-span-4"
         >
           <header className="border-b border-hairline px-4 py-2.5">
             <div className="flex items-baseline justify-between gap-3">
@@ -528,10 +595,27 @@ export function CapacityPlan({
           )}
         </section>
       </div>
+      {unassignedDemand && (
+        <p className="text-meta text-muted-foreground">
+          Unassigned workload: {fmt(unassignedDemand.implementationHours)}{" "}
+          implementation h and {fmt(unassignedDemand.ongoingHoursPerMonth)}{" "}
+          h/month. Confirm organizational ownership before estimating staffing.
+        </p>
+      )}
+      {unassigned.length > 0 && (
+        <p className="text-meta text-muted-foreground">
+          {plural(unassigned.length, "position")} without a team or pillar
+          assignment. Included once in headcount; unavailable for team demand
+          until assigned in Workforce.
+        </p>
+      )}
       <p className="text-meta text-muted-foreground">
-        Capacity counts filled positions, and vacant or approved positions from
-        their planned fill date. Proposed positions add no capacity until
-        approved. Simulated hires are not saved.
+        Simulated staff supply capacity for the full planning period. Existing
+        BAU is redistributed within each team. New operating workload consumes
+        capacity after forecast delivery; full recurring workload remains
+        included in long-term staffing requirements. Operating shortfalls make
+        delivery conditional. Saved vacancy dates still apply. Proposed
+        positions supply no capacity. Simulations are not saved.
       </p>
     </div>
   );
@@ -542,12 +626,14 @@ function HeadcountPanel({
   added,
   projected,
   stillNeeded,
+  incomplete,
   className,
 }: {
   mix: Mix;
   added: number;
   projected: number;
   stillNeeded: number;
+  incomplete: boolean;
   className?: string;
 }) {
   const segments = [
@@ -609,7 +695,7 @@ function HeadcountPanel({
         </div>
         <div>
           <span className="block text-meta text-muted-foreground">
-            Projected total
+            Filled + simulated
           </span>
           <span className="text-metric font-semibold text-foreground tabular">
             {fmt(projected, 1)}
@@ -626,6 +712,7 @@ function HeadcountPanel({
             )}
           >
             {stillNeeded > 0.005 ? fmt(stillNeeded, 1) : "0"}
+            {incomplete ? " + unknown" : ""}
           </span>
         </div>
       </div>
@@ -682,12 +769,18 @@ function OutcomePanel({
     worse?: boolean;
   }[] = [
     {
-      label: "Scheduled initiatives",
+      label: "Forecast to finish",
       hint: `Placed to finish within ${fyLabel}`,
       before: `${before.scheduled} of ${before.active}`,
       after: after ? `${after.scheduled} of ${after.active}` : undefined,
       better: !!after && after.scheduled > before.scheduled,
       worse: !!after && after.scheduled < before.scheduled,
+    },
+    {
+      label: "Conditional forecasts",
+      hint: "Included above; resource availability or post-delivery operating capacity needs confirmation",
+      before: String(before.conditional),
+      after: after ? String(after.conditional) : undefined,
     },
     {
       label: "Unplaced workload",
@@ -798,18 +891,23 @@ function Num({ value, tone }: { value: number; tone?: "caution" }) {
 function LoadBar({ value }: { value: number | null }) {
   if (value === null)
     return (
-      <span className="text-meta text-muted-foreground">No free time</span>
+      <span className="text-meta text-muted-foreground">Capacity unknown</span>
     );
-  const pct = Math.round(Math.min(value, 1) * 100);
+  if (!Number.isFinite(value))
+    return <span className="text-meta text-caution">No capacity</span>;
+  const pct = Math.round(value * 100);
   return (
-    <span className="flex items-center gap-2" title={`${pct}% of free time`}>
+    <span
+      className="flex items-center gap-2"
+      title={`${pct}% demand / productive capacity`}
+    >
       <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
         <span
           className={cn(
             "block h-full rounded-full",
             pct >= 90 ? "bg-caution" : "bg-primary",
           )}
-          style={{ width: `${pct}%` }}
+          style={{ width: `${Math.min(pct, 100)}%` }}
         />
       </span>
       <span className="w-8 text-right text-meta text-muted-foreground">

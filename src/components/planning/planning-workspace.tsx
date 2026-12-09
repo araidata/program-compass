@@ -11,6 +11,7 @@ import { scenarioSchedule } from "@/lib/domain/scenario-schedule";
 import { InlineNotice } from "@/components/ui/states";
 import {
   fiscalCalendarYear,
+  fiscalYearStartIso,
   improvementFromRow,
 } from "@/lib/domain/improvements";
 import type { WorkforceData } from "@/lib/domain/workforce";
@@ -278,7 +279,12 @@ export function PlanningWorkspace({
   // Roadmap can draw the same priority-and-capacity schedule as the Capacity
   // Plan, including simulated hires carried in the URL.
   const capacityBasis =
-    capacityPage || (params.get("basis") === "capacity" && !selectedScenario);
+    capacityPage ||
+    (kind === "initiative" &&
+      !!workforce &&
+      !historical &&
+      params.get("basis") !== "planned" &&
+      !selectedScenario);
   const span = (
     ["1", "3", "5"].includes(params.get("years") ?? "")
       ? params.get("years")
@@ -304,17 +310,9 @@ export function PlanningWorkspace({
     capacityBasis && kind === "initiative" && !historical && !!workforce;
   const added = parseHeadcount(params.get("add"));
   const addedKey = formatHeadcount(added);
-  const hireOptions = (() => {
-    const [y, m] = today.split("-").map(Number);
-    return Array.from({ length: 24 }, (_, n) =>
-      new Date(Date.UTC(y, m + n, 1)).toISOString().slice(0, 10),
-    );
-  })();
-  const hireFrom = hireOptions.includes(params.get("hire") ?? "")
-    ? params.get("hire")!
-    : hireOptions[0];
   const planStartYear = methods.values.planStartYear;
   const planFiscalStart = methods.values.fiscalStartMonth;
+  const hireFrom = fiscalYearStartIso(planStartYear, planFiscalStart);
   const baseLive = useMemo(
     () =>
       kind === "initiative" && !historical && workforce
@@ -557,7 +555,7 @@ export function PlanningWorkspace({
     if (path === "/roadmap") q.set("basis", "capacity");
     if (span !== "3") q.set("years", span === "1" ? "3" : span);
     if (addedKey) q.set("add", addedKey);
-    if (addedKey && hireFrom !== hireOptions[0]) q.set("hire", hireFrom);
+
     const text = q.toString();
     return link(text ? `${path}?${text}` : path);
   };
@@ -593,7 +591,7 @@ export function PlanningWorkspace({
               v === "capacity"
                 ? { basis: "capacity", scenario: "" }
                 : {
-                    basis: "",
+                    basis: "planned",
                     scenario: v.startsWith("scenario:") ? v.slice(9) : "",
                     add: "",
                     hire: "",
@@ -641,7 +639,10 @@ export function PlanningWorkspace({
               <span className="font-semibold text-foreground">
                 {outcome.scheduled} of {outcome.active}
               </span>{" "}
-              scheduled
+              forecast to finish
+              {outcome.conditional > 0
+                ? ` · ${outcome.conditional} conditional on resource capacity`
+                : ""}
               {baseOutcome && baseOutcome.scheduled !== outcome.scheduled
                 ? ` (baseline ${baseOutcome.scheduled})`
                 : ""}
@@ -723,11 +724,6 @@ export function PlanningWorkspace({
             }
             added={added}
             onAdded={(next) => setFilters({ add: formatHeadcount(next) })}
-            hireFrom={hireFrom}
-            hireOptions={hireOptions}
-            onHireFrom={(iso) =>
-              setFilters({ hire: iso === hireOptions[0] ? "" : iso })
-            }
             years={span === "5" ? "5" : "3"}
             onYears={(y) => setFilters({ years: y === "3" ? "" : y })}
             roadmapHref={capacityQuery("/roadmap")}

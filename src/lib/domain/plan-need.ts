@@ -191,7 +191,12 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
     pool(operation.teamId).ongoingHoursPerMonth += operation.hoursPerMonth;
   const teams = [...pools.values()]
     .filter(
-      (p) => p.implementationHours > 1e-7 || p.ongoingHoursPerMonth > 1e-7,
+      (p) =>
+        p.implementationHours > 1e-7 ||
+        p.ongoingHoursPerMonth > 1e-7 ||
+        (schedule.requirements?.baselineOperational[p.teamId ?? ""] ?? []).some(
+          (h) => h > 0,
+        ),
     )
     .map((p) => {
       const resources = schedule.resources.filter((r) => r.teamId === p.teamId);
@@ -201,13 +206,9 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
           (resources.length > 0 &&
             schedule.requirements?.resourceKinds[p.teamId] !== "external"));
       const capacityKnown =
-        managed && resources.length > 0 && resources.every((r) => r.productiveHours !== null);
+        managed && resources.every((r) => r.productiveHours !== null);
       const productiveHours = resources.reduce(
         (n, r) => n + r.months.reduce((s, m) => s + m.productive, 0),
-        0,
-      );
-      const operationalHours = resources.reduce(
-        (n, r) => n + r.months.reduce((s, m) => s + m.operational, 0),
         0,
       );
       const baseline =
@@ -218,12 +219,13 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
         0,
       );
       // Full demand is independent of placements and calculated go-live dates.
-      const operationalHours = baseline.reduce((n, h) => n + h, 0) +
+      const fullPlanOperationalHours =
+        baseline.reduce((n, h) => n + h, 0) +
         p.ongoingHoursPerMonth * schedule.months.length;
       const additionalHours = capacityKnown
         ? Math.max(
             0,
-            p.implementationHours + operationalHours - productiveHours,
+            p.implementationHours + fullPlanOperationalHours - productiveHours,
           )
         : null;
       const sustainingHours = capacityKnown
@@ -234,14 +236,17 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
         : null;
       const denominator = schedule.defaultProductiveHours;
       const additionalFte =
-        additionalHours !== null && denominator && denominator > 0
-          ? Math.max(
-              additionalHours / (denominator * years),
-              (sustainingHours ?? 0) / denominator,
-            )
-          : null;
+        additionalHours === 0 && sustainingHours === 0
+          ? 0
+          : additionalHours !== null && denominator && denominator > 0
+            ? Math.max(
+                additionalHours / (denominator * years),
+                (sustainingHours ?? 0) / denominator,
+              )
+            : null;
       return {
         ...p,
+        operationalHours: fullPlanOperationalHours,
         managed,
         capacityKnown,
         productiveHours: capacityKnown ? productiveHours : null,

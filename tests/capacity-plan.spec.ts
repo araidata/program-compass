@@ -11,6 +11,7 @@ test("capacity plan schedules by priority and team time and re-plans with added 
     run = randomUUID();
   const ids: string[] = [];
   let positionId = "";
+  const organizationPositionIds: string[] = [];
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   try {
@@ -34,6 +35,21 @@ test("capacity plan schedules by priority and team time and re-plans with added 
       },
     });
     positionId = p.id;
+    for (const values of [
+      { title: team.name, teamId: null, status: "filled" as const },
+      { title: team.name, teamId: team.id, status: "proposed" as const },
+    ]) {
+      const position = await db.position.create({
+        data: {
+          ...values,
+          pillarId: team.pillarId,
+          fte: 1,
+          productiveHours: 1500,
+          currency: "USD",
+        },
+      });
+      organizationPositionIds.push(position.id);
+    }
     const base = {
       description: "Capacity plan",
       justification: "Capacity plan",
@@ -78,7 +94,37 @@ test("capacity plan schedules by priority and team time and re-plans with added 
       page.getByRole("region", { name: "Delivery impact" }),
     ).toBeVisible();
     await expect(page.locator("[data-roadmap-id]")).toHaveCount(0);
-    const row = staffing.getByRole("row").filter({ hasText: team.name });
+    const row = staffing.locator(`[data-staffing-team="${team.id}"]`);
+    await expect(row).toHaveCount(1);
+    await expect(staffing.locator("[data-staffing-team]")).toHaveCount(
+      await db.organizationalFunction.count(),
+    );
+    await expect(
+      staffing.locator(`[data-staffing-pool="pillar:${team.pillarId}"]`),
+    ).toHaveCount(1);
+    await expect(
+      staffing.getByText(/Direct pillar positions · separate/),
+    ).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.screenshot({
+      path: "outputs/strategic-planning/capacity-light.png",
+      fullPage: true,
+    });
+    await page
+      .context()
+      .addCookies([
+        { name: "pc-theme", value: "dark", domain: "127.0.0.1", path: "/" },
+      ]);
+    await page.reload();
+    await page.screenshot({
+      path: "outputs/strategic-planning/capacity-dark.png",
+      fullPage: true,
+    });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+    ).toBe(false);
     await row
       .getByRole("button", { name: new RegExp(`^Add a .+ to ${team.name}$`) })
       .click();
@@ -99,14 +145,22 @@ test("capacity plan schedules by priority and team time and re-plans with added 
     const lowBox = (await bar(low.id).boundingBox())!;
     expect(highBox.x).toBeLessThan(lowBox.x);
 
-    // Planned dates remain the Roadmap default.
+    // Capacity forecast is the default; planned dates remain explicitly selectable.
     await page.goto(`/roadmap?mode=timeline&lanes=pillar&search=${run}`);
+    await expect(page.getByLabel("Schedule", { exact: true })).toHaveValue(
+      "capacity",
+    );
+    await page.getByLabel("Schedule", { exact: true }).selectOption("");
+    await expect(page).toHaveURL(/basis=planned/);
     await expect(bar(low.id)).toHaveAccessibleName(new RegExp(`${year}`));
     expect(errors).toEqual([]);
   } finally {
     if (ids.length)
       await db.initiative.deleteMany({ where: { id: { in: ids } } });
-    if (positionId) await db.position.delete({ where: { id: positionId } });
+    if (positionId)
+      await db.position.deleteMany({
+        where: { id: { in: [positionId, ...organizationPositionIds] } },
+      });
     await db.$disconnect();
   }
 });

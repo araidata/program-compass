@@ -311,3 +311,265 @@ test("delivery outcome reports a completion date only when every initiative is s
   );
   assert.equal(full.allComplete, "2027-09-30");
 });
+
+test("strategic BAU is pooled and extra staff do not duplicate existing workload", () => {
+  const w: WorkforceData = {
+    ...workforce,
+    defaultProductiveHours: 1200,
+    positions: [position("p1"), position("p2")],
+    bauWork: [
+      {
+        id: "bau",
+        revision: "r",
+        title: "BAU",
+        positionId: "p1",
+        active: true,
+        hoursPerYear: 1800,
+        notes: "",
+      },
+    ],
+  };
+  const run = (added = {}) =>
+    priorityCapacitySchedule({
+      ...base,
+      workforce: w,
+      horizonYears: 1,
+      planning: planning([improvement("work", 3, { effortHours: 600 })]),
+      added,
+    });
+  const before = run();
+  const after = run({ eng: 1 });
+  assert.equal(before.improvements[0].state, "scheduled");
+  const need = after.resourceRequirements!.teams[0];
+  assert.equal(need.operationalHours, 1800);
+  assert.equal(need.productiveHours, 3600);
+  assert.equal(need.additionalFte, 0);
+  assert.equal(
+    teamPressure(after, () => "Engineering", headcountTemplates(w))[0]
+      .utilization,
+    2400 / 3600,
+  );
+});
+
+test("blocked implementation and recurring run rate both contribute to whole-plan staffing", () => {
+  const run = (added = {}) =>
+    priorityCapacitySchedule({
+      ...base,
+      horizonYears: 1,
+      workforce: { ...workforce, defaultProductiveHours: 1200 },
+      added,
+      planning: planning([
+        improvement("blocked", 3, {
+          effortHours: 1200,
+          dependencyIds: ["missing"],
+          recurringHoursPerMonth: 50,
+        }),
+      ]),
+    });
+  const before = run().resourceRequirements!.teams[0];
+  const after = run({ eng: 1 }).resourceRequirements!.teams[0];
+  assert.equal(before.implementationHours, 1200);
+  assert.equal(before.operationalHours, 600);
+  assert.equal(before.additionalFte, 0.5);
+  assert.equal(after.additionalFte, 0);
+});
+
+test("adding Engineering and Architecture capacity cannot bring forward a recurring workload penalty", () => {
+  const rows = Array.from({ length: 8 }, (_, n) =>
+    improvement(String(n), 5 - (n % 3), {
+      effortHours: 400,
+      recurringHoursPerMonth: 8,
+      dependencyIds: n === 7 ? ["0"] : [],
+    }),
+  );
+  rows.push(
+    improvement("architecture", 4, {
+      teamId: "arch",
+      effortHours: 500,
+      recurringHoursPerMonth: 15,
+    }),
+  );
+  const input = {
+    ...base,
+    horizonYears: 3,
+    workforce: {
+      ...workforce,
+      defaultProductiveHours: 1200,
+      positions: [position("p1"), position("architect", { teamId: "arch" })],
+    },
+    planning: planning(rows),
+  };
+  const before = priorityCapacitySchedule(input);
+  const after = priorityCapacitySchedule({
+    ...input,
+    added: { eng: 2, arch: 1 },
+  });
+  assert.ok(
+    deliveryOutcome(after).scheduled >= deliveryOutcome(before).scheduled,
+  );
+  assert.ok(
+    after.resourceRequirements!.additionalFte <=
+      before.resourceRequirements!.additionalFte,
+  );
+  for (const resource of after.resources)
+    for (const m of resource.months)
+      assert.ok(
+        m.allocated <= Math.max(0, m.productive - m.operational) + 1e-6,
+      );
+});
+
+test("supporting teams have conditional dates and retain full demand without invented capacity", () => {
+  const first = improvement("a", 4, { effortHours: 120 });
+  first.teamEfforts = [
+    {
+      teamId: "eng",
+      hours: 120,
+      recurringHoursPerMonth: 0,
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+    },
+    {
+      role: "",
+      startDate: null,
+      endDate: null,
+      notes: "",
+      teamId: "support",
+      hours: 240,
+      recurringHoursPerMonth: 20,
+    },
+  ] as PlanningRow["teamEfforts"];
+  const s = priorityCapacitySchedule({
+    ...base,
+    planning: planning([
+      first,
+      improvement("b", 3, { dependencyIds: ["a"], effortHours: 100 }),
+    ]),
+  });
+  assert.ok(s.improvements.every((i) => i.end && i.conditional && !i.feasible));
+  assert.equal(deliveryOutcome(s).conditional, 2);
+  assert.equal(deliveryOutcome(s).allComplete, null);
+  const supporting = s.resourceRequirements!.teams.find(
+    (t) => t.teamId === "support",
+  )!;
+  assert.equal(supporting.implementationHours, 240);
+  assert.equal(supporting.ongoingHoursPerMonth, 20);
+  assert.equal(supporting.productiveHours, null);
+  assert.equal(supporting.additionalFte, null);
+  assert.equal(s.resources.length, 1);
+});
+
+test("an empty supporting team inside the saved boundary has staffing demand and supports headcount simulation", () => {
+  const w: WorkforceData = {
+    ...workforce,
+    defaultProductiveHours: 1200,
+    pillars: [{ id: "p", key: "p", name: "Pillar" }],
+    teams: [
+      {
+        id: "eng",
+        name: "Engineering",
+        pillarId: "p",
+        description: "",
+        active: true,
+        revision: "r",
+        responsibilityCount: 0,
+      },
+      {
+        id: "support",
+        name: "Support",
+        pillarId: "p",
+        description: "",
+        active: true,
+        revision: "r",
+        responsibilityCount: 0,
+      },
+    ],
+    positions: [position("p1", { pillarId: "p" })],
+  };
+  const input = {
+    ...base,
+    workforce: w,
+    horizonYears: 1,
+    planning: planning([
+      improvement("support", 3, { teamId: "support", effortHours: 600 }),
+    ]),
+  };
+  const before = priorityCapacitySchedule(input);
+  const need = before.resourceRequirements!.teams.find(
+    (t) => t.teamId === "support",
+  )!;
+  assert.equal(need.managed, true);
+  assert.equal(need.additionalFte, 0.5);
+  assert.equal(need.productiveHours, 0);
+  const after = priorityCapacitySchedule({ ...input, added: { support: 1 } });
+  assert.equal(after.improvements[0].state, "scheduled");
+  assert.equal(after.improvements[0].conditional, undefined);
+  assert.equal(
+    after.resourceRequirements!.teams.find((t) => t.teamId === "support")!
+      .additionalFte,
+    0,
+  );
+  assert.equal(w.positions.length, 1);
+});
+
+test("future recurring demand starts after delivery and never before implementation or on blocked work", () => {
+  const w = { ...workforce, defaultProductiveHours: 1200 };
+  const s = priorityCapacitySchedule({
+    ...base,
+    workforce: w,
+    horizonYears: 1,
+    planning: planning([
+      improvement("delivered", 5, {
+        effortHours: 600,
+        recurringHoursPerMonth: 20,
+      }),
+      improvement("blocked", 1, {
+        effortHours: 100,
+        recurringHoursPerMonth: 70,
+        dependencyIds: ["missing"],
+      }),
+    ]),
+  });
+  assert.equal(
+    s.improvements.find((i) => i.id === "delivered")!.end,
+    "2027-06-30",
+  );
+  const months = s.resources[0].months;
+  assert.deepEqual(
+    months.slice(0, 6).map((m) => m.operational),
+    Array(6).fill(0),
+  );
+  assert.deepEqual(
+    months.slice(6).map((m) => m.operational),
+    Array(6).fill(20),
+  );
+  const req = s.resourceRequirements!.teams[0];
+  assert.equal(req.implementationHours, 700);
+  assert.equal(req.ongoingHoursPerMonth, 90);
+  assert.equal(req.operationalHours, 1080);
+  assert.ok(Math.abs(req.additionalFte! - 580 / 1200) < 1e-9);
+});
+
+test("post-delivery operating shortfalls are conditional without erasing implementation or starting operations early", () => {
+  const s = priorityCapacitySchedule({
+    ...base,
+    horizonYears: 1,
+    planning: planning([
+      improvement("work", 3, { effortHours: 100, recurringHoursPerMonth: 120 }),
+    ]),
+  });
+  const i = s.improvements[0];
+  assert.equal(i.end, "2027-01-31");
+  assert.equal(i.state, "scheduled");
+  assert.equal(i.conditional, true);
+  assert.equal(i.feasible, false);
+  assert.equal(s.resources[0].months[0].operational, 0);
+  assert.equal(s.resources[0].months[1].operational, 120);
+  assert.equal(deliveryOutcome(s).allComplete, null);
+  assert.ok(
+    i.constraints.some(
+      (c) => c.type === "capacity" && c.message.includes("Ongoing operations"),
+    ),
+  );
+});

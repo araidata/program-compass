@@ -260,14 +260,21 @@ export function scenarioRoadmapItems(
         : "Scenario schedule",
       forecast: undefined,
       // Calculated finish alongside the intended or desired completion.
-      forecastText: unscheduled
-        ? s.internalEnd
-          ? `Internal work through ${monthYear(s.internalEnd)} · external coordination required`
-          : "Internal schedule pending"
-        : s.end
-          ? `Finish ${s.end}${s.targetEnd ? `; target ${s.targetEnd}${s.late ? " (late)" : ""}` : ""}`
-          : (statusLabels[s.state] ?? s.state),
+      forecastText: s.conditional
+        ? `Conditional finish ${s.end} · confirm resource availability or operating capacity`
+        : unscheduled
+          ? s.internalEnd
+            ? `Internal work through ${monthYear(s.internalEnd)} · external coordination required`
+            : "Internal schedule pending"
+          : s.end
+            ? `Finish ${s.end}${s.targetEnd ? `; target ${s.targetEnd}${s.late ? " (late)" : ""}` : ""}`
+            : (statusLabels[s.state] ?? s.state),
       flags: [
+        ...(s.conditional
+          ? [
+              "Conditional forecast · resource or operating capacity unconfirmed",
+            ]
+          : []),
         ...(unscheduled && !s.internalStart
           ? ["Internal schedule pending"]
           : []),
