@@ -183,6 +183,8 @@ Original workspace rendering used the unmodified pinned source component/styles 
 
 ## Phase 5 implementation — Annual Budget (2026-12-05)
 
+The page and approval workflow described here were replaced on 2026-12-10 (DECISION_LOG); calculations and ownership still apply.
+
 Objective: prepare reliable upcoming-year expenditure requests in the established organizational template. Decision: which new or incremental non-personnel expenses to request and approve for an exact fiscal period. Annual Budget is `/budgets`, beside Maintenance & Renewals. Scenario Workspace remains a later phase.
 
 ### Source reuse and bounded interface adaptations

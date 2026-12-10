@@ -1034,6 +1034,8 @@ model AnnualBudgetPlan {
   updatedAt DateTime @updatedAt
   lines AnnualBudgetLine[]
   releases AnnualBudgetRelease[]
+  positions AnnualBudgetPosition[]
+  reclasses AnnualBudgetReclass[]
 }
 
 model AnnualBudgetAccount {
@@ -1086,6 +1088,35 @@ model AnnualBudgetLine {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@unique([planId, expenditureId, component])
+}
+
+model AnnualBudgetPosition {
+  id String @id @default(uuid())
+  planId String
+  plan AnnualBudgetPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  sortOrder Int @default(0)
+  department String @default("")
+  name String @default("")
+  description String @default("")
+  jobCode String @default("")
+  grade String @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([planId])
+}
+
+model AnnualBudgetReclass {
+  id String @id @default(uuid())
+  planId String
+  plan AnnualBudgetPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  sortOrder Int @default(0)
+  currentTitle String @default("")
+  currentGrade String @default("")
+  requestedTitle String @default("")
+  requestedGrade String @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([planId])
 }
 
 model AnnualBudgetRelease {

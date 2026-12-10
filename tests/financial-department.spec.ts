@@ -46,17 +46,9 @@ test("financial pickers use configuration, default IT Security and never recreat
         ).status(),
       ).toBe(400);
     await page.setViewportSize({ width: 1280, height: 1000 });
-    await page.goto(`/budgets?fy=${planId}&department=${team.id}`);
-    const department = page.getByRole("combobox", {
-      name: "Department",
-      exact: true,
-    });
-    await expect(department).toHaveValue("it-security");
-    await expect(department.locator("option")).toHaveText(["IT Security"]);
-    await page.getByRole("tab", { name: "Software", exact: true }).click();
-    await expect(
-      page.getByText("Security service", { exact: true }),
-    ).toBeVisible();
+    await page.goto(`/budgets?fy=${planId}`);
+    await page.getByRole("tab", { name: /^Software/ }).click();
+    await expect(page.getByLabel("Security service: Item")).toBeVisible();
     await page.goto("/settings");
     await expect(
       page.getByLabel("Financial department", { exact: true }),

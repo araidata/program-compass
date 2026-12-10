@@ -13,25 +13,47 @@ import {
   requestedAmount,
   type BudgetsData,
 } from "@/lib/domain/budgets";
+import {
+  budgetPositionInput,
+  budgetReclassInput,
+  carryLine,
+  type BudgetPosition,
+  type BudgetReclass,
+} from "@/lib/domain/budget-planner";
 import { defaultMethodValues, methodValuesSchema } from "@/lib/domain/methods";
 
 export async function loadBudgets(
   tx: Prisma.TransactionClient = db(),
 ): Promise<BudgetsData> {
-  const [plans, accounts, lines, releases, financialDepartment] =
-    await Promise.all([
-      tx.annualBudgetPlan.findMany({ orderBy: { periodStart: "desc" } }),
-      tx.annualBudgetAccount.findMany({ orderBy: { sortOrder: "asc" } }),
-      tx.annualBudgetLine.findMany({
-        include: { improvements: { select: { id: true } } },
-        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-      }),
-      tx.annualBudgetRelease.findMany({
-        select: { id: true, planId: true, status: true, createdAt: true },
-        orderBy: { createdAt: "desc" },
-      }),
-      loadFinancialDepartment(tx),
-    ]);
+  const [
+    plans,
+    accounts,
+    lines,
+    positions,
+    reclasses,
+    releases,
+    financialDepartment,
+  ] = await Promise.all([
+    tx.annualBudgetPlan.findMany({ orderBy: { periodStart: "desc" } }),
+    tx.annualBudgetAccount.findMany({ orderBy: { sortOrder: "asc" } }),
+    tx.annualBudgetLine.findMany({
+      include: { improvements: { select: { id: true } } },
+      orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+    }),
+    tx.annualBudgetPosition.findMany({
+      omit: { createdAt: true, updatedAt: true },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    }),
+    tx.annualBudgetReclass.findMany({
+      omit: { createdAt: true, updatedAt: true },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    }),
+    tx.annualBudgetRelease.findMany({
+      select: { id: true, planId: true, status: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    }),
+    loadFinancialDepartment(tx),
+  ]);
   return {
     financialDepartment,
     releases: releases.map((r) => ({
@@ -51,6 +73,8 @@ export async function loadBudgets(
       },
     ),
     accounts,
+    positions,
+    reclasses,
     lines: lines.map(
       ({
         updatedAt,
@@ -103,6 +127,7 @@ async function audit(
 export async function createBudgetPlan(
   actorId: string | null,
   startYear: number,
+  copy?: { planId: string; percent: number },
 ) {
   if (!Number.isInteger(startYear) || startYear < 2000 || startYear > 2199)
     throw new HttpError(400, "Invalid fiscal start year");
@@ -131,15 +156,156 @@ export async function createBudgetPlan(
         currency: values.currency,
       },
     });
-    await audit(tx, actorId, "annualBudgetPlan", plan.id, "create", null, plan);
+    if (copy) await copyLines(tx, copy.planId, copy.percent, plan.id);
+    await audit(tx, actorId, "annualBudgetPlan", plan.id, "create", null, {
+      ...plan,
+      copiedFrom: copy?.planId ?? null,
+    });
     return plan.id;
   });
+}
+async function copyLines(
+  tx: Prisma.TransactionClient,
+  sourceId: string,
+  percent: number,
+  planId: string,
+) {
+  const source = (await loadBudgets(tx)).lines.filter(
+    (l) => l.planId === sourceId,
+  );
+  await tx.annualBudgetLine.createMany({
+    data: source.map((line) => {
+      const {
+        revision: _revision,
+        improvementIds: _improvements,
+        financialDepartmentId,
+        details,
+        attribution,
+        ...values
+      } = carryLine(line, planId, randomUUID(), percent);
+      void [_revision, _improvements];
+      return {
+        ...values,
+        financialDepartmentId: financialDepartmentId ?? undefined,
+        details: details as Prisma.InputJsonObject,
+        attribution: attribution as Prisma.InputJsonObject,
+      };
+    }),
+  });
+}
+
+const staffing = {
+  position: {
+    entity: "annualBudgetPosition",
+    parse: (v: unknown) => budgetPositionInput.parse(v),
+  },
+  reclass: {
+    entity: "annualBudgetReclass",
+    parse: (v: unknown) => budgetReclassInput.parse(v),
+  },
+} as const;
+export type StaffingKind = keyof typeof staffing;
+/** Simple planning lists: the latest save wins and every change is recorded. */
+export async function saveStaffing(
+  actorId: string | null,
+  kind: StaffingKind,
+  input: unknown,
+) {
+  const values = staffing[kind].parse(input);
+  return db().$transaction(async (tx) => {
+    if (
+      !(await tx.annualBudgetPlan.findUnique({ where: { id: values.planId } }))
+    )
+      throw new HttpError(404, "Annual budget not found");
+    const where = { id: values.id };
+    const before =
+      kind === "position"
+        ? await tx.annualBudgetPosition.findUnique({ where })
+        : await tx.annualBudgetReclass.findUnique({ where });
+    if (kind === "position") {
+      const data = values as BudgetPosition;
+      await tx.annualBudgetPosition.upsert({
+        where,
+        create: data,
+        update: data,
+      });
+    } else {
+      const data = values as BudgetReclass;
+      await tx.annualBudgetReclass.upsert({
+        where,
+        create: data,
+        update: data,
+      });
+    }
+    await audit(
+      tx,
+      actorId,
+      staffing[kind].entity,
+      values.id,
+      before ? "update" : "create",
+      before,
+      values,
+    );
+    return values.id;
+  });
+}
+export async function deleteStaffing(
+  actorId: string | null,
+  kind: StaffingKind,
+  id: string,
+) {
+  return db().$transaction(async (tx) => {
+    const where = { id };
+    const before =
+      kind === "position"
+        ? await tx.annualBudgetPosition.findUnique({ where })
+        : await tx.annualBudgetReclass.findUnique({ where });
+    if (!before) return;
+    if (kind === "position") await tx.annualBudgetPosition.delete({ where });
+    else await tx.annualBudgetReclass.delete({ where });
+    await audit(tx, actorId, staffing[kind].entity, id, "delete", before, null);
+  });
+}
+export async function orderStaffing(
+  actorId: string | null,
+  kind: StaffingKind,
+  planId: string,
+  ids: string[],
+) {
+  return db().$transaction(async (tx) => {
+    for (const [sortOrder, id] of ids.entries()) {
+      const change = { where: { id, planId }, data: { sortOrder } };
+      if (kind === "position") await tx.annualBudgetPosition.updateMany(change);
+      else await tx.annualBudgetReclass.updateMany(change);
+    }
+    await audit(tx, actorId, staffing[kind].entity, planId, "reorder", null, {
+      ids,
+    });
+  });
+}
+/** Suggestions for the position list; any department or grade may be typed. */
+export async function loadStaffingSuggestions() {
+  const [departments, grades] = await Promise.all([
+    db().workforceDepartment.findMany({
+      select: { name: true },
+      orderBy: { name: "asc" },
+    }),
+    db().jobGrade.findMany({
+      select: { code: true },
+      orderBy: { sortOrder: "asc" },
+    }),
+  ]);
+  return {
+    departments: departments.map((d) => d.name),
+    grades: grades.map((g) => g.code),
+  };
 }
 export async function saveBudgetLine(
   actorId: string | null,
   input: unknown,
   transaction?: Prisma.TransactionClient,
   createId?: string,
+  carriedFrom?: string,
 ) {
   const body = budgetLineInput.parse(input);
   return nativeTransaction(
@@ -150,11 +316,6 @@ export async function saveBudgetLine(
         where: { id: body.planId },
       });
       if (!plan) throw new HttpError(404, "Annual budget not found");
-      if (plan.status !== "Draft")
-        throw new HttpError(
-          409,
-          "Submitted budgets are frozen. Reopen a draft revision first.",
-        );
       const before = body.id
         ? await tx.annualBudgetLine.findUnique({
             where: { id: body.id },
@@ -373,6 +534,11 @@ export async function saveBudgetLine(
             technology?.updatedAt.toISOString() ??
             initiative?.updatedAt.toISOString() ??
             null,
+          carriedFrom:
+            (before?.attribution as Record<string, unknown> | undefined)
+              ?.carriedFrom ??
+            carriedFrom ??
+            null,
           selectedProduct: technology?.selectedOption ?? null,
           estimateOverrides: overrides.map((c) => ({
             id: c.id,
@@ -440,14 +606,8 @@ export async function deleteBudgetLine(
       include: { plan: true, improvements: true },
     });
     if (!before) throw new HttpError(404, "Budget line not found");
-    if (
-      before.updatedAt.toISOString() !== revision ||
-      before.plan.status !== "Draft"
-    )
-      throw new HttpError(
-        409,
-        "Budget changed or frozen; reload before deleting",
-      );
+    if (before.updatedAt.toISOString() !== revision)
+      throw new HttpError(409, "Budget changed; reload before deleting");
     await tx.annualBudgetLine.delete({ where: { id } });
     await tx.annualBudgetPlan.update({
       where: { id: before.planId },
@@ -460,54 +620,7 @@ export async function deleteBudgetLine(
     await audit(tx, actorId, "annualBudgetLine", id, "delete", before, null);
   });
 }
-export async function releaseBudget(
-  actorId: string | null,
-  id: string,
-  revision: string,
-  status: "Submitted" | "Approved" | "Draft",
-) {
-  return db().$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
-    const plan = await tx.annualBudgetPlan.findUnique({ where: { id } });
-    if (!plan) throw new HttpError(404, "Budget not found");
-    if (plan.updatedAt.toISOString() !== revision)
-      throw new HttpError(409, "Budget changed; reload");
-    const snapshot = await loadBudgets(tx);
-    const lines = snapshot.lines.filter((l) => l.planId === id);
-    if (
-      status !== "Draft" &&
-      lines.some(
-        (l) =>
-          l.requested === null ||
-          (status === "Approved" && (l.revisedApproved ?? l.approved) === null),
-      )
-    )
-      throw new HttpError(
-        400,
-        "Complete requested amounts and applicable approvals before release",
-      );
-    await tx.annualBudgetRelease.create({
-      data: {
-        planId: id,
-        status,
-        payload: JSON.parse(
-          JSON.stringify({ ...snapshot, releases: undefined }),
-        ),
-      },
-    });
-    await tx.annualBudgetPlan.update({
-      where: { id },
-      data: {
-        status,
-        updatedAt: new Date(Math.max(Date.now(), plan.updatedAt.getTime() + 1)),
-      },
-    });
-    await audit(tx, actorId, "annualBudgetPlan", id, "release", plan, {
-      status,
-    });
-  });
-}
-
+/** Budgets released before approvals were retired stay readable as they were saved. */
 export async function loadBudgetRelease(id: string) {
   const release = await db().annualBudgetRelease.findUnique({ where: { id } });
   if (!release) throw new HttpError(404, "Budget release not found");

@@ -4,7 +4,7 @@ import {
 } from "./financial-department";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
-import type { BudgetWorksheetType } from "@/types/budget";
+import type { BudgetPosition, BudgetReclass } from "./budget-planner";
 import type { RenewalsData } from "./renewals";
 
 export const worksheets = [
@@ -17,6 +17,7 @@ export const worksheets = [
   "Organizational Dues",
   "Professional Services",
 ] as const;
+type BudgetWorksheetType = (typeof worksheets)[number];
 export const entryWorksheets = worksheets.slice(1) as Exclude<
   (typeof worksheets)[number],
   "Summary"
@@ -33,7 +34,7 @@ const detailSchemas = {
   "Software and SaaS": z
     .object({
       reseller: text,
-      requestType: z.enum(["New", "Replacement"]),
+      requestType: z.enum(["", "New", "Replacement"]),
       replaces: text,
       notes: text,
     })
@@ -190,6 +191,9 @@ export type BudgetsData = {
   plans: BudgetPlan[];
   accounts: BudgetAccount[];
   lines: BudgetLine[];
+  /** Absent from captures and releases saved before these lists existed. */
+  positions?: BudgetPosition[];
+  reclasses?: BudgetReclass[];
   policy: "annual-budget-v1-fixed-fiscal";
   releases?: {
     id: string;

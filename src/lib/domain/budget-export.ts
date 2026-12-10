@@ -4,7 +4,8 @@ import { worksheets, type BudgetLine, type BudgetsData } from "./budgets";
 export const budgetColumns: Record<string, string[]> = {
   "Software and SaaS": [
     "Item",
-    "Vendor / Reseller",
+    "Vendor",
+    "Reseller",
     "Replacement?",
     "Replacing",
     "Budget Amount",
@@ -59,7 +60,8 @@ export function budgetWorksheetValues(
   const values: Record<string, (string | number | null)[]> = {
     "Software and SaaS": [
       line.title,
-      [line.vendor, d.reseller].filter(Boolean).join(" / "),
+      line.vendor,
+      String(d.reseller ?? ""),
       String(d.requestType),
       String(d.replaces),
     ],
@@ -237,6 +239,58 @@ export async function budgetWorkbook(data: BudgetsData, planId: string) {
       from: { row: 4, column: 1 },
       to: { row: 4, column: w === "Summary" ? 6 : budgetColumns[w].length },
     };
+  }
+  for (const [name, headers, rows] of [
+    [
+      "Positions",
+      [
+        "Priority Order",
+        "Department",
+        "Position Name",
+        "Description",
+        "Job Code",
+        "Grade",
+      ],
+      (data.positions ?? [])
+        .filter((p) => p.planId === planId)
+        .map((p, i) => [
+          i + 1,
+          p.department,
+          p.name,
+          p.description,
+          p.jobCode,
+          p.grade,
+        ]),
+    ],
+    [
+      "Reclass",
+      [
+        "Priority",
+        "Current Title",
+        "Current Grade",
+        "Requested Title",
+        "Requested Grade",
+      ],
+      (data.reclasses ?? [])
+        .filter((r) => r.planId === planId)
+        .map((r, i) => [
+          i + 1,
+          r.currentTitle,
+          r.currentGrade,
+          r.requestedTitle,
+          r.requestedGrade,
+        ]),
+    ],
+  ] as [string, string[], (string | number)[][]][]) {
+    const sheet = book.addWorksheet(name, {
+      views: [{ state: "frozen", ySplit: 1 }],
+    });
+    sheet.addRow(headers).font = { bold: true };
+    sheet.addRows(rows);
+    sheet.columns.forEach((column, i) => {
+      column.width = headers[i] === "Description" ? 60 : i === 0 ? 14 : 28;
+      column.alignment = { vertical: "top", wrapText: true };
+    });
   }
   return book.xlsx.writeBuffer();
 }

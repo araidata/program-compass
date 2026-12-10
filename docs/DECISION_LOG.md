@@ -279,3 +279,7 @@ Owner authorized fixing baseline search, delivered-work sustainability and actua
 ## 2026-12-10 - Retain baseline deliveries during incremental search
 
 Extend the existing bounded search by promoting unfinished prerequisite chains while retaining every initially confirmed delivery. No saved order, staffing or initiative changes. Use calendar windows on Roadmap for readability, preserving monthly reservations and explicit partial/conditional delivery warnings.
+
+## 2026-12-10 - Annual Budget is a planning list
+
+Owner direction: Annual Budget is an easy place to see, enter and plan budgets, without approvals or required links to other records; add prioritized position and reclass requests by year. Supersedes the Phase 5 submission/approval workflow. One budget amount per item is the requested amount; existing approved amounts, source links, plan statuses and immutable releases are retained but no longer edited or enforced on this page. Copying a year makes stand-alone items that remember the item they came from. Position and reclass requests are plain text, carry no cost and do not change Workforce. Staffing rows save last-write-wins with change history; budget lines keep revision checks.

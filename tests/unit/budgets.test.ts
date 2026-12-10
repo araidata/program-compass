@@ -162,7 +162,7 @@ test("fixed fiscal outputs preserve identity, approval zero and unknown without 
     /Duplicate/,
   );
 });
-test("workbook has exactly eight ordered sheets, source columns, blank unknowns and independent approvals", async () => {
+test("workbook has the eight budget sheets then positions and reclass, source columns, blank unknowns and independent approvals", async () => {
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(
     await budgetWorkbook(
@@ -188,19 +188,22 @@ test("workbook has exactly eight ordered sheets, source columns, blank unknowns 
       "Travel",
       "Organizational Dues",
       "Professional Services",
+      "Positions",
+      "Reclass",
     ],
   );
   const software = book.getWorksheet("Software")!;
   assert.deepEqual((software.getRow(4).values as unknown[]).slice(1), [
     "Item",
-    "Vendor / Reseller",
+    "Vendor",
+    "Reseller",
     "Replacement?",
     "Replacing",
     "Budget Amount",
     "Notes",
   ]);
-  assert.equal(software.getCell("E5").value, 100);
-  assert.equal(software.getCell("E6").value, null);
+  assert.equal(software.getCell("F5").value, 100);
+  assert.equal(software.getCell("F6").value, null);
   assert.equal(book.getWorksheet("Summary")!.getCell("B5").value, 100);
 });
 
