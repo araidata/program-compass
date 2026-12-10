@@ -1,0 +1,332 @@
+import {
+  committedWork,
+  improvementFromRow,
+  improvementLabor,
+  improvementOperations,
+  priorityRank,
+} from "./improvements";
+import { laborResourceId } from "./labor";
+import { planResourceRequirements } from "./plan-need";
+import type {
+  ResourceSchedule,
+  ResourceScheduleInput,
+} from "./resource-schedule";
+
+type Allocate = (
+  input: ResourceScheduleInput,
+  order?: readonly string[],
+) => ResourceSchedule;
+const EPS = 1e-6;
+const compare = (a: number[], b: number[]) => {
+  for (let i = 0; i < a.length; i++) {
+    if (Math.abs(a[i] - b[i]) > EPS) return a[i] - b[i];
+  }
+  return 0;
+};
+
+/** Reuse the allocator, never patch its results or transfer reservations between runs.
+ * Priorities select the initial order and break outcome ties; only explicit mandatory
+ * ordering disables alternative sequences. A failed bounded search is not a proof.
+ */
+export function optimizeResourceSchedule(
+  input: ResourceScheduleInput,
+  allocate: Allocate,
+): ResourceSchedule {
+  const options = input.optimization || {};
+  const bounded = (value: number | undefined, fallback: number, max: number) =>
+    Number.isFinite(value)
+      ? Math.max(1, Math.min(max, Math.floor(value!)))
+      : fallback;
+  const limit = bounded(options.maxCandidates, 64, 128);
+  const repairs =
+    options.maxRepairs === 0 ? 0 : bounded(options.maxRepairs, 8, 16);
+  const selected = new Set(input.selectedIds);
+  const rows = input.rows
+    .filter((r) => r.kind === "initiative" && selected.has(r.id))
+    .toSorted((a, b) => a.id.localeCompare(b.id));
+  const source = new Map(input.rows.map((r) => [r.id, r]));
+  const flexible = new Set(
+    rows
+      .filter((r) => {
+        const imp = improvementFromRow(r);
+        return (
+          !["completed", "cancelled", "deferred"].includes(imp.status) &&
+          !input.assumptions.improvements[r.id]?.fixed &&
+          !(committedWork(r.values) && imp.startDate && imp.endDate) &&
+          r.values.status !== "in-progress"
+        );
+      })
+      .map((r) => r.id),
+  );
+  const score = (s: ResourceSchedule) => {
+    const byId = new Map(s.improvements.map((i) => [i.id, i]));
+    let violations = s.resources.reduce(
+      (n, r) => n + r.months.filter((m) => m.remaining < -EPS).length,
+      0,
+    );
+    let placed = 0,
+      completed = 0,
+      conditional = 0,
+      outside = 0,
+      preference = 0;
+    let end = s.start;
+    const active = s.improvements.filter(
+      (i) => !["completed", "deferred"].includes(i.state),
+    );
+    for (const i of active) {
+      const row = source.get(i.id)!;
+      violations += i.constraints.filter((c) =>
+        ["commitment", "invalid"].includes(c.type),
+      ).length;
+      if (i.start) {
+        for (const dep of (row.values.dependencyIds as string[]) ?? []) {
+          const d = byId.get(dep);
+          const finish =
+            d?.end ??
+            (source.get(dep)?.values.status === "completed"
+              ? (source.get(dep)?.values.endDate as string | null)
+              : null);
+          if (!finish || i.start <= finish) violations++;
+        }
+      }
+      placed += i.allocations.reduce((n, a) => n + a.hours, 0);
+      if (i.end && i.state === "scheduled" && i.feasible && !i.conditional)
+        completed++;
+      if (i.conditional) conditional++;
+      if (i.end && i.end > s.end) outside++;
+      if (i.end && i.end > end) end = i.end;
+      const month = i.end
+        ? s.months.filter((m) => m <= i.end!).length
+        : s.months.length + 1;
+      preference +=
+        month *
+        ((input.objectivePriorities?.[i.id] ?? 0) * 6 +
+          priorityRank(
+            input.assumptions.improvements[i.id]?.priority ??
+              row.values.priority,
+          ));
+    }
+    const pending = (s.unvalidatedOperations ?? []).reduce(
+      (n, o) => n + Math.max(0, o.hours),
+      0,
+    );
+    const sustainable = s.resourceRequirements?.teams.every(
+      (t) => t.sustainingHours !== null && t.sustainingHours <= EPS,
+    );
+    const feasible =
+      violations === 0 &&
+      active.every((i) => i.state === "scheduled" && i.end && i.feasible) &&
+      conditional === 0 &&
+      pending <= EPS &&
+      outside === 0 &&
+      sustainable;
+    return [
+      violations,
+      feasible ? 0 : 1,
+      -completed,
+      -placed,
+      conditional,
+      pending,
+      outside,
+      Date.parse(end),
+      preference,
+    ];
+  };
+  let best = allocate(input);
+  let bestScore = score(best);
+  let evaluated = 1;
+  const finish = (
+    status: NonNullable<ResourceSchedule["optimization"]>["status"],
+  ) => {
+    // A late go-live must not turn an unaffordable steady-state service into a
+    // confirmed completion merely because its first operating month is outside
+    // the window. Keep dates, but disclose the sustaining constraint and its chain.
+    const sustaining = new Map(
+      (best.resourceRequirements?.teams ?? [])
+        .filter((t) => t.sustainingHours !== null && t.sustainingHours > EPS)
+        .map((t) => [t.teamId, t.sustainingHours!]),
+    );
+    for (const i of best.improvements) {
+      if (!i.end || i.conditional || i.state !== "scheduled") continue;
+      const operations = improvementOperations(
+        improvementFromRow(source.get(i.id)!),
+      );
+      const shortfall = operations
+        .filter((o) => o.hours > 0)
+        .reduce((n, o) => Math.max(n, sustaining.get(o.teamId) ?? 0), 0);
+      if (shortfall > EPS) {
+        i.conditional = true;
+        i.feasible = false;
+        i.constraints.push({
+          type: "capacity",
+          message:
+            "Completed-program ongoing operations exceed sustainable staffing capacity.",
+          hours: shortfall / 12,
+        });
+      }
+    }
+    for (let pass = 0; pass < rows.length; pass++) {
+      let changed = false;
+      const conditional = new Set(
+        best.improvements.filter((i) => i.conditional).map((i) => i.id),
+      );
+      for (const i of best.improvements) {
+        if (!i.end || i.conditional || i.state !== "scheduled") continue;
+        if (
+          ((source.get(i.id)?.values.dependencyIds as string[]) ?? []).some(
+            (id) => conditional.has(id),
+          )
+        ) {
+          i.conditional = true;
+          i.feasible = false;
+          i.constraints.push({
+            type: "capacity",
+            message:
+              "Forecast depends on confirming sustainable operations for a prerequisite.",
+          });
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+    best.resourceRequirements = planResourceRequirements(best);
+    best.optimization = { evaluated, limit, status };
+    return best;
+  };
+  if (bestScore[1] === 0) return finish("not-needed");
+
+  const search = (order?: readonly string[]) => {
+    let current = order ? allocate(input, order) : best;
+    if (order) evaluated++;
+    const consider = () => {
+      const candidateScore = score(current);
+      if (compare(candidateScore, bestScore) < 0) {
+        best = current;
+        bestScore = candidateScore;
+      }
+    };
+    consider();
+    const earliest = new Map<string, string>();
+    for (let pass = 0; pass < repairs && evaluated < limit; pass++) {
+      let changed = false;
+      for (const operation of current.unvalidatedOperations ?? []) {
+        if (
+          operation.reason !== "pending" ||
+          !flexible.has(operation.improvementId)
+        )
+          continue;
+        const initiative = current.improvements.find(
+          (i) => i.id === operation.improvementId,
+        );
+        if (
+          initiative?.constraints.some((c) =>
+            ["external", "assignment"].includes(c.type),
+          )
+        )
+          continue;
+        const team = current.resourceRequirements?.teams.find(
+          (t) => t.teamId === operation.teamId,
+        );
+        // Delaying go-live cannot cure a sustained shortage; never hide it at the
+        // horizon boundary. External and unassigned demand also stay unresolved.
+        if (
+          !team?.capacityKnown ||
+          team.sustainingHours === null ||
+          team.sustainingHours > EPS
+        )
+          continue;
+        const date = current.months[operation.month];
+        const original =
+          input.assumptions.improvements[operation.improvementId]
+            ?.earliestStart;
+        if (date > (earliest.get(operation.improvementId) ?? original ?? "")) {
+          earliest.set(operation.improvementId, date);
+          changed = true;
+        }
+      }
+      if (!changed) break;
+      const improvements = { ...input.assumptions.improvements };
+      for (const [id, date] of earliest)
+        improvements[id] = {
+          ...improvements[id],
+          earliestStart: date,
+        };
+      current = allocate(
+        { ...input, assumptions: { ...input.assumptions, improvements } },
+        order,
+      );
+      evaluated++;
+      consider();
+      if (bestScore[1] === 0) return;
+    }
+  };
+  search();
+  if (bestScore[1] === 0) return finish("feasible");
+
+  if (!options.mandatoryPriorities) {
+    const successors = new Map(rows.map((r) => [r.id, [] as string[]]));
+    for (const r of rows)
+      for (const dep of (r.values.dependencyIds as string[]) ?? [])
+        successors.get(dep)?.push(r.id);
+    const depths = new Map<string, number>();
+    const depth = (id: string, visiting = new Set<string>()): number => {
+      if (visiting.has(id)) return 0;
+      if (depths.has(id)) return depths.get(id)!;
+      const next = new Set(visiting).add(id);
+      const value = Math.max(
+        0,
+        ...(successors.get(id) ?? []).map((s) => 1 + depth(s, next)),
+      );
+      depths.set(id, value);
+      return value;
+    };
+    const features = rows.map((r) => {
+      const imp = improvementFromRow(r);
+      return {
+        id: r.id,
+        depth: depth(r.id),
+        labor: r.teamEfforts?.length
+          ? r.teamEfforts.map((l) => ({
+              teamId: laborResourceId(l),
+              hours: l.hours,
+            }))
+          : improvementLabor(imp).lines,
+        operations: improvementOperations(imp),
+      };
+    });
+    // Scarce pools first. Alternate orders prioritize implementation and long
+    // prerequisite chains, while deferring work that starts a large run rate.
+    const pools = [...(best.resourceRequirements?.teams ?? [])]
+      .filter((t) => t.managed && t.implementationHours > EPS)
+      .sort((a, b) => {
+        const pressure = (t: typeof a) =>
+          (t.implementationHours +
+            t.ongoingHoursPerMonth * best.months.length) /
+          Math.max(1, t.productiveHours ?? 0);
+        return (
+          pressure(b) - pressure(a) ||
+          (a.teamId ?? "").localeCompare(b.teamId ?? "")
+        );
+      });
+    for (const pool of pools) {
+      for (const chainWeight of [120, 0, 240]) {
+        if (evaluated >= limit) return finish("budget-exhausted");
+        const value = (f: (typeof features)[number]) =>
+          f.labor
+            .filter((l) => l.teamId === pool.teamId)
+            .reduce((n, l) => n + l.hours, 0) -
+          100 *
+            f.operations
+              .filter((o) => o.teamId === pool.teamId)
+              .reduce((n, o) => n + o.hours, 0) +
+          chainWeight * f.depth;
+        const order = features
+          .toSorted((a, b) => value(b) - value(a) || a.id.localeCompare(b.id))
+          .map((f) => f.id);
+        search(order);
+        if (bestScore[1] === 0) return finish("feasible");
+      }
+    }
+  }
+  return finish(evaluated >= limit ? "budget-exhausted" : "unresolved");
+}

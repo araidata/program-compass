@@ -267,3 +267,7 @@ Engineering decision: schedule achievable internal work independently of unquant
 ## 2026-12-08 — CISO capacity and visible unscheduled initiatives
 
 Aaron explicitly directed the CISO to use the standard 1,500 productive hours with existing BAU settings. Supersedes the earlier CISO delivery exclusion only; CIO/CPO/Directors retain their existing behavior. Keep IT Security Leadership ownership and all 15 allocations (424 implementation hours / 16 ongoing per month); proposed removals and reassignments were cancelled before any live write. Reuse the shared delivery predicate so capacity, schedule, coverage and what-if calculations agree, with no new staffing or allowance model. Keep unplaced initiatives visible with their actual constraints; do not fabricate dates or rewrite source records.
+
+## 2026-12-10 — Feasibility before preferred allocation order
+
+Owner authorized bounded allocation-order optimization and timing repair of flexible work around the native monthly allocator. Priorities remain the initial preference and outcome tie-breaker; fully feasible schedules precede infeasible preferred orders unless ordering is explicitly mandatory. Preserve fixed commitments, dependencies, staffing, BAU, recurring demand and saved dates/assumptions. Search exhaustion retains unresolved workload and never proves impossibility. No Production data changes, automatic scenario changes or deployment. +9 is validated feasible, not mathematically minimal.

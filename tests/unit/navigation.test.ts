@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findNavItem, navigation } from "../../src/lib/navigation";
+import { findNavItem, navigation, workspaces } from "../../src/lib/navigation";
 
 test("every business workspace is directly reachable and nested routes select the correct destination", () => {
   for (const path of [
     "/assistant",
+    "/objectives/effort",
     "/capabilities/planning",
     "/workforce/planning",
     "/roadmap/plan",
@@ -18,4 +19,12 @@ test("every business workspace is directly reachable and nested routes select th
   assert.equal(findNavItem("/capabilities")?.href, "/capabilities");
   assert.equal(findNavItem("/")?.href, "/");
   assert.equal(findNavItem("/roadmapping"), undefined);
+});
+
+test("Strategy retains Objectives and exposes Effort Estimates as a distinct section", () => {
+  assert.deepEqual(
+    workspaces.find((w) => w.id === "strategy")!.items.map((i) => i.href),
+    ["/objectives", "/objectives/effort"],
+  );
+  assert.equal(findNavItem("/objectives/effort")?.title, "Effort Estimates");
 });

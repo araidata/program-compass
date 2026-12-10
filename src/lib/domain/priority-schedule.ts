@@ -10,6 +10,7 @@ import {
   resourceSchedule,
   type ResourceSchedule,
   type ScheduledImprovement,
+  type ResourceScheduleInput,
 } from "./resource-schedule";
 import { schedulingAssumptions } from "./scenario-assumptions";
 import {
@@ -115,6 +116,8 @@ export function priorityCapacitySchedule(input: {
   added?: AddedHeadcount;
   /** First day added people supply hours, ISO yyyy-mm-dd. */
   hireFrom: string;
+  /** Optional calculation-only search budget; source planning decisions stay intact. */
+  optimization?: ResourceScheduleInput["optimization"];
 }): ResourceSchedule {
   const base = planningWorkforce(
     input.workforce,
@@ -180,6 +183,7 @@ export function priorityCapacitySchedule(input: {
     }
   }
   return resourceSchedule({
+    optimization: input.optimization,
     strategic: true,
     objectivePriorities,
     objectiveGroups,

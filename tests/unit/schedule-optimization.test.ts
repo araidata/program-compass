@@ -1,0 +1,382 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fixture from "../fixtures/scheduling-92.json";
+import {
+  deliveryOutcome,
+  headcountTemplates,
+  priorityCapacitySchedule,
+} from "../../src/lib/domain/priority-schedule";
+import {
+  resourceSchedule,
+  type ResourceSchedule,
+  type ResourceScheduleInput,
+} from "../../src/lib/domain/resource-schedule";
+import { schedulingAssumptions } from "../../src/lib/domain/scenario-assumptions";
+import {
+  withInheritedPriority,
+  type PlanningData,
+} from "../../src/lib/domain/planning";
+import type { WorkforceData } from "../../src/lib/domain/workforce";
+import {
+  improvementFromRow,
+  improvementOperations,
+} from "../../src/lib/domain/improvements";
+import { operationalHoursInMonth } from "../../src/lib/domain/team-capacity";
+import { scenarioRoadmapItems } from "../../src/components/planning/roadmap-model";
+
+// Only numeric scheduling inputs and anonymized identities; no network/DB fixtures.
+const planning = fixture.planning as unknown as PlanningData;
+const workforce = fixture.workforce as unknown as WorkforceData;
+const args = {
+  planning,
+  workforce,
+  startYear: fixture.startYear,
+  fiscalStartMonth: fixture.fiscalStartMonth,
+  horizonYears: 3,
+  hireFrom: fixture.hireFrom,
+};
+const added = (counts: number[]) =>
+  Object.fromEntries(fixture.teams.map((team, i) => [team, counts[i]]));
+
+function validate(s: ResourceSchedule) {
+  const outcome = deliveryOutcome(s);
+  assert.equal(outcome.active, 92);
+  assert.equal(outcome.scheduled, 92);
+  assert.equal(outcome.conditional, 0);
+  assert.equal(outcome.unplacedHours, 0);
+  assert.ok(outcome.allComplete! <= "2029-09-30");
+  assert.ok(
+    Math.abs(s.resourceRequirements!.implementationHours - 31770) < 1e-6,
+  );
+  assert.equal(s.resourceRequirements!.ongoingHoursPerMonth, 1585);
+  assert.equal(s.resourceRequirements!.unmetOperationalHours, 0);
+  assert.equal(s.resourceRequirements!.sustainingFte, 0);
+  assert.equal(s.resourceRequirements!.deliveryValidated, true);
+  const resources = new Map(s.resources.map((r) => [r.id, r]));
+  const byId = new Map(s.improvements.map((i) => [i.id, i]));
+  const allocations = new Map<string, number>();
+  for (const row of planning.rows) {
+    const i = byId.get(row.id)!;
+    assert.ok(i.feasible);
+    assert.ok(i.start! >= s.start && i.end! <= s.end);
+    for (const dep of (row.values.dependencyIds as string[]) ?? [])
+      assert.ok(i.start! > byId.get(dep)!.end!, `${i.id} follows ${dep}`);
+    for (const team of new Set(row.teamEfforts!.map((e) => e.teamId))) {
+      const expected = row
+        .teamEfforts!.filter((e) => e.teamId === team)
+        .reduce((n, e) => n + e.hours, 0);
+      const actual = i.allocations
+        .filter((a) => resources.get(a.positionId)!.teamId === team)
+        .reduce((n, a) => n + a.hours, 0);
+      assert.ok(
+        Math.abs(expected - actual) < 1e-6,
+        `${i.id}/${team} retains effort`,
+      );
+    }
+    for (const a of i.allocations) {
+      const key = `${a.positionId}:${a.month}`;
+      allocations.set(key, (allocations.get(key) ?? 0) + a.hours);
+    }
+  }
+  for (const r of s.resources)
+    r.months.forEach((m, index) => {
+      assert.ok(m.allocated + m.operational <= m.productive + 1e-6);
+      assert.ok(
+        Math.abs((allocations.get(`${r.id}:${index}`) ?? 0) - m.allocated) <
+          1e-6,
+      );
+    });
+  for (const team of new Set(s.resources.map((r) => r.teamId))) {
+    const pool = s.resources.filter((r) => r.teamId === team);
+    s.months.forEach((month, index) => {
+      const bau = (workforce.bauWork ?? [])
+        .filter((b) => b.active && resources.get(b.positionId)?.teamId === team)
+        .reduce((n, b) => n + operationalHoursInMonth(b, Date.parse(month)), 0);
+      const recurring = planning.rows.reduce(
+        (n, row) =>
+          n +
+          (month > byId.get(row.id)!.end!
+            ? improvementOperations(improvementFromRow(row))
+                .filter((o) => o.teamId === team)
+                .reduce((n, o) => n + o.hours, 0)
+            : 0),
+        0,
+      );
+      const actual = pool.reduce((n, r) => n + r.months[index].operational, 0);
+      assert.ok(
+        Math.abs(bau + recurring - actual) < 1e-6,
+        `${team}/${month} operations reconcile`,
+      );
+    });
+  }
+}
+
+test("+9 optimizes the actual 92-initiative numerical plan without changing source or duplicating capacity", (t) => {
+  const original = structuredClone(args);
+  const before = priorityCapacitySchedule({
+    ...args,
+    added: added([2, 2, 2, 3]),
+    optimization: false,
+  });
+  const start = performance.now();
+  const after = priorityCapacitySchedule({
+    ...args,
+    added: added([2, 2, 2, 3]),
+  });
+  validate(after);
+  assert.ok(deliveryOutcome(after).allComplete! <= "2029-06-30");
+  assert.ok(
+    deliveryOutcome(before).scheduled < 92 ||
+      deliveryOutcome(before).conditional > 0,
+  );
+  assert.deepEqual(args, original);
+  assert.deepEqual(
+    after.resources.map((r) => [
+      r.id,
+      r.availableFrom,
+      r.availableThrough,
+      r.months.map((m) => m.productive),
+    ]),
+    before.resources.map((r) => [
+      r.id,
+      r.availableFrom,
+      r.availableThrough,
+      r.months.map((m) => m.productive),
+    ]),
+  );
+  assert.ok(after.optimization!.evaluated <= after.optimization!.limit);
+  assert.deepEqual(
+    after,
+    priorityCapacitySchedule({ ...args, added: added([2, 2, 2, 3]) }),
+  );
+  assert.deepEqual(
+    after,
+    priorityCapacitySchedule({
+      ...args,
+      added: added([2, 2, 2, 3]),
+      planning: { ...planning, rows: [...planning.rows].reverse() },
+    }),
+  );
+  const items = scenarioRoadmapItems(
+    planning.rows.map((row) => ({ row })) as Parameters<
+      typeof scenarioRoadmapItems
+    >[0],
+    after.improvements,
+  );
+  assert.equal(items.length, 92);
+  assert.ok(items.every((i) => !i.conditional && !i.unscheduled));
+  t.diagnostic(
+    JSON.stringify({
+      before: deliveryOutcome(before),
+      after: deliveryOutcome(after),
+      search: after.optimization,
+      milliseconds: performance.now() - start,
+    }),
+  );
+});
+
+test("the exact validated +9 reference replays with the unchanged monthly allocator", () => {
+  const templates = headcountTemplates(workforce);
+  const positions = [...workforce.positions];
+  for (const [team, count] of Object.entries(added([2, 2, 2, 3]))) {
+    const template = templates.get(team)!;
+    for (let n = 0; n < count; n++)
+      positions.push({
+        ...template,
+        id: `added-headcount:${team}:${n + 1}`,
+        title: `Added ${template.title}`,
+        status: "approved_future",
+        effectiveDate: args.hireFrom,
+        anticipatedFillDate: args.hireFrom,
+        managerPositionId: null,
+        fte: 1,
+        productiveHours: workforce.defaultProductiveHours,
+      });
+  }
+  const reference = resourceSchedule({
+    ...args,
+    workforce: { ...workforce, positions },
+    rows: withInheritedPriority(planning),
+    selectedIds: planning.rows.map((r) => r.id),
+    members: [],
+    funding: {},
+    strategic: true,
+    optimization: false,
+    resourceKinds: Object.fromEntries(
+      workforce.teams!.map((t) => [t.id, "managed"]),
+    ),
+    objectivePriorities: Object.fromEntries(
+      fixture.reference.order.map((id, index) => [id, 92 - index]),
+    ),
+    objectiveGroups: {},
+    assumptions: schedulingAssumptions.parse({
+      improvements: Object.fromEntries(
+        Object.entries(fixture.reference.earliestStarts).map(
+          ([id, earliestStart]) => [id, { earliestStart }],
+        ),
+      ),
+    }),
+  });
+  validate(reference);
+  assert.equal(deliveryOutcome(reference).allComplete, "2029-06-30");
+  for (const expected of fixture.reference.improvements) {
+    const actual = reference.improvements.find((i) => i.id === expected.id)!;
+    assert.deepEqual(
+      [actual.start, actual.end],
+      [expected.start, expected.end],
+      expected.id,
+    );
+    assert.equal(
+      actual.allocations.length,
+      expected.allocations.length,
+      expected.id,
+    );
+    actual.allocations.forEach((a, index) => {
+      const e = expected.allocations[index];
+      assert.deepEqual(
+        [a.positionId, a.month],
+        [e.positionId, e.month],
+        expected.id,
+      );
+      assert.ok(
+        Math.abs(a.hours - e.hours) < 1e-6,
+        `${expected.id} reference hours`,
+      );
+    });
+  }
+});
+
+test("+13 stays feasible with complete operational sustainability", () => {
+  validate(priorityCapacitySchedule({ ...args, added: added([3, 3, 2, 5]) }));
+});
+
+const small = (): ResourceScheduleInput => ({
+  startYear: 2027,
+  fiscalStartMonth: 1,
+  horizonYears: 1,
+  workforce: {
+    positions: [
+      {
+        ...workforce.positions[0],
+        id: "role",
+        status: "filled",
+        teamId: "team",
+        fte: 1,
+        productiveHours: 1200,
+      },
+    ],
+    pillars: [],
+    ownership: [],
+    defaultProductiveHours: 1200,
+    bauWork: [],
+  },
+  rows: [
+    {
+      id: "work",
+      kind: "initiative",
+      revision: "r",
+      values: {
+        title: "work",
+        status: "planned",
+        priority: 3,
+        teamId: "team",
+        effortHours: 1500,
+        dependencyIds: [],
+      },
+    },
+  ],
+  selectedIds: ["work"],
+  members: [],
+  assumptions: schedulingAssumptions.parse({}),
+  funding: {},
+  resourceKinds: { team: "managed" },
+});
+
+test("budget exhaustion keeps unresolved hours and never reports a proof of infeasibility", () => {
+  const input = small();
+  input.optimization = { maxCandidates: 1 };
+  const s = resourceSchedule(input);
+  assert.deepEqual(s.optimization, {
+    evaluated: 1,
+    limit: 1,
+    status: "budget-exhausted",
+  });
+  assert.equal(s.improvements[0].unmetHours, 300);
+  assert.equal(s.improvements[0].end, null);
+  assert.equal(s.resourceRequirements!.implementationHours, 1500);
+  assert.deepEqual(s, resourceSchedule(input));
+});
+
+test("fixed commitments, cyclic dependencies and sustained operating shortages cannot be repaired away", () => {
+  const input = small();
+  input.rows[0].values = {
+    ...input.rows[0].values,
+    status: "in-progress",
+    startDate: "2027-01-01",
+    endDate: "2027-01-31",
+  };
+  let s = resourceSchedule(input);
+  assert.equal(s.improvements[0].targetEnd, "2027-01-31");
+  assert.ok(!s.improvements[0].feasible);
+  assert.ok(s.improvements[0].constraints.some((c) => c.type === "commitment"));
+  input.rows[0].values = {
+    title: "work",
+    status: "planned",
+    teamId: "team",
+    effortHours: 100,
+    dependencyIds: ["work"],
+  };
+  s = resourceSchedule(input);
+  assert.equal(s.improvements[0].end, null);
+  assert.ok(s.improvements[0].constraints.some((c) => c.type === "invalid"));
+  input.rows[0].values.dependencyIds = [];
+  input.rows[0].values.recurringHoursPerMonth = 120;
+  input.strategic = true;
+  s = resourceSchedule(input);
+  assert.equal(s.improvements[0].end, "2027-01-31");
+  assert.ok(s.improvements[0].conditional || !s.improvements[0].feasible);
+  assert.ok(s.resourceRequirements!.unmetOperationalHours > 0);
+  assert.ok(s.resourceRequirements!.sustainingFte > 0);
+});
+
+test("explicit mandatory ordering is retained during bounded repairs", () => {
+  const input = small();
+  input.rows[0].values.effortHours = 1300;
+  input.rows.push({
+    ...input.rows[0],
+    id: "other",
+    values: { ...input.rows[0].values, effortHours: 100, priority: 1 },
+  });
+  input.rows[0].values.priority = 5;
+  input.selectedIds.push("other");
+  input.optimization = { mandatoryPriorities: true };
+  const s = resourceSchedule(input);
+  assert.equal(s.optimization!.evaluated, 1);
+  assert.equal(
+    s.improvements
+      .find((i) => i.id === "work")!
+      .allocations.reduce((n, a) => n + a.hours, 0),
+    1200,
+  );
+  assert.equal(
+    s.improvements.find((i) => i.id === "other")!.allocations.length,
+    0,
+  );
+});
+
+test("a horizon-end go-live cannot conceal an unsustainable completed program", () => {
+  const input = small();
+  input.strategic = true;
+  input.rows[0].values.effortHours = 1200;
+  input.rows[0].values.recurringHoursPerMonth = 120;
+  const s = resourceSchedule(input);
+  assert.equal(s.improvements[0].end, "2027-12-31");
+  assert.ok(s.improvements[0].conditional);
+  assert.equal(deliveryOutcome(s).allComplete, null);
+  assert.ok(s.resourceRequirements!.sustainingFte > 0);
+  assert.ok(
+    s.improvements[0].constraints.some((c) =>
+      /sustainable staffing/.test(c.message),
+    ),
+  );
+});

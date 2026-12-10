@@ -716,7 +716,7 @@ test("post-delivery operating shortfalls are conditional without erasing impleme
   );
 });
 
-test("new operating demand cannot displace an earlier objective's reserved implementation", () => {
+test("timing repair resolves operating conflicts without displacing earlier objective reservations", () => {
   const prerequisite = improvement("prerequisite", 1, {
     teamId: "arch",
     effortHours: 100,
@@ -777,10 +777,11 @@ test("new operating demand cannot displace an earlier objective's reserved imple
     highResult.allocations.reduce((n, a) => n + a.hours, 0),
     1100,
   );
-  assert.equal(s.improvements.find((i) => i.id === "low")!.conditional, true);
+  assert.equal(s.improvements.find((i) => i.id === "low")!.end, "2027-12-31");
+  assert.ok(!s.improvements.find((i) => i.id === "low")!.conditional);
   assert.equal(
     s.unvalidatedOperations!.reduce((n, o) => n + o.hours, 0),
-    110,
+    0,
   );
   assert.equal(
     s.resourceRequirements!.teams.find((t) => t.teamId === "eng")!

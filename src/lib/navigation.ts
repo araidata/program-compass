@@ -15,6 +15,7 @@ import {
   DatabaseBackup,
   Compass,
   Wallet,
+  Sheet,
   MessageSquare,
   type LucideIcon,
 } from "lucide-react";
@@ -86,6 +87,15 @@ export const navigationGroups: readonly NavGroup[] = [
           "Strategic outcomes, supporting domains and directly attributed delivery.",
         phase: 2,
         views: ["Objectives"],
+      },
+      {
+        title: "Effort Estimates",
+        href: "/objectives/effort",
+        icon: Sheet,
+        description:
+          "Review and edit implementation and ongoing hours for every improvement and contributing team.",
+        phase: 5,
+        views: ["Effort"],
       },
       {
         title: "Roadmap",
@@ -291,7 +301,7 @@ export const workspaces: readonly Workspace[] = [
     id: "strategy",
     title: "Strategy",
     icon: Target,
-    items: [byHref("/objectives")],
+    items: [byHref("/objectives"), byHref("/objectives/effort")],
   },
   {
     id: "capabilities",

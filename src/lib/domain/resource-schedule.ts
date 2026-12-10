@@ -15,6 +15,7 @@ import { schedulingAssumptions } from "./scenario-assumptions";
 import type { z } from "zod";
 import { operationalHoursInMonth } from "./team-capacity";
 import { isDeliveryPosition } from "./position-status";
+import { optimizeResourceSchedule } from "./schedule-optimization";
 
 export type ScheduleConstraint = {
   type:
@@ -80,6 +81,11 @@ export type ScheduleResource = {
 };
 export type ResourceSchedule = {
   version: 1;
+  optimization?: {
+    evaluated: number;
+    limit: number;
+    status: "not-needed" | "feasible" | "budget-exhausted" | "unresolved";
+  };
   start: string;
   end: string;
   months: string[];
@@ -177,7 +183,7 @@ export function summarizeConstraints(constraints: ScheduleConstraint[]) {
   }));
 }
 
-export function resourceSchedule(input: {
+export type ResourceScheduleInput = {
   startYear: number;
   horizonYears?: number;
   fiscalStartMonth: number;
@@ -202,7 +208,29 @@ export function resourceSchedule(input: {
   objectivePriorities?: Record<string, number>;
   /** Initiatives sharing an objective reserve capacity together, in initiative order. */
   objectiveGroups?: Record<string, string>;
-}): ResourceSchedule {
+  /** Calculation-only controls; never persisted as scenario or source changes. */
+  optimization?:
+    | false
+    | {
+        maxCandidates?: number;
+        maxRepairs?: number;
+        mandatoryPriorities?: boolean;
+      };
+};
+
+export function resourceSchedule(
+  input: ResourceScheduleInput,
+): ResourceSchedule {
+  return input.optimization === false
+    ? allocateResourceSchedule(input)
+    : optimizeResourceSchedule(input, allocateResourceSchedule);
+}
+
+/** The native monthly allocator: every candidate gets fresh reservation buckets. */
+function allocateResourceSchedule(
+  input: ResourceScheduleInput,
+  allocationOrder?: readonly string[],
+): ResourceSchedule {
   const { workforce, assumptions } = input;
   const unvalidatedOperations: NonNullable<
     ResourceSchedule["unvalidatedOperations"]
@@ -315,7 +343,10 @@ export function resourceSchedule(input: {
       };
     });
   const byId = new Map(
-    input.rows.filter((r) => r.kind === "initiative").map((r) => [r.id, r]),
+    input.rows
+      .filter((r) => r.kind === "initiative")
+      .toSorted((a, b) => a.id.localeCompare(b.id))
+      .map((r) => [r.id, r]),
   );
   const results = new Map<string, ScheduledImprovement>(),
     visiting = new Set<string>();
@@ -328,6 +359,7 @@ export function resourceSchedule(input: {
       input.fiscalStartMonth,
     )?.end ??
     "9999";
+  const order = new Map(allocationOrder?.map((id, index) => [id, index]));
   const ordered = [...byId.values()]
     .filter((r) => selected.has(r.id))
     .sort((a, b) => {
@@ -339,6 +371,9 @@ export function resourceSchedule(input: {
         overrides[r.id]?.fixed === true;
       return (
         Number(committed(b)) - Number(committed(a)) ||
+        (allocationOrder
+          ? (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity)
+          : 0) ||
         (input.objectivePriorities
           ? (input.objectivePriorities[b.id] ??
               priorityRank(b.values.priority)) -
