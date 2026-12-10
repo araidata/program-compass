@@ -204,7 +204,7 @@ test("constrained display retains saved dates and conditional objectives do not 
   assert.equal(lane.targetEnd, "2028-12-31");
 });
 
-test("partial allocations show only reserved months and leave missing finishes and empty work explicit", () => {
+test("partial work uses one window while preserving reserved months and leave missing finishes and empty work explicit", () => {
   const [partial, empty] = scenarioRoadmapItems(
     [item("partial"), item("empty")],
     [
@@ -253,9 +253,11 @@ test("partial allocations show only reserved months and leave missing finishes a
       span: "3",
     }),
   );
-  assert.match(markup, /data-allocation-month="2027-01"/);
-  assert.match(markup, /data-allocation-month="2027-03"/);
-  assert.doesNotMatch(markup, /data-allocation-month="2027-02"/);
+  assert.match(markup, /data-delivery-window="partial"/);
+  assert.match(markup, /data-delivery-window="unscheduled"/);
+  assert.doesNotMatch(markup, /data-allocation-month/);
+  assert.match(markup, /Partial . 70 h unplaced/);
+  assert.match(markup, /Timing unconfirmed; finish unconfirmed/);
   assert.match(markup, /30 hours allocated; 70 hours unplaced/);
   assert.match(markup, /No work allocated/);
   assert.match(markup, /width:min\(100%, 280px\)/);

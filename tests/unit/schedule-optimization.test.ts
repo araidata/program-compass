@@ -250,13 +250,27 @@ test("+13 stays feasible with complete operational sustainability", () => {
   validate(priorityCapacitySchedule({ ...args, added: added([3, 3, 2, 5]) }));
 });
 
-test("no-added-position plan completes at least 36 while preserving all supply, BAU and unresolved work", () => {
+test("no-added-position plan completes at least 38, retaining the previous 36 while preserving all supply, BAU and unresolved work", () => {
   const original = structuredClone(args);
   const before = priorityCapacitySchedule({ ...args, optimization: false });
   const s = priorityCapacitySchedule(args);
   const outcome = deliveryOutcome(s);
   assert.equal(outcome.active, 92);
-  assert.ok(outcome.scheduled >= 36);
+  assert.ok(outcome.scheduled >= 38);
+  const previous = priorityCapacitySchedule({
+    ...args,
+    optimization: { maxCandidates: 64 },
+  });
+  const completed = new Set(
+    s.improvements
+      .filter((i) => i.end && i.feasible && !i.conditional)
+      .map((i) => i.id),
+  );
+  assert.equal(deliveryOutcome(previous).scheduled, 36);
+  for (const i of previous.improvements.filter(
+    (i) => i.end && i.feasible && !i.conditional,
+  ))
+    assert.ok(completed.has(i.id), `Retain ${i.id}`);
   assert.equal(outcome.conditional, 0);
   assert.equal(outcome.allComplete, null);
   assert.ok(outcome.lastScheduledEnd! <= "2029-09-30");

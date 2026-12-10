@@ -38,7 +38,8 @@ export function optimizeResourceSchedule(
     Number.isFinite(value)
       ? Math.max(1, Math.min(max, Math.floor(value!)))
       : fallback;
-  const limit = bounded(options.maxCandidates, 64, 128);
+  const limit = bounded(options.maxCandidates, 128, 256);
+  const initialLimit = Math.min(limit, 64);
   const repairs =
     options.maxRepairs === 0 ? 0 : bounded(options.maxRepairs, 8, 16);
   const selected = new Set(input.selectedIds);
@@ -246,29 +247,77 @@ export function optimizeResourceSchedule(
   let best = allocate(input);
   assessOperations(best);
   let bestScore = score(best);
+  let bestOrder: readonly string[] | undefined;
   let evaluated = 1;
   const finish = (
     status: NonNullable<ResourceSchedule["optimization"]>["status"],
   ) => {
+    // Extend the best portfolio by promoting unfinished prerequisite chains.
+    // Keep every confirmed delivery from the initial search; never trade those
+    // commitments for a larger but different portfolio. Orders are derived from
+    // this input, not a saved reference schedule.
+    if (
+      bestScore[1] !== 0 &&
+      !options.mandatoryPriorities &&
+      evaluated < limit
+    ) {
+      const confirmed = (s: ResourceSchedule) =>
+        new Set(
+          s.improvements
+            .filter((i) => i.end && i.feasible && !i.conditional)
+            .map((i) => i.id),
+        );
+      const retained = confirmed(best);
+      const order = bestOrder ?? rows.map((r) => r.id);
+      const targets = rows.filter((r) => !retained.has(r.id));
+      for (const target of targets) {
+        if (evaluated >= limit || bestScore[1] === 0) break;
+        search(
+          [target.id, ...order.filter((id) => id !== target.id)],
+          retained,
+          limit,
+        );
+      }
+      status =
+        bestScore[1] === 0
+          ? "feasible"
+          : evaluated >= limit
+            ? "budget-exhausted"
+            : "unresolved";
+    }
     best.optimization = { evaluated, limit, status };
     return best;
   };
   if (bestScore[1] === 0) return finish("not-needed");
 
-  const search = (order?: readonly string[]) => {
+  const search = (
+    order?: readonly string[],
+    retained?: ReadonlySet<string>,
+    budget = initialLimit,
+  ) => {
     let current = order ? allocate(input, order) : best;
     if (order) evaluated++;
     assessOperations(current);
     const consider = () => {
+      if (
+        retained &&
+        (current.improvements.some(
+          (i) =>
+            i.conditional || (retained.has(i.id) && (!i.end || !i.feasible)),
+        ) ||
+          (current.unvalidatedOperations ?? []).some((o) => o.hours > EPS))
+      )
+        return;
       const candidateScore = score(current);
       if (compare(candidateScore, bestScore) < 0) {
         best = current;
         bestScore = candidateScore;
+        bestOrder = order;
       }
     };
     consider();
     const earliest = new Map<string, string>();
-    for (let pass = 0; pass < repairs && evaluated < limit; pass++) {
+    for (let pass = 0; pass < repairs && evaluated < budget; pass++) {
       let changed = false;
       for (const operation of current.unvalidatedOperations ?? []) {
         if (
@@ -401,7 +450,7 @@ export function optimizeResourceSchedule(
       );
       for (const chainWeight of [0, 0.05, 0.1]) {
         for (const operatingWeight of [4, 8, 12]) {
-          if (evaluated >= limit) return finish("budget-exhausted");
+          if (evaluated >= initialLimit) return finish("budget-exhausted");
           const value = (f: (typeof features)[number]) =>
             -scarce.reduce(
               (n, t) =>
@@ -430,7 +479,7 @@ export function optimizeResourceSchedule(
     }
     for (const pool of pools) {
       for (const chainWeight of [120, 0, 240]) {
-        if (evaluated >= limit) return finish("budget-exhausted");
+        if (evaluated >= initialLimit) return finish("budget-exhausted");
         const value = (f: (typeof features)[number]) =>
           f.labor
             .filter((l) => l.teamId === pool.teamId)

@@ -275,3 +275,7 @@ Owner authorized bounded allocation-order optimization and timing repair of flex
 ## 2026-12-10 — Baseline delivery and operating scope
 
 Owner authorized fixing baseline search, delivered-work sustainability and actual monthly timeline representation, then release to main/Production. Completion-first search is appropriate when saved supply cannot hold the whole program; priorities remain preferences and hard commitments/dependencies remain binding. Keep all unfinished implementation and recurring demand in staffing analysis, while charging actual forecast operations only after delivery. Do not apply full-program operating shortages to an affordable delivered subset. Monthly allocation gaps and unplaced hours must remain visible without invented dates or full-horizon placeholders. No changes to staffing, BAU, saved plans or source data;36 is a validated baseline result, not a proven maximum.
+
+## 2026-12-10 - Retain baseline deliveries during incremental search
+
+Extend the existing bounded search by promoting unfinished prerequisite chains while retaining every initially confirmed delivery. No saved order, staffing or initiative changes. Use calendar windows on Roadmap for readability, preserving monthly reservations and explicit partial/conditional delivery warnings.
