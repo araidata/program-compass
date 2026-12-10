@@ -1,0 +1,262 @@
+import {
+  cycleInput,
+  renewalAmount,
+  renewalRegisterStatuses,
+  type RenewalCycle,
+} from "./renewals";
+import type { z } from "zod";
+
+export type RenewalStatus = (typeof renewalRegisterStatuses)[number];
+export type RenewalValues = z.infer<typeof cycleInput>;
+
+/** What the person types; every fiscal and service date is derived from it. */
+export type RenewalEntry = {
+  vendor: string;
+  product: string;
+  date: string;
+  status: RenewalStatus;
+  current: string | null;
+  amount: string | null;
+  reseller: string;
+  coOp: string;
+  contract: string;
+  expires: string | null;
+  comments: string;
+};
+
+export const renewalStages = [
+  "Not started",
+  "Getting quotes",
+  "Purchasing",
+  "Done",
+  "Not renewing",
+] as const;
+export const doneStage = 3;
+
+/** Stage index and progress percent. Any status can follow any other. */
+const placement: Record<RenewalStatus, [stage: number, progress: number]> = {
+  NOT_STARTED: [0, 0],
+  PLANNING: [1, 12],
+  QUOTE_REQUESTED: [1, 22],
+  QUOTE_RECEIVED: [1, 34],
+  NEGOTIATING: [1, 45],
+  BUDGET_CONFIRMED: [2, 56],
+  PURCHASE_REQUEST_SUBMITTED: [2, 67],
+  APPROVED: [2, 78],
+  ORDERED: [2, 90],
+  RENEWED: [3, 100],
+  COMPLETE: [3, 100],
+  REPLACE: [4, 0],
+  DECOMMISSION: [4, 0],
+  NON_RENEWAL_PLANNED: [4, 0],
+  RETIRED: [4, 0],
+};
+export const renewalStage = (status: RenewalStatus) => placement[status][0];
+export const renewalProgress = (status: RenewalStatus) => placement[status][1];
+export const statusLabel = (status: string) => {
+  const s = status.toLowerCase().replaceAll("_", " ");
+  return s[0].toUpperCase() + s.slice(1);
+};
+
+/** Budget plugs kept in the register are not contracts and stay out of totals. */
+export const isAdjustment = (c: Pick<RenewalCycle, "vendor">) =>
+  c.vendor.trim().toLowerCase() === "adjustment";
+
+export const daysUntil = (date: string, asOf: string) =>
+  Math.round((Date.parse(date) - Date.parse(asOf)) / 86400000);
+
+const iso = (year: number, month: number, day: number) =>
+  new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10);
+const parts = (date: string) => date.split("-").map(Number);
+/** Same day another year; 29 February becomes the 28th. */
+export function shiftYears(date: string, years: number) {
+  const [y, m, d] = parts(date);
+  return iso(
+    y + years,
+    m,
+    Math.min(d, new Date(Date.UTC(y + years, m, 0)).getUTCDate()),
+  );
+}
+
+/** Twelve billing months ending with the renewal month, so consecutive years never overlap. */
+const serviceWindow = (renewalDate: string) => {
+  const [y, m] = parts(renewalDate);
+  return { serviceStart: iso(y - 1, m + 1, 1), serviceEnd: renewalDate };
+};
+const fiscalPeriod = (startYear: number, startMonth: number) => {
+  const periodEnd = iso(startYear + 1, startMonth, 0);
+  return {
+    periodStart: iso(startYear, startMonth, 1),
+    periodEnd,
+    periodLabel: `FY${periodEnd.slice(0, 4)}`,
+  };
+};
+const shiftPeriod = (c: Pick<RenewalCycle, "periodStart">, years: number) => {
+  const [y, m] = parts(c.periodStart);
+  return fiscalPeriod(y + years, m);
+};
+
+/** The amount entered for this renewal, ignoring a decision not to renew; null means "same as current". */
+export function enteredAmount(c: RenewalCycle, asOf: string) {
+  const a = renewalAmount({ ...c, renewalStatus: "NOT_STARTED" }, asOf);
+  return a.basis === "current" ? null : a.amount;
+}
+/** Write the amount where the shared calculation will read it. */
+export function amountPatch(
+  c: RenewalCycle,
+  amount: string | null,
+  asOf: string,
+): Partial<RenewalValues> {
+  if (amount === null)
+    return {
+      estimatedCost: null,
+      quotedCost: null,
+      confirmedCost: null,
+      confirmedOn: null,
+    };
+  const { basis } = renewalAmount({ ...c, renewalStatus: "NOT_STARTED" }, asOf);
+  return basis === "confirmed"
+    ? { confirmedCost: amount }
+    : basis === "quote"
+      ? { quotedCost: amount }
+      : { estimatedCost: amount };
+}
+
+/** Moving the renewal date moves the service it pays for and, across years, its fiscal year. */
+export function datePatch(
+  c: RenewalCycle,
+  renewalDate: string,
+): Partial<RenewalValues> {
+  const years = parts(renewalDate)[0] - parts(c.renewalDate)[0];
+  return {
+    renewalDate,
+    ...(c.serviceEnd === c.renewalDate ? serviceWindow(renewalDate) : {}),
+    ...(years ? shiftPeriod(c, years) : {}),
+  };
+}
+
+export function newRenewal(
+  e: RenewalEntry,
+  fiscalStartMonth: number,
+): RenewalValues {
+  const [y, m] = parts(e.date);
+  return {
+    vendor: e.vendor,
+    productOrService: e.product,
+    reseller: e.reseller,
+    ownerId: null,
+    departmentId: null,
+    ...fiscalPeriod(m < fiscalStartMonth ? y - 1 : y, fiscalStartMonth),
+    ...serviceWindow(e.date),
+    renewalDate: e.date,
+    noticeDate: null,
+    currentAnnualCost: e.current,
+    estimatedCost: e.amount,
+    quotedCost: null,
+    confirmedCost: null,
+    quoteReference: "",
+    quoteValidUntil: null,
+    confirmedOn: null,
+    renewalStatus: e.status,
+    coOpAgreement: e.coOp,
+    coOpContractNumber: e.contract,
+    coOpAgreementExpirationDate: e.expires,
+    notes: e.comments,
+  };
+}
+
+/** The editable values of a saved renewal, as the API expects them. */
+export function renewalValues(c: RenewalCycle): RenewalValues {
+  const values: RenewalValues & Partial<RenewalCycle> = { ...c };
+  delete values.id;
+  delete values.obligationId;
+  delete values.priorCycleId;
+  delete values.revision;
+  delete values.createdAt;
+  return values;
+}
+
+/** Next year's renewal: everything carries over, this year's amount becomes the current cost. */
+export function nextRenewal(c: RenewalCycle, asOf: string): RenewalValues {
+  const renewalDate = shiftYears(c.renewalDate, 1);
+  const service =
+    c.serviceEnd === c.renewalDate
+      ? serviceWindow(renewalDate)
+      : {
+          serviceStart: shiftYears(c.serviceStart, 1),
+          serviceEnd: shiftYears(c.serviceEnd, 1),
+        };
+  // Coverage is monthly, so the next year starts after the last month already covered.
+  if (service.serviceStart.slice(0, 7) <= c.serviceEnd.slice(0, 7)) {
+    const [y, m] = parts(c.serviceEnd);
+    service.serviceStart = iso(y, m + 1, 1);
+  }
+  return {
+    ...renewalValues(c),
+    ...service,
+    ...shiftPeriod(c, 1),
+    renewalDate,
+    noticeDate: c.noticeDate ? shiftYears(c.noticeDate, 1) : null,
+    currentAnnualCost: renewalAmount(c, asOf).amount,
+    estimatedCost: null,
+    quotedCost: null,
+    confirmedCost: null,
+    confirmedOn: null,
+    quoteReference: "",
+    quoteValidUntil: null,
+    renewalStatus: "NOT_STARTED",
+    notes: "",
+  };
+}
+
+/** "$1,200.5" → "1200.50"; blank → null; anything else → undefined. */
+export function readMoney(text: string): string | null | undefined {
+  const t = text.replace(/^[A-Z]{1,3}(?=\p{Sc})|[\p{Sc},\s]/gu, "");
+  if (!t) return null;
+  return /^(\d{1,12}(\.\d{0,})?|\.\d+)$/.test(t)
+    ? Number(t).toFixed(2)
+    : undefined;
+}
+
+const pastedDate = (text: string) => {
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(text),
+    std = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  const [y, m, d] = us
+    ? [Number(us[3]) + (us[3].length === 2 ? 2000 : 0), +us[1], +us[2]]
+    : std
+      ? [+std[1], +std[2], +std[3]]
+      : [0, 0, 0];
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const date = iso(y, m, d);
+  return Number(date.slice(5, 7)) === m ? date : null;
+};
+
+/** Rows copied from Excel in the register's column order; header and incomplete rows are skipped. */
+export function parsePastedRenewals(text: string): RenewalEntry[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) =>
+      line.split("\t").map((cell) => cell.trim().replace(/^"|"$/g, "")),
+    )
+    .flatMap((c) => {
+      const date = pastedDate(c[2] ?? "");
+      if (!c[0] || !c[1] || !date) return [];
+      const status = (c[4] ?? "").toUpperCase().replace(/[ -]+/g, "_");
+      return [
+        {
+          vendor: c[0],
+          product: c[1].slice(0, 150),
+          date,
+          status:
+            renewalRegisterStatuses.find((s) => s === status) ?? "NOT_STARTED",
+          current: readMoney(c[5] ?? "") ?? null,
+          amount: readMoney(c[6] ?? "") ?? null,
+          reseller: c[7] ?? "",
+          coOp: c[8] ?? "",
+          contract: c[9] ?? "",
+          expires: pastedDate(c[10] ?? ""),
+          comments: c[11] ?? "",
+        },
+      ];
+    });
+}

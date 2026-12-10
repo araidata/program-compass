@@ -57,18 +57,6 @@ test("financial pickers use configuration, default IT Security and never recreat
     await expect(
       page.getByText("Security service", { exact: true }),
     ).toBeVisible();
-    await page.goto("/renewals");
-    await page
-      .getByRole("button", { name: "Add Renewal", exact: true })
-      .click();
-    const dialog = page.getByRole("dialog");
-    const owner = dialog.getByRole("combobox", {
-      name: "Department",
-      exact: true,
-    });
-    await expect(owner).toHaveValue("it-security");
-    await expect(owner.locator("option")).toHaveText(["IT Security"]);
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await page.goto("/settings");
     await expect(
       page.getByLabel("Financial department", { exact: true }),

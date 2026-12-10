@@ -1,0 +1,162 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  cycleInput,
+  renewalAmount,
+  renewalRegisterStatuses,
+  validateRenewalCoverage,
+  type RenewalsData,
+} from "../../src/lib/domain/renewals";
+import {
+  amountPatch,
+  datePatch,
+  enteredAmount,
+  isAdjustment,
+  newRenewal,
+  nextRenewal,
+  parsePastedRenewals,
+  readMoney,
+  renewalProgress,
+  renewalStage,
+  renewalValues,
+  type RenewalEntry,
+} from "../../src/lib/domain/renewal-tracker";
+import { renewalFixture } from "../fixtures/renewal";
+
+const asOf = "2026-12-10";
+const entry: RenewalEntry = {
+  vendor: "Vendor",
+  product: "Product",
+  date: "2027-11-12",
+  status: "NOT_STARTED",
+  current: "1200.00",
+  amount: null,
+  reseller: "SHI",
+  coOp: "DIR-1",
+  contract: "7",
+  expires: null,
+  comments: "",
+};
+const cycle = {
+  ...renewalFixture,
+  ...newRenewal(entry, 10),
+};
+
+test("every status has a stage and an ordered amount of progress", () => {
+  for (const s of renewalRegisterStatuses) assert.ok(renewalStage(s) <= 4);
+  const path = renewalRegisterStatuses.slice(0, 11).map(renewalProgress);
+  assert.deepEqual(
+    path,
+    [...path].sort((a, b) => a - b),
+  );
+});
+
+test("a new renewal derives valid fiscal and service dates from its renewal date", () => {
+  const values = cycleInput.parse(newRenewal(entry, 10));
+  assert.equal(values.periodStart, "2027-10-01");
+  assert.equal(values.periodEnd, "2028-09-30");
+  assert.equal(values.periodLabel, "FY2028");
+  assert.equal(values.serviceStart, "2026-12-01");
+  assert.equal(values.serviceEnd, "2027-11-12");
+  for (const month of [1, 7, 10])
+    cycleInput.parse(newRenewal({ ...entry, date: "2028-02-29" }, month));
+});
+
+test("next year's renewal carries details over and never overlaps the one before", () => {
+  for (const c of [
+    cycle,
+    // Imported: service runs mid-month to mid-month and ends on the renewal date.
+    { ...cycle, serviceStart: "2026-11-13" },
+    // Entered in the earlier form: service starts on the renewal date.
+    { ...renewalFixture, quotedCost: null },
+    { ...cycle, renewalDate: "2028-02-29", serviceEnd: "2028-02-29" },
+  ]) {
+    const values = cycleInput.parse(nextRenewal(c, asOf));
+    assert.equal(
+      +values.renewalDate.slice(0, 4),
+      +c.renewalDate.slice(0, 4) + 1,
+    );
+    assert.equal(values.coOpAgreement, c.coOpAgreement);
+    assert.equal(values.currentAnnualCost, renewalAmount(c, asOf).amount);
+    assert.equal(values.estimatedCost, null);
+    assert.equal(values.renewalStatus, "NOT_STARTED");
+    validateRenewalCoverage({
+      obligations: [
+        {
+          id: c.obligationId,
+          technologyId: null,
+          coverage: "additional",
+          currency: "USD",
+        },
+      ],
+      cycles: [c, { ...c, ...values, id: "next", priorCycleId: c.id }],
+    } as Pick<RenewalsData, "obligations" | "cycles">);
+  }
+});
+
+test("the amount entered is always the amount calculated", () => {
+  const confirmed = {
+    ...cycle,
+    confirmedCost: "900.00",
+    confirmedOn: "2026-12-01",
+  };
+  const quoted = { ...cycle, quotedCost: "950.00" };
+  for (const c of [cycle, confirmed, quoted]) {
+    const next = { ...c, ...amountPatch(c, "1000.00", asOf) };
+    assert.equal(renewalAmount(next, asOf).amount, "1000.00");
+    assert.equal(enteredAmount(next, asOf), "1000.00");
+    const cleared = { ...next, ...amountPatch(next, null, asOf) };
+    assert.equal(renewalAmount(cleared, asOf).amount, "1200.00");
+    assert.equal(enteredAmount(cleared, asOf), null);
+  }
+  const dropped = { ...quoted, renewalStatus: "NON_RENEWAL_PLANNED" as const };
+  assert.equal(renewalAmount(dropped, asOf).amount, "0.00");
+  assert.equal(enteredAmount(dropped, asOf), "950.00");
+});
+
+test("moving a date moves its service and its fiscal year", () => {
+  const moved = cycleInput.parse({
+    ...renewalValues(cycle),
+    ...datePatch(cycle, "2028-03-15"),
+  });
+  assert.equal(moved.serviceEnd, "2028-03-15");
+  assert.equal(moved.serviceStart, "2027-04-01");
+  assert.equal(moved.periodStart, "2028-10-01");
+  const independent = { ...cycle, serviceEnd: "2027-12-31" };
+  assert.deepEqual(datePatch(independent, "2027-11-20"), {
+    renewalDate: "2027-11-20",
+  });
+});
+
+test("money and pasted Excel rows are read exactly or not at all", () => {
+  assert.equal(readMoney("$17,740.80"), "17740.80");
+  assert.equal(readMoney("CA$5"), "5.00");
+  assert.equal(readMoney(" "), null);
+  assert.equal(readMoney("about 5"), undefined);
+  assert.equal(readMoney("-5"), undefined);
+  const rows = parsePastedRenewals(
+    [
+      "Vendor\tProduct\tRenewal Date\tDays Remaining",
+      "Acme\tTool\t6/1/2027\t29\tQuote Received\t$1,200\t$1,300.50\tSHI\tDIR-1\t44\t12/31/27\tNote",
+      "No date\tTool\tsoon",
+      "Bad date\tTool\t2/30/2027",
+    ].join("\r\n"),
+  );
+  assert.deepEqual(rows, [
+    {
+      vendor: "Acme",
+      product: "Tool",
+      date: "2027-06-01",
+      status: "QUOTE_RECEIVED",
+      current: "1200.00",
+      amount: "1300.50",
+      reseller: "SHI",
+      coOp: "DIR-1",
+      contract: "44",
+      expires: "2027-12-31",
+      comments: "Note",
+    },
+  ]);
+  assert.ok(isAdjustment({ vendor: "Adjustment" }));
+  assert.ok(!isAdjustment({ vendor: "Adjustment Systems" }));
+});

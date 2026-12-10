@@ -993,13 +993,22 @@ export function BudgetWorkspace({
                       onChange={(e) => referenceObligation(e.target.value)}
                     >
                       <option value="">No recurring obligation</option>
-                      {renewals.obligations.map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {renewals.cycles.find((c) => c.obligationId === o.id)
-                            ?.productOrService ?? o.id}{" "}
-                          · {componentLabels[o.coverage]}
-                        </option>
-                      ))}
+                      {renewals.obligations
+                        .filter(
+                          (o) =>
+                            o.id === draft.obligationId ||
+                            renewals.cycles.some(
+                              (c) => c.obligationId === o.id,
+                            ),
+                        )
+                        .map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {renewals.cycles.find(
+                              (c) => c.obligationId === o.id,
+                            )?.productOrService ?? o.id}{" "}
+                            · {componentLabels[o.coverage]}
+                          </option>
+                        ))}
                     </select>
                   </label>
                   <label className="grid gap-1 text-meta">

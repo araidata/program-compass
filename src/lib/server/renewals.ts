@@ -312,7 +312,7 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
             } as Prisma.InputJsonObject,
           },
         });
-        return { id: record.id };
+        return { id: record.id, revision: record.updatedAt.toISOString() };
       },
       { timeout: 30000, maxWait: 10000 },
     );
@@ -324,6 +324,57 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
       );
     throw error;
   }
+}
+/** Remove a renewal entered by mistake. Its obligation and audit event stay, so it can be restored. */
+export async function removeRenewal(
+  actorId: string | null,
+  id: string,
+  revision: string,
+) {
+  return db().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
+    const before = await tx.renewalCycle.findUnique({
+      where: { id },
+      include: { products: true },
+    });
+    if (!before) throw new HttpError(404, "Renewal not found");
+    if (before.updatedAt.toISOString() !== revision)
+      throw new HttpError(409, "Record changed. Reload before removing.");
+    if (await tx.renewalCycle.count({ where: { priorCycleId: id } }))
+      throw new HttpError(
+        409,
+        "Historical cycles with a successor are read-only",
+      );
+    if (await tx.renewalComment.count({ where: { cycleId: id } }))
+      throw new HttpError(
+        409,
+        "This renewal has saved comments, so it cannot be removed",
+      );
+    if (
+      await tx.annualBudgetLine.count({
+        where: { obligationId: before.obligationId },
+      })
+    )
+      throw new HttpError(
+        409,
+        "An Annual Budget line uses this renewal, so it cannot be removed",
+      );
+    await tx.renewalProduct.deleteMany({ where: { cycleId: id } });
+    await tx.renewalCycle.delete({ where: { id } });
+    await tx.changeEvent.create({
+      data: {
+        actorId,
+        entityType: "renewalCycle",
+        entityId: id,
+        action: "renewal.removed",
+        details: {
+          before: JSON.parse(JSON.stringify(before)),
+          after: null,
+        },
+      },
+    });
+    return { id };
+  });
 }
 export async function addRenewalComment(
   actorId: string | null,
