@@ -1,6 +1,6 @@
 "use client";
 import { AssistantLink } from "@/components/assistant/assistant-link";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ScopedLink } from "@/components/scoped-link";
 import { useRouter } from "next/navigation";
 import { Prisma } from "@/generated/prisma/browser";
@@ -65,6 +65,28 @@ type Props = {
   canEdit: boolean;
 };
 type Report = ReturnType<typeof scenarioReport>;
+type Result = { report: Report | null; error: string };
+const attempt = (calculate: () => Report | null): Result => {
+  try {
+    return { report: calculate(), error: "" };
+  } catch (e) {
+    return {
+      report: null,
+      error:
+        e instanceof Error ? e.message : "Cannot reconcile financial sources",
+    };
+  }
+};
+/** The schedule search can take over a second; wait for a pause in editing. */
+const SCHEDULE_DELAY_MS = 500;
+function useSettled<T>(value: T, delay: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return settled;
+}
 const tabs = [
   { value: "plan", label: "Plan" },
   { value: "timeline", label: "Timeline and capacity" },
@@ -516,133 +538,171 @@ function ScenarioEditor({
   );
   const merged = { ...currentMembers, ...members };
   // Improvements are the only decisions; requirements and commitments follow.
-  const resources = planning.rows
-    .filter((r) => r.kind === "initiative")
-    .map((r) => ({
-      id: r.id,
-      key: `initiative:${r.id}`,
-      title: String(r.values.title),
-      detail: `${r.values.investmentState} · ${r.values.status}`,
-      drivers: (r.values.capabilityIds as string[])
-        .map((id) => capabilities.find((c) => c.id === id)?.code ?? id)
-        .join(", "),
-    }));
-  const rows = data.rows.filter(
-    (r) =>
-      !(
-        r.kind === "item" &&
-        r.values.scenarioId === selected.id &&
-        members[resourceIdentity(r.values)!]
-      ) &&
-      !(
-        r.kind === "budget" &&
-        r.values.scenarioId === selected.id &&
-        String(r.values.year) in funding
-      ),
+  const resources = useMemo(
+    () =>
+      planning.rows
+        .filter((r) => r.kind === "initiative")
+        .map((r) => ({
+          id: r.id,
+          key: `initiative:${r.id}`,
+          title: String(r.values.title),
+          detail: `${r.values.investmentState} · ${r.values.status}`,
+          drivers: (r.values.capabilityIds as string[])
+            .map((id) => capabilities.find((c) => c.id === id)?.code ?? id)
+            .join(", "),
+        })),
+    [planning, capabilities],
   );
-  for (const [key, m] of Object.entries(members)) {
-    const resource = resources.find((r) => r.key === key)!;
-    rows.push({
-      id: `draft:${key}`,
-      revision: "",
-      kind: "item",
-      values: {
-        title: resource.title,
-        scenarioId: selected.id,
-        initiativeId: resource.id,
-        technologyId: null,
-        positionId: null,
-        included: m.included,
-        startDate: m.startDate || null,
-        endDate: m.endDate || null,
-        source: "Scenario workspace",
-        deferral: m.deferral,
-      },
-    });
-  }
-  for (const [year, amount] of Object.entries(funding))
-    rows.push({
-      id: `draft:funding:${year}`,
-      revision: "",
-      kind: "budget",
-      values: {
-        title: `FY ${year} funding`,
-        scenarioId: selected.id,
-        year: Number(year),
-        amount: /^\d{1,12}(\.\d{1,2})?$/.test(amount) ? amount : null,
-        source: "Scenario funding limit",
-      },
-    });
-  const draftScenario = {
-    ...selected,
-    values: { ...selected.values, assumptions: JSON.stringify(assumptions) },
-  };
-  const draftData = {
-    ...data,
-    rows: rows.map((r) => (r.id === selected.id ? draftScenario : r)),
-  };
-  const calculate = (
-    row: FinanceRow,
-    source: FinanceData = data,
-  ): { report: Report | null; error: string } => {
-    try {
-      return {
-        report: historical
-          ? (historical.dataset?.scenarioResults?.[row.id] ?? null)
-          : scenarioReport(source, planning, workforce, capabilities, row),
-        error: "",
-      };
-    } catch (e) {
-      return {
-        report: null,
-        error:
-          e instanceof Error ? e.message : "Cannot reconcile financial sources",
-      };
-    }
-  };
-  const result = calculate(draftScenario, draftData),
-    report = result.report;
-  const schedule = report
-    ? historical
-      ? (historical.dataset?.scenarioSchedules?.[selected.id] ?? null)
-      : scenarioSchedule(
-          draftData,
-          planning,
-          workforce,
-          capabilities,
-          draftScenario,
-          report,
-        )
-    : null;
-  const comparisons = new Map<
-    string,
-    { report: Report | null; error: string; schedule: ScenarioSchedule | null }
-  >();
-  if (tab === "compare")
-    for (const id of compareIds) {
-      const row = data.rows.find((r) => r.id === id && r.kind === "scenario");
-      if (!row) continue;
-      const result =
-        id === selected.id ? { report, error: "" } : calculate(row);
-      comparisons.set(id, {
-        ...result,
-        schedule:
-          id === selected.id
-            ? schedule
-            : !result.report
-              ? null
-              : historical
-                ? (historical.dataset?.scenarioSchedules?.[id] ?? null)
-                : scenarioSchedule(
-                    data,
-                    planning,
-                    workforce,
-                    capabilities,
-                    row,
-                    result.report,
-                  ),
+  // Rebuilt only when a decision changes, so calculations can be reused.
+  const draft = useMemo(() => {
+    const rows = data.rows.filter(
+      (r) =>
+        !(
+          r.kind === "item" &&
+          r.values.scenarioId === selected.id &&
+          members[resourceIdentity(r.values)!]
+        ) &&
+        !(
+          r.kind === "budget" &&
+          r.values.scenarioId === selected.id &&
+          String(r.values.year) in funding
+        ),
+    );
+    for (const [key, m] of Object.entries(members)) {
+      const resource = resources.find((r) => r.key === key)!;
+      rows.push({
+        id: `draft:${key}`,
+        revision: "",
+        kind: "item",
+        values: {
+          title: resource.title,
+          scenarioId: selected.id,
+          initiativeId: resource.id,
+          technologyId: null,
+          positionId: null,
+          included: m.included,
+          startDate: m.startDate || null,
+          endDate: m.endDate || null,
+          source: "Scenario workspace",
+          deferral: m.deferral,
+        },
       });
     }
+    for (const [year, amount] of Object.entries(funding))
+      rows.push({
+        id: `draft:funding:${year}`,
+        revision: "",
+        kind: "budget",
+        values: {
+          title: `FY ${year} funding`,
+          scenarioId: selected.id,
+          year: Number(year),
+          amount: /^\d{1,12}(\.\d{1,2})?$/.test(amount) ? amount : null,
+          source: "Scenario funding limit",
+        },
+      });
+    const draftScenario = {
+      ...selected,
+      values: { ...selected.values, assumptions: JSON.stringify(assumptions) },
+    };
+    const draftData = {
+      ...data,
+      rows: rows.map((r) => (r.id === selected.id ? draftScenario : r)),
+    };
+    return {
+      rows,
+      scenario: draftScenario,
+      data: draftData,
+      ...attempt(() =>
+        historical
+          ? (historical.dataset?.scenarioResults?.[selected.id] ?? null)
+          : scenarioReport(
+              draftData,
+              planning,
+              workforce,
+              capabilities,
+              draftScenario,
+            ),
+      ),
+    };
+  }, [
+    data,
+    selected,
+    members,
+    funding,
+    assumptions,
+    resources,
+    planning,
+    workforce,
+    capabilities,
+    historical,
+  ]);
+  const { report, rows, data: draftData } = draft;
+  // Costs follow every edit; the slower schedule follows once editing pauses.
+  const settled = useSettled(draft, SCHEDULE_DELAY_MS);
+  const calculated = useMemo(
+    () =>
+      !settled.report
+        ? null
+        : historical
+          ? (historical.dataset?.scenarioSchedules?.[selected.id] ?? null)
+          : scenarioSchedule(
+              settled.data,
+              planning,
+              workforce,
+              capabilities,
+              settled.scenario,
+              settled.report,
+            ),
+    [settled, historical, selected.id, planning, workforce, capabilities],
+  );
+  const schedule = report ? calculated : null;
+  const updatingSchedule = !!report && !historical && settled !== draft;
+  const saved = useMemo(() => {
+    const results = new Map<
+      string,
+      Result & { schedule: ScenarioSchedule | null }
+    >();
+    if (tab !== "compare") return results;
+    for (const id of compareIds) {
+      if (id === selected.id) continue;
+      const row = data.rows.find((r) => r.id === id && r.kind === "scenario");
+      if (!row) continue;
+      const result = attempt(() =>
+        historical
+          ? (historical.dataset?.scenarioResults?.[id] ?? null)
+          : scenarioReport(data, planning, workforce, capabilities, row),
+      );
+      results.set(id, {
+        ...result,
+        schedule: !result.report
+          ? null
+          : historical
+            ? (historical.dataset?.scenarioSchedules?.[id] ?? null)
+            : scenarioSchedule(
+                data,
+                planning,
+                workforce,
+                capabilities,
+                row,
+                result.report,
+              ),
+      });
+    }
+    return results;
+  }, [
+    tab,
+    compareIds,
+    selected.id,
+    data,
+    historical,
+    planning,
+    workforce,
+    capabilities,
+  ]);
+  const comparisons = new Map(saved);
+  if (tab === "compare" && compareIds.includes(selected.id))
+    comparisons.set(selected.id, { report, error: draft.error, schedule });
   const money = (v: string | null) =>
     v === null ? "Unknown" : formatMoney(v, scenario.currency);
   function changeMany(keys: string[], patch: Partial<InvestmentMember>) {
@@ -723,6 +783,9 @@ function ScenarioEditor({
           value={tab}
           onChange={(view) => setFilters({ view, step: "" })}
         />
+        <span role="status" className="text-meta text-muted-foreground">
+          {updatingSchedule ? "Updating schedule…" : ""}
+        </span>
         <div className="flex items-center gap-2">
           <CompensationToggle
             visible={showCompensation}
@@ -812,9 +875,9 @@ function ScenarioEditor({
           switching scenarios or capturing a snapshot.
         </InlineNotice>
       )}
-      {result.error && (
+      {draft.error && (
         <InlineNotice tone="caution">
-          {result.error}. Review Annual Budget coverage, fiscal periods and
+          {draft.error}. Review Annual Budget coverage, fiscal periods and
           currencies.
         </InlineNotice>
       )}
