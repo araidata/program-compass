@@ -908,11 +908,23 @@ export function RoadmapTimeline({
                 {!isCollapsed &&
                   lane.items.map((item, index) => {
                     const timingUnconfirmed = !(item.start && item.end);
-                    // Unknown timing spans the view as an outline, never as calculated dates.
-                    const left = timingUnconfirmed ? 0 : pct(item.start!);
-                    const right = timingUnconfirmed
-                      ? 100
-                      : Math.max(pct(item.end!), left + 0.6);
+                    const segments = item.allocationMonths?.filter(
+                      (m) => time(m.start) < to && time(m.end) >= from,
+                    );
+                    const segmented = !!segments?.length;
+                    const noAllocations =
+                      !segmented &&
+                      (timingUnconfirmed || !!item.allocationMonths?.length);
+                    const left = segmented
+                      ? pct(segments![0].start)
+                      : noAllocations
+                        ? 0
+                        : pct(item.start!);
+                    const right = segmented
+                      ? Math.max(pct(segments!.at(-1)!.end), left + 0.6)
+                      : noAllocations
+                        ? left
+                        : Math.max(pct(item.end!), left + 0.6);
                     const look = barLook(item);
                     const elapsed =
                       look.inProgress && showToday && todayPct > left
@@ -922,11 +934,16 @@ export function RoadmapTimeline({
                           )
                         : 0;
                     const caution = barCaution(item, conflictText(item));
-                    const end = timingUnconfirmed
-                      ? "Timing unconfirmed"
-                      : monthYear(item.end!);
-                    const labelAfter = right <= 80;
-                    const labelBefore = !labelAfter && left >= 22;
+                    const end = noAllocations
+                      ? item.allocationMonths?.length
+                        ? "No allocations in this view"
+                        : "No work allocated · finish unconfirmed"
+                      : timingUnconfirmed
+                        ? `${compactNumber(item.allocatedHours ?? 0)} h allocated · ${compactNumber(item.unplacedHours ?? 0)} h unplaced`
+                        : monthYear(item.end!);
+                    const labelAfter = !noAllocations && right <= 80;
+                    const labelBefore =
+                      !noAllocations && !labelAfter && left >= 22;
                     const endText =
                       item.fill === "complete" ? `Completed ${end}` : end;
                     const was = baselineEnds?.get(item.row.id) ?? null;
@@ -1019,7 +1036,7 @@ export function RoadmapTimeline({
                               onMouseLeave={() => setHovered(null)}
                               onFocus={() => setHovered(item.row.id)}
                               onBlur={() => setHovered(null)}
-                              aria-label={`${item.title}. ${timingUnconfirmed ? "Timing unconfirmed" : dateRange(item)}. ${item.unscheduled || item.conditional ? "Resource constrained." : fillLabels[item.fill]}${conflictText(item) ? ` ${conflictText(item)}.` : ""}`}
+                              aria-label={`${item.title}. ${timingUnconfirmed ? "Timing unconfirmed" : dateRange(item)}. ${item.allocationMonths ? `${compactNumber(item.allocatedHours ?? 0)} hours allocated; ${compactNumber(item.unplacedHours ?? 0)} hours unplaced. ` : ""}${item.unscheduled || item.conditional ? "Resource constrained." : fillLabels[item.fill]}${conflictText(item) ? ` ${conflictText(item)}.` : ""}`}
                               className={cn(
                                 "absolute z-[5] overflow-hidden rounded-full transition-[box-shadow,opacity] duration-150 hover:z-[15] hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--lane)_30%,transparent)] focus-visible:z-[15] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                                 look.className,
@@ -1027,13 +1044,47 @@ export function RoadmapTimeline({
                               )}
                               style={{
                                 ...look.style,
-                                top: (ROW_H - BAR_H) / 2,
-                                height: BAR_H,
+                                ...(segmented || noAllocations
+                                  ? {
+                                      background: "transparent",
+                                      borderWidth: 0,
+                                    }
+                                  : {}),
+                                top: (ROW_H - (noAllocations ? 24 : BAR_H)) / 2,
+                                height: noAllocations ? 24 : BAR_H,
                                 left: `${left}%`,
-                                width: `${right - left}%`,
+                                width: noAllocations
+                                  ? "min(100%, 280px)"
+                                  : `${right - left}%`,
                               }}
                             >
-                              {elapsed > 0 && (
+                              {noAllocations && (
+                                <span className="block truncate text-left text-[11.5px] text-muted-foreground">
+                                  {end}
+                                </span>
+                              )}
+                              {segmented &&
+                                segments!.map((segment) => (
+                                  <span
+                                    key={segment.start}
+                                    data-allocation-month={segment.start.slice(
+                                      0,
+                                      7,
+                                    )}
+                                    data-allocation-hours={segment.hours}
+                                    aria-hidden="true"
+                                    title={`${monthYear(segment.start)} · ${compactNumber(segment.hours)} h allocated`}
+                                    className={cn(
+                                      "absolute inset-y-0 rounded-full",
+                                      look.className,
+                                    )}
+                                    style={{
+                                      left: `${(100 * (pct(segment.start) - left)) / (right - left)}%`,
+                                      width: `${(100 * (Math.max(pct(segment.end), pct(segment.start) + 0.1) - pct(segment.start))) / (right - left)}%`,
+                                    }}
+                                  />
+                                ))}
+                              {!segmented && !noAllocations && elapsed > 0 && (
                                 <span
                                   aria-hidden="true"
                                   className="absolute inset-y-0 left-0 rounded-full bg-[var(--lane)]"

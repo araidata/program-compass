@@ -271,3 +271,7 @@ Aaron explicitly directed the CISO to use the standard 1,500 productive hours wi
 ## 2026-12-10 — Feasibility before preferred allocation order
 
 Owner authorized bounded allocation-order optimization and timing repair of flexible work around the native monthly allocator. Priorities remain the initial preference and outcome tie-breaker; fully feasible schedules precede infeasible preferred orders unless ordering is explicitly mandatory. Preserve fixed commitments, dependencies, staffing, BAU, recurring demand and saved dates/assumptions. Search exhaustion retains unresolved workload and never proves impossibility. No Production data changes, automatic scenario changes or deployment. +9 is validated feasible, not mathematically minimal.
+
+## 2026-12-10 — Baseline delivery and operating scope
+
+Owner authorized fixing baseline search, delivered-work sustainability and actual monthly timeline representation, then release to main/Production. Completion-first search is appropriate when saved supply cannot hold the whole program; priorities remain preferences and hard commitments/dependencies remain binding. Keep all unfinished implementation and recurring demand in staffing analysis, while charging actual forecast operations only after delivery. Do not apply full-program operating shortages to an affordable delivered subset. Monthly allocation gaps and unplaced hours must remain visible without invented dates or full-horizon placeholders. No changes to staffing, BAU, saved plans or source data;36 is a validated baseline result, not a proven maximum.

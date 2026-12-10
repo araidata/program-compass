@@ -7,6 +7,7 @@ import {
 } from "./improvements";
 import { laborResourceId } from "./labor";
 import { planResourceRequirements } from "./plan-need";
+import { operationalHoursInMonth } from "./team-capacity";
 import type {
   ResourceSchedule,
   ResourceScheduleInput,
@@ -45,6 +46,116 @@ export function optimizeResourceSchedule(
     .filter((r) => r.kind === "initiative" && selected.has(r.id))
     .toSorted((a, b) => a.id.localeCompare(b.id));
   const source = new Map(input.rows.map((r) => [r.id, r]));
+  // Full-plan staffing requirements retain all future work. Feasibility of a
+  // delivered subset must charge only services with an actual forecast finish.
+  const operatingShortfalls = (s: ResourceSchedule) => {
+    const last = new Date(s.months.at(-1)!);
+    const future = Date.UTC(last.getUTCFullYear(), last.getUTCMonth() + 1, 1);
+    const demand = new Map<string | null, number>();
+    const supply = new Map<string | null, number>();
+    for (const r of s.resources) {
+      const position = input.workforce.positions.find((p) => p.id === r.id)!;
+      supply.set(
+        r.teamId,
+        (supply.get(r.teamId) ?? 0) +
+          operationalHoursInMonth(
+            {
+              hoursPerYear: r.availableFrom
+                ? position.fte * (r.productiveHours ?? 0)
+                : 0,
+              startDate: r.availableFrom,
+              endDate: r.availableThrough,
+            },
+            future,
+          ),
+      );
+      const bau = (input.workforce.bauWork ?? [])
+        .filter((b) => b.active && b.positionId === r.id)
+        .reduce((n, b) => n + operationalHoursInMonth(b, future), 0);
+      demand.set(
+        r.teamId,
+        (demand.get(r.teamId) ?? 0) +
+          bau * input.assumptions.operationalMultiplier,
+      );
+    }
+    const delivered = new Map(
+      s.improvements
+        .filter((i) => i.end && i.state === "scheduled")
+        .map((i) => [i.id, i]),
+    );
+    for (const row of input.rows.filter(
+      (r) =>
+        r.kind === "initiative" &&
+        (r.values.status === "completed" || delivered.has(r.id)),
+    ))
+      for (const o of improvementOperations(improvementFromRow(row))) {
+        if (
+          input.strategic &&
+          o.hours < 0 &&
+          delivered.get(row.id)?.conditional
+        )
+          continue;
+        demand.set(
+          o.teamId,
+          (demand.get(o.teamId) ?? 0) +
+            o.hours * input.assumptions.operationalMultiplier,
+        );
+      }
+    return new Map(
+      [...demand].map(([team, hours]) => [
+        team,
+        Math.max(0, hours - (supply.get(team) ?? 0)),
+      ]),
+    );
+  };
+  const assessOperations = (s: ResourceSchedule) => {
+    const sustaining = operatingShortfalls(s);
+    let changed = false;
+    for (const i of s.improvements) {
+      if (!i.end || i.conditional || i.state !== "scheduled") continue;
+      const shortfall = improvementOperations(
+        improvementFromRow(source.get(i.id)!),
+      )
+        .filter((o) => o.hours > 0)
+        .reduce((n, o) => Math.max(n, sustaining.get(o.teamId) ?? 0), 0);
+      if (shortfall > EPS) {
+        i.conditional = true;
+        i.feasible = false;
+        i.constraints.push({
+          type: "capacity",
+          message:
+            "Forecast-delivered ongoing operations exceed sustainable staffing capacity.",
+          hours: shortfall,
+        });
+        changed = true;
+      }
+    }
+    for (let pass = 0; pass < rows.length; pass++) {
+      const conditional = new Set(
+        s.improvements.filter((i) => i.conditional).map((i) => i.id),
+      );
+      let propagated = false;
+      for (const i of s.improvements) {
+        if (!i.end || i.conditional || i.state !== "scheduled") continue;
+        if (
+          ((source.get(i.id)?.values.dependencyIds as string[]) ?? []).some(
+            (id) => conditional.has(id),
+          )
+        ) {
+          i.conditional = true;
+          i.feasible = false;
+          i.constraints.push({
+            type: "capacity",
+            message:
+              "Forecast depends on confirming sustainable operations for a prerequisite.",
+          });
+          propagated = changed = true;
+        }
+      }
+      if (!propagated) break;
+    }
+    if (changed) s.resourceRequirements = planResourceRequirements(s);
+  };
   const flexible = new Set(
     rows
       .filter((r) => {
@@ -110,8 +221,8 @@ export function optimizeResourceSchedule(
       (n, o) => n + Math.max(0, o.hours),
       0,
     );
-    const sustainable = s.resourceRequirements?.teams.every(
-      (t) => t.sustainingHours !== null && t.sustainingHours <= EPS,
+    const sustainable = [...operatingShortfalls(s).values()].every(
+      (h) => h <= EPS,
     );
     const feasible =
       violations === 0 &&
@@ -133,63 +244,12 @@ export function optimizeResourceSchedule(
     ];
   };
   let best = allocate(input);
+  assessOperations(best);
   let bestScore = score(best);
   let evaluated = 1;
   const finish = (
     status: NonNullable<ResourceSchedule["optimization"]>["status"],
   ) => {
-    // A late go-live must not turn an unaffordable steady-state service into a
-    // confirmed completion merely because its first operating month is outside
-    // the window. Keep dates, but disclose the sustaining constraint and its chain.
-    const sustaining = new Map(
-      (best.resourceRequirements?.teams ?? [])
-        .filter((t) => t.sustainingHours !== null && t.sustainingHours > EPS)
-        .map((t) => [t.teamId, t.sustainingHours!]),
-    );
-    for (const i of best.improvements) {
-      if (!i.end || i.conditional || i.state !== "scheduled") continue;
-      const operations = improvementOperations(
-        improvementFromRow(source.get(i.id)!),
-      );
-      const shortfall = operations
-        .filter((o) => o.hours > 0)
-        .reduce((n, o) => Math.max(n, sustaining.get(o.teamId) ?? 0), 0);
-      if (shortfall > EPS) {
-        i.conditional = true;
-        i.feasible = false;
-        i.constraints.push({
-          type: "capacity",
-          message:
-            "Completed-program ongoing operations exceed sustainable staffing capacity.",
-          hours: shortfall / 12,
-        });
-      }
-    }
-    for (let pass = 0; pass < rows.length; pass++) {
-      let changed = false;
-      const conditional = new Set(
-        best.improvements.filter((i) => i.conditional).map((i) => i.id),
-      );
-      for (const i of best.improvements) {
-        if (!i.end || i.conditional || i.state !== "scheduled") continue;
-        if (
-          ((source.get(i.id)?.values.dependencyIds as string[]) ?? []).some(
-            (id) => conditional.has(id),
-          )
-        ) {
-          i.conditional = true;
-          i.feasible = false;
-          i.constraints.push({
-            type: "capacity",
-            message:
-              "Forecast depends on confirming sustainable operations for a prerequisite.",
-          });
-          changed = true;
-        }
-      }
-      if (!changed) break;
-    }
-    best.resourceRequirements = planResourceRequirements(best);
     best.optimization = { evaluated, limit, status };
     return best;
   };
@@ -198,6 +258,7 @@ export function optimizeResourceSchedule(
   const search = (order?: readonly string[]) => {
     let current = order ? allocate(input, order) : best;
     if (order) evaluated++;
+    assessOperations(current);
     const consider = () => {
       const candidateScore = score(current);
       if (compare(candidateScore, bestScore) < 0) {
@@ -231,8 +292,7 @@ export function optimizeResourceSchedule(
         // horizon boundary. External and unassigned demand also stay unresolved.
         if (
           !team?.capacityKnown ||
-          team.sustainingHours === null ||
-          team.sustainingHours > EPS
+          (operatingShortfalls(current).get(operation.teamId) ?? 0) > EPS
         )
           continue;
         const date = current.months[operation.month];
@@ -256,6 +316,7 @@ export function optimizeResourceSchedule(
         order,
       );
       evaluated++;
+      assessOperations(current);
       consider();
       if (bestScore[1] === 0) return;
     }
@@ -308,6 +369,65 @@ export function optimizeResourceSchedule(
           (a.teamId ?? "").localeCompare(b.teamId ?? "")
         );
       });
+    const free = (team: (typeof pools)[number]) =>
+      Math.max(
+        1,
+        ((team.productiveHours ?? 0) -
+          (
+            best.requirements?.baselineOperational[team.teamId ?? ""] ?? []
+          ).reduce((n, h) => n + h, 0)) /
+          best.months.length,
+      );
+    // If implementation alone exceeds saved supply, favor finishing smaller
+    // prerequisite chains instead of fragmenting every initiative across years.
+    // This is still a bounded search, never an assertion that its result is optimal.
+    if (
+      pools.some(
+        (t) =>
+          t.capacityKnown &&
+          t.implementationHours > free(t) * best.months.length + EPS,
+      )
+    ) {
+      const scarce = pools
+        .toSorted(
+          (a, b) =>
+            b.implementationHours / free(b) - a.implementationHours / free(a) ||
+            (a.teamId ?? "").localeCompare(b.teamId ?? ""),
+        )
+        .slice(0, 2);
+      const standardMonth = Math.max(
+        1,
+        (best.defaultProductiveHours ?? 0) / 12,
+      );
+      for (const chainWeight of [0, 0.05, 0.1]) {
+        for (const operatingWeight of [4, 8, 12]) {
+          if (evaluated >= limit) return finish("budget-exhausted");
+          const value = (f: (typeof features)[number]) =>
+            -scarce.reduce(
+              (n, t) =>
+                n +
+                f.labor
+                  .filter((l) => l.teamId === t.teamId)
+                  .reduce((n, l) => n + l.hours, 0) /
+                  free(t),
+              0,
+            ) -
+            (0.1 * f.labor.reduce((n, l) => n + l.hours, 0)) / standardMonth -
+            (operatingWeight *
+              f.operations.reduce((n, o) => n + Math.max(0, o.hours), 0)) /
+              standardMonth +
+            chainWeight * f.depth;
+          search(
+            features
+              .toSorted(
+                (a, b) => value(b) - value(a) || a.id.localeCompare(b.id),
+              )
+              .map((f) => f.id),
+          );
+          if (bestScore[1] === 0) return finish("feasible");
+        }
+      }
+    }
     for (const pool of pools) {
       for (const chainWeight of [120, 0, 240]) {
         if (evaluated >= limit) return finish("budget-exhausted");

@@ -204,6 +204,67 @@ test("constrained display retains saved dates and conditional objectives do not 
   assert.equal(lane.targetEnd, "2028-12-31");
 });
 
+test("partial allocations show only reserved months and leave missing finishes and empty work explicit", () => {
+  const [partial, empty] = scenarioRoadmapItems(
+    [item("partial"), item("empty")],
+    [
+      scheduled("partial", {
+        state: "unscheduled",
+        start: "2027-01-01",
+        end: null,
+        internalEnd: null,
+        unmetHours: 70,
+        allocations: [
+          { positionId: "p", month: 0, hours: 10 },
+          { positionId: "p", month: 2, hours: 20 },
+        ],
+      }),
+      scheduled("empty", {
+        state: "unscheduled",
+        start: null,
+        end: null,
+        requestedStart: null,
+        targetEnd: null,
+        internalEnd: null,
+        allocations: [],
+        unmetHours: 100,
+      }),
+    ],
+    ["2027-01-01", "2027-02-01", "2027-03-01"],
+  );
+  assert.equal(partial.end, null);
+  assert.equal(partial.unscheduled, true);
+  assert.equal(partial.basis, "Partial allocation");
+  assert.equal(empty.basis, "Allocation pending");
+  assert.equal(partial.allocatedHours, 30);
+  assert.equal(partial.unplacedHours, 70);
+  assert.deepEqual(partial.allocationMonths, [
+    { start: "2027-01-01", end: "2027-01-31", hours: 10 },
+    { start: "2027-03-01", end: "2027-03-31", hours: 20 },
+  ]);
+  const markup = renderToStaticMarkup(
+    createElement(RoadmapTimeline, {
+      items: [partial, empty],
+      startYear: 2027,
+      today: "2027-01-01",
+      scope: null,
+      scopedCapIds: new Set<string>(),
+      onOpen: () => {},
+      span: "3",
+    }),
+  );
+  assert.match(markup, /data-allocation-month="2027-01"/);
+  assert.match(markup, /data-allocation-month="2027-03"/);
+  assert.doesNotMatch(markup, /data-allocation-month="2027-02"/);
+  assert.match(markup, /30 hours allocated; 70 hours unplaced/);
+  assert.match(markup, /No work allocated/);
+  assert.match(markup, /width:min\(100%, 280px\)/);
+  assert.equal(
+    objectiveLanes([partial], [{ id: "goal", label: "Goal" }])[0]?.completion,
+    null,
+  );
+});
+
 test("objective lanes order by target, project completion from linked work and collect unlinked work", () => {
   const lanes = objectiveLanes(
     [

@@ -395,7 +395,11 @@ export function PlanningWorkspace({
         ?.improvements
     : undefined;
   const roadmapItems = selectedSchedule
-    ? scenarioRoadmapItems(enterpriseItems, selectedSchedule.improvements)
+    ? scenarioRoadmapItems(
+        enterpriseItems,
+        selectedSchedule.improvements,
+        selectedSchedule.months,
+      )
         .filter((i) => i.basis !== "Not in this scenario")
         .map((i) =>
           scenarioPriority?.[i.row.id]?.priority != null
@@ -403,7 +407,11 @@ export function PlanningWorkspace({
             : i,
         )
     : liveSchedule
-      ? scenarioRoadmapItems(enterpriseItems, liveSchedule.improvements)
+      ? scenarioRoadmapItems(
+          enterpriseItems,
+          liveSchedule.improvements,
+          liveSchedule.months,
+        )
           .filter((i) => i.basis !== "Not in this scenario")
           .map((i) =>
             i.basis === "Scenario schedule"

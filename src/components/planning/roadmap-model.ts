@@ -56,9 +56,13 @@ export type RoadmapItem = {
   forecastText: string;
   flags: string[];
   late: boolean;
-  /** Scenario could not schedule it; its dates are the requested window only. */
+  /** Completion is unconfirmed; legacy captures may retain a requested window. */
   unscheduled?: boolean;
   conditional?: boolean;
+  /** Actual monthly reservations; gaps and missing finishes are not delivery dates. */
+  allocationMonths?: { start: string; end: string; hours: number }[];
+  allocatedHours?: number;
+  unplacedHours?: number;
   oneTimeCost: number | null;
   recurringCost: number | null;
   currency: string;
@@ -229,6 +233,7 @@ export function roadmapScheduleReason(item: RoadmapItem, window: string) {
 export function scenarioRoadmapItems(
   items: RoadmapItem[],
   improvements: ScheduledImprovement[],
+  months?: readonly string[],
 ): RoadmapItem[] {
   const byId = new Map(improvements.map((i) => [i.id, i]));
   return items.map((item) => {
@@ -248,12 +253,37 @@ export function scenarioRoadmapItems(
       };
     const unscheduled =
       s.state !== "completed" && s.state !== "deferred" && (!s.start || !s.end);
+    const reserved = new Map<number, number>();
+    for (const a of s.allocations)
+      reserved.set(a.month, (reserved.get(a.month) ?? 0) + a.hours);
+    const allocationMonths = months
+      ? [...reserved]
+          .sort(([a], [b]) => a - b)
+          .flatMap(([index, hours]) => {
+            const month = months[index];
+            if (!month || hours <= 1e-6) return [];
+            const date = new Date(month);
+            const end = new Date(
+              Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),
+            )
+              .toISOString()
+              .slice(0, 10);
+            return [
+              {
+                start: s.start && s.start > month ? s.start : month,
+                end: s.end && s.end < end ? s.end : end,
+                hours,
+              },
+            ];
+          })
+      : undefined;
+    const allocatedHours = s.allocations.reduce((n, a) => n + a.hours, 0);
     return {
       ...item,
       start:
         s.start ??
         s.internalStart ??
-        (unscheduled
+        (unscheduled && !months
           ? (s.requestedStart ??
             (item.row.values.startDate as string | null) ??
             null)
@@ -261,26 +291,33 @@ export function scenarioRoadmapItems(
       end:
         s.end ??
         s.internalEnd ??
-        (unscheduled
+        (unscheduled && !months
           ? (s.targetEnd ?? (item.row.values.endDate as string | null) ?? null)
           : null),
       fill: roadmapFill(item.status),
       basis: unscheduled
-        ? s.internalEnd
-          ? "Internal work schedule"
-          : "Planned window"
+        ? allocationMonths
+          ? allocationMonths.length
+            ? "Partial allocation"
+            : "Allocation pending"
+          : s.internalEnd
+            ? "Internal work schedule"
+            : "Planned window"
         : "Scenario schedule",
       forecast: undefined,
       // Calculated finish alongside the intended or desired completion.
-      forecastText: s.conditional
-        ? `Conditional finish ${s.end} · confirm resource availability or operating capacity`
-        : unscheduled
-          ? s.internalEnd
-            ? `Internal work through ${monthYear(s.internalEnd)} · external coordination required`
-            : "Internal schedule pending"
-          : s.end
-            ? `Finish ${s.end}${s.targetEnd ? `; target ${s.targetEnd}${s.late ? " (late)" : ""}` : ""}`
-            : (statusLabels[s.state] ?? s.state),
+      forecastText:
+        unscheduled && allocationMonths
+          ? `${allocatedHours.toLocaleString(undefined, { maximumFractionDigits: 1 })} h allocated · ${s.unmetHours.toLocaleString(undefined, { maximumFractionDigits: 1 })} h unplaced · finish unconfirmed`
+          : s.conditional
+            ? `Conditional finish ${s.end} · confirm resource availability or operating capacity`
+            : unscheduled
+              ? s.internalEnd
+                ? `Internal work through ${monthYear(s.internalEnd)} · external coordination required`
+                : "Internal schedule pending"
+              : s.end
+                ? `Finish ${s.end}${s.targetEnd ? `; target ${s.targetEnd}${s.late ? " (late)" : ""}` : ""}`
+                : (statusLabels[s.state] ?? s.state),
       flags: [
         ...(s.conditional
           ? [
@@ -297,6 +334,9 @@ export function scenarioRoadmapItems(
       late: s.late,
       unscheduled,
       conditional: s.conditional,
+      allocationMonths,
+      allocatedHours,
+      unplacedHours: s.unmetHours,
     };
   });
 }
