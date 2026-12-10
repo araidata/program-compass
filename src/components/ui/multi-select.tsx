@@ -3,7 +3,13 @@ import { useId, useMemo, useRef, useState } from "react";
 import { Check, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type MultiOption = { id: string; label: string; hint?: string };
+export type MultiOption = {
+  id: string;
+  label: string;
+  hint?: string;
+  /** Listed but not selectable; say why in the hint. */
+  disabled?: boolean;
+};
 
 /**
  * Searchable multi-select: chosen items as removable chips, the rest found
@@ -18,6 +24,7 @@ export function MultiSelect({
   placeholder = "Search to add…",
   describedBy,
   selectionMode = "multiple",
+  hideSelected = false,
 }: {
   label: string;
   options: MultiOption[];
@@ -27,6 +34,8 @@ export function MultiSelect({
   placeholder?: string;
   describedBy?: string;
   selectionMode?: "multiple" | "single";
+  /** Selected items are shown elsewhere, so list only what can be added. */
+  hideSelected?: boolean;
 }) {
   const id = useId();
   const listId = `${id}-list`;
@@ -41,12 +50,14 @@ export function MultiSelect({
   const q = query.trim().toLowerCase();
   const matches = options.filter(
     (o) =>
-      !q ||
-      o.label.toLowerCase().includes(q) ||
-      o.hint?.toLowerCase().includes(q),
+      !(hideSelected && value.includes(o.id)) &&
+      (!q ||
+        o.label.toLowerCase().includes(q) ||
+        o.hint?.toLowerCase().includes(q)),
   );
 
   function toggle(optionId: string) {
+    if (byId.get(optionId)?.disabled && !value.includes(optionId)) return;
     if (selectionMode === "single") {
       if (value[0] !== optionId) onChange([optionId]);
       setOpen(false);
@@ -79,31 +90,33 @@ export function MultiSelect({
           disabled && "opacity-60",
         )}
       >
-        {selectionMode === "multiple" && selected.length > 0 && (
-          <ul
-            aria-label={`Selected ${label.toLowerCase()}`}
-            className="flex flex-wrap gap-1.5 border-b border-hairline p-2"
-          >
-            {selected.map((o) => (
-              <li
-                key={o.id}
-                className="inline-flex max-w-full items-center gap-1 rounded-md bg-primary/10 py-0.5 pr-1 pl-2 text-dense text-foreground"
-              >
-                <span className="truncate">{o.label}</span>
-                {!disabled && (
-                  <button
-                    type="button"
-                    aria-label={`Remove ${o.label}`}
-                    onClick={() => toggle(o.id)}
-                    className="rounded p-0.5 text-muted-foreground hover:bg-primary/15 hover:text-foreground"
-                  >
-                    <X className="size-3" />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+        {selectionMode === "multiple" &&
+          !hideSelected &&
+          selected.length > 0 && (
+            <ul
+              aria-label={`Selected ${label.toLowerCase()}`}
+              className="flex flex-wrap gap-1.5 border-b border-hairline p-2"
+            >
+              {selected.map((o) => (
+                <li
+                  key={o.id}
+                  className="inline-flex max-w-full items-center gap-1 rounded-md bg-primary/10 py-0.5 pr-1 pl-2 text-dense text-foreground"
+                >
+                  <span className="truncate">{o.label}</span>
+                  {!disabled && (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${o.label}`}
+                      onClick={() => toggle(o.id)}
+                      className="rounded p-0.5 text-muted-foreground hover:bg-primary/15 hover:text-foreground"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         <div className="flex items-center gap-2 px-2.5">
           <Search
             aria-hidden="true"
@@ -127,7 +140,7 @@ export function MultiSelect({
                 : query
             }
             placeholder={
-              selectionMode === "multiple" && selected.length
+              selectionMode === "multiple" && !hideSelected && selected.length
                 ? "Add more…"
                 : options.length
                   ? placeholder
@@ -165,6 +178,7 @@ export function MultiSelect({
                 e.key === "Backspace" &&
                 !query &&
                 value.length &&
+                !hideSelected &&
                 !disabled
               ) {
                 onChange(value.slice(0, -1));
@@ -186,17 +200,21 @@ export function MultiSelect({
               <X className="size-3.5" />
             </button>
           )}
-          {selectionMode === "multiple" && selected.length > 0 && (
-            <span className="shrink-0 text-meta text-muted-foreground tabular">
-              {selected.length} selected
-            </span>
-          )}
+          {selectionMode === "multiple" &&
+            !hideSelected &&
+            selected.length > 0 && (
+              <span className="shrink-0 text-meta text-muted-foreground tabular">
+                {selected.length} selected
+              </span>
+            )}
         </div>
       </div>
       {open && !disabled && (
         <ul
           id={listId}
           role="listbox"
+          // Keep focus in the input, so using the scrollbar does not close the list.
+          onMouseDown={(e) => e.preventDefault()}
           aria-multiselectable={selectionMode === "multiple"}
           aria-label={label}
           className="absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-float"
@@ -214,8 +232,8 @@ export function MultiSelect({
                   id={`${id}-${i}`}
                   role="option"
                   aria-selected={checked}
+                  aria-disabled={o.disabled || undefined}
                   tabIndex={-1}
-                  onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => {
                     toggle(o.id);
@@ -224,19 +242,22 @@ export function MultiSelect({
                   className={cn(
                     "flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-dense",
                     i === active && "bg-hover",
+                    o.disabled && "cursor-default opacity-60",
                   )}
                 >
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "flex size-4 shrink-0 items-center justify-center rounded border",
-                      checked
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-input bg-card",
-                    )}
-                  >
-                    {checked && <Check className="size-3" />}
-                  </span>
+                  {!hideSelected && (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "flex size-4 shrink-0 items-center justify-center rounded border",
+                        checked
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-input bg-card",
+                      )}
+                    >
+                      {checked && <Check className="size-3" />}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1 truncate text-foreground">
                     {o.label}
                   </span>

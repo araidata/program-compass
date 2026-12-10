@@ -85,26 +85,31 @@ test("objective fields and team operating allocations persist through native edi
       .click();
     const panel = page.getByRole("dialog");
     await panel
-      .getByRole("button", { name: "Edit labor line 2", exact: true })
+      .getByRole("button", { name: "Details for team 2", exact: true })
       .click();
     await panel
-      .getByRole("spinbutton", { name: "Ongoing hours per month", exact: true })
+      .getByRole("spinbutton", {
+        name: "Ongoing hours per month for team 2",
+        exact: true,
+      })
       .fill("0");
     await expect(
-      panel.getByRole("combobox", { name: "Contribution role", exact: true }),
+      panel.getByRole("combobox", { name: "Role for team 2", exact: true }),
     ).toHaveValue("Supporting");
     await expect(
       panel.getByRole("spinbutton", {
-        name: "Support order (0 = owner)",
+        name: "Support order",
         exact: true,
       }),
     ).toHaveValue("1");
     await panel
-      .getByRole("button", { name: "Save labor line", exact: true })
-      .click();
-    await panel
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
+    // Saving returns to the overview in the same panel.
+    await expect(
+      panel.getByRole("heading", { name: "Edit initiative", exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await expect(panel).not.toBeVisible();
     const saved = await client.initiative.findUniqueOrThrow({
       where: { id: initiativeId },

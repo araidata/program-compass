@@ -60,6 +60,11 @@ test("initiative editing omits retired maturity configuration and preserves hist
     await editor
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
+    // Saving returns to the overview in the same panel.
+    await expect(
+      editor.getByRole("heading", { name: "Edit initiative", exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await expect(editor).toHaveCount(0);
     const saved = await db.initiative.findUniqueOrThrow({
       where: { id: work.id },

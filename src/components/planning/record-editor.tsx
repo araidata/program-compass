@@ -61,8 +61,6 @@ const editorHelp: Record<string, string> = {
     "Describe ongoing work and who is accountable. Link the domain and requirement drivers so the same responsibility can support multiple planning decisions.",
   issue:
     "Describe a specific domain gap and why it matters. Ownership comes from the domain; link the initiatives that would address it.",
-  initiative:
-    "Describe the initiative, its outcome and ownership. Add resource and cost details as the plan develops.",
   technology:
     "Describe a technology need or a specific product. Compare candidates, then record selection, purchase and deployment separately. Portfolio state controls baseline versus proposed spending; selecting a product does not approve funding.",
   activity:
@@ -83,7 +81,6 @@ const editorHelp: Record<string, string> = {
   cost: "Add a distinct sourced cost or savings line. Reuse one cost identity for one expense; do not duplicate a position or technology cost already included through a resource.",
 };
 const deleteWarning: Record<string, string> = {
-  initiative: "Its scenario inclusions and cost lines are deleted too.",
   technology: "Its scenario inclusions and cost lines are deleted too.",
   scenario: "Its inclusions, yearly targets and budgets are deleted too.",
   objective: "Linked domains, initiatives and deficiencies stay.",
@@ -99,6 +96,25 @@ const editorNoun: Record<string, string> = {
   target: "planning target",
   cost: "cost line",
 };
+export async function saveRecord(
+  endpoint: string,
+  draft: RecordDraft,
+  values: Record<string, FieldValue>,
+  extraBody?: Record<string, unknown>,
+) {
+  const response = await fetch(`${endpoint}${draft.id ? `/${draft.id}` : ""}`, {
+    method: draft.id ? "PATCH" : "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      kind: draft.kind,
+      values,
+      ...(draft.id ? { revision: draft.revision } : {}),
+      ...extraBody,
+    }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error?.message ?? "Save failed");
+}
 /** "Edit initiative", "Add cost line": planner words, not record kinds. */
 export const editorTitle = (kind: string, editing: boolean) =>
   `${editing ? "Edit" : "Add"} ${editorNoun[kind] ?? kind}`;
@@ -143,24 +159,7 @@ export function RecordEditor({
   const busy = saving || deleting;
   const [error, setError] = useState("");
   function set(key: string, value: FieldValue) {
-    setValues((v) => ({
-      ...v,
-      [key]: value,
-      ...(draft.kind === "initiative" && key === "capabilityIds"
-        ? {
-            capabilityOutcomes:
-              (
-                v.capabilityOutcomes as
-                  | import("@/lib/domain/planning").CapabilityOutcome[]
-                  | undefined
-              )?.filter((o) => (value as string[]).includes(o.capabilityId)) ??
-              [],
-            enhancementCapabilityIds: (
-              (v.enhancementCapabilityIds as string[]) ?? []
-            ).filter((id) => (value as string[]).includes(id)),
-          }
-        : {}),
-    }));
+    setValues((v) => ({ ...v, [key]: value }));
   }
   async function save() {
     if (saveDisabledReason) {
@@ -170,21 +169,7 @@ export function RecordEditor({
     setSaving(true);
     setError("");
     try {
-      const response = await fetch(
-        `${endpoint}${draft.id ? `/${draft.id}` : ""}`,
-        {
-          method: draft.id ? "PATCH" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            kind: draft.kind,
-            values,
-            ...(draft.id ? { revision: draft.revision } : {}),
-            ...extraBody,
-          }),
-        },
-      );
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error?.message ?? "Save failed");
+      await saveRecord(endpoint, draft, values, extraBody);
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
@@ -238,145 +223,15 @@ export function RecordEditor({
         </h3>
       )}
       <div className={cn("min-w-0", wide(f) && "col-span-2")}>
-        {f.type === "products" ? (
-          <ProductOptionsEditor
-            options={values.productOptions}
-            selected={values.selectedOption}
-            onChange={(productOptions, selectedOption) =>
-              setValues((v) => ({
-                ...v,
-                productOptions,
-                selectedOption,
-              }))
-            }
-          />
-        ) : f.type === "multi" ? (
-          <div>
-            <FieldLabel>{f.label}</FieldLabel>
-            <MultiSelect
-              label={f.label}
-              options={f.options ?? []}
-              value={(values[f.key] as string[]) ?? []}
-              onChange={(next) => set(f.key, next)}
-              disabled={readOnly || busy}
-              describedBy={helpId(f)}
-            />
-          </div>
-        ) : f.type === "checkbox" ? (
-          <label className="flex h-full items-center gap-2.5 pt-6 text-body text-foreground">
-            <input
-              type="checkbox"
-              className="size-4 accent-primary"
-              aria-describedby={helpId(f)}
-              checked={!!values[f.key]}
-              onChange={(e) => set(f.key, e.target.checked)}
-            />
-            {f.label}
-          </label>
-        ) : (
-          <label className="block">
-            <FieldLabel>
-              {f.label}
-              {f.required && (
-                <span aria-hidden="true" className="text-critical">
-                  {" "}
-                  *
-                </span>
-              )}
-            </FieldLabel>
-            {f.capabilityReference
-              ?.filter((c) =>
-                ((values.capabilityIds as string[]) ?? []).includes(c.id),
-              )
-              .map((c) => (
-                <span
-                  key={c.id}
-                  className="mb-1 block text-meta font-normal text-muted-foreground"
-                >
-                  {c.label}: assessed {c.current ?? "Not assessed"} (
-                  {levelName(c.current)}); target {c.target ?? "Not set"}.
-                </span>
-              ))}
-            {f.type === "textarea" ? (
-              <textarea
-                className="form-input min-h-20 resize-y leading-relaxed [field-sizing:content]"
-                aria-describedby={helpId(f)}
-                required={f.required}
-                maxLength={
-                  draft.kind === "responsibility" && f.key === "description"
-                    ? 16000
-                    : 4000
-                }
-                rows={3}
-                placeholder={f.placeholder}
-                value={String(values[f.key] ?? "")}
-                onChange={(e) => set(f.key, e.target.value || null)}
-              />
-            ) : f.type === "select" ? (
-              <select
-                className="form-input h-9"
-                aria-describedby={helpId(f)}
-                required={f.required}
-                value={String((f.read ? f.read(values) : values[f.key]) ?? "")}
-                onChange={(e) => {
-                  const value =
-                    e.target.value === ""
-                      ? null
-                      : f.numeric
-                        ? Number(e.target.value)
-                        : e.target.value;
-                  if (f.write) {
-                    const patch = f.write(value);
-                    setValues((v) => ({ ...v, ...patch }));
-                  } else set(f.key, value);
-                }}
-              >
-                <option value="">{f.placeholder ?? "Not set"}</option>
-                {f.options?.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.hint ? `${o.label} — ${o.hint}` : o.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                className="form-input h-9"
-                aria-describedby={helpId(f)}
-                type={
-                  f.type === "number"
-                    ? "number"
-                    : f.type === "date"
-                      ? "date"
-                      : "text"
-                }
-                required={f.required}
-                min={f.min}
-                max={f.max}
-                step={f.step ?? 1}
-                maxLength={f.type === "number" ? undefined : 150}
-                placeholder={f.placeholder}
-                value={String(values[f.key] ?? "")}
-                onChange={(e) =>
-                  set(
-                    f.key,
-                    f.type === "number"
-                      ? e.target.value === ""
-                        ? null
-                        : Number(e.target.value)
-                      : f.type === "date" && !e.target.value
-                        ? null
-                        : e.target.value,
-                  )
-                }
-              />
-            )}
-          </label>
-        )}
-        {f.help && (
-          <p id={helpId(f)} className="mt-1.5 text-meta text-muted-foreground">
-            {f.help}
-          </p>
-        )}
+        <RecordField
+          f={f}
+          kind={draft.kind}
+          values={values}
+          set={set}
+          setValues={setValues}
+          disabled={readOnly || busy}
+          helpId={helpId(f)}
+        />
       </div>
     </Fragment>
   );
@@ -463,6 +318,169 @@ export function RecordEditor({
         </form>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** One labelled control for a field spec, shared by every record editor. */
+export function RecordField({
+  f,
+  kind,
+  values,
+  set,
+  setValues,
+  disabled,
+  helpId,
+}: {
+  f: FieldSpec;
+  kind: string;
+  values: Record<string, FieldValue>;
+  set: (key: string, value: FieldValue) => void;
+  setValues: React.Dispatch<React.SetStateAction<Record<string, FieldValue>>>;
+  disabled: boolean;
+  helpId?: string;
+}) {
+  return (
+    <>
+      {f.type === "products" ? (
+        <ProductOptionsEditor
+          options={values.productOptions}
+          selected={values.selectedOption}
+          onChange={(productOptions, selectedOption) =>
+            setValues((v) => ({
+              ...v,
+              productOptions,
+              selectedOption,
+            }))
+          }
+        />
+      ) : f.type === "multi" ? (
+        <div>
+          <FieldLabel>{f.label}</FieldLabel>
+          <MultiSelect
+            label={f.label}
+            options={f.options ?? []}
+            value={(values[f.key] as string[]) ?? []}
+            onChange={(next) => set(f.key, next)}
+            disabled={disabled}
+            describedBy={helpId}
+          />
+        </div>
+      ) : f.type === "checkbox" ? (
+        <label className="flex h-full items-center gap-2.5 pt-6 text-body text-foreground">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            aria-describedby={helpId}
+            checked={!!values[f.key]}
+            onChange={(e) => set(f.key, e.target.checked)}
+          />
+          {f.label}
+        </label>
+      ) : (
+        <label className="block">
+          <FieldLabel>
+            {f.label}
+            {f.required && (
+              <span aria-hidden="true" className="text-critical">
+                {" "}
+                *
+              </span>
+            )}
+          </FieldLabel>
+          {f.capabilityReference
+            ?.filter((c) =>
+              ((values.capabilityIds as string[]) ?? []).includes(c.id),
+            )
+            .map((c) => (
+              <span
+                key={c.id}
+                className="mb-1 block text-meta font-normal text-muted-foreground"
+              >
+                {c.label}: assessed {c.current ?? "Not assessed"} (
+                {levelName(c.current)}); target {c.target ?? "Not set"}.
+              </span>
+            ))}
+          {f.type === "textarea" ? (
+            <textarea
+              className="form-input min-h-20 resize-y leading-relaxed [field-sizing:content]"
+              aria-describedby={helpId}
+              required={f.required}
+              maxLength={
+                kind === "responsibility" && f.key === "description"
+                  ? 16000
+                  : 4000
+              }
+              rows={3}
+              placeholder={f.placeholder}
+              value={String(values[f.key] ?? "")}
+              onChange={(e) => set(f.key, e.target.value || null)}
+            />
+          ) : f.type === "select" ? (
+            <select
+              className="form-input h-9"
+              aria-describedby={helpId}
+              required={f.required}
+              value={String((f.read ? f.read(values) : values[f.key]) ?? "")}
+              onChange={(e) => {
+                const value =
+                  e.target.value === ""
+                    ? null
+                    : f.numeric
+                      ? Number(e.target.value)
+                      : e.target.value;
+                if (f.write) {
+                  const patch = f.write(value);
+                  setValues((v) => ({ ...v, ...patch }));
+                } else set(f.key, value);
+              }}
+            >
+              <option value="">{f.placeholder ?? "Not set"}</option>
+              {f.options?.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.hint ? `${o.label} — ${o.hint}` : o.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              className="form-input h-9"
+              aria-describedby={helpId}
+              type={
+                f.type === "number"
+                  ? "number"
+                  : f.type === "date"
+                    ? "date"
+                    : "text"
+              }
+              required={f.required}
+              min={f.min}
+              max={f.max}
+              step={f.step ?? 1}
+              maxLength={f.type === "number" ? undefined : 150}
+              placeholder={f.placeholder}
+              value={String(values[f.key] ?? "")}
+              onChange={(e) =>
+                set(
+                  f.key,
+                  f.type === "number"
+                    ? e.target.value === ""
+                      ? null
+                      : Number(e.target.value)
+                    : f.type === "date" && !e.target.value
+                      ? null
+                      : e.target.value,
+                )
+              }
+            />
+          )}
+        </label>
+      )}
+      {f.help && (
+        <p id={helpId} className="mt-1.5 text-meta text-muted-foreground">
+          {f.help}
+        </p>
+      )}
+    </>
   );
 }
 

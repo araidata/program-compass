@@ -42,13 +42,8 @@ import {
   scenarioRoadmapItems,
 } from "./roadmap-model";
 import { RecordHistory } from "./record-history";
-import { ImprovementFocus } from "./improvement-focus";
-import {
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet";
+import { ImprovementFocus, type InitiativeSection } from "./improvement-focus";
+import { InitiativePanel } from "./initiative-panel";
 import {
   TechnologyCoverage,
   TechnologyMetrics,
@@ -74,8 +69,6 @@ import {
 } from "@/components/ui/toolbar";
 import { RecordEditor, type RecordDraft } from "./record-editor";
 import { laborUnitLabel } from "@/lib/domain/labor";
-import { TeamEffortEditor } from "./team-effort-editor";
-import type { TeamEffort } from "@/lib/domain/planning";
 import { planningFields, newPlanningValues } from "./planning-fields";
 import { useMethods } from "./method-provider";
 import { useHistorical } from "./historical-provider";
@@ -110,10 +103,13 @@ const rowState = (r: PlanningRow) =>
       (r.values.active ? "active" : "inactive"),
   );
 
+/** Stable default, so calculated schedules are not repeated on every render. */
+const noCapabilities: CapabilityView[] = [];
+
 export function PlanningWorkspace({
   initial,
   finance = null,
-  capabilities = [],
+  capabilities = noCapabilities,
   workforce,
   kinds,
   canEdit,
@@ -139,8 +135,7 @@ export function PlanningWorkspace({
   }
   const [overview, setOverview] = useState<PlanningRow | null>(null);
   const [draft, setDraft] = useState<RecordDraft | null>(null);
-  const [teamEfforts, setTeamEfforts] = useState<TeamEffort[]>([]);
-  const [laborDraftOpen, setLaborDraftOpen] = useState(false);
+  const [editSection, setEditSection] = useState<InitiativeSection>();
   const [status, setStatus] = useState("");
   const methods = useMethods();
   const historical = useHistorical();
@@ -243,16 +238,16 @@ export function PlanningWorkspace({
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       setStatus(
-        body?.error ?? "Unable to move the initiative. Reload and retry.",
+        body?.error?.message ??
+          "Unable to move the initiative. Reload and retry.",
       );
       return;
     }
     await refresh("Moved after its prerequisite");
   }
-  function edit(row?: PlanningRow) {
+  function edit(row?: PlanningRow, section?: InitiativeSection) {
     setStatus("");
-    setTeamEfforts(row?.teamEfforts ?? []);
-    setLaborDraftOpen(false);
+    setEditSection(section);
     setDraft(
       row
         ? {
@@ -292,18 +287,30 @@ export function PlanningWorkspace({
   ) as "1" | "3" | "5";
   const horizonYears = span === "5" ? 5 : 3;
   // A selected scenario shows its calculated dates through the same Roadmap views.
-  const selectedSchedule =
-    scenarioView && finance && workforce
-      ? historical
-        ? historical.dataset?.scenarioSchedules?.[selectedScenario!.id]
-        : scenarioSchedule(
-            finance,
-            data,
-            workforce,
-            capabilities,
-            selectedScenario!,
-          )
-      : undefined;
+  // The schedule search is expensive, so it reruns only when its inputs change.
+  const selectedSchedule = useMemo(
+    () =>
+      scenarioView && finance && workforce && selectedScenario
+        ? historical
+          ? historical.dataset?.scenarioSchedules?.[selectedScenario.id]
+          : scenarioSchedule(
+              finance,
+              data,
+              workforce,
+              capabilities,
+              selectedScenario,
+            )
+        : undefined,
+    [
+      scenarioView,
+      finance,
+      workforce,
+      historical,
+      data,
+      capabilities,
+      selectedScenario,
+    ],
+  );
   // The Capacity plan page re-plans unstarted work by priority and team
   // capacity, optionally with what-if headcount from the URL.
   const liveMode =
@@ -1085,7 +1092,10 @@ export function PlanningWorkspace({
               data={data}
               item={roadmapItems.find((i) => i.row.id === r.id)}
               link={link}
-              onEdit={canEdit ? () => edit(r) : undefined}
+              items={roadmapItems}
+              onOpen={setOverview}
+              showEdit
+              onEdit={canEdit ? (section) => edit(r, section) : undefined}
             />
           )}
           renderActions={
@@ -1279,37 +1289,11 @@ export function PlanningWorkspace({
         </DataTable>
       )}
 
-      {draft && (
+      {draft && draft.kind !== "initiative" && (
         <RecordEditor
           key={`${draft.kind}-${draft.id ?? "new"}`}
           draft={draft}
-          saveDisabledReason={
-            laborDraftOpen
-              ? "Add or cancel the labor draft before saving the initiative."
-              : undefined
-          }
-          fields={planningFields(draft.kind as PlanningKind, data).filter(
-            (f) =>
-              !(
-                draft.kind === "initiative" &&
-                ((f.key === "effortHours" && teamEfforts.length) ||
-                  (f.key === "recurringHoursPerMonth" &&
-                    teamEfforts.some((e) => e.recurringHoursPerMonth != null)))
-              ),
-          )}
-          extra={
-            draft.kind === "initiative" ? (
-              <TeamEffortEditor
-                pillars={data.options.pillars ?? []}
-                positions={data.options.positions}
-                value={teamEfforts}
-                onDraftChange={setLaborDraftOpen}
-                onChange={setTeamEfforts}
-                teams={data.options.teams ?? []}
-              />
-            ) : undefined
-          }
-          extraBody={draft.kind === "initiative" ? { teamEfforts } : undefined}
+          fields={planningFields(draft.kind as PlanningKind, data)}
           title={`${draft.id ? "Edit" : "Add"} ${singular[draft.kind as PlanningKind] ?? draft.kind}`}
           endpoint="/api/planning"
           readOnly={!canEdit}
@@ -1326,42 +1310,29 @@ export function PlanningWorkspace({
           )}
         </RecordEditor>
       )}
-      <Sheet
-        open={!!overview}
-        onOpenChange={(open) => {
-          if (!open) setOverview(null);
+      <InitiativePanel
+        row={
+          overview && (data.rows.find((r) => r.id === overview.id) ?? overview)
+        }
+        draft={draft?.kind === "initiative" ? draft : null}
+        section={editSection}
+        data={data}
+        items={roadmapItems}
+        link={link}
+        canEdit={canEdit}
+        onOpen={setOverview}
+        onEdit={edit}
+        onCancelEdit={() => setDraft(null)}
+        onClose={() => {
+          setDraft(null);
+          setOverview(null);
         }}
-      >
-        <SheetContent className="gap-0 p-0 data-[side=right]:w-[720px] data-[side=right]:sm:max-w-[720px]">
-          <div className="border-b p-6 pr-14">
-            <SheetTitle className="text-title">
-              {String(overview?.values.title ?? "Initiative")}
-            </SheetTitle>
-            <SheetDescription className="mt-2">
-              Strategic initiative overview
-            </SheetDescription>
-          </div>
-          <div className="overflow-y-auto p-6">
-            {overview && (
-              <ImprovementFocus
-                row={overview}
-                data={data}
-                item={roadmapItems.find((i) => i.row.id === overview.id)}
-                link={link}
-                onEdit={
-                  canEdit
-                    ? () => {
-                        const row = overview;
-                        setOverview(null);
-                        edit(row);
-                      }
-                    : undefined
-                }
-              />
-            )}
-          </div>
-        </SheetContent>
-      </Sheet>
+        onSaved={() => void refresh()}
+        onDeleted={() => {
+          setOverview(null);
+          void refresh("Deleted");
+        }}
+      />
     </fieldset>
   );
 }

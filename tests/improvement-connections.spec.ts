@@ -274,25 +274,20 @@ test("five role lines persist and connect to roadmap, reports and explicit fundi
       .getByRole("button", { name: "Edit " + title, exact: true })
       .click();
     const roadmapEditor = page.getByRole("dialog");
-    await expect(roadmapEditor.getByText("Total effort 155 h")).toBeVisible();
+    await expect(
+      roadmapEditor.getByRole("cell", { name: "155", exact: true }),
+    ).toBeVisible();
     await roadmapEditor
-      .getByRole("button", { name: "Add team or role", exact: true })
+      .getByRole("button", { name: "Add team", exact: true })
       .click();
     await expect(
       roadmapEditor.getByRole("button", { name: "Save changes", exact: true }),
     ).toBeDisabled();
-    await roadmapEditor
-      .getByRole("spinbutton", { name: "Labor hours", exact: true })
-      .fill("123");
-    await roadmapEditor
-      .getByRole("spinbutton", { name: "Labor hours", exact: true })
-      .press("Escape");
+    // Unsaved changes need a decision before the panel closes.
+    await page.keyboard.press("Escape");
     await expect(roadmapEditor).toBeVisible();
-    await expect(
-      roadmapEditor.getByRole("button", { name: "Save changes", exact: true }),
-    ).toBeEnabled();
     await roadmapEditor
-      .getByRole("button", { name: "Save changes", exact: true })
+      .getByRole("button", { name: "Discard changes", exact: true })
       .click();
     await expect(roadmapEditor).not.toBeVisible();
     await page.getByRole("tab", { name: "Timeline", exact: true }).click();

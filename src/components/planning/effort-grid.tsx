@@ -168,7 +168,9 @@ export function EffortGrid({
         });
         if (!response.ok) {
           const body = await response.json().catch(() => null);
-          return settle(body?.error ?? "Unable to save. Reload and retry.");
+          return settle(
+            body?.error?.message ?? "Unable to save. Reload and retry.",
+          );
         }
         saved = true;
         const fresh = await fetch("/api/planning", { cache: "no-store" });

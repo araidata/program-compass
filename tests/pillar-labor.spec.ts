@@ -128,23 +128,20 @@ test("pillar leader labor saves without a team and remains editable through both
       .getByRole("button", { name: `Edit ${title}`, exact: true })
       .click();
     await panel
-      .getByRole("button", { name: "Edit labor line 1", exact: true })
+      .getByRole("button", { name: "Details for team 1", exact: true })
       .click();
     await expect(
-      panel.getByRole("combobox", { name: "Labor level", exact: true }),
-    ).toHaveValue("pillar");
-    await expect(
-      panel.getByRole("combobox", { name: "Labor pillar", exact: true }),
-    ).toHaveValue(pillar.id);
+      panel.getByRole("combobox", { name: "Team 1", exact: true }),
+    ).toHaveValue(`pillar:${pillar.id}`);
     await expect(
       panel.getByRole("combobox", { name: "Position (optional)", exact: true }),
     ).toHaveValue(positions[0]);
     await panel
-      .getByRole("spinbutton", { name: "Labor hours", exact: true })
+      .getByRole("spinbutton", {
+        name: "Delivery hours for team 1",
+        exact: true,
+      })
       .fill("90");
-    await panel
-      .getByRole("button", { name: "Save labor line", exact: true })
-      .click();
     await panel
       .getByRole("button", { name: "Save changes", exact: true })
       .click();

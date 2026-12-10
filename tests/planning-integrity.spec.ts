@@ -128,6 +128,11 @@ test("ordinary initiative edits preserve retired maturity mappings, labor and as
     await dialog
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
+    // Saving returns to the overview in the same panel.
+    await expect(
+      dialog.getByRole("heading", { name: "Edit initiative", exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await page.goto(
       `/roadmap?search=${encodeURIComponent(editedTitle)}&mode=list`,

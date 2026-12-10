@@ -149,6 +149,11 @@ test("enterprise timeline retains editing, dependencies, lanes and horizons when
     await dialog
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
+    // Saving returns to the overview in the same panel.
+    await expect(
+      dialog.getByRole("heading", { name: "Edit initiative", exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     expect(
       (await db.initiative.findUniqueOrThrow({ where: { id: a.id } }))
