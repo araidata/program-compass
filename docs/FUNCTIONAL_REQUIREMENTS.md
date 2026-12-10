@@ -12,7 +12,7 @@ Initiatives define directly impacted Domains, execution resources, explicit labo
 
 Directly associated improvements alone contribute to objective delivery counts and approved effort. Progress is completed / noncancelled, nondeferred direct improvements, with no percentage without a denominator. Indirect capability/deficiency work appears separately as context. Shared improvements/resources count once in enterprise totals; do not sum per-objective totals. Existing joins support multiple objectives/capabilities/deficiencies without repeated deficiency association. Deficiency coverage is Unaddressed, Planned, In Progress, Resolved or Deferred; objective links and cancelled improvements provide no remediation. Completed improvements await explicit deficiency resolution.
 
-The compact objectives table expands outcome, rationale, confirmation, maturity, direct/indirect work and deficiency coverage. Organization Profile is in Settings General. Retire primary threat and matrix experiences and write/delete APIs while preserving existing threat records/joins, history, captures and complete exchange. No destructive migration or later modernization phase is included.
+Objectives are listed by due year or priority; opening one shows its outcome, completion statement, initiatives and team hours, with rationale, confirmation, maturity, indirect work and deficiency coverage under More detail. Organization Profile is in Settings General. Retire primary threat and matrix experiences and write/delete APIs while preserving existing threat records/joins, history, captures and complete exchange. No destructive migration or later modernization phase is included.
 
 ## 2. Domain assessment
 

@@ -27,6 +27,7 @@ shadcn token names are kept so existing components resolve: `background`, `card`
 | `level-0…6`, `level-ink-0…6`                                           | Single-hue teal maturity ramp and readable ink on each step                                |
 | `target`                                                               | Target marker (near-black light, near-white dark)                                          |
 | `chart-1…6`, `chart-investment-1…7`                                    | Ordered categorical series; fixed investment mapping                                       |
+| `work-*` (8)                                                           | Strategy pages: who does the work; always beside a team name or column heading             |
 | Pillar colours                                                         | SecOps violet, SA&E teal, GRC rose; pillar tags and series only                            |
 | `roadmap-progress`, `roadmap-track`, `roadmap-done`, `roadmap-overrun` | Roadmap summary-line progress (pink), solid track, completed work and amber target overrun |
 

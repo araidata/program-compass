@@ -80,18 +80,8 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
       await client.businessObjective.findFirstOrThrow({ where: { title } })
     ).id;
     await page.reload();
-    const row = page
-      .getByRole("table", { name: "Strategic objectives" })
-      .getByRole("row")
-      .filter({ hasText: title });
-    await expect(row.getByRole("cell").nth(5)).toHaveText("1");
-    await expect(row.getByRole("cell").nth(6)).toHaveText("1");
-    await expect(
-      row.getByRole("meter", { name: title + " delivery completion" }),
-    ).toHaveAttribute("aria-valuenow", "100");
-    await expect(
-      page.getByText("Needs attention", { exact: true }).locator(".."),
-    ).toContainText("1");
+    const row = page.getByRole("listitem").filter({ hasText: title });
+    await expect(row).toContainText("1 of 1 done");
     await expect(
       page.locator("main").getByRole("link", { name: "Settings", exact: true }),
     ).toHaveCount(0);
@@ -102,11 +92,6 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
     await page.keyboard.press("Enter");
     const panel = page.getByRole("dialog", { name: title, exact: true });
     await expect(panel).toBeVisible();
-    await expect(
-      panel.getByText("120 known hours · 1 approved direct initiatives", {
-        exact: true,
-      }),
-    ).toBeVisible();
     const related = panel.locator("details");
     await expect(related).not.toHaveAttribute("open", "");
     await expect(
@@ -116,6 +101,11 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
     await page.keyboard.press("Enter");
     await expect(
       panel.getByText("Related delivery " + run, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      panel.getByText("120 known hours · 1 approved direct initiatives", {
+        exact: true,
+      }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(panel).not.toBeVisible();
@@ -186,9 +176,6 @@ test("strategic objectives persist direct attribution, confirm outcomes and pres
     });
     expect(stale.status()).toBe(409);
     const download = page.waitForEvent("download");
-    await expect(
-      page.getByText("Needs attention", { exact: true }).locator(".."),
-    ).toContainText("0");
     await page.getByRole("button", { name: "Export CSV", exact: true }).click();
     expect((await download).suggestedFilename()).toBe(
       "strategic-objectives.csv",

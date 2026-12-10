@@ -1,7 +1,6 @@
 "use client";
-import { useRef, useState } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
-import { DataTable, EmptyRow, Td, Th, Tr } from "@/components/ui/table";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { hoursText, hue } from "@/components/strategy/work-bar";
 import { laborUnitLabel } from "@/lib/domain/labor";
 import { improvementOperations } from "@/lib/domain/improvements";
 import {
@@ -12,141 +11,228 @@ import {
   type PlanningRow,
   type TeamEffort,
 } from "@/lib/domain/planning";
-import { cn } from "@/lib/utils";
+import {
+  byTarget,
+  periodLabel,
+  workColumns,
+  type WorkColumn,
+  type WorkKey,
+} from "@/lib/domain/strategy-work";
 
-type SortKey = "title" | "team" | "timing" | "impl" | "ongoing";
+type Mode = "impl" | "ongoing";
+type SortKey = "title" | Mode;
+type Change = (row: PlanningRow) => {
+  values: Record<string, FieldValue>;
+  teamEfforts?: TeamEffort[];
+};
+type Save = (
+  key: string,
+  shown: number | null,
+  id: string,
+  change: Change,
+) => void;
+type Pending = Record<string, number | null>;
+type Estimate = {
+  row: PlanningRow;
+  title: string;
+  objectiveIds: string[];
+  impl: number | null;
+  ongoing: number | null;
+  cells: Record<Mode, Partial<Record<WorkKey, number>>>;
+};
+
+/** Initiatives not linked to any listed objective. */
+const NONE = "none";
 const num = (v: FieldValue | undefined) => (typeof v === "number" ? v : null);
 const fmt = (v: number | null) =>
-  v === null ? "" : v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  v === null ? "" : v.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const lineKey = (e: TeamEffort) =>
   e.positionId ?? (e.pillarId ? `pillar:${e.pillarId}` : `team:${e.teamId}`);
+const total = (list: Estimate[], mode: Mode) =>
+  list.reduce((sum, x) => sum + (x[mode] ?? 0), 0);
+const byColumn = (list: Estimate[], mode: Mode) => {
+  const sums: Partial<Record<WorkKey, number>> = {};
+  for (const x of list)
+    for (const [k, v] of Object.entries(x.cells[mode]) as [WorkKey, number][])
+      sums[k] = (sums[k] ?? 0) + v;
+  return sums;
+};
 
-/** Spreadsheet-style review of initiative effort; saves through the shared planning API. */
+/** Reviews and edits initiative effort; saves through the shared planning API. */
 export function EffortGrid({
   initial,
   canEdit,
+  initialObjective = null,
 }: {
   initial: PlanningData;
   canEdit: boolean;
+  initialObjective?: string | null;
 }) {
   const [data, setData] = useState(initial);
   const dataRef = useRef(initial);
   const queue = useRef<Promise<void>>(Promise.resolve());
-  const [pending, setPending] = useState<Record<string, number | null>>({});
-  const [status, setStatus] = useState("");
-  const [objective, setObjective] = useState("");
-  const [team, setTeam] = useState("");
+  const [pending, setPending] = useState<Pending>({});
+  const [status, setStatus] = useState<{ text: string; done?: boolean } | null>(
+    null,
+  );
+  const [search, setSearch] = useState("");
+  const [team, setTeam] = useState<WorkKey | null>(null);
+  const [mode, setMode] = useState<Mode>("impl");
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({
     key: "title",
     dir: 1,
   });
-  const teams = data.options.teams ?? [];
-  const pillars = data.options.pillars ?? [];
-  const objectives = data.options.objectives;
-  const teamLabel = (id: FieldValue | undefined) =>
-    teams.find((t) => t.id === id)?.label ?? "";
-
-  const rows = (() => {
-    const list = data.rows
-      .filter((r) => r.kind === "initiative")
-      .map((r) => {
-        const lines = r.teamEfforts ?? [];
-        const ownTeam = r.values.teamId as string | null;
-        const hasRecurring =
-          lines.some((e) => e.recurringHoursPerMonth != null) ||
-          num(r.values.recurringHoursPerMonth) !== null;
-        const recurring = hasRecurring
-          ? improvementOperations({
-              teamId: r.values.teamId as string | null,
-              recurringHoursPerMonth: num(r.values.recurringHoursPerMonth),
-              teamEfforts: lines,
-            }).reduce((sum, line) => sum + line.hours, 0)
-          : null;
-        const impl = lines.length
-          ? lines.reduce((s, e) => s + e.hours, 0)
-          : num(r.values.effortHours);
-        const shown = team ? lines.filter((e) => e.teamId === team) : lines;
-        return {
-          row: r,
-          lines: shown,
-          hasLines: lines.length > 0,
-          lineOngoing: lines.some((e) => e.recurringHoursPerMonth != null),
-          impl,
-          recurring,
-          scopedImpl: !team
-            ? (impl ?? 0)
-            : lines.length
-              ? shown.reduce((s, e) => s + e.hours, 0)
-              : ownTeam === team
-                ? (impl ?? 0)
-                : 0,
-          scopedOngoing: !team
-            ? (recurring ?? 0)
-            : lines.some((e) => e.recurringHoursPerMonth != null)
-              ? shown.reduce((s, e) => s + (e.recurringHoursPerMonth ?? 0), 0)
-              : ownTeam === team
-                ? (recurring ?? 0)
-                : 0,
-          timing:
-            String(r.values.startDate ?? "") ||
-            String(r.values.targetPeriod ?? ""),
-        };
-      })
-      .filter(
-        (x) =>
-          (!objective ||
-            ((x.row.values.objectiveIds as string[]) ?? []).includes(
-              objective,
-            )) &&
-          (!team || x.row.values.teamId === team || x.lines.length > 0),
-      );
-    const value = (x: (typeof list)[number]) =>
-      sort.key === "title"
-        ? String(x.row.values.title).toLowerCase()
-        : sort.key === "team"
-          ? teamLabel(x.row.values.teamId).toLowerCase() || "￿"
-          : sort.key === "timing"
-            ? x.timing || "￿"
-            : sort.key === "impl"
-              ? (x.impl ?? -Infinity)
-              : (x.recurring ?? -Infinity);
-    return list.sort((a, b) => {
-      const [va, vb] = [value(a), value(b)];
-      return (va < vb ? -1 : va > vb ? 1 : 0) * sort.dir;
-    });
-  })();
-  const totals = rows.reduce(
-    (t, x) => ({
-      impl: t.impl + x.scopedImpl,
-      ongoing: t.ongoing + x.scopedOngoing,
-    }),
-    { impl: 0, ongoing: 0 },
+  const grid = useRef<HTMLDivElement>(null);
+  const { options } = data;
+  const teams = useMemo(
+    () => workColumns(options, data.rows),
+    [options, data.rows],
   );
 
-  function save(
-    key: string,
-    shown: number | null,
-    id: string,
-    change: (row: PlanningRow) => {
-      values: Record<string, FieldValue>;
-      teamEfforts?: TeamEffort[];
-    },
-  ) {
-    setPending((p) => ({ ...p, [key]: shown }));
-    setStatus("Saving…");
-    const settle = (message: string) => {
+  useEffect(() => {
+    if (!status?.done) return;
+    const timer = setTimeout(() => setStatus(null), 2500);
+    return () => clearTimeout(timer);
+  }, [status]);
+
+  const estimates = useMemo(
+    () =>
+      data.rows
+        .filter((r) => r.kind === "initiative")
+        .map((row): Estimate => {
+          const lines = row.teamEfforts ?? [];
+          const impl = lines.length
+            ? lines.reduce((s, e) => s + e.hours, 0)
+            : num(row.values.effortHours);
+          const cells: Estimate["cells"] = { impl: {}, ongoing: {} };
+          const add = (m: Mode, k: WorkKey, v: number) => {
+            cells[m][k] = (cells[m][k] ?? 0) + v;
+          };
+          if (lines.length)
+            for (const e of lines) add("impl", teams.keyOf(e), e.hours);
+          else if (impl !== null)
+            add("impl", teams.keyOfResource(row.values.teamId as string), impl);
+          const operations = improvementOperations({
+            teamId: row.values.teamId as string | null,
+            recurringHoursPerMonth: num(row.values.recurringHoursPerMonth),
+            teamEfforts: lines,
+          });
+          for (const o of operations)
+            add("ongoing", teams.keyOfResource(o.teamId), o.hours);
+          return {
+            row,
+            title: String(row.values.title),
+            objectiveIds: (row.values.objectiveIds as string[]) ?? [],
+            impl,
+            ongoing: operations.length
+              ? operations.reduce((s, o) => s + o.hours, 0)
+              : null,
+            cells,
+          };
+        }),
+    [data.rows, teams],
+  );
+
+  const groups = useMemo(() => {
+    const list = options.objectives
+      .map((o) => ({
+        id: o.id,
+        title: o.label,
+        targetPeriod: o.targetPeriod,
+        priority: o.priority,
+        active: o.active !== false,
+        items: estimates.filter((x) => x.objectiveIds.includes(o.id)),
+      }))
+      .filter((o) => o.active || o.items.length)
+      .sort(byTarget);
+    const listed = new Set(list.map((o) => o.id));
+    const loose = estimates.filter(
+      (x) => !x.objectiveIds.some((id) => listed.has(id)),
+    );
+    if (loose.length)
+      list.push({
+        id: NONE,
+        title: "No objective",
+        targetPeriod: null,
+        priority: null,
+        active: true,
+        items: loose,
+      });
+    return list;
+  }, [options.objectives, estimates]);
+
+  const [objective, setObjective] = useState<string>(
+    () =>
+      groups.find((g) => g.id === initialObjective)?.id ??
+      groups.find((g) => g.items.length)?.id ??
+      "",
+  );
+
+  const { shown, unique } = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const value = (x: Estimate) =>
+      sort.key === "title" ? x.title.toLowerCase() : (x[sort.key] ?? -Infinity);
+    const shown = groups
+      .filter((g) => q || !objective || g.id === objective)
+      .map((g) => ({
+        ...g,
+        items: g.items
+          .filter(
+            (x) =>
+              (!q || x.title.toLowerCase().includes(q)) &&
+              (!team ||
+                x.cells.impl[team] !== undefined ||
+                x.cells.ongoing[team] !== undefined),
+          )
+          .sort((a, b) => {
+            const [va, vb] = [value(a), value(b)];
+            return (va < vb ? -1 : va > vb ? 1 : 0) * sort.dir;
+          }),
+      }))
+      .filter((g) => g.items.length);
+    // An initiative serving two objectives is listed twice but counted once.
+    return { shown, unique: [...new Set(shown.flatMap((g) => g.items))] };
+  }, [groups, objective, search, team, sort]);
+  const totals = byColumn(unique, mode);
+  const programme = byColumn(estimates, mode);
+  const peak = Math.max(
+    1,
+    ...unique.flatMap((x) => Object.values(x.cells[mode])),
+  );
+
+  const toggle = useCallback(
+    (id: string) =>
+      setOpen((s) => {
+        const next = new Set(s);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+    [],
+  );
+  const choose = (id: string) => {
+    setObjective(id);
+    setSearch("");
+    setOpen(new Set());
+    if (grid.current) grid.current.scrollTop = 0;
+  };
+
+  const save: Save = (key, value, id, change) => {
+    setPending((p) => ({ ...p, [key]: value }));
+    setStatus({ text: "Saving…" });
+    const settle = (text: string, done = false) => {
       setPending((p) => {
         const next = { ...p };
         delete next[key];
         return next;
       });
-      setStatus(message);
+      setStatus({ text, done });
     };
     queue.current = queue.current.then(async () => {
       let saved = false;
       try {
         const row = dataRef.current.rows.find((r) => r.id === id);
-        if (!row) return settle("Improvement no longer exists. Reload.");
+        if (!row) return settle("Initiative no longer exists. Reload.");
         const { values, teamEfforts } = change(row);
         const checked = planningSchemas.initiative.safeParse(values);
         const lines = teamEfforts && teamEffortsInput.safeParse(teamEfforts);
@@ -173,42 +259,34 @@ export function EffortGrid({
           );
         }
         saved = true;
-        const fresh = await fetch("/api/planning", { cache: "no-store" });
+        // Only the edited initiative changed; keep the rest of the page as is.
+        const fresh = await fetch(`/api/planning/${id}?kind=initiative`, {
+          cache: "no-store",
+        });
         const result = await fresh.json();
-        if (!fresh.ok) throw new Error();
-        dataRef.current = result.data;
-        setData(result.data);
-        settle(`Saved ${String(row.values.title)}`);
+        if (!fresh.ok || !result.data) throw new Error();
+        dataRef.current = {
+          ...dataRef.current,
+          rows: dataRef.current.rows.map((r) =>
+            r.id === id ? (result.data as PlanningRow) : r,
+          ),
+        };
+        setData(dataRef.current);
+        settle(`Saved ${String(row.values.title)}`, true);
       } catch {
         settle(
           saved
-            ? "Saved. Reload to refresh the grid."
+            ? "Saved. Reload to refresh the page."
             : "Unable to save. Reload and retry.",
         );
       }
     });
-  }
-  const editField = (r: PlanningRow, field: string, label: string) => {
-    const key = `${r.id}:${field}`;
-    const current = key in pending ? pending[key] : num(r.values[field]);
-    return (
-      <NumberCell
-        label={`${label} for ${String(r.values.title)}`}
-        value={current}
-        disabled={!canEdit}
-        allowEmpty
-        min={field === "effortHours" ? 0 : -100000}
-        onCommit={(v) =>
-          save(key, v, r.id, (row) => ({
-            values: { ...row.values, [field]: v },
-          }))
-        }
-      />
-    );
   };
-  const header = (key: SortKey, label: string, right = false) => (
-    <Th
-      align={right ? "right" : "left"}
+
+  const header = (key: SortKey, label: string) => (
+    <th
+      scope="col"
+      className={key === "title" ? undefined : "tot"}
       aria-sort={
         sort.key === key
           ? sort.dir === 1
@@ -219,248 +297,412 @@ export function EffortGrid({
     >
       <button
         type="button"
-        className={cn(
-          "inline-flex items-center gap-1 hover:text-foreground",
-          sort.key === key && "text-foreground",
-        )}
+        className="sort"
         onClick={() =>
           setSort((s) => ({
             key,
-            dir: s.key === key ? (s.dir === 1 ? -1 : 1) : right ? -1 : 1,
+            dir:
+              s.key === key ? (s.dir === 1 ? -1 : 1) : key === "title" ? 1 : -1,
           }))
         }
       >
         {label}
-        {sort.key === key &&
-          (sort.dir === 1 ? (
-            <ArrowUp className="size-3" aria-hidden />
-          ) : (
-            <ArrowDown className="size-3" aria-hidden />
-          ))}
-      </button>
-    </Th>
-  );
-
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="text-meta text-muted-foreground">
-          Objective
-          <select
-            className="form-input mt-1 block h-8 w-64 text-dense text-foreground"
-            value={objective}
-            onChange={(e) => setObjective(e.target.value)}
-          >
-            <option value="">All objectives</option>
-            {objectives
-              .filter((o) => o.active !== false || o.id === objective)
-              .map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="text-meta text-muted-foreground">
-          Team
-          <select
-            className="form-input mt-1 block h-8 w-56 text-dense text-foreground"
-            value={team}
-            onChange={(e) => setTeam(e.target.value)}
-          >
-            <option value="">All teams</option>
-            {teams
-              .filter((t) => t.active || t.id === team)
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
-                </option>
-              ))}
-          </select>
-        </label>
-        <p
-          className="ml-auto text-meta text-muted-foreground"
-          role="status"
-          aria-live="polite"
-        >
-          {status ||
-            `${rows.length} improvement${rows.length === 1 ? "" : "s"}${canEdit ? " · Select a value to edit; Enter saves, Esc cancels" : ""}`}
-        </p>
-      </div>
-      <DataTable
-        caption="Improvement effort estimates"
-        tableClassName="table-fixed"
-        minWidth={1080}
-      >
-        <colgroup>
-          <col className="w-[28%]" />
-          <col className="w-[20%]" />
-          <col className="w-[22%]" />
-          <col className="w-[10%]" />
-          <col className="w-[10%]" />
-          <col className="w-[10%]" />
-        </colgroup>
-        <thead className="sticky top-0 z-10">
-          <tr>
-            {header("title", "Improvement")}
-            <Th>Objectives</Th>
-            {header("team", "Team / role")}
-            {header("timing", "Timing")}
-            {header("impl", "Implementation h", true)}
-            {header("ongoing", "Ongoing h/mo", true)}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 && (
-            <EmptyRow
-              colSpan={6}
-              title="No improvements match"
-              description="Change the objective or team filter."
-            />
-          )}
-          {rows.map((x) => {
-            const r = x.row;
-            const linked = objectives.filter((o) =>
-              ((r.values.objectiveIds as string[]) ?? []).includes(o.id),
-            );
-            return [
-              <Tr key={r.id}>
-                <Td className="font-medium break-words">
-                  {String(r.values.title)}
-                </Td>
-                <Td
-                  className="truncate text-muted-foreground"
-                  title={linked.map((o) => o.label).join(", ")}
-                >
-                  {linked.length ? linked.map((o) => o.label).join(", ") : "—"}
-                </Td>
-                <Td className="truncate">
-                  {teamLabel(r.values.teamId) || (
-                    <span className="text-muted-foreground">
-                      No owning team
-                    </span>
-                  )}
-                </Td>
-                <Td className="text-muted-foreground">
-                  {x.timing ? x.timing.slice(0, 10) : "Unscheduled"}
-                </Td>
-                <Td align="right" className="py-1">
-                  {x.hasLines ? (
-                    <span
-                      className="inline-block px-2 py-1 font-medium"
-                      title="Sum of team lines"
-                    >
-                      {fmt(x.impl)}
-                    </span>
-                  ) : (
-                    editField(r, "effortHours", "Implementation hours")
-                  )}
-                </Td>
-                <Td align="right" className="py-1">
-                  {x.lineOngoing ? (
-                    <span
-                      className="inline-block px-2 py-1 font-medium"
-                      title="Sum of team lines"
-                    >
-                      {fmt(x.recurring)}
-                    </span>
-                  ) : (
-                    editField(
-                      r,
-                      "recurringHoursPerMonth",
-                      "Ongoing hours per month",
-                    )
-                  )}
-                </Td>
-              </Tr>,
-              ...x.lines.map((e) => {
-                const key = `${r.id}:line:${lineKey(e)}`;
-                return (
-                  <Tr key={key} className="text-muted-foreground">
-                    <Td />
-                    <Td
-                      colSpan={2}
-                      className="truncate pl-6"
-                      title={`${laborUnitLabel(e, teams, pillars)}${e.role ? ` · ${e.role}` : ""}`}
-                    >
-                      <span className="text-foreground">
-                        {laborUnitLabel(e, teams, pillars)}
-                      </span>
-                      {e.role && <span> · {e.role}</span>}
-                    </Td>
-                    <Td>{e.startDate ? e.startDate : ""}</Td>
-                    <Td align="right" className="py-1">
-                      <NumberCell
-                        label={`Implementation hours for ${laborUnitLabel(e, teams, pillars)}${e.role ? ` ${e.role}` : ""} on ${String(r.values.title)}`}
-                        value={key in pending ? pending[key] : e.hours}
-                        disabled={!canEdit}
-                        min={0.01}
-                        onCommit={(v) =>
-                          save(key, v, r.id, (row) => ({
-                            values: row.values,
-                            teamEfforts: (row.teamEfforts ?? []).map((l) =>
-                              lineKey(l) === lineKey(e)
-                                ? { ...l, hours: v ?? 0 }
-                                : l,
-                            ),
-                          }))
-                        }
-                      />
-                    </Td>
-                    <Td align="right" className="py-1">
-                      <NumberCell
-                        label={`Ongoing hours per month for ${laborUnitLabel(e, teams, pillars)}${e.role ? ` ${e.role}` : ""} on ${String(r.values.title)}`}
-                        value={
-                          `${key}:ongoing` in pending
-                            ? pending[`${key}:ongoing`]
-                            : (e.recurringHoursPerMonth ?? null)
-                        }
-                        disabled={!canEdit}
-                        allowEmpty
-                        min={-100000}
-                        onCommit={(v) =>
-                          save(`${key}:ongoing`, v, r.id, (row) => ({
-                            values: row.values,
-                            teamEfforts: (row.teamEfforts ?? []).map((l) =>
-                              lineKey(l) === lineKey(e)
-                                ? { ...l, recurringHoursPerMonth: v }
-                                : l,
-                            ),
-                          }))
-                        }
-                      />
-                    </Td>
-                  </Tr>
-                );
-              }),
-            ];
-          })}
-        </tbody>
-        {rows.length > 0 && (
-          <tfoot>
-            <tr className="bg-muted/40 font-semibold">
-              <td className="border-t px-3 py-2 pl-4" colSpan={4}>
-                Total{team ? ` · ${teamLabel(team)}` : ""}
-                {objective
-                  ? ` · ${objectives.find((o) => o.id === objective)?.label ?? ""}`
-                  : ""}
-              </td>
-              <td className="border-t px-3 py-2 text-right">
-                {fmt(totals.impl)} h
-              </td>
-              <td className="border-t px-3 py-2 pr-4 text-right">
-                {fmt(totals.ongoing)} h
-              </td>
-            </tr>
-          </tfoot>
+        {sort.key === key && !(key === "title" && sort.dir === 1) && (
+          <span aria-hidden="true">{sort.dir === 1 ? " ↑" : " ↓"}</span>
         )}
-      </DataTable>
-      <p className="text-meta text-muted-foreground">
-        Team line hours replace an improvement&apos;s summary estimates and are
-        summed into it. Once any team line has ongoing hours, the
-        improvement&apos;s ongoing total follows its lines. Add or remove team
-        lines from the Roadmap.
-      </p>
+      </button>
+    </th>
+  );
+  const ids = unique.map((x) => x.row.id);
+  return (
+    <div>
+      <div className="tstrip" role="group" aria-label="Filter by team">
+        {teams.columns.map((c) => (
+          <button
+            key={c.key}
+            type="button"
+            style={hue(c.key)}
+            aria-pressed={team === c.key}
+            title={`Show only ${c.name}`}
+            onClick={() => setTeam(team === c.key ? null : c.key)}
+          >
+            <b>{hoursText(programme[c.key] ?? 0)} h</b>
+            <span>{c.label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="bar">
+        <div className="seg" role="group" aria-label="Hours shown by team">
+          {(["impl", "ongoing"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={mode === m}
+              onClick={() => setMode(m)}
+            >
+              {m === "impl"
+                ? "Implementation hours"
+                : "Ongoing hours per month"}
+            </button>
+          ))}
+        </div>
+        <input
+          className="field"
+          style={{ width: 240 }}
+          placeholder="Search all initiatives"
+          aria-label="Search all initiatives"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <span className="grow" />
+        <button
+          type="button"
+          className="btn"
+          onClick={() =>
+            setOpen(new Set(ids.every((id) => open.has(id)) ? [] : ids))
+          }
+        >
+          Open or close all
+        </button>
+      </div>
+      <div className="work">
+        <nav className="pane rl" aria-label="Objectives">
+          <RailItem
+            all
+            current={!objective}
+            title="All objectives"
+            detail={`${estimates.length} initiative${estimates.length === 1 ? "" : "s"}`}
+            hours={total(estimates, "impl")}
+            onSelect={() => choose("")}
+          />
+          {groups.map((g) => (
+            <RailItem
+              key={g.id}
+              current={objective === g.id}
+              title={g.title}
+              detail={`${g.items.length} initiative${g.items.length === 1 ? "" : "s"}${g.targetPeriod ? `, ${periodLabel(g.targetPeriod)}` : ""}`}
+              hours={total(g.items, "impl")}
+              onSelect={() => choose(g.id)}
+            />
+          ))}
+        </nav>
+        <div
+          className="pane"
+          ref={grid}
+          tabIndex={0}
+          role="region"
+          aria-label="Initiative effort"
+        >
+          <table>
+            <caption className="sr-only">Initiative effort estimates</caption>
+            <colgroup>
+              <col style={{ width: "27%" }} />
+              {teams.columns.map((c) => (
+                <col key={c.key} />
+              ))}
+              <col style={{ width: "9%" }} />
+              <col style={{ width: "9%" }} />
+            </colgroup>
+            <thead>
+              <tr>
+                {header("title", "Initiative")}
+                {teams.columns.map((c) => (
+                  <th
+                    key={c.key}
+                    scope="col"
+                    className="t"
+                    style={hue(c.key)}
+                    title={c.name}
+                  >
+                    {c.short}
+                  </th>
+                ))}
+                {header("impl", "Implement hours")}
+                {header("ongoing", "Hours per month")}
+              </tr>
+            </thead>
+            {shown.map((g) => (
+              <tbody key={g.id}>
+                {shown.length > 1 && (
+                  <tr className="g">
+                    <td colSpan={9}>{g.title}</td>
+                    <td>{hoursText(total(g.items, "impl"))}</td>
+                    <td>{hoursText(total(g.items, "ongoing"))}</td>
+                  </tr>
+                )}
+                {g.items.map((x, n) => (
+                  <InitiativeRow
+                    key={x.row.id}
+                    item={x}
+                    alt={n % 2 === 1}
+                    columns={teams.columns}
+                    mode={mode}
+                    team={team}
+                    peak={peak}
+                    open={open.has(x.row.id)}
+                    onToggle={toggle}
+                  >
+                    <EffortLines
+                      row={x.row}
+                      options={options}
+                      teams={teams}
+                      pending={pending}
+                      canEdit={canEdit}
+                      save={save}
+                    />
+                  </InitiativeRow>
+                ))}
+              </tbody>
+            ))}
+            {!shown.length && (
+              <tbody>
+                <tr>
+                  <td colSpan={11}>
+                    {estimates.length
+                      ? "No initiatives match. Clear the search or team filter, or choose another objective."
+                      : "No initiatives yet. Add one from the Roadmap."}
+                  </td>
+                </tr>
+              </tbody>
+            )}
+            <tfoot>
+              <tr>
+                <td>
+                  Total, {unique.length} initiative
+                  {unique.length === 1 ? "" : "s"}
+                </td>
+                {teams.columns.map((c) => (
+                  <td key={c.key}>
+                    {totals[c.key] ? fmt(totals[c.key]!) : "–"}
+                  </td>
+                ))}
+                <td>{fmt(total(unique, "impl"))}</td>
+                <td>{fmt(total(unique, "ongoing"))}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+      <div role="status" aria-live="polite">
+        {status && <div className="toast">{status.text}</div>}
+      </div>
+    </div>
+  );
+}
+
+function RailItem({
+  all = false,
+  current,
+  title,
+  detail,
+  hours,
+  onSelect,
+}: {
+  all?: boolean;
+  current: boolean;
+  title: string;
+  detail: string;
+  hours: number;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={all ? "ob all" : "ob"}
+      aria-current={current || undefined}
+      onClick={onSelect}
+    >
+      <span>{title}</span>
+      <span>{hoursText(hours)} h</span>
+      <small>{detail}</small>
+    </button>
+  );
+}
+
+function InitiativeRow({
+  item,
+  alt,
+  columns,
+  mode,
+  team,
+  peak,
+  open,
+  onToggle,
+  children,
+}: {
+  item: Estimate;
+  alt: boolean;
+  columns: WorkColumn[];
+  mode: Mode;
+  team: WorkKey | null;
+  peak: number;
+  open: boolean;
+  onToggle: (id: string) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      <tr className={`i${alt ? " alt" : ""}${open ? " open" : ""}`}>
+        <td>
+          <button
+            type="button"
+            className="tt"
+            aria-expanded={open}
+            onClick={() => onToggle(item.row.id)}
+          >
+            <span>{item.title}</span>
+          </button>
+        </td>
+        {columns.map((c) => {
+          const v = item.cells[mode][c.key];
+          return (
+            <td
+              key={c.key}
+              data-k={c.key}
+              style={hue(c.key)}
+              className={team && team !== c.key ? "dim" : undefined}
+            >
+              {v ? (
+                <span
+                  className="v"
+                  style={
+                    {
+                      "--k": `${Math.round(10 + 38 * Math.sqrt(Math.max(0, v) / peak))}%`,
+                    } as React.CSSProperties
+                  }
+                >
+                  {fmt(v)}
+                </span>
+              ) : (
+                <span className="nil">–</span>
+              )}
+            </td>
+          );
+        })}
+        <td className="tot">{fmt(item.impl) || "–"}</td>
+        <td className="tot">{fmt(item.ongoing) || "–"}</td>
+      </tr>
+      {open && (
+        <tr className="x">
+          <td colSpan={11}>{children}</td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+/** Every team's hours for one initiative, editable in place. */
+export function EffortLines({
+  row,
+  options,
+  teams,
+  pending,
+  canEdit,
+  save,
+}: {
+  row: PlanningRow;
+  options: PlanningData["options"];
+  teams: ReturnType<typeof workColumns>;
+  pending: Pending;
+  canEdit: boolean;
+  save: Save;
+}) {
+  const lines = row.teamEfforts ?? [];
+  const title = String(row.values.title);
+  const shown = (key: string, value: number | null) =>
+    key in pending ? pending[key] : value;
+  const field = (name: string, label: string) => {
+    const key = `${row.id}:${name}`;
+    return (
+      <NumberCell
+        label={`${label} for ${title}`}
+        value={shown(key, num(row.values[name]))}
+        disabled={!canEdit}
+        allowEmpty
+        min={name === "effortHours" ? 0 : -100000}
+        onCommit={(v) =>
+          save(key, v, row.id, (r) => ({ values: { ...r.values, [name]: v } }))
+        }
+      />
+    );
+  };
+  const lineField = (
+    e: TeamEffort,
+    name: "hours" | "recurringHoursPerMonth",
+    label: string,
+  ) => {
+    const key = `${row.id}:line:${lineKey(e)}${name === "hours" ? "" : ":ongoing"}`;
+    return (
+      <NumberCell
+        label={`${label} for ${laborUnitLabel(e, options.teams ?? [], options.pillars)}${e.role ? ` ${e.role}` : ""} on ${title}`}
+        value={shown(key, e[name] ?? null)}
+        disabled={!canEdit}
+        allowEmpty={name !== "hours"}
+        min={name === "hours" ? 0.01 : -100000}
+        onCommit={(v) =>
+          save(key, v, row.id, (r) => ({
+            values: r.values,
+            teamEfforts: (r.teamEfforts ?? []).map((l) =>
+              lineKey(l) === lineKey(e)
+                ? name === "hours"
+                  ? { ...l, hours: v ?? 0 }
+                  : { ...l, recurringHoursPerMonth: v }
+                : l,
+            ),
+          }))
+        }
+      />
+    );
+  };
+  const summaryOngoing = !lines.some((e) => e.recurringHoursPerMonth != null);
+  const ownTeam = (options.teams ?? []).find((t) => t.id === row.values.teamId);
+  const columns = lines.length + (summaryOngoing ? 1 : 0) > 1 ? 2 : 1;
+  const heading = (
+    <div className="line h">
+      <span>Team</span>
+      <span>Implement</span>
+      <span>Per month</span>
+    </div>
+  );
+  const name = (label: string, role: string) => {
+    const parts = label.split(" · ");
+    return (
+      <span>
+        {parts.at(-1)}
+        <small>
+          {[parts.slice(0, -1).join(" · "), role].filter(Boolean).join(", ")}
+        </small>
+      </span>
+    );
+  };
+  return (
+    <div className="lines">
+      {heading}
+      {columns === 2 && heading}
+      {lines.map((e) => (
+        <div key={lineKey(e)} className="line" style={hue(teams.keyOf(e))}>
+          {name(
+            laborUnitLabel(e, options.teams ?? [], options.pillars),
+            e.role,
+          )}
+          {lineField(e, "hours", "Implementation hours")}
+          {lineField(e, "recurringHoursPerMonth", "Ongoing hours per month")}
+        </div>
+      ))}
+      {summaryOngoing && (
+        <div
+          className="line"
+          style={hue(teams.keyOfResource(row.values.teamId as string))}
+        >
+          {name(ownTeam?.label ?? "No owning team", "Whole initiative")}
+          {lines.length ? (
+            <span />
+          ) : (
+            field("effortHours", "Implementation hours")
+          )}
+          {field("recurringHoursPerMonth", "Ongoing hours per month")}
+        </div>
+      )}
     </div>
   );
 }
@@ -484,8 +726,7 @@ function NumberCell({
   const [invalid, setInvalid] = useState(false);
   const cancelled = useRef(false);
   const editing = useRef(false);
-  if (disabled)
-    return <span className="inline-block px-2 py-1">{fmt(value) || "—"}</span>;
+  if (disabled) return <span className="r">{fmt(value) || "–"}</span>;
   const parse = (raw: string) => {
     const trimmed = raw.trim().replace(/,/g, "");
     const next = trimmed === "" ? null : Number(trimmed);
@@ -499,11 +740,8 @@ function NumberCell({
       aria-label={label}
       aria-invalid={invalid || undefined}
       title={invalid ? `Enter a number of at least ${min}` : undefined}
-      placeholder="—"
-      className={cn(
-        "h-7 w-full rounded border border-transparent bg-transparent px-2 text-right tabular text-foreground transition-colors hover:border-input focus:border-ring focus:bg-background focus:outline-none",
-        invalid && "border-critical focus:border-critical",
-      )}
+      placeholder="–"
+      className={invalid ? "invalid" : undefined}
       value={text ?? fmt(value)}
       onFocus={(e) => {
         editing.current = true;

@@ -14,12 +14,15 @@ export default async function ProtectedLayout({
   children: React.ReactNode;
 }) {
   const user = await requirePage();
-  const pillars = await db().pillar.findMany({
-    select: { id: true, key: true, name: true, departmentId: true },
-    orderBy: { sortOrder: "asc" },
-  });
+  const [pillars, methods] = await Promise.all([
+    db().pillar.findMany({
+      select: { id: true, key: true, name: true, departmentId: true },
+      orderBy: { sortOrder: "asc" },
+    }),
+    loadMethods(),
+  ]);
   return (
-    <MethodProvider methods={await loadMethods()}>
+    <MethodProvider methods={methods}>
       <AppShell
         scopeOptions={configuredPillars(pillars)}
         canWrite={permits(user.role, "write")}

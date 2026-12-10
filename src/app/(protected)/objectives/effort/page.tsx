@@ -10,22 +10,36 @@ export const metadata = { title: "Effort Estimates" };
 export default async function EffortPage({
   searchParams,
 }: {
-  searchParams: Promise<{ cycle?: string }>;
+  searchParams: Promise<{ cycle?: string; objective?: string }>;
 }) {
   const user = await requirePage();
-  const cycle = await readPageCycle((await searchParams).cycle);
-  const data = cycle ? (cycle.dataset?.planning ?? null) : await loadPlanning();
+  const { cycle: cycleId, objective } = await searchParams;
+  const cycle = await readPageCycle(cycleId);
+  const planning = cycle
+    ? (cycle.dataset?.planning ?? null)
+    : await loadPlanning();
+  // Send the browser only what this page shows or saves.
+  const data = planning && {
+    rows: planning.rows.filter((r) => r.kind === "initiative"),
+    options: {
+      ...planning.options,
+      functions: [],
+      positions: [],
+      capabilities: [],
+    },
+  };
   return (
-    <div className="space-y-4">
+    <div className="strategy-ui strategy-page">
       <PageHeader
         title="Effort Estimates"
-        description="Implementation and ongoing hours for every improvement and contributing team. Edits flow to the Roadmap and Capacity Plan."
+        description="Hours each team needs to implement an initiative, and to run it every month after. Choose an objective, then open an initiative to change its hours."
       />
       {data ? (
         <Suspense>
           <EffortGrid
             key={cycle?.id ?? "current"}
             initial={data}
+            initialObjective={objective}
             canEdit={!cycle && permits(user.role, "write")}
           />
         </Suspense>

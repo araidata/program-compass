@@ -173,6 +173,7 @@ test("Domain and Objective execution relationships derive from Initiatives while
       .getByRole("button", { name: prefix + " Objective", exact: true })
       .click();
     const panel = page.getByRole("dialog");
+    await panel.getByText("More detail", { exact: true }).click();
     await expect(panel).toContainText("80 known hours");
     await expect(panel).toContainText(prefix + " Engineer");
     await expect(

@@ -1,7 +1,24 @@
 import { z } from "zod";
 import { api, input, json } from "@/lib/server/api";
 import { planningEnvelope, planningKinds } from "@/lib/domain/planning";
-import { deletePlanning, savePlanning } from "@/lib/server/planning";
+import { HttpError } from "@/lib/server/errors";
+import {
+  deletePlanning,
+  loadPlanningRow,
+  savePlanning,
+} from "@/lib/server/planning";
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  return api(request, "read", async () => {
+    const kind = z
+      .enum(planningKinds)
+      .safeParse(new URL(request.url).searchParams.get("kind"));
+    if (!kind.success) throw new HttpError(400, "Unknown record kind");
+    return json(await loadPlanningRow(kind.data, (await params).id));
+  });
+}
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },

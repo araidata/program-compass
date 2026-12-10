@@ -220,19 +220,33 @@ export async function readPlanningAuditRows(
   return records.map((record) => view(kind, record, "stored"));
 }
 
+/** One current record, for refreshing a single edited row. */
+export async function loadPlanningRow(
+  kind: PlanningKind,
+  id: string,
+): Promise<PlanningRow> {
+  const [record] = await store(db(), models[kind]).findMany({
+    where: { id: { in: [id] } },
+    include: include(kind),
+  });
+  if (!record) throw new HttpError(404, "Record not found");
+  return view(kind, record);
+}
 export async function loadPlanning(
   tx: Prisma.TransactionClient = db(),
 ): Promise<PlanningData> {
-  const rows: PlanningRow[] = [];
-  for (const kind of planningKinds) {
-    const records = await store(tx, models[kind]).findMany({
-      include: include(kind),
-      orderBy: [{ title: "asc" }, { id: "asc" }],
-    });
-    rows.push(...records.map((r) => view(kind, r)));
-  }
-  const [functions, positions, capabilities, objectives, pillars] =
+  const [rowsByKind, functions, positions, capabilities, objectives, pillars] =
     await Promise.all([
+      Promise.all(
+        planningKinds.map(async (kind) =>
+          (
+            await store(tx, models[kind]).findMany({
+              include: include(kind),
+              orderBy: [{ title: "asc" }, { id: "asc" }],
+            })
+          ).map((r) => view(kind, r)),
+        ),
+      ),
       tx.organizationalFunction.findMany({ include: { pillar: true } }),
       tx.position.findMany({
         select: {
@@ -260,7 +274,7 @@ export async function loadPlanning(
       tx.pillar.findMany({ orderBy: { sortOrder: "asc" } }),
     ]);
   return {
-    rows,
+    rows: rowsByKind.flat(),
     options: {
       pillars: pillars.map((p) => ({
         id: p.id,

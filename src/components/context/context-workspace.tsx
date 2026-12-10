@@ -1,15 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Download, Printer } from "lucide-react";
 import {
   RecordEditor,
   type RecordDraft,
   type FieldSpec,
 } from "@/components/planning/record-editor";
-import { Button } from "@/components/ui/button";
-import { Metric, MetricStrip } from "@/components/ui/metric";
-import { SearchField, Toolbar } from "@/components/ui/toolbar";
+import { hoursText } from "@/components/strategy/work-bar";
 import { useUrlFilters } from "@/components/use-url-filters";
 import { useScope } from "@/components/use-scope";
 import { useMethods } from "@/components/planning/method-provider";
@@ -24,7 +21,8 @@ import {
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import type { PlanningData } from "@/lib/domain/planning";
 import { downloadCsv } from "@/lib/domain/csv";
-import { ObjectivesTable } from "./objectives-table";
+import { targetYear } from "@/lib/domain/strategy-work";
+import { ObjectivesList } from "./objectives-list";
 
 export function ContextWorkspace({
   initial,
@@ -50,19 +48,51 @@ export function ContextWorkspace({
   const methods = useMethods();
   const search = params.get("search") ?? "";
   const archived = params.get("archived") === "true";
-  const objectives = data.objectives
-    .filter(
-      (o) =>
-        (archived || o.active) &&
-        `${o.title} ${o.desiredOutcome ?? ""} ${o.rationale}`
-          .toLowerCase()
-          .includes(search.toLowerCase()) &&
-        objectiveInScope(o, planning, scope?.id ?? null),
-    )
-    .sort(
-      (a, b) =>
-        (b.priority ?? 0) - (a.priority ?? 0) || a.title.localeCompare(b.title),
-    );
+  const [year, setYear] = useState("");
+  const [groupBy, setGroupBy] = useState<"due" | "priority">("due");
+  const scopeId = scope?.id ?? null;
+  const objectives = useMemo(
+    () =>
+      data.objectives
+        .filter(
+          (o) =>
+            (archived || o.active) &&
+            `${o.title} ${o.desiredOutcome ?? ""} ${o.completionStatement ?? ""} ${o.rationale}`
+              .toLowerCase()
+              .includes(search.toLowerCase()) &&
+            objectiveInScope(o, planning, scopeId),
+        )
+        .sort(
+          (a, b) =>
+            (b.priority ?? 0) - (a.priority ?? 0) ||
+            a.title.localeCompare(b.title),
+        ),
+    [data.objectives, archived, search, planning, scopeId],
+  );
+  const years = useMemo(() => {
+    const map = new Map<
+      string,
+      { count: number; achieved: number; hours: number }
+    >();
+    for (const o of objectives) {
+      const key = targetYear(o.targetPeriod);
+      const y = map.get(key) ?? { count: 0, achieved: 0, hours: 0 };
+      y.count++;
+      if (o.lifecycleStatus === "achieved") y.achieved++;
+      y.hours += objectiveDelivery(
+        o,
+        planning,
+        asOf,
+        methods.values.fiscalStartMonth,
+        timing,
+        scopeId,
+      ).resourceHours;
+      map.set(key, y);
+    }
+    return [...map].sort(([a], [b]) => a.localeCompare(b));
+  }, [objectives, planning, asOf, methods, timing, scopeId]);
+  // A year that no longer has objectives must not leave the page empty.
+  const activeYear = years.some(([y]) => y === year) ? year : "";
   const fields: FieldSpec[] = [
     { key: "title", label: "Objective", required: true },
     { key: "desiredOutcome", label: "Desired outcome", type: "textarea" },
@@ -248,84 +278,83 @@ export function ContextWorkspace({
     ]);
   }
   return (
-    <div className="space-y-4">
-      <MetricStrip columns={4}>
-        <Metric label="Strategic objectives" value={objectives.length} />
-        <Metric
-          label="In progress"
-          value={
-            objectives.filter((o) => o.lifecycleStatus === "in-progress").length
-          }
-        />
-        <Metric
-          label="Achieved"
-          value={
-            objectives.filter((o) => o.lifecycleStatus === "achieved").length
-          }
-        />
-        <Metric
-          label="Needs attention"
-          value={
-            objectives.filter((o) =>
-              [
-                "Blocked",
-                "Overdue",
-                "Schedule conflict",
-                "Awaiting outcome confirmation",
-              ].includes(
-                objectiveDelivery(
-                  o,
-                  planning,
-                  asOf,
-                  methods.values.fiscalStartMonth,
-                ).health,
-              ),
-            ).length
-          }
-          detail="Blocked, overdue, conflicting or awaiting confirmation"
-        />
-      </MetricStrip>
-      <Toolbar
-        actions={
-          <>
-            <Button size="sm" variant="outline" onClick={exportCsv}>
-              <Download aria-hidden="true" />
-              Export CSV
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => window.print()}>
-              <Printer aria-hidden="true" />
-              Print
-            </Button>
-            {canEdit && (
-              <Button size="sm" onClick={() => edit()}>
-                <Plus aria-hidden="true" />
-                Add objective
-              </Button>
-            )}
-          </>
-        }
-      >
-        <SearchField
-          value={search}
-          onChange={(value) => setFilters({ search: value })}
+    <div>
+      {years.length > 0 && (
+        <div
+          className="years"
+          style={{
+            gridTemplateColumns: `repeat(${Math.min(years.length, 4)}, 1fr)`,
+          }}
+        >
+          {years.map(([key, y]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={activeYear === key}
+              onClick={() => setYear(activeYear === key ? "" : key)}
+            >
+              <strong>{key}</strong>
+              <em>
+                {y.count} objective{y.count === 1 ? "" : "s"}
+                {key === "No date" ? "" : " due"}
+              </em>
+              <small>
+                {y.achieved} achieved, {hoursText(y.hours)} hours planned
+              </small>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="bar">
+        <input
+          className="field"
+          style={{ width: 260 }}
+          aria-label="Search objectives"
           placeholder="Search objectives"
-          label="Search objectives"
+          value={search}
+          onChange={(e) => setFilters({ search: e.target.value })}
         />
-        <label className="flex items-center gap-2 text-dense">
-          <input
-            type="checkbox"
-            checked={archived}
-            onChange={(e) =>
-              setFilters({ archived: e.target.checked ? "true" : "" })
-            }
-          />
-          Include archived
-        </label>
-      </Toolbar>
-      <p role="status" className="text-meta text-muted-foreground">
-        {status}
-      </p>
-      <ObjectivesTable
+        <div className="seg" role="group" aria-label="Group objectives">
+          {(["due", "priority"] as const).map((g) => (
+            <button
+              key={g}
+              type="button"
+              aria-pressed={groupBy === g}
+              onClick={() => setGroupBy(g)}
+            >
+              {g === "due" ? "By due date" : "By priority"}
+            </button>
+          ))}
+        </div>
+        {(archived || data.objectives.some((o) => !o.active)) && (
+          <label className="lbl flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={archived}
+              onChange={(e) =>
+                setFilters({ archived: e.target.checked ? "true" : "" })
+              }
+            />
+            Include archived
+          </label>
+        )}
+        <span role="status" className="lbl">
+          {status}
+        </span>
+        <span className="grow" />
+        <button type="button" className="btn" onClick={exportCsv}>
+          Export CSV
+        </button>
+        <button type="button" className="btn" onClick={() => window.print()}>
+          Print
+        </button>
+        {canEdit && (
+          <button type="button" className="btn p" onClick={() => edit()}>
+            Add objective
+          </button>
+        )}
+      </div>
+      <ObjectivesList
         objectives={objectives}
         capabilities={capabilities}
         planning={planning}
@@ -333,12 +362,9 @@ export function ContextWorkspace({
         canEdit={canEdit}
         onEdit={edit}
         asOf={asOf}
+        year={activeYear}
+        groupBy={groupBy}
       />
-      <p className="text-meta text-muted-foreground">
-        Progress counts completed directly associated initiatives, excluding
-        cancelled and deferred work. Domain maturity is separate. Achievement
-        requires confirmation of the desired outcome.
-      </p>
       {draft && (
         <RecordEditor
           title={draft.id ? "Edit objective" : "Add objective"}

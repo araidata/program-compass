@@ -58,10 +58,10 @@ export default async function ObjectivesPage({
           ),
         }));
   const content = (
-    <div className="space-y-4">
+    <div className="strategy-ui strategy-page">
       <PageHeader
         title="Objectives"
-        description="Specific accomplishments and the initiatives, domains and resources contributing to delivery."
+        description="What the security program will accomplish, who leads it and when it is due. Select an objective to read it in full."
       />
       {cycle && !cycle.dataset ? (
         <HistoricalUnavailable />

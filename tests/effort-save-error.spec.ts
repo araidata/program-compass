@@ -7,13 +7,14 @@ test("a rejected effort save shows the reason instead of breaking the grid", asy
   request,
 }) => {
   const origin = { Origin: test.info().project.use.baseURL! };
+  const title = `Effort error ${randomUUID()}`;
   const created = await request.post("/api/planning", {
     headers: origin,
     data: {
       kind: "initiative",
       values: {
         ...effortGridFixture().rows[1].values,
-        title: `Effort error ${randomUUID()}`,
+        title,
         teamId: null,
         objectiveIds: [],
       },
@@ -31,11 +32,34 @@ test("a rejected effort save shows the reason instead of breaking the grid", asy
       : route.continue(),
   );
   await page.goto("/objectives/effort");
-  const cell = page.getByLabel(/^Implementation hours for Effort error/).last();
+  await page.getByLabel("Search all initiatives").fill(title);
+  await page.getByRole("button", { name: title, exact: true }).click();
+  const cell = page.getByLabel(`Implementation hours for ${title}`);
   await cell.fill("55");
   await cell.press("Enter");
   await expect(
     page.getByText("Changed elsewhere. Reload and retry."),
   ).toBeVisible();
+  await page.unroute("**/api/planning/*");
+  const refreshed = page.waitForRequest(
+    (r) =>
+      r.method() === "GET" && /\/api\/planning\/[^/]+\?kind=/.test(r.url()),
+  );
+  await cell.fill("55");
+  await cell.press("Enter");
+  await refreshed;
+  await expect(page.getByText(`Saved ${title}`)).toBeVisible();
+  await expect(cell).toHaveValue("55");
+  // A second edit proves the refreshed revision is used.
+  await cell.fill("56");
+  await cell.press("Enter");
+  await expect(
+    page.getByRole("row").filter({ hasText: title }).first(),
+  ).toContainText("56");
+  await page.reload();
+  await page.getByLabel("Search all initiatives").fill(title);
+  await expect(
+    page.getByRole("row").filter({ hasText: title }).first(),
+  ).toContainText("56");
   expect(errors).toEqual([]);
 });

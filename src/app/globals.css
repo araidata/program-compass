@@ -3,6 +3,7 @@
 @import "shadcn/tailwind.css";
 @import "./styles/pages.css";
 @import "./styles/org-chart.css";
+@import "./styles/strategy.css";
 
 /*
  * Program Compass design system — "Meridian" (ink navy rail, teal/cyan accent).
@@ -330,6 +331,16 @@
   summary:focus-visible,
   [tabindex]:focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
+  }
+  /* Open dropdown lists do not inherit a transparent select's surface: without
+     this, Windows shows dark-theme text on a white list. */
+  select option,
+  select optgroup {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+  }
+  select option:disabled {
+    color: var(--muted-foreground);
   }
   ::selection {
     background: color-mix(in oklch, var(--primary) 22%, transparent);
