@@ -78,6 +78,8 @@ class BudgetStore {
       if (!body) continue;
       try {
         const saved = await post(body);
+        // Keep each year's revision current, so deleting a year is not refused as stale.
+        this.change({ plans: saved.plans });
         job.done?.(saved);
         if (!this.failed.size) this.set({ error: null });
       } catch (e) {
@@ -217,6 +219,27 @@ class BudgetStore {
           ],
         });
         created(saved.id!);
+      },
+    });
+  /** Removes a year with everything in it, after earlier edits have saved. */
+  deletePlan = (id: string, deleted: () => void) =>
+    this.enqueue({
+      key: `delete-plan:${id}`,
+      body: () => {
+        const plan = this.snapshot.data.plans.find((p) => p.id === id);
+        return plan
+          ? { operation: "delete-plan", id, revision: plan.revision }
+          : null;
+      },
+      done: (saved) => {
+        const gone = (r: { planId: string }) => r.planId !== id;
+        this.change({
+          plans: saved.plans,
+          lines: this.snapshot.data.lines.filter(gone),
+          positions: this.snapshot.data.positions?.filter(gone),
+          reclasses: this.snapshot.data.reclasses?.filter(gone),
+        });
+        deleted();
       },
     });
 }

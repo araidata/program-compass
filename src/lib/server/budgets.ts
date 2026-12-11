@@ -620,6 +620,38 @@ export async function deleteBudgetLine(
     await audit(tx, actorId, "annualBudgetLine", id, "delete", before, null);
   });
 }
+/**
+ * Removes a whole budget year: its items, positions, reclasses and saved releases.
+ * The full record goes to the change history, so the year can be reconstructed.
+ */
+export async function deleteBudgetPlan(
+  actorId: string | null,
+  id: string,
+  revision: string,
+) {
+  return db().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
+    const before = await tx.annualBudgetPlan.findUnique({
+      where: { id },
+      include: {
+        lines: { include: { improvements: { select: { id: true } } } },
+        positions: true,
+        reclasses: true,
+        releases: true,
+      },
+    });
+    if (!before) throw new HttpError(404, "Budget year not found");
+    if (before.updatedAt.toISOString() !== revision)
+      throw new HttpError(409, "Budget changed; reload before deleting");
+    const where = { planId: id };
+    await tx.annualBudgetLine.deleteMany({ where });
+    await tx.annualBudgetPosition.deleteMany({ where });
+    await tx.annualBudgetReclass.deleteMany({ where });
+    await tx.annualBudgetRelease.deleteMany({ where });
+    await tx.annualBudgetPlan.delete({ where: { id } });
+    await audit(tx, actorId, "annualBudgetPlan", id, "delete", before, null);
+  });
+}
 /** Budgets released before approvals were retired stay readable as they were saved. */
 export async function loadBudgetRelease(id: string) {
   const release = await db().annualBudgetRelease.findUnique({ where: { id } });

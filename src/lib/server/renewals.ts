@@ -7,6 +7,8 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import { HttpError } from "./errors";
+import { defaultMethodValues, methodValuesSchema } from "@/lib/domain/methods";
+import { fiscalYearStartIso } from "@/lib/domain/improvements";
 import {
   renewalWrite,
   renewalAmount,
@@ -374,6 +376,75 @@ export async function removeRenewal(
       },
     });
     return { id };
+  });
+}
+/**
+ * Removes every renewal dated in one fiscal year, with its products and comments.
+ * A later renewal started from one of them keeps its own record and loses only that
+ * history link. Contracts left with no renewal and no budget line are removed too.
+ * The full record goes to the change history.
+ */
+export async function removeRenewalYear(
+  actorId: string | null,
+  fiscalYear: number,
+) {
+  return db().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
+    const method = await tx.planningMethodVersion.findFirst({
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    const { fiscalStartMonth } = method
+      ? methodValuesSchema.parse(method.values)
+      : defaultMethodValues;
+    const start = new Date(fiscalYearStartIso(fiscalYear, fiscalStartMonth));
+    const next = new Date(fiscalYearStartIso(fiscalYear + 1, fiscalStartMonth));
+    const cycles = await tx.renewalCycle.findMany({
+      where: { renewalDate: { gte: start, lt: next } },
+      include: { products: true, comments: true },
+    });
+    if (!cycles.length)
+      throw new HttpError(404, `No renewals in FY${fiscalYear}`);
+    const ids = cycles.map((c) => c.id);
+    const successors = await tx.renewalCycle.findMany({
+      where: { priorCycleId: { in: ids } },
+      select: { id: true, priorCycleId: true },
+    });
+    await tx.renewalCycle.updateMany({
+      where: { priorCycleId: { in: ids } },
+      data: { priorCycleId: null },
+    });
+    await tx.renewalComment.deleteMany({ where: { cycleId: { in: ids } } });
+    await tx.renewalProduct.deleteMany({ where: { cycleId: { in: ids } } });
+    await tx.renewalCycle.deleteMany({ where: { id: { in: ids } } });
+    const orphaned = await tx.renewalObligation.findMany({
+      where: {
+        id: { in: [...new Set(cycles.map((c) => c.obligationId))] },
+        cycles: { none: {} },
+        annualBudgetLines: { none: {} },
+      },
+    });
+    await tx.renewalObligation.deleteMany({
+      where: { id: { in: orphaned.map((o) => o.id) } },
+    });
+    await tx.changeEvent.create({
+      data: {
+        actorId,
+        entityType: "renewalYear",
+        entityId: `FY${fiscalYear}`,
+        action: "renewal.year-removed",
+        details: {
+          before: JSON.parse(
+            JSON.stringify({
+              cycles,
+              unlinkedSuccessors: successors.filter((x) => !ids.includes(x.id)),
+              obligations: orphaned,
+            }),
+          ),
+          after: null,
+        },
+      },
+    });
+    return { removed: ids.length };
   });
 }
 export async function addRenewalComment(

@@ -119,6 +119,45 @@
     background: var(--pri2);
     border-color: var(--pri2);
   }
+  .btn.danger {
+    color: var(--cri);
+  }
+  .btn.danger.p {
+    background: var(--cri);
+    border-color: var(--cri);
+    color: #fff;
+  }
+  .btn.danger:hover {
+    background: var(--crib);
+  }
+  .btn.danger.p:hover {
+    background: color-mix(in srgb, var(--cri) 85%, #000);
+  }
+  dialog {
+    margin: auto;
+    border: 1px solid var(--bd);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--fg);
+    padding: 24px;
+    width: 420px;
+  }
+  dialog::backdrop {
+    background: #070c1599;
+  }
+  dialog h2 {
+    margin: 0 0 4px;
+    font-size: 18px;
+  }
+  dialog p {
+    margin: 0 0 16px;
+    color: var(--mut);
+  }
+  .row-end {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
   .card {
     background: var(--card);
     border: 1px solid var(--bd);

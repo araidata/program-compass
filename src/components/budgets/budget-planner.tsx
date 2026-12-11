@@ -66,6 +66,7 @@ export function BudgetPlanner({
     tabs.find((t) => t === params.get("worksheet")) ?? "Overview",
   );
   const [planning, setPlanning] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState<{
     message: string;
     undo?: () => void;
@@ -141,7 +142,46 @@ export function BudgetPlanner({
           Export to Excel
         </a>
       )}
+      {plan && canEdit && (
+        <button
+          type="button"
+          className="btn danger"
+          onClick={() => setDeleting(true)}
+        >
+          Delete {plan.label}
+        </button>
+      )}
     </div>
+  );
+  const removal = deleting && plan && (
+    <DeleteDialog
+      label={plan.label}
+      parts={(
+        [
+          [linesOf(plan).length, "budget item"],
+          [store.rows("position", plan.id).length, "new position"],
+          [store.rows("reclass", plan.id).length, "reclass", "reclasses"],
+          [
+            (data.releases ?? []).filter((r) => r.planId === plan.id).length,
+            "submitted copy",
+            "submitted copies",
+          ],
+        ] as [number, string, string?][]
+      )
+        .filter(([n]) => n > 0)
+        .map(([n, one, many]) => plural(n, one, many))}
+      onClose={() => setDeleting(false)}
+      onDelete={() => {
+        setDeleting(false);
+        const label = plan.label;
+        const next = plans.filter((p) => p.id !== plan.id);
+        store.deletePlan(plan.id, () => {
+          const to = currentPlan(next, today);
+          if (to) go({ plan: to.id });
+          toast(`${label} deleted`);
+        });
+      }}
+    />
   );
   const dialog = planning && (
     <PlanDialog
@@ -381,6 +421,7 @@ export function BudgetPlanner({
         </>
       )}
       {dialog}
+      {removal}
       {notice && (
         <div className="toast" role="status">
           <span>{notice.message}</span>
@@ -398,6 +439,47 @@ export function BudgetPlanner({
         </div>
       )}
     </div>
+  );
+}
+
+function DeleteDialog({
+  label,
+  parts,
+  onClose,
+  onDelete,
+}: {
+  label: string;
+  parts: string[];
+  onClose: () => void;
+  onDelete: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
+  return (
+    <dialog ref={dialog} onClose={onClose} aria-labelledby="delete-title">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onDelete();
+        }}
+      >
+        <h2 id="delete-title">Delete {label}?</h2>
+        <p>
+          {parts.length
+            ? `This removes the whole year: ${parts.join(", ")}.`
+            : "This year has nothing in it yet."}{" "}
+          It can’t be undone here.
+        </p>
+        <div className="row">
+          <button type="button" className="btn" autoFocus onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn danger p">
+            Delete {label}
+          </button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 

@@ -97,6 +97,20 @@
   .btn.p:hover {
     background: var(--pri2);
   }
+  .btn.danger {
+    color: var(--cri);
+  }
+  .btn.danger.p {
+    background: var(--cri);
+    border-color: var(--cri);
+    color: #fff;
+  }
+  .btn.danger:hover {
+    background: var(--crib);
+  }
+  .btn.danger.p:hover {
+    background: color-mix(in srgb, var(--cri) 85%, #000);
+  }
   .card {
     background: var(--card);
     border: 1px solid var(--bd);

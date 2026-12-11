@@ -6,6 +6,7 @@ import {
   saveRenewal,
   addRenewalComment,
   removeRenewal,
+  removeRenewalYear,
 } from "@/lib/server/renewals";
 export async function GET(request: Request) {
   return api(request, "read", async () => json(await loadRenewals()));
@@ -33,13 +34,21 @@ export async function DELETE(request: Request) {
   return api(request, "write", async (user) => {
     const body = await input(
       request,
-      z
-        .object({
-          id: z.string().min(1).max(150),
-          revision: z.string().max(100),
-        })
-        .strict(),
+      z.union([
+        z
+          .object({
+            id: z.string().min(1).max(150),
+            revision: z.string().max(100),
+          })
+          .strict(),
+        // A whole fiscal year, named by the year it ends.
+        z.object({ fiscalYear: z.number().int().min(2000).max(2199) }).strict(),
+      ]),
     );
-    return json(await removeRenewal(user.id, body.id, body.revision));
+    return json(
+      "fiscalYear" in body
+        ? await removeRenewalYear(user.id, body.fiscalYear)
+        : await removeRenewal(user.id, body.id, body.revision),
+    );
   });
 }

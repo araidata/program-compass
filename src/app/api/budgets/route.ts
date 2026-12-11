@@ -5,6 +5,7 @@ import {
   createBudgetPlan,
   saveBudgetLine,
   deleteBudgetLine,
+  deleteBudgetPlan,
   loadBudgets,
   saveStaffing,
   deleteStaffing,
@@ -33,6 +34,13 @@ export async function POST(request: Request) {
             values: budgetLineInput,
             createId: z.uuid().optional(),
             carriedFrom: z.string().min(1).max(150).optional(),
+          })
+          .strict(),
+        z
+          .object({
+            operation: z.literal("delete-plan"),
+            id: z.string().min(1).max(150),
+            revision: z.iso.datetime(),
           })
           .strict(),
         z
@@ -85,6 +93,8 @@ export async function POST(request: Request) {
       );
     if (body.operation === "delete")
       await deleteBudgetLine(user.id, body.id, body.revision);
+    if (body.operation === "delete-plan")
+      await deleteBudgetPlan(user.id, body.id, body.revision);
     if (body.operation === "staffing-save")
       id = await saveStaffing(user.id, body.kind, body.values);
     if (body.operation === "staffing-delete")

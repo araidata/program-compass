@@ -124,8 +124,9 @@ export function RenewalsTracker({
   const [query, setQuery] = useState("");
   const [grouping, setGrouping] =
     useState<(typeof groupings)[number]>("Timing");
-  const [view, setView] = useState<(typeof views)[number]>("Track");
+  const [view, setView] = useState<(typeof views)[number]>("Spreadsheet");
   const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
   const [fresh, setFresh] = useState<string | null>(linked);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -269,6 +270,32 @@ export function RenewalsTracker({
       }
     });
   }
+  function deleteYear(label: string) {
+    setDeleting(false);
+    void enqueue(async () => {
+      try {
+        const response = await fetch("/api/renewals", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fiscalYear: Number(label.slice(2)) }),
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok)
+          throw new Error(
+            result?.error?.message ?? "The year could not be deleted",
+          );
+        await reload();
+        showYear(fy(asOf));
+        setNotice({ text: `${label} renewals deleted.` });
+      } catch (error) {
+        setNotice({
+          text: `Not deleted: ${(error as Error).message}`,
+          error: true,
+        });
+        await reload();
+      }
+    });
+  }
   function showYear(next: string) {
     setYear(next);
     setStage(null);
@@ -403,6 +430,17 @@ export function RenewalsTracker({
           onChange={showYear}
         />
         <span className="sp" />
+        {canEdit &&
+          year !== "All" &&
+          inYear.length + adjustments.length > 0 && (
+            <button
+              type="button"
+              className="btn danger"
+              onClick={() => setDeleting(true)}
+            >
+              Delete {year}
+            </button>
+          )}
         {canEdit && (
           <button
             type="button"
@@ -413,6 +451,19 @@ export function RenewalsTracker({
           </button>
         )}
       </div>
+      {deleting && (
+        <DeleteYearDialog
+          year={year}
+          count={inYear.length + adjustments.length}
+          comments={
+            data.comments.filter((x) =>
+              [...inYear, ...adjustments].some((c) => c.id === x.cycleId),
+            ).length
+          }
+          onClose={() => setDeleting(false)}
+          onDelete={() => deleteYear(year)}
+        />
+      )}
       <Overview
         year={year}
         years={years}
@@ -637,6 +688,51 @@ function groupRenewals(
     ];
   }
   return groups.filter((g) => g.list.length);
+}
+
+function DeleteYearDialog({
+  year,
+  count,
+  comments,
+  onClose,
+  onDelete,
+}: {
+  year: string;
+  count: number;
+  comments: number;
+  onClose: () => void;
+  onDelete: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
+  return (
+    <dialog ref={dialog} onClose={onClose} aria-labelledby="delete-year">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onDelete();
+        }}
+      >
+        <h2 id="delete-year">Delete {year} renewals?</h2>
+        <p>
+          This removes all {count} renewal{count === 1 ? "" : "s"} dated in{" "}
+          {year}
+          {comments
+            ? `, with their ${comments} comment${comments === 1 ? "" : "s"}`
+            : ""}
+          . Renewals in other years stay. It can’t be undone here.
+        </p>
+        <div className="row-end">
+          <button type="button" className="btn" autoFocus onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn danger p">
+            Delete {year}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
 }
 
 function Overview({

@@ -46,6 +46,11 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
     ).toBeVisible();
     const form = page.getByRole("form", { name: "Add a renewal" });
     await expect(form).toHaveCount(0);
+    // Spreadsheet is the default view; the tracked rows below use Track.
+    await expect(
+      page.getByRole("button", { name: "Spreadsheet", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Track", exact: true }).click();
 
     // Add: the form only opens when asked for and fills the purchasing details.
     await page
@@ -281,6 +286,7 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
     expect(capture.status(), await capture.text()).toBe(201);
     captureId = (await capture.json()).data.id;
     await page.goto(`/renewals?renewal=${prior.id}&cycle=${captureId}`);
+    await page.getByRole("button", { name: "Track", exact: true }).click();
     await expect(row.first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Add renewal/ })).toHaveCount(
       0,
