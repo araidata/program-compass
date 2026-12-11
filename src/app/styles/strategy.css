@@ -500,57 +500,46 @@
     padding-right: 10px;
   }
   .tt {
-    display: grid;
-    grid-template-columns: 14px 1fr;
-    gap: 4px;
+    display: block;
     font-weight: 600;
     line-height: 18px;
     font-size: 13.5px;
-    width: 100%;
-  }
-  .tt:before {
-    content: "›" / "";
-    color: var(--mfg);
-    font-size: 18px;
-    line-height: 16px;
-    transition: transform 0.12s;
-    transform-origin: 3px 9px;
-  }
-  .tt[aria-expanded="true"]:before {
-    transform: rotate(90deg);
   }
   .v {
     display: block;
+    width: 100%;
+    height: 30px;
+    border: 0;
     border-radius: 4px;
     padding: 5px 6px;
+    text-align: right;
+    font: inherit;
+    line-height: 20px;
+    color: inherit;
     background: color-mix(in srgb, var(--c) var(--k), transparent);
   }
-  .nil {
+  span.nil,
+  button.nil,
+  .v::placeholder {
     color: var(--inp);
-    padding-right: 6px;
+    opacity: 1;
+  }
+  input.v:hover,
+  button.v:hover {
+    box-shadow: inset 0 0 0 1px var(--c);
+  }
+  input.v:focus {
+    background: var(--card);
+    color: var(--fg);
+    outline: 2px solid var(--c);
+    outline-offset: -1px;
   }
   .dim {
     opacity: 0.25;
   }
-  tr.open > td,
-  tr.open > td:not(.tot) {
-    background: color-mix(in srgb, var(--pri) 14%, var(--card));
-    border-bottom: 0;
-  }
-  tr.x > td {
-    padding: 0 0 12px 18px;
-    background: color-mix(in srgb, var(--pri) 7%, var(--card));
-    height: auto;
-  }
-  .lines {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px 14px;
-    padding-right: 14px;
-  }
   .line {
     display: grid;
-    grid-template-columns: 1fr 74px 74px;
+    grid-template-columns: 1fr 74px;
     gap: 8px;
     align-items: center;
     background: var(--card);
@@ -559,23 +548,6 @@
     padding: 4px 8px 4px 10px;
     text-align: left;
     line-height: 17px;
-  }
-  .line small {
-    display: block;
-    color: var(--mfg);
-    font-size: 12px;
-    line-height: 15px;
-  }
-  .line.h {
-    background: none;
-    border-left-color: transparent;
-    padding-block: 8px 0;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--mfg);
-  }
-  .line.h span + span {
-    text-align: right;
   }
   .line input {
     width: 100%;
@@ -793,8 +765,15 @@ body:has([data-objective-panel]) [data-slot="sheet-overlay"] {
     inset 1px 0 var(--c),
     inset -1px 0 var(--c);
 }
-.strategy-ui .line input.invalid {
+.strategy-ui.teams {
+  width: 300px;
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+}
+.strategy-ui input.invalid {
   border-color: var(--critical);
+  outline: 2px solid var(--critical);
 }
 .strategy-ui .line input {
   color: var(--fg);

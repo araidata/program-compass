@@ -32,7 +32,7 @@ export default async function EffortPage({
     <div className="strategy-ui strategy-page">
       <PageHeader
         title="Effort Estimates"
-        description="Hours each team needs to implement an initiative, and to run it every month after. Choose an objective, then open an initiative to change its hours."
+        description="Hours each team needs to implement an initiative, and to run it every month after. Choose an objective, then type hours straight into the table."
       />
       {data ? (
         <Suspense>

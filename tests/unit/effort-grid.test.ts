@@ -2,25 +2,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import {
-  EffortGrid,
-  EffortLines,
-} from "../../src/components/planning/effort-grid";
-import { workColumns } from "../../src/lib/domain/strategy-work";
+import { EffortGrid } from "../../src/components/planning/effort-grid";
 import { effortGridFixture } from "../fixtures/effort-grid";
 
-const lines = (canEdit: boolean) => {
-  const { rows, options } = effortGridFixture();
-  return renderToStaticMarkup(
-    createElement(EffortLines, {
-      row: rows[0],
-      options,
-      teams: workColumns(options),
-      pending: {},
-      canEdit,
-      save: () => {},
-    }),
-  );
+const grid = (canEdit: boolean) => {
+  const initial = effortGridFixture();
+  initial.options.pillars = [{ id: "is", label: "Information Security" }];
+  initial.options.teams = [
+    ["team-a", "Architecture"],
+    ["team-b", "Engineering"],
+    ["team-c", "Security Operations"],
+  ].map(([id, name]) => ({
+    id,
+    name,
+    label: `Information Security · ${name}`,
+    active: true,
+    pillarId: "is",
+  }));
+  return renderToStaticMarkup(createElement(EffortGrid, { initial, canEdit }));
 };
 
 test("Effort Estimates uses detailed labor and recurring totals instead of stale summaries", () => {
@@ -53,18 +52,27 @@ test("an objective can be preselected from a link", () => {
   assert.doesNotMatch(html, /Alpha detailed/);
 });
 
-test("an open initiative edits every team's implementation and ongoing hours", () => {
-  const html = lines(true);
+test("every team's hours are typed straight into the table", () => {
+  const html = grid(true);
   assert.match(
     html,
-    /Implementation hours for Team A Responsible on Alpha detailed/,
+    /<input[^>]*aria-label="Implementation hours for Information Security · Architecture Responsible on Alpha detailed"[^>]*value="120"/,
   );
+  // A team without hours yet has an empty cell ready to type in.
   assert.match(
     html,
-    /Ongoing hours per month for Team B Supporting on Alpha detailed/,
+    /<input[^>]*aria-label="Implementation hours for Information Security · Security Operations on Alpha detailed"/,
   );
+  assert.doesNotMatch(html, /aria-expanded/);
+});
+
+test("teams sharing a column open one pop-up instead of guessing a split", () => {
+  const html = renderToStaticMarkup(
+    createElement(EffortGrid, { initial: effortGridFixture(), canEdit: true }),
+  );
+  assert.match(html, /200 hours on Alpha detailed\. Edit by team/);
 });
 
 test("historical or read-only Effort Estimates exposes no editable hours", () => {
-  assert.doesNotMatch(lines(false), /<input/);
+  assert.doesNotMatch(grid(false), /hours for/);
 });

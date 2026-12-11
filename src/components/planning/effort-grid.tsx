@@ -1,5 +1,10 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { hoursText, hue } from "@/components/strategy/work-bar";
 import { laborUnitLabel } from "@/lib/domain/labor";
 import { improvementOperations } from "@/lib/domain/improvements";
@@ -15,7 +20,6 @@ import {
   byTarget,
   periodLabel,
   workColumns,
-  type WorkColumn,
   type WorkKey,
 } from "@/lib/domain/strategy-work";
 
@@ -32,6 +36,17 @@ type Save = (
   change: Change,
 ) => void;
 type Pending = Record<string, number | null>;
+type Teams = ReturnType<typeof workColumns>;
+/** One number behind a table cell, and how to save it. */
+type Target = {
+  key: string;
+  label: string;
+  unit: string;
+  value: number | null;
+  min: number;
+  allowEmpty: boolean;
+  change: (v: number | null) => Change;
+};
 type Estimate = {
   row: PlanningRow;
   title: string;
@@ -71,14 +86,13 @@ export function EffortGrid({
   const [data, setData] = useState(initial);
   const dataRef = useRef(initial);
   const queue = useRef<Promise<void>>(Promise.resolve());
-  const [pending, setPending] = useState<Pending>({});
+  const [pending, setPending] = useState<Record<string, Pending>>({});
   const [status, setStatus] = useState<{ text: string; done?: boolean } | null>(
     null,
   );
   const [search, setSearch] = useState("");
   const [team, setTeam] = useState<WorkKey | null>(null);
   const [mode, setMode] = useState<Mode>("impl");
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({
     key: "title",
     dir: 1,
@@ -201,30 +215,20 @@ export function EffortGrid({
     ...unique.flatMap((x) => Object.values(x.cells[mode])),
   );
 
-  const toggle = useCallback(
-    (id: string) =>
-      setOpen((s) => {
-        const next = new Set(s);
-        if (!next.delete(id)) next.add(id);
-        return next;
-      }),
-    [],
-  );
   const choose = (id: string) => {
     setObjective(id);
     setSearch("");
-    setOpen(new Set());
     if (grid.current) grid.current.scrollTop = 0;
   };
 
-  const save: Save = (key, value, id, change) => {
-    setPending((p) => ({ ...p, [key]: value }));
+  const save = useCallback<Save>((key, value, id, change) => {
+    setPending((p) => ({ ...p, [id]: { ...p[id], [key]: value } }));
     setStatus({ text: "Saving…" });
     const settle = (text: string, done = false) => {
       setPending((p) => {
-        const next = { ...p };
+        const next = { ...p[id] };
         delete next[key];
-        return next;
+        return { ...p, [id]: next };
       });
       setStatus({ text, done });
     };
@@ -281,7 +285,7 @@ export function EffortGrid({
         );
       }
     });
-  };
+  }, []);
 
   const header = (key: SortKey, label: string) => (
     <th
@@ -313,7 +317,6 @@ export function EffortGrid({
       </button>
     </th>
   );
-  const ids = unique.map((x) => x.row.id);
   return (
     <div>
       <div className="tstrip" role="group" aria-label="Filter by team">
@@ -354,16 +357,6 @@ export function EffortGrid({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <span className="grow" />
-        <button
-          type="button"
-          className="btn"
-          onClick={() =>
-            setOpen(new Set(ids.every((id) => open.has(id)) ? [] : ids))
-          }
-        >
-          Open or close all
-        </button>
       </div>
       <div className="work">
         <nav className="pane rl" aria-label="Objectives">
@@ -435,22 +428,15 @@ export function EffortGrid({
                     key={x.row.id}
                     item={x}
                     alt={n % 2 === 1}
-                    columns={teams.columns}
+                    teams={teams}
+                    options={options}
                     mode={mode}
                     team={team}
                     peak={peak}
-                    open={open.has(x.row.id)}
-                    onToggle={toggle}
-                  >
-                    <EffortLines
-                      row={x.row}
-                      options={options}
-                      teams={teams}
-                      pending={pending}
-                      canEdit={canEdit}
-                      save={save}
-                    />
-                  </InitiativeRow>
+                    pending={pending[x.row.id]}
+                    canEdit={canEdit}
+                    save={save}
+                  />
                 ))}
               </tbody>
             ))}
@@ -519,217 +505,247 @@ function RailItem({
   );
 }
 
-function InitiativeRow({
+/** Teams sharing one column on an initiative are edited in a small pop-up. */
+function targetsFor(
+  row: PlanningRow,
+  column: WorkKey,
+  mode: Mode,
+  teams: Teams,
+  options: PlanningData["options"],
+): Target[] {
+  const lines = row.teamEfforts ?? [];
+  const title = String(row.values.title);
+  const what =
+    mode === "impl" ? "Implementation hours" : "Ongoing hours per month";
+  const owns = teams.keyOfResource(row.values.teamId as string) === column;
+  const field = mode === "impl" ? "effortHours" : "recurringHoursPerMonth";
+  const summary = (): Target => ({
+    key: field,
+    label: `${what} for ${title}`,
+    unit: "Whole initiative",
+    value: num(row.values[field]),
+    min: mode === "impl" ? 0 : -100000,
+    allowEmpty: true,
+    change: (v) => (r) => ({ values: { ...r.values, [field]: v } }),
+  });
+  const existing = lines
+    .filter((e) => teams.keyOf(e) === column)
+    .map((e): Target => {
+      const key = lineKey(e);
+      const unit =
+        laborUnitLabel(e, options.teams ?? [], options.pillars) +
+        (e.role ? ` ${e.role}` : "");
+      // Clearing a team's hours drops it only when nothing else would be lost.
+      const bare =
+        !e.recurringHoursPerMonth &&
+        !e.notes &&
+        !e.startDate &&
+        !e.endDate &&
+        !e.positionId &&
+        e.contributionRole !== "Responsible";
+      return {
+        key,
+        label: `${what} for ${unit} on ${title}`,
+        unit,
+        value: mode === "impl" ? e.hours : (e.recurringHoursPerMonth ?? null),
+        min: mode === "impl" ? 0.01 : -100000,
+        allowEmpty: mode === "ongoing" || bare,
+        change: (v) => (r) => ({
+          values: r.values,
+          teamEfforts: (r.teamEfforts ?? []).flatMap((l) =>
+            lineKey(l) !== key
+              ? [l]
+              : mode === "ongoing"
+                ? [{ ...l, recurringHoursPerMonth: v }]
+                : v
+                  ? [{ ...l, hours: v }]
+                  : [],
+          ),
+        }),
+      };
+    });
+  if (mode === "ongoing") {
+    const byTeam = lines.some((e) => e.recurringHoursPerMonth != null);
+    const whole =
+      owns &&
+      !byTeam &&
+      (!lines.length || row.values.recurringHoursPerMonth != null);
+    return whole ? [...existing, summary()] : existing;
+  }
+  if (!lines.length && (owns || row.values.effortHours != null))
+    return owns ? [summary()] : [];
+  if (existing.length === 1) return existing;
+  const added = teams
+    .teamsOf(column)
+    .filter((t) => !lines.some((e) => e.teamId === t.id))
+    .map((t): Target => ({
+      key: `team:${t.id}`,
+      label: `${what} for ${t.label} on ${title}`,
+      unit: t.label,
+      value: null,
+      min: 0.01,
+      allowEmpty: true,
+      change: (v) => (r) => ({
+        values: r.values,
+        teamEfforts: v
+          ? [
+              ...(r.teamEfforts ?? []).filter(
+                (l) => lineKey(l) !== `team:${t.id}`,
+              ),
+              {
+                teamId: t.id,
+                pillarId: null,
+                positionId: null,
+                role: "",
+                hours: v,
+                recurringHoursPerMonth: null,
+                contributionRole: "Supporting",
+                supportOrder:
+                  Math.max(
+                    0,
+                    ...(r.teamEfforts ?? []).map((l) => l.supportOrder ?? 0),
+                  ) + 1,
+                startDate: null,
+                endDate: null,
+                notes: "",
+              },
+            ]
+          : (r.teamEfforts ?? []),
+      }),
+    }));
+  return [...existing, ...added];
+}
+
+const InitiativeRow = memo(function InitiativeRow({
   item,
   alt,
-  columns,
+  teams,
+  options,
   mode,
   team,
   peak,
-  open,
-  onToggle,
-  children,
-}: {
-  item: Estimate;
-  alt: boolean;
-  columns: WorkColumn[];
-  mode: Mode;
-  team: WorkKey | null;
-  peak: number;
-  open: boolean;
-  onToggle: (id: string) => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <>
-      <tr className={`i${alt ? " alt" : ""}${open ? " open" : ""}`}>
-        <td>
-          <button
-            type="button"
-            className="tt"
-            aria-expanded={open}
-            onClick={() => onToggle(item.row.id)}
-          >
-            <span>{item.title}</span>
-          </button>
-        </td>
-        {columns.map((c) => {
-          const v = item.cells[mode][c.key];
-          return (
-            <td
-              key={c.key}
-              data-k={c.key}
-              style={hue(c.key)}
-              className={team && team !== c.key ? "dim" : undefined}
-            >
-              {v ? (
-                <span
-                  className="v"
-                  style={
-                    {
-                      "--k": `${Math.round(10 + 38 * Math.sqrt(Math.max(0, v) / peak))}%`,
-                    } as React.CSSProperties
-                  }
-                >
-                  {fmt(v)}
-                </span>
-              ) : (
-                <span className="nil">–</span>
-              )}
-            </td>
-          );
-        })}
-        <td className="tot">{fmt(item.impl) || "–"}</td>
-        <td className="tot">{fmt(item.ongoing) || "–"}</td>
-      </tr>
-      {open && (
-        <tr className="x">
-          <td colSpan={11}>{children}</td>
-        </tr>
-      )}
-    </>
-  );
-}
-
-/** Every team's hours for one initiative, editable in place. */
-export function EffortLines({
-  row,
-  options,
-  teams,
   pending,
   canEdit,
   save,
 }: {
-  row: PlanningRow;
+  item: Estimate;
+  alt: boolean;
+  teams: Teams;
   options: PlanningData["options"];
-  teams: ReturnType<typeof workColumns>;
-  pending: Pending;
+  mode: Mode;
+  team: WorkKey | null;
+  peak: number;
+  pending?: Pending;
   canEdit: boolean;
   save: Save;
 }) {
-  const lines = row.teamEfforts ?? [];
-  const title = String(row.values.title);
-  const shown = (key: string, value: number | null) =>
-    key in pending ? pending[key] : value;
-  const field = (name: string, label: string) => {
-    const key = `${row.id}:${name}`;
-    return (
-      <NumberCell
-        label={`${label} for ${title}`}
-        value={shown(key, num(row.values[name]))}
-        disabled={!canEdit}
-        allowEmpty
-        min={name === "effortHours" ? 0 : -100000}
-        onCommit={(v) =>
-          save(key, v, row.id, (r) => ({ values: { ...r.values, [name]: v } }))
-        }
-      />
-    );
-  };
-  const lineField = (
-    e: TeamEffort,
-    name: "hours" | "recurringHoursPerMonth",
-    label: string,
-  ) => {
-    const key = `${row.id}:line:${lineKey(e)}${name === "hours" ? "" : ":ongoing"}`;
-    return (
-      <NumberCell
-        label={`${label} for ${laborUnitLabel(e, options.teams ?? [], options.pillars)}${e.role ? ` ${e.role}` : ""} on ${title}`}
-        value={shown(key, e[name] ?? null)}
-        disabled={!canEdit}
-        allowEmpty={name !== "hours"}
-        min={name === "hours" ? 0.01 : -100000}
-        onCommit={(v) =>
-          save(key, v, row.id, (r) => ({
-            values: r.values,
-            teamEfforts: (r.teamEfforts ?? []).map((l) =>
-              lineKey(l) === lineKey(e)
-                ? name === "hours"
-                  ? { ...l, hours: v ?? 0 }
-                  : { ...l, recurringHoursPerMonth: v }
-                : l,
-            ),
-          }))
-        }
-      />
-    );
-  };
-  const summaryOngoing = !lines.some((e) => e.recurringHoursPerMonth != null);
-  const ownTeam = (options.teams ?? []).find((t) => t.id === row.values.teamId);
-  const columns = lines.length + (summaryOngoing ? 1 : 0) > 1 ? 2 : 1;
-  const heading = (
-    <div className="line h">
-      <span>Team</span>
-      <span>Implement</span>
-      <span>Per month</span>
-    </div>
-  );
-  const name = (label: string, role: string) => {
-    const parts = label.split(" · ");
-    return (
-      <span>
-        {parts.at(-1)}
-        <small>
-          {[parts.slice(0, -1).join(" · "), role].filter(Boolean).join(", ")}
-        </small>
-      </span>
-    );
-  };
+  const id = item.row.id;
   return (
-    <div className="lines">
-      {heading}
-      {columns === 2 && heading}
-      {lines.map((e) => (
-        <div key={lineKey(e)} className="line" style={hue(teams.keyOf(e))}>
-          {name(
-            laborUnitLabel(e, options.teams ?? [], options.pillars),
-            e.role,
-          )}
-          {lineField(e, "hours", "Implementation hours")}
-          {lineField(e, "recurringHoursPerMonth", "Ongoing hours per month")}
-        </div>
-      ))}
-      {summaryOngoing && (
-        <div
-          className="line"
-          style={hue(teams.keyOfResource(row.values.teamId as string))}
-        >
-          {name(ownTeam?.label ?? "No owning team", "Whole initiative")}
-          {lines.length ? (
-            <span />
-          ) : (
-            field("effortHours", "Implementation hours")
-          )}
-          {field("recurringHoursPerMonth", "Ongoing hours per month")}
-        </div>
-      )}
-    </div>
+    <tr className={`i${alt ? " alt" : ""}`}>
+      <td>
+        <span className="tt">{item.title}</span>
+      </td>
+      {teams.columns.map((c) => {
+        const targets = canEdit
+          ? targetsFor(item.row, c.key, mode, teams, options)
+          : [];
+        const single = targets.length === 1 ? targets[0] : null;
+        const key = (t: Target) => `${mode}:${t.key}`;
+        const current = (t: Target) =>
+          pending && key(t) in pending ? pending[key(t)] : t.value;
+        const v = single ? current(single) : item.cells[mode][c.key];
+        const look = {
+          className: v ? "v" : "v nil",
+          style: {
+            "--k": v
+              ? `${Math.round(10 + 38 * Math.sqrt(Math.max(0, v) / peak))}%`
+              : "0%",
+          } as React.CSSProperties,
+        };
+        const commit = (t: Target) => (next: number | null) =>
+          save(key(t), next, id, t.change(next));
+        return (
+          <td
+            key={c.key}
+            data-k={c.key}
+            style={hue(c.key)}
+            className={team && team !== c.key ? "dim" : undefined}
+          >
+            {single ? (
+              <NumberCell
+                target={single}
+                value={v ?? null}
+                onCommit={commit(single)}
+                {...look}
+              />
+            ) : targets.length ? (
+              <Popover>
+                <PopoverTrigger
+                  className={look.className}
+                  style={look.style}
+                  aria-label={`${c.name}, ${fmt(v ?? null) || "no"} hours on ${item.title}. Edit by team`}
+                >
+                  {v ? fmt(v) : "–"}
+                </PopoverTrigger>
+                <PopoverContent className="strategy-ui teams">
+                  <b>{c.name}</b>
+                  {targets.map((t) => (
+                    <div key={t.key} className="line" style={hue(c.key)}>
+                      <span>{t.unit.split(" · ").at(-1)}</span>
+                      <NumberCell
+                        target={t}
+                        value={current(t)}
+                        onCommit={commit(t)}
+                      />
+                    </div>
+                  ))}
+                </PopoverContent>
+              </Popover>
+            ) : (
+              <span
+                {...look}
+                title={
+                  canEdit && mode === "ongoing"
+                    ? "Enter implementation hours for this team first"
+                    : undefined
+                }
+              >
+                {v ? fmt(v) : "–"}
+              </span>
+            )}
+          </td>
+        );
+      })}
+      <td className="tot">{fmt(item.impl) || "–"}</td>
+      <td className="tot">{fmt(item.ongoing) || "–"}</td>
+    </tr>
   );
-}
+});
 
 function NumberCell({
+  target,
   value,
   onCommit,
-  label,
-  disabled,
-  allowEmpty = false,
-  min,
+  className = "",
+  style,
 }: {
+  target: Target;
   value: number | null;
   onCommit: (v: number | null) => void;
-  label: string;
-  disabled: boolean;
-  allowEmpty?: boolean;
-  min: number;
+  className?: string;
+  style?: React.CSSProperties;
 }) {
+  const { label, allowEmpty, min } = target;
   const [text, setText] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   const cancelled = useRef(false);
   const editing = useRef(false);
-  if (disabled) return <span className="r">{fmt(value) || "–"}</span>;
   const parse = (raw: string) => {
     const trimmed = raw.trim().replace(/,/g, "");
-    const next = trimmed === "" ? null : Number(trimmed);
+    const next =
+      trimmed === "" || (allowEmpty && Number(trimmed) === 0)
+        ? null
+        : Number(trimmed);
     const ok =
       next === null ? allowEmpty : Number.isFinite(next) && next >= min;
     return { ok, next };
@@ -739,10 +755,17 @@ function NumberCell({
       inputMode="decimal"
       aria-label={label}
       aria-invalid={invalid || undefined}
-      title={invalid ? `Enter a number of at least ${min}` : undefined}
+      title={
+        invalid
+          ? allowEmpty
+            ? "Enter a number"
+            : `Enter at least ${min}. To remove this team, open the initiative`
+          : target.unit
+      }
+      style={style}
       placeholder="–"
-      className={invalid ? "invalid" : undefined}
-      value={text ?? fmt(value)}
+      className={`${className}${invalid ? " invalid" : ""}`}
+      value={text ?? (value ? fmt(value) : "")}
       onFocus={(e) => {
         editing.current = true;
         setText(value === null ? "" : String(value));
@@ -759,7 +782,12 @@ function NumberCell({
         if (!editing.current) return;
         editing.current = false;
         const { ok, next } = parse(text ?? "");
-        if (!cancelled.current && text !== null && ok && next !== value)
+        if (
+          !cancelled.current &&
+          text !== null &&
+          ok &&
+          (next || null) !== (value || null)
+        )
           onCommit(next);
         cancelled.current = false;
         setText(null);
@@ -768,8 +796,16 @@ function NumberCell({
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
-          if (parse(text ?? "").ok) e.currentTarget.blur();
-          else setInvalid(true);
+          if (parse(text ?? "").ok) {
+            const input = e.currentTarget;
+            const below = input
+              .closest("tr")
+              ?.nextElementSibling?.querySelector<HTMLElement>(
+                `td[data-k="${input.closest("td")?.dataset.k}"] input`,
+              );
+            if (below) below.focus();
+            else input.blur();
+          } else setInvalid(true);
         } else if (e.key === "Escape") {
           cancelled.current = true;
           e.currentTarget.blur();

@@ -96,6 +96,14 @@ export function workColumns(
     (id && keys.get(id)) || "lead";
   return {
     columns,
+    /** Active teams a column can take new hours for. */
+    teamsOf: (key: WorkKey) =>
+      (options?.teams ?? []).filter(
+        (t) =>
+          t.active !== false &&
+          keys.get(t.id) === key &&
+          (key !== "lead" || other.has(t.name ?? t.label)),
+      ),
     keyOfResource,
     keyOf: (line: LaborScope) => keyOfResource(laborResourceId(line)),
   };
