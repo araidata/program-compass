@@ -133,19 +133,9 @@ export const navigationGroups: readonly NavGroup[] = [
         title: "Workforce",
         href: "/workforce",
         icon: Users,
-        description:
-          "People, positions, reporting relationships, and ownership.",
+        description: "Organization, positions and operational workload.",
         phase: 3,
-        views: ["People", "Positions"],
-      },
-      {
-        title: "Workload & capacity",
-        href: "/workforce/planning",
-        icon: Calculator,
-        description:
-          "Work demand, productive capacity, skills, and position justifications.",
-        phase: 3,
-        views: ["Workload", "Assignments", "Justifications"],
+        views: ["Organization", "Teams & workload", "Positions"],
       },
       {
         title: "Technology",
@@ -323,11 +313,7 @@ export const workspaces: readonly Workspace[] = [
     id: "resources",
     title: "Resources",
     icon: Users,
-    items: [
-      byHref("/workforce"),
-      byHref("/workforce/planning"),
-      byHref("/technology"),
-    ],
+    items: [byHref("/workforce"), byHref("/technology")],
   },
   {
     id: "finance",

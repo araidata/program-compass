@@ -85,7 +85,7 @@ export function recordHref(kind: string, id: string, title?: string) {
     case "position":
       return `/workforce?view=positions${search}`;
     case "bau":
-      return "/workforce/planning";
+      return "/workforce?view=teams";
     case "scenario":
     case "scenarioDecisions":
       return `/roadmap/plan?scenario=${record}`;

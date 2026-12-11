@@ -40,10 +40,11 @@ export function PositionStatusFields({
   value: PositionView;
   onChange: (value: PositionView) => void;
 }) {
-  const fields = statusFields[value.status];
+  const fields = statusFields[value.status].filter(
+    (f) => f !== "justification",
+  );
   // Existing justification text stays visible and editable under any status.
-  const showJustification =
-    !fields.includes("justification") && !!value.justification;
+  const showJustification = true;
   const set = (patch: Partial<PositionView>) =>
     onChange({ ...value, ...patch });
   const input = (field: StatusField) => {

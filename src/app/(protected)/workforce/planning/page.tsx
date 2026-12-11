@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { SettingsLink } from "@/components/settings-link";
 import { Suspense } from "react";
 import { requirePage } from "@/lib/server/access";
@@ -16,8 +17,13 @@ export const metadata = { title: "Workload & capacity" };
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ cycle?: string }>;
+  searchParams: Promise<{ cycle?: string; pillar?: string }>;
 }) {
+  const params = await searchParams;
+  if (!params.cycle)
+    redirect(
+      `/workforce?view=teams${params.pillar ? `&pillar=${encodeURIComponent(params.pillar)}` : ""}`,
+    );
   const user = await requirePage();
   const cycle = await readPageCycle((await searchParams).cycle);
   const [data, workforce, planning] = await Promise.all([

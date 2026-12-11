@@ -13,3 +13,9 @@ outputs
 
 # Preserve historical authority snapshots byte-for-byte.
 /docs/history/pre-stabilization-20261204
+
+# Local artifacts and copied workspaces are not application source.
+/output
+/prototypes
+/.claude
+/.playwright-mcp

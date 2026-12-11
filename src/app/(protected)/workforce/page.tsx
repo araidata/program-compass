@@ -26,7 +26,7 @@ export default async function WorkforcePage({
     <div>
       <PageHeader
         title="Workforce"
-        description="Teams, positions, reporting relationships, BAU allocations and initiative contributions to domains."
+        description="Organization, positions and operational work supporting your strategic plan."
         actions={
           <>
             <ScopedLink
@@ -36,10 +36,10 @@ export default async function WorkforcePage({
               Responsibility ownership
             </ScopedLink>
             <ScopedLink
-              href="/workforce/planning"
+              href="/roadmap/capacity"
               className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
             >
-              Workload &amp; capacity
+              Capacity plan
             </ScopedLink>
             <SettingsLink tab="teams" label="Team settings" />
           </>

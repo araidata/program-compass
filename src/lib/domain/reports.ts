@@ -349,7 +349,7 @@ export function buildReport(
     );
   }
   let workload: ReturnType<typeof capacityReport> | null = null;
-  if (data.capacity && data.workforce) {
+  if (data.historical && data.capacity && data.workforce) {
     const capacity = capacityDataInScope(
         data.capacity,
         planning,
@@ -531,6 +531,32 @@ export function buildReport(
             ];
           }),
       );
+  }
+  if (!data.historical && data.workforce) {
+    add(
+      "positions",
+      "Proposed positions",
+      "Team delivery and sustaining requirements are reported by Capacity Plan. Shared shortfalls are not additive across proposals.",
+      ["Position", "Justification", "FTE", "Annual cost", "Target year"],
+      data.workforce.positions
+        .filter(
+          (p) =>
+            ["proposed", "conditional"].includes(p.status) &&
+            (!options.scope ||
+              data.workforce!.pillars.some(
+                (k) => k.id === p.pillarId && k.key === options.scope,
+              )),
+        )
+        .map((p) => [
+          link(p.title, "/workforce?view=positions"),
+          p.justification ?? "Not supplied",
+          p.fte,
+          options.showCompensation
+            ? `${p.annualCost ?? "Unknown"} ${p.currency}`
+            : "Compensation hidden",
+          p.startYear ?? "Unscheduled",
+        ]),
+    );
   }
   const selected = data.finance?.rows.find(
     (r) => r.kind === "scenario" && r.id === options.scenarioId,

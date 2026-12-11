@@ -60,8 +60,8 @@ test("Org Chart explores native units, reporting, collapse, search and viewport 
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto("/workforce?view=chart");
     await expect(
-      page.getByRole("tab", { name: "Org Chart", exact: true }),
-    ).toHaveAttribute("aria-selected", "true");
+      page.getByRole("button", { name: "Chart", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(
       page.getByRole("heading", { name: "The organization, at a glance" }),
     ).toBeVisible();

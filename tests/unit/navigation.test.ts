@@ -7,7 +7,6 @@ test("every business workspace is directly reachable and nested routes select th
     "/assistant",
     "/objectives/effort",
     "/capabilities/planning",
-    "/workforce/planning",
     "/roadmap/plan",
     "/reports/data",
     "/renewals",
@@ -27,4 +26,12 @@ test("Strategy retains Objectives and exposes Effort Estimates as a distinct sec
     ["/objectives", "/objectives/effort"],
   );
   assert.equal(findNavItem("/objectives/effort")?.title, "Effort Estimates");
+});
+
+test("Resources exposes only Workforce and Technology", () => {
+  assert.deepEqual(
+    workspaces.find((w) => w.id === "resources")!.items.map((i) => i.href),
+    ["/workforce", "/technology"],
+  );
+  assert.equal(findNavItem("/workforce/planning")?.href, "/workforce");
 });

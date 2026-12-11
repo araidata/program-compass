@@ -164,6 +164,10 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
   };
   const positionTeam = new Map(schedule.resources.map((r) => [r.id, r.teamId]));
   for (const resource of schedule.resources) pool(resource.teamId);
+  for (const teamId of Object.keys(
+    schedule.requirements?.baselineOperational ?? {},
+  ))
+    pool(teamId || null);
   for (const improvement of schedule.improvements) {
     if (["completed", "deferred"].includes(improvement.state)) continue;
     for (const a of improvement.allocations) {
@@ -232,7 +236,9 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
         resources.reduce(
           (n, r) => n + r.months.reduce((s, m) => s + m.operational, 0),
           0,
-        ) + pending.reduce((n, o) => n + o.hours, 0);
+        ) +
+        (resources.length ? 0 : baseline.reduce((n, h) => n + h, 0)) +
+        pending.reduce((n, o) => n + o.hours, 0);
       const peakMonthlyShortfall = Math.max(
         0,
         ...schedule.months.map(
@@ -245,6 +251,7 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
                 r.months[i].productive,
               0,
             ) +
+            (resources.length ? 0 : (baseline[i] ?? 0)) +
             pending
               .filter((o) => o.month === i)
               .reduce((n, o) => n + o.hours, 0),
@@ -281,7 +288,9 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
       return {
         ...p,
         operationalHours,
-        unmetOperationalHours: pending.reduce((n, o) => n + o.hours, 0),
+        unmetOperationalHours:
+          (resources.length ? 0 : baseline.reduce((n, h) => n + h, 0)) +
+          pending.reduce((n, o) => n + o.hours, 0),
         peakMonthlyShortfall: capacityKnown ? peakMonthlyShortfall : null,
         sustainingHours,
         sustainingFte,
@@ -322,7 +331,9 @@ export function planResourceRequirements(schedule: ResourceSchedule) {
         (i) =>
           !["completed", "deferred"].includes(i.state) &&
           (i.state !== "scheduled" || !i.end || i.conditional || !i.feasible),
-      ) && !(schedule.unvalidatedOperations ?? []).some((o) => o.hours > 1e-7),
+      ) &&
+      !(schedule.unvalidatedOperations ?? []).some((o) => o.hours > 1e-7) &&
+      !teams.some((t) => t.unmetOperationalHours > 1e-7),
     complete:
       teams.every((t) => t.additionalFte !== null) &&
       !schedule.improvements.some((i) =>

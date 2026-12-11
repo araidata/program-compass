@@ -1,3 +1,4 @@
+import { captureCapacityResults } from "../../src/lib/domain/captured-capacity";
 import { plannedMaturity } from "../../src/lib/domain/maturity-projection";
 import {
   executiveReport,
@@ -748,7 +749,7 @@ test("executive comparison declines numeric differences across different scenari
     "Not comparable",
   );
 });
-test("presentation responsibility capacity follows saved scenario boundary instead of configured default", () => {
+test("current presentation excludes retired responsibility capacity under every planning boundary", () => {
   const d = fixture();
   d.workforce = {
     ...d.workforce!,
@@ -823,33 +824,16 @@ test("presentation responsibility capacity follows saved scenario boundary inste
     scenarioId: "s1",
     pack: "executive" as const,
   };
-  const legacy = buildPresentation(d, opts);
-  assert.equal(legacy.capacity?.availableFte, 2);
-  assert.deepEqual(
-    legacy.report.sections
-      .find((s) => s.id === "capacity")
-      ?.rows.find((r) => r[0] === "Known productive capacity hours"),
-    ["Known productive capacity hours", 2000],
-  );
-  assert.equal(
-    buildPresentation(d, { ...opts, scenarioId: null }).capacity?.availableFte,
-    1.25,
-  );
-  const saved = d.finance!.rows.find((r) => r.id === "s1")!;
-  saved.values.assumptions = JSON.stringify({
-    planningBoundary: { kind: "enterprise" },
-  });
-  assert.equal(buildPresentation(d, opts).capacity?.knownCapacity, 2000);
-  saved.values.assumptions = JSON.stringify({
-    planningBoundary: {
-      kind: "pillar",
-      id: "security",
-      sharedPositions: [{ positionId: "external", allocation: 0.5 }],
-    },
-  });
-  const scoped = buildPresentation(d, opts);
-  assert.equal(scoped.capacity?.availableFte, 1.5);
-  assert.equal(scoped.capacity?.knownCapacity, 1500);
+  for (const scenarioId of ["s1", null]) {
+    const current = buildPresentation(d, { ...opts, scenarioId });
+    assert.equal(current.capacity, null);
+    assert.ok(
+      !current.report.sections.some((s) =>
+        ["capacity", "coverage", "workload"].includes(s.id),
+      ),
+    );
+  }
+  assert.equal(d.capacity.rows.length, 2);
   assert.equal(d.workforce.positions[1].fte, 1);
 });
 
@@ -1004,7 +988,7 @@ test("organizational reports preserve responsible and contributing visibility an
   assert.equal(ownerOnly.model.priorities.length, 0);
 });
 
-test("scoped workload follows the service owner and supply follows each allocated position", () => {
+test("historical responsibility workload retains frozen scope and allocated supply", () => {
   const d = fixture();
   delete d.finance;
   const p = d.planning!;
@@ -1088,6 +1072,14 @@ test("scoped workload follows the service owner and supply follows each allocate
       })),
     ],
   };
+  d.workforce!.pillars = ["a", "b"].map((id) => ({ id, key: id, name: id }));
+  d.capacityResults = captureCapacityResults(
+    d.capacity!,
+    d.planning!,
+    d.workforce!,
+    options.year,
+  );
+  d.historical = true;
   const orgA = buildPresentation(d, {
     ...options,
     scenarioId: null,

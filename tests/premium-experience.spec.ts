@@ -31,7 +31,7 @@ test("premium desktop shell retains all destinations, scope and readable layouts
     .click();
   await page
     .getByRole("navigation", { name: "Section navigation" })
-    .getByRole("link", { name: "Workload & capacity", exact: true })
+    .getByRole("link", { name: "Technology", exact: true })
     .click();
   await expect(page).toHaveURL(/pillar=grc/);
   await page

@@ -119,7 +119,13 @@ export function teamCapacity(
   const filled = roles.filter((r) => r.filled);
   const capacityHours = sum(filled.map((r) => r.capacityHours));
   const missingCapacity = filled.filter((r) => !r.capacityKnown).length;
-  const bauHours = sum(filled.map((r) => r.bauHours));
+  const bauHours =
+    sum(roles.map((r) => r.bauHours)) +
+    sum(
+      input.bauWork
+        .filter((b) => b.active && !b.positionId && b.teamId === team.id)
+        .map((b) => operationalHoursInYear(b, year)),
+    );
   const efforts = input.efforts
     .filter((e) => e.teamId === team.id && !closed.has(e.initiativeStatus))
     .map((e) => ({ ...e, yearHours: effortInYear(e, year) }));

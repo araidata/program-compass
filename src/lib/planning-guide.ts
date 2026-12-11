@@ -57,27 +57,27 @@ export const planningSteps = [
     steps: [
       "Each position has a stable identifier and may be filled, vacant, or proposed. No employee name is needed.",
       "Record reporting relationships and BAU position allocations. Define execution resources on initiatives.",
-      "Then open workload and capacity to calculate whether available productive time can meet the work.",
+      "Record recurring operational work once in Teams & workload, then review delivery feasibility in Capacity Plan.",
     ],
     result:
       "A reusable roster and position structure, with actual vacancies distinguished from available capacity.",
-    next: "/workforce/planning",
-    nextLabel: "Calculate workload and capacity",
+    next: "/workforce?view=teams",
+    nextLabel: "Record operational workload",
   },
   {
     id: "capacity",
     title: "Calculate whether you have enough capacity",
-    area: "Workload & capacity",
-    href: "/workforce/planning",
+    area: "Workforce",
+    href: "/workforce?view=teams",
     first:
-      "Add a sourced work activity, then enter productive hours and dated allocations for the positions doing it.",
+      "Record operational work against a position or team, using annual hours or the effort calculator.",
     steps: [
-      "Describe each activity once. Enter its volume, annual frequency, hours per unit, fixed or project hours, and the basis for your estimate.",
-      "Enter productive hours and allocated FTE for the planning year. Vacant positions contribute no actual capacity.",
-      "Review demand, capacity, and shortfall. Add coverage constraints separately, then use the justification view to explain a proposed position.",
+      "Record each existing recurring obligation once. Keep implementation and new service operations on their initiatives.",
+      "Configure productive hours on positions. Vacancies provide no actual capacity; team work remains visible before hiring.",
+      "Use Capacity Plan for delivery and sustaining requirements. Explain proposed staffing in the position justification.",
     ],
     result:
-      "A staffing justification tied to work and available time. Missing inputs remain incomplete; NICE roles are not staffing ratios.",
+      "One operational workload baseline shared by strategic forecasts, scenarios and staffing requirements.",
     next: "/technology",
     nextLabel: "Review technology needs",
   },

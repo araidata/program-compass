@@ -223,3 +223,54 @@ test("department and pillar rollups count direct and descendant positions once",
     300,
   );
 });
+
+test("pooled BAU belongs to its organizational boundary, not borrowed positions", async () => {
+  const { planningWorkforce } =
+    await import("../../src/lib/domain/planning-boundary");
+  const { bauInput } = await import("../../src/lib/domain/workforce");
+  const work = {
+    id: "work",
+    revision: "r",
+    positionId: null,
+    teamId: "soc",
+    title: "Operations",
+    hoursPerYear: 10000,
+    notes: "",
+    active: true,
+  };
+  const workforce = {
+    ...data,
+    teams: [...data.teams!, { ...data.teams![0], id: "other" }],
+    bauWork: [work],
+  };
+  assert.equal(
+    planningWorkforce(workforce, { kind: "team", id: "soc" }).bauWork!.length,
+    1,
+  );
+  assert.equal(
+    planningWorkforce(workforce, { kind: "enterprise" }).bauWork![0]
+      .hoursPerYear,
+    10000,
+  );
+  assert.equal(
+    planningWorkforce(workforce, { kind: "department", id: "it" }).bauWork!
+      .length,
+    1,
+  );
+  assert.equal(
+    planningWorkforce(workforce, {
+      kind: "team",
+      id: "other",
+      sharedPositions: [{ positionId: "analyst", allocation: 0.5 }],
+    }).bauWork!.length,
+    0,
+  );
+  const { id, revision, ...values } = work;
+  assert.ok(id && revision);
+  assert.equal(bauInput.safeParse(values).success, true);
+  assert.equal(
+    bauInput.safeParse({ ...values, positionId: "analyst" }).success,
+    false,
+  );
+  assert.equal(bauInput.safeParse({ ...values, teamId: null }).success, false);
+});

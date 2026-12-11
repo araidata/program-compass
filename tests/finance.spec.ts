@@ -18,6 +18,7 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
   const ids: string[] = [];
   let initiativeId = "";
   let positionId = "";
+  let pooledWorkId = "";
   let objectiveId = "",
     responsibilityId = "",
     issueId = "",
@@ -362,24 +363,21 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       responsibility.title,
       issue.title,
       tech.title,
-      activity.title,
     ])
       expect(JSON.stringify(pack.sections)).toContain(title);
-    const restore = execFileSync(
-      process.execPath,
-      [
-        "--conditions=react-server",
-        "--import",
-        "tsx",
-        "tests/relational-restore.mts",
-      ],
-      {
-        env: { ...process.env, RUN_DATABASE_TESTS: "true" },
-        encoding: "utf8",
-        timeout: 120000,
-      },
-    );
-    expect(restore).toContain('"result":"passed"');
+    expect(JSON.stringify(pack.sections)).not.toContain(activity.title);
+    expect(
+      await client.workActivity.count({ where: { id: activity.id } }),
+    ).toBe(1);
+    pooledWorkId = (
+      await client.bauWork.create({
+        data: {
+          teamId: fn.id,
+          title: `Pooled upkeep ${run}`,
+          hoursPerYear: 12,
+        },
+      })
+    ).id;
     const capture = await request.post("/api/cycles", {
       data: {
         name: `Synthetic financial cycle ${run}`,
@@ -431,7 +429,25 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       path: testInfo.outputPath("scenario-1280.png"),
       fullPage: true,
     });
+    // Restore uses its own schema and connections; run after HTTP/capture assertions.
+    const restore = execFileSync(
+      process.execPath,
+      [
+        "--conditions=react-server",
+        "--import",
+        "tsx",
+        "tests/relational-restore.mts",
+      ],
+      {
+        env: { ...process.env, RUN_DATABASE_TESTS: "true" },
+        encoding: "utf8",
+        timeout: 120000,
+      },
+    );
+    expect(restore).toContain('"result":"passed"');
   } finally {
+    if (pooledWorkId)
+      await client.bauWork.delete({ where: { id: pooledWorkId } });
     if (cycleId) await client.planningCycle.delete({ where: { id: cycleId } });
     await client.changeEvent.deleteMany({
       where: { entityId: { in: [...ids, ...(cycleId ? [cycleId] : [])] } },

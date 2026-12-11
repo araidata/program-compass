@@ -24,6 +24,8 @@ import type {
 } from "@/lib/domain/workforce";
 import { positionStatusMeta, statusLabel } from "@/lib/domain/position-status";
 import { useHistorical } from "@/components/planning/historical-provider";
+import { activityDemand } from "@/lib/domain/capacity";
+import { ScopedLink } from "@/components/scoped-link";
 import { TeamLeadSelect } from "./team-lead-select";
 
 type Draft =
@@ -67,6 +69,21 @@ export function TeamsView({
   const [effortFrequency, setEffortFrequency] = useState(1);
   const [effortVolume, setEffortVolume] = useState(1);
   const [effortHours, setEffortHours] = useState(0);
+  const [estimate, setEstimate] = useState({
+    fixedHours: 0,
+    growth: 1,
+    outsourcedHours: 0,
+    automatedHours: 0,
+  });
+  const estimated = activityDemand({
+    volume: effortVolume,
+    frequency: effortFrequency,
+    hoursPerUnit: effortHours,
+    projectHours: 0,
+    productiveHoursPerFte: null,
+    ...estimate,
+  });
+  const estimatedHours = estimated.hours ?? 0;
   const busy = saving || deleting;
   const teams = data.teams ?? [];
   const bauWork = data.bauWork ?? [];
@@ -147,7 +164,7 @@ export function TeamsView({
       },
     });
   }
-  function newBau(positionId: string) {
+  function newBau(positionId: string | null, teamId?: string) {
     setError("");
     setDraft({
       kind: "bau",
@@ -155,6 +172,7 @@ export function TeamsView({
         id: "",
         revision: "",
         positionId,
+        teamId: teamId ?? null,
         title: "",
         hoursPerYear: 0,
         notes: "",
@@ -228,21 +246,28 @@ export function TeamsView({
           detail={`${hours(totals.bau)} h of recurring work`}
         />
         <Metric
-          label="Committed to initiatives"
-          value={hours(totals.initiative)}
+          label="Operational work"
+          value={hours(totals.bau)}
           unit="h"
-          detail={`Scheduled in ${year}`}
+          detail={`Annual hours, ${year}`}
         />
         <Metric
-          label="Additional FTE needed"
+          label="Available before initiatives"
           value={
-            totals.unknownFte
-              ? `${totals.fte.toFixed(1)} + unknown`
-              : totals.fte.toFixed(1)
+            totals.missing ? "Unknown" : hours(totals.capacity - totals.bau)
           }
-          detail="Sum of team shortfalls"
+          unit="h"
+          detail="See Capacity Plan for delivery and staffing"
         />
       </MetricStrip>
+      <p className="text-dense">
+        <ScopedLink
+          className="text-primary hover:underline"
+          href="/roadmap/capacity"
+        >
+          Capacity Plan: delivery forecasts and staffing requirements →
+        </ScopedLink>
+      </p>
       <Toolbar
         actions={
           canEdit ? (
@@ -254,7 +279,7 @@ export function TeamsView({
         }
       >
         <FilterSelect
-          label="Year"
+          label="Calendar year"
           value={String(year)}
           onChange={(v) => setYear(Number(v))}
         >
@@ -266,8 +291,8 @@ export function TeamsView({
         </FilterSelect>
         <p className="text-meta text-muted-foreground">
           Capacity = filled positions × FTE × productive hours (default{" "}
-          {hours(defaultHours)} h). Available = capacity − BAU. Remaining =
-          available − initiative hours scheduled this year.
+          {hours(defaultHours)} h). Available = capacity − BAU. Initiative
+          delivery and staffing requirements are calculated in Capacity Plan.
         </p>
       </Toolbar>
       <DataTable caption="Teams, BAU load and remaining capacity">
@@ -281,9 +306,6 @@ export function TeamsView({
             <Th align="right">BAU h</Th>
             <Th align="right">BAU %</Th>
             <Th align="right">Available h</Th>
-            <Th align="right">Initiatives h</Th>
-            <Th align="right">Remaining h</Th>
-            <Th align="right">FTE needed</Th>
             {canEdit && (
               <Th className="w-16" align="right">
                 <span className="sr-only">Actions</span>
@@ -296,7 +318,7 @@ export function TeamsView({
             <Fragment key={pillar.id}>
               <tr>
                 <th
-                  colSpan={canEdit ? 12 : 11}
+                  colSpan={canEdit ? 9 : 8}
                   scope="colgroup"
                   className="border-b bg-muted/50 px-4 py-1.5 text-left text-meta font-medium text-muted-foreground"
                 >
@@ -337,7 +359,7 @@ export function TeamsView({
           ))}
           {!rows.length && (
             <EmptyRow
-              colSpan={canEdit ? 12 : 11}
+              colSpan={canEdit ? 9 : 8}
               title="No teams yet"
               description="Add a team, then assign positions to it from the position editor."
             />
@@ -345,25 +367,62 @@ export function TeamsView({
         </tbody>
       </DataTable>
       {unassigned.length > 0 && (
-        <p className="text-meta text-muted-foreground">
-          {unassigned.length} position
-          {unassigned.length === 1 ? " is" : "s are"} not in a team and are
-          excluded:{" "}
-          {unassigned.map((p, i) => (
-            <Fragment key={p.id}>
-              {i > 0 && ", "}
-              <button
-                type="button"
-                className="text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
-                disabled={!canEdit}
-                onClick={() => onEditPosition(p)}
-              >
-                {p.title}
-              </button>
-            </Fragment>
+        <section className="space-y-2">
+          <h2 className="text-section">Positions outside teams</h2>
+          <p className="text-meta text-muted-foreground">
+            Direct pillar and department positions retain their operational
+            work. Capacity Plan includes their delivery pools.
+          </p>
+          {unassigned.map((p) => (
+            <div key={p.id} className="border-t border-hairline py-2">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  className="text-dense font-medium hover:underline"
+                  disabled={!canEdit}
+                  onClick={() => onEditPosition(p)}
+                >
+                  {p.title}
+                </button>
+                {canEdit && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => newBau(p.id)}
+                  >
+                    Add work
+                  </Button>
+                )}
+              </div>
+              {bauWork
+                .filter((b) => b.positionId === p.id)
+                .map((b) => (
+                  <div
+                    key={b.id}
+                    className="flex items-center justify-between py-1 text-dense"
+                  >
+                    <span>
+                      {b.title} · {hours(b.hoursPerYear)} h / year
+                      {!b.active && " · Inactive"}
+                    </span>
+                    {canEdit && (
+                      <RowActions
+                        name={b.title}
+                        onEdit={() =>
+                          setDraft({ kind: "bau", value: { ...b } })
+                        }
+                        url={`/api/workforce/${b.id}`}
+                        body={{ kind: "bau", revision: b.revision }}
+                        onDeleted={() =>
+                          void onChanged("Operational work deleted")
+                        }
+                      />
+                    )}
+                  </div>
+                ))}
+            </div>
           ))}
-          .
-        </p>
+        </section>
       )}
       <Sheet
         open={draft !== null}
@@ -480,6 +539,51 @@ export function TeamsView({
               ) : (
                 <>
                   <label className="block">
+                    Work belongs to
+                    <select
+                      className="form-input mt-1"
+                      value={
+                        draft.value.positionId
+                          ? `position:${draft.value.positionId}`
+                          : `team:${draft.value.teamId ?? ""}`
+                      }
+                      onChange={(e) => {
+                        const [kind, ...parts] = e.target.value.split(":");
+                        const id = parts.join(":");
+                        setDraft({
+                          ...draft,
+                          value: {
+                            ...draft.value,
+                            positionId: kind === "position" ? id : null,
+                            teamId: kind === "team" ? id : null,
+                          },
+                        });
+                      }}
+                    >
+                      <optgroup label="Teams">
+                        {visible.map((t) => (
+                          <option key={t.id} value={`team:${t.id}`}>
+                            {t.name} · pooled work
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Positions">
+                        {data.positions
+                          .filter(
+                            (p) =>
+                              !scopeKey ||
+                              data.pillars.find((k) => k.id === p.pillarId)
+                                ?.key === scopeKey,
+                          )
+                          .map((p) => (
+                            <option key={p.id} value={`position:${p.id}`}>
+                              {p.title}
+                            </option>
+                          ))}
+                      </optgroup>
+                    </select>
+                  </label>
+                  <label className="block">
                     Work
                     <input
                       required
@@ -500,10 +604,11 @@ export function TeamsView({
                     <input
                       required
                       type="number"
-                      min="1"
-                      max="8784"
-                      step="1"
+                      min="0.01"
+                      max={draft.value.positionId ? 8784 : 99999999.99}
+                      step="0.01"
                       className="form-input mt-1"
+                      aria-label="Hours per year"
                       value={draft.value.hoursPerYear || ""}
                       onChange={(e) =>
                         setDraft({
@@ -563,30 +668,66 @@ export function TeamsView({
                           }
                         />
                       </label>
+                      <div className="grid grid-cols-2 gap-3">
+                        {(
+                          [
+                            { key: "fixedHours", label: "Fixed annual hours" },
+                            { key: "growth", label: "Growth multiplier" },
+                            {
+                              key: "outsourcedHours",
+                              label: "Distinct outsourced hours",
+                            },
+                            {
+                              key: "automatedHours",
+                              label: "Distinct automated hours",
+                            },
+                          ] as const
+                        ).map(({ key, label }) => (
+                          <label key={key}>
+                            {label}
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              className="form-input mt-1"
+                              value={estimate[key]}
+                              onChange={(e) =>
+                                setEstimate({
+                                  ...estimate,
+                                  [key]: Number(e.target.value),
+                                })
+                              }
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      <p className="text-meta text-muted-foreground">
+                        (Volume × frequency × hours + fixed hours) × growth −
+                        outsourced − automated hours. Record each reduction
+                        once.
+                      </p>
                       <Button
                         type="button"
                         disabled={
-                          effortHours * effortVolume * effortFrequency <= 0 ||
-                          effortHours * effortVolume * effortFrequency > 8784
+                          estimatedHours <= 0 ||
+                          estimatedHours >
+                            (draft.value.positionId ? 8784 : 99999999.99)
                         }
                         onClick={() =>
                           setDraft({
                             ...draft,
                             value: {
                               ...draft.value,
-                              hoursPerYear:
-                                effortHours * effortVolume * effortFrequency,
+                              hoursPerYear: estimatedHours,
                               notes:
-                                `${draft.value.notes}\nEstimate: ${effortVolume} occurrences × ${effortHours} hours × ${effortFrequency} periods/year.`
+                                `${draft.value.notes}\nEstimate: (${effortVolume} × ${effortFrequency} × ${effortHours} + ${estimate.fixedHours}) × ${estimate.growth} − ${estimate.outsourcedHours} − ${estimate.automatedHours} = ${estimatedHours} annual hours.`
                                   .trim()
                                   .slice(0, 4000),
                             },
                           })
                         }
                       >
-                        Use{" "}
-                        {hours(effortHours * effortVolume * effortFrequency)}{" "}
-                        annual hours
+                        Use {hours(estimatedHours)} annual hours
                       </Button>
                     </div>
                   </details>
@@ -713,7 +854,7 @@ function TeamRows({
   canEdit: boolean;
   onEditTeam: () => void;
   onEditPosition: (p: PositionView) => void;
-  onAddBau: (positionId: string) => void;
+  onAddBau: (positionId: string | null, teamId?: string) => void;
   onEditBau: (b: BauView) => void;
   onDeleted: (what: string) => void;
 }) {
@@ -789,36 +930,6 @@ function TeamRows({
         >
           {cap.missingCapacity ? "Unknown" : hours(cap.availableHours)}
         </Td>
-        <Td align="right" className="tabular">
-          {hours(cap.initiativeHours)}
-          {cap.unscheduledHours > 0 && (
-            <span
-              className="block text-meta text-muted-foreground"
-              title="Effort with no start or end date is not placed in any year"
-            >
-              +{hours(cap.unscheduledHours)} undated
-            </span>
-          )}
-        </Td>
-        <Td
-          align="right"
-          className={cn("tabular", negative(cap.remainingHours))}
-        >
-          {cap.missingCapacity ? "Unknown" : hours(cap.remainingHours)}
-        </Td>
-        <Td
-          align="right"
-          className={cn(
-            "tabular",
-            (cap.fteNeeded ?? 0) > 0 && "text-critical font-medium",
-          )}
-        >
-          {cap.fteNeeded == null
-            ? "Unknown"
-            : cap.fteNeeded > 0
-              ? cap.fteNeeded.toFixed(1)
-              : "—"}
-        </Td>
         {canEdit && (
           <Td align="right">
             <RowActions
@@ -834,7 +945,7 @@ function TeamRows({
       {expanded && (
         <tr>
           <td
-            colSpan={canEdit ? 12 : 11}
+            colSpan={canEdit ? 9 : 8}
             className="border-b bg-muted/30 px-4 py-3 pl-10"
           >
             <div className="space-y-4">
@@ -985,59 +1096,56 @@ function TeamRows({
                   )}
                 </tbody>
               </table>
-              <table className="w-full text-dense">
-                <caption className="mb-1 text-left text-meta font-medium text-muted-foreground">
-                  Initiative work assigned to {team.name}
-                </caption>
-                <thead className="text-meta text-muted-foreground">
-                  <tr>
-                    <th className="py-1 text-left font-medium">Initiative</th>
-                    <th className="py-1 text-left font-medium">Status</th>
-                    <th className="py-1 text-left font-medium">Dates</th>
-                    <th className="py-1 text-right font-medium">Total h</th>
-                    <th className="py-1 text-right font-medium">This year h</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {cap.efforts.map((e) => (
-                    <tr
-                      key={e.initiativeId}
-                      className="border-t border-hairline"
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-meta font-medium text-muted-foreground">
+                    Team operational work
+                  </p>
+                  {canEdit && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onAddBau(null, team.id)}
                     >
-                      <td className="py-1.5">
-                        <a
-                          className="hover:text-primary hover:underline"
-                          href={`/roadmap?search=${encodeURIComponent(e.initiativeTitle)}`}
-                        >
-                          {e.initiativeTitle}
-                        </a>
-                      </td>
-                      <td className="py-1.5 capitalize">
-                        {e.initiativeStatus.replace("-", " ")}
-                      </td>
-                      <td className="py-1.5 whitespace-nowrap text-muted-foreground">
-                        {e.startDate && e.endDate
-                          ? `${e.startDate} – ${e.endDate}`
-                          : "Not scheduled"}
-                      </td>
-                      <td className="py-1.5 text-right tabular">
-                        {hours(e.hours)}
-                      </td>
-                      <td className="py-1.5 text-right tabular">
-                        {e.yearHours === null ? "—" : hours(e.yearHours)}
-                      </td>
-                    </tr>
-                  ))}
-                  {!cap.efforts.length && (
-                    <tr>
-                      <td colSpan={5} className="py-2 text-muted-foreground">
-                        No open initiatives assign hours to this team. Add team
-                        effort from the initiative editor on the Roadmap.
-                      </td>
-                    </tr>
+                      Add team work
+                    </Button>
                   )}
-                </tbody>
-              </table>
+                </div>
+                <p className="text-meta text-muted-foreground">
+                  Shared work is counted once for the team, independently of its
+                  staffing.
+                </p>
+                {bauWork
+                  .filter((b) => b.teamId === team.id && !b.positionId)
+                  .map((b) => (
+                    <div
+                      key={b.id}
+                      className="flex items-center justify-between border-t border-hairline py-2 text-dense"
+                    >
+                      <button
+                        type="button"
+                        disabled={!canEdit}
+                        className="text-left hover:underline"
+                        onClick={() => onEditBau(b)}
+                      >
+                        {b.title}
+                        {!b.active && " · Inactive"}
+                      </button>
+                      <span className="tabular">
+                        {hours(b.hoursPerYear)} h / year
+                      </span>
+                      {canEdit && (
+                        <RowActions
+                          name={b.title}
+                          onEdit={() => onEditBau(b)}
+                          url={`/api/workforce/${b.id}`}
+                          body={{ kind: "bau", revision: b.revision }}
+                          onDeleted={() => onDeleted("Operational work")}
+                        />
+                      )}
+                    </div>
+                  ))}
+              </div>
             </div>
           </td>
         </tr>

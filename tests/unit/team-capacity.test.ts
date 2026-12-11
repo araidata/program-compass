@@ -65,8 +65,8 @@ test("only Filled positions provide capacity; eliminated positions drop out", ()
   );
   assert.equal(r.capacityHours, 1500);
   assert.equal(r.vacantHours, 750);
-  assert.equal(r.bauHours, 900);
-  assert.equal(r.availableHours, 600);
+  assert.equal(r.bauHours, 1300);
+  assert.equal(r.availableHours, 200);
   assert.equal(r.filledRoles, 1);
   assert.equal(r.openRoles, 1);
 });

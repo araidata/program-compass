@@ -118,6 +118,7 @@ export async function loadWorkforce(
       bauWork: bauWork.map((b) => ({
         id: b.id,
         positionId: b.positionId,
+        teamId: b.teamId,
         title: b.title,
         hoursPerYear: Number(b.hoursPerYear),
         startDate: date(b.startDate),
@@ -403,8 +404,18 @@ export async function saveWorkforce(
         values.endDate < values.startDate
       )
         throw new HttpError(400, "Operational period end precedes start");
-      if (!(await tx.position.findUnique({ where: { id: values.positionId } })))
+      if (
+        values.positionId &&
+        !(await tx.position.findUnique({ where: { id: values.positionId } }))
+      )
         throw new HttpError(400, "Position not found");
+      if (
+        values.teamId &&
+        !(await tx.organizationalFunction.findUnique({
+          where: { id: values.teamId },
+        }))
+      )
+        throw new HttpError(400, "Team not found");
       record = id
         ? await tx.bauWork.update({ where: { id }, data: values })
         : await tx.bauWork.create({ data: { ...values, id: createId } });
@@ -701,6 +712,7 @@ export async function deleteWorkforce(
             accountableFor: "accountable Domains",
             responsibilities: "responsibilities",
             positions: "positions",
+            bauWork: "operational work",
             initiativeEfforts: "initiative labor lines",
             improvements: "responsible initiatives",
             ownedTechnologies: "owned technologies",

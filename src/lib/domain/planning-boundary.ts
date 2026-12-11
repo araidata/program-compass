@@ -105,6 +105,16 @@ export function planningWorkforce(
   boundary: PlanningBoundary = { kind: "enterprise" },
 ): WorkforceData {
   const allocations = planningPositionAllocations(workforce, boundary);
+  const internalTeam = (teamId: string) => {
+    const team = workforce.teams?.find((t) => t.id === teamId);
+    const pillar = workforce.pillars.find((p) => p.id === team?.pillarId);
+    return (
+      boundary.kind === "enterprise" ||
+      (boundary.kind === "team" && boundary.id === teamId) ||
+      (boundary.kind === "pillar" && boundary.id === team?.pillarId) ||
+      (boundary.kind === "department" && boundary.id === pillar?.departmentId)
+    );
+  };
   return {
     ...workforce,
     positions: workforce.positions
@@ -124,11 +134,15 @@ export function planningWorkforce(
         };
       }),
     bauWork: workforce.bauWork
-      ?.filter((b) => allocations.has(b.positionId))
+      ?.filter((b) =>
+        b.positionId
+          ? allocations.has(b.positionId)
+          : !!b.teamId && internalTeam(b.teamId),
+      )
       .map((b) => ({
         ...b,
         hoursPerYear: new Prisma.Decimal(b.hoursPerYear)
-          .times(allocations.get(b.positionId)!)
+          .times(b.positionId ? allocations.get(b.positionId)! : 1)
           .toNumber(),
       })),
   };

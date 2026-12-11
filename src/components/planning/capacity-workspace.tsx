@@ -895,7 +895,7 @@ export function CapacityWorkspace({
           </tbody>
         </DataTable>
       )}
-      {draft && (
+      {draft && canEdit && (
         <RecordEditor
           key={draft.id ?? draft.kind}
           draft={draft}

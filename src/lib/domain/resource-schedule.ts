@@ -352,6 +352,20 @@ function allocateResourceSchedule(
         }),
       };
     });
+  // Pooled BAU remains demand even before the first position is staffed.
+  const pooledBaseline: Record<string, number[]> = {};
+  for (const work of workforce.bauWork ?? []) {
+    if (!work.active || !work.teamId || work.positionId) continue;
+    const pool = resources.filter((r) => r.teamId === work.teamId);
+    const series = (pooledBaseline[work.teamId] ??= months.map(() => 0));
+    for (let m = 0; m < monthCount; m++) {
+      const hours =
+        operationalHoursInMonth(work, starts[m]) *
+        assumptions.operationalMultiplier;
+      if (pool.length) applyOperations(pool, m, hours);
+      else series[m] += hours;
+    }
+  }
   const byId = new Map(
     input.rows
       .filter((r) => r.kind === "initiative")
@@ -1070,7 +1084,7 @@ function allocateResourceSchedule(
         }
       }
     }
-  const baselineOperational: Record<string, number[]> = {};
+  const baselineOperational: Record<string, number[]> = { ...pooledBaseline };
   for (const resource of resources) {
     const key = resource.teamId ?? "";
     const series = (baselineOperational[key] ??= months.map(() => 0));
@@ -1101,7 +1115,12 @@ function allocateResourceSchedule(
     unvalidatedOperations,
     requirements: {
       baselineOperational,
-      resourceKinds: input.resourceKinds ?? {},
+      resourceKinds: {
+        ...Object.fromEntries(
+          Object.keys(pooledBaseline).map((id) => [id, "managed" as const]),
+        ),
+        ...input.resourceKinds,
+      },
       operations: [...byId.values()]
         .filter(
           (row) =>

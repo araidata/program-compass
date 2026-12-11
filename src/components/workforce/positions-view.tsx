@@ -215,7 +215,6 @@ export function PositionsView({
                     <button
                       type="button"
                       className="text-left font-medium text-foreground hover:text-primary hover:underline disabled:no-underline disabled:hover:text-foreground"
-                      disabled={!canEdit}
                       onClick={() => onEdit(p)}
                     >
                       {p.title}
@@ -253,9 +252,9 @@ export function PositionsView({
                     )}
                     <ScopedLink
                       className="mt-0.5 block text-meta text-primary hover:underline"
-                      href={`/workforce/planning?view=justifications#position-${p.id}`}
+                      href="/roadmap/capacity"
                     >
-                      Read staffing case and linked responsibilities
+                      Review team staffing requirements
                     </ScopedLink>
                   </Td>
                   <Td className="text-muted-foreground">

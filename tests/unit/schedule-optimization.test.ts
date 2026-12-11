@@ -90,7 +90,12 @@ function validate(s: ResourceSchedule) {
     const pool = s.resources.filter((r) => r.teamId === team);
     s.months.forEach((month, index) => {
       const bau = (workforce.bauWork ?? [])
-        .filter((b) => b.active && resources.get(b.positionId)?.teamId === team)
+        .filter(
+          (b) =>
+            b.active &&
+            (b.positionId ? resources.get(b.positionId)?.teamId : b.teamId) ===
+              team,
+        )
         .reduce((n, b) => n + operationalHoursInMonth(b, Date.parse(month)), 0);
       const recurring = planning.rows.reduce(
         (n, row) =>

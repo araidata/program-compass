@@ -79,6 +79,15 @@ export function optimizeResourceSchedule(
           bau * input.assumptions.operationalMultiplier,
       );
     }
+    for (const b of input.workforce.bauWork ?? []) {
+      if (b.active && b.teamId && !b.positionId)
+        demand.set(
+          b.teamId,
+          (demand.get(b.teamId) ?? 0) +
+            operationalHoursInMonth(b, future) *
+              input.assumptions.operationalMultiplier,
+        );
+    }
     const delivered = new Map(
       s.improvements
         .filter((i) => i.end && i.state === "scheduled")

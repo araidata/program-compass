@@ -295,7 +295,9 @@ test("recurring volume estimates save annual hours and applicability through the
     });
     bauId = b.id;
     expect(Number(b.hoursPerYear)).toBe(450);
-    expect(b.notes).toContain("75 occurrences × 6 hours × 1 periods/year");
+    expect(b.notes).toContain(
+      "(75 × 1 × 6 + 0) × 1 − 0 − 0 = 450 annual hours",
+    );
     expect(b.startDate?.toISOString().slice(0, 10)).toBe("2027-07-01");
     expect(b.endDate?.toISOString().slice(0, 10)).toBe("2029-06-30");
     await page.reload();

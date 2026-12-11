@@ -116,7 +116,7 @@ export function TechnologyMetrics({
         </span>
       </Metric>
       <Metric
-        label="Coverage gaps"
+        label="No deployment recorded"
         value={gaps.length}
         detail={
           gaps.length
@@ -395,11 +395,15 @@ export function TechnologyCoverage({
   const verdict = (c: CoverageRow) =>
     !c.existing.length
       ? c.proposed.length
-        ? { text: "Gap · option proposed", tone: "caution" as Tone, rank: 1 }
-        : { text: "Gap · no tool", tone: "critical" as Tone, rank: 0 }
-      : c.existing.length > 2
         ? {
-            text: `Overlap · ${c.existing.length} tools`,
+            text: "No deployment · option pending",
+            tone: "caution" as Tone,
+            rank: 1,
+          }
+        : { text: "No deployment recorded", tone: "critical" as Tone, rank: 0 }
+      : c.existing.length > 1
+        ? {
+            text: `${c.existing.length} deployments`,
             tone: "accent" as Tone,
             rank: 2,
           }
@@ -409,7 +413,7 @@ export function TechnologyCoverage({
       filter === "gaps"
         ? !c.existing.length
         : filter === "overlap"
-          ? c.existing.length > 2
+          ? c.existing.length > 1
           : true,
     )
     .sort(
@@ -422,7 +426,7 @@ export function TechnologyCoverage({
       f === "gaps"
         ? !c.existing.length
         : f === "overlap"
-          ? c.existing.length > 2
+          ? c.existing.length > 1
           : true,
     ).length;
   const level = (v: number | null) =>
@@ -449,8 +453,11 @@ export function TechnologyCoverage({
           value={filter}
           options={[
             { value: "all", label: `All ${count("all")}` },
-            { value: "gaps", label: `Gaps ${count("gaps")}` },
-            { value: "overlap", label: `Overlap ${count("overlap")}` },
+            { value: "gaps", label: `No deployment ${count("gaps")}` },
+            {
+              value: "overlap",
+              label: `Multiple deployments ${count("overlap")}`,
+            },
           ]}
           onChange={setFilter}
         />

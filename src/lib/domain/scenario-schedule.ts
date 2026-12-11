@@ -160,15 +160,27 @@ export function scenarioSchedule(
     const sum = (
       key: "fte" | "productive" | "operational" | "allocated" | "remaining",
     ) => buckets.reduce((s, b) => s + b[key], 0);
+    const unstaffedBaseline = Object.entries(
+      schedule.requirements?.baselineOperational ?? {},
+    )
+      .filter(([id]) => !schedule.resources.some((r) => r.teamId === id))
+      .reduce(
+        (n, [, series]) =>
+          n +
+          series
+            .slice(yearIndex * 12, yearIndex * 12 + 12)
+            .reduce((v, h) => v + h, 0),
+        0,
+      );
     return {
       year: a.year,
       end: a.end,
       fte: sum("fte") / 12,
       productive: sum("productive"),
-      operational: sum("operational"),
-      strategic: sum("productive") - sum("operational"),
+      operational: sum("operational") + unstaffedBaseline,
+      strategic: sum("productive") - sum("operational") - unstaffedBaseline,
       allocated: sum("allocated"),
-      remaining: sum("remaining"),
+      remaining: sum("remaining") - unstaffedBaseline,
       completed: schedule.improvements.filter(
         (i) => i.feasible && i.end && i.end <= a.end,
       ).length,

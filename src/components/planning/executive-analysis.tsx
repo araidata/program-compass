@@ -584,7 +584,7 @@ export function ExecutiveAnalysis({
         {[
           ["/capabilities", "Domain assessment"],
           ["/objectives", "Strategic Objectives"],
-          ["/workforce/planning", "Workload & capacity"],
+          ["/workforce?view=teams", "Teams & workload"],
           ["/budgets", "Budget"],
           ["/renewals", "Maintenance"],
           ["/technology", "Technology"],

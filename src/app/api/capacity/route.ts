@@ -1,12 +1,16 @@
-import { api, input, json } from "@/lib/server/api";
-import { capacityEnvelope } from "@/lib/domain/capacity";
-import { loadCapacity, saveCapacity } from "@/lib/server/capacity";
+import { api, json } from "@/lib/server/api";
+import { loadCapacity } from "@/lib/server/capacity";
 export async function GET(request: Request) {
-  return api(request, "read", async () => json(await loadCapacity()));
+  return api(request, "read", async () =>
+    json(await loadCapacity(undefined, "linked")),
+  );
 }
-export async function POST(request: Request) {
-  return api(request, "write", async (user) => {
-    const body = await input(request, capacityEnvelope);
-    return json(await saveCapacity(user.id, body.kind, null, body.values), 201);
-  });
+export async function POST() {
+  return Response.json(
+    {
+      error:
+        "Responsibility capacity planning is retired. Use Workforce operational work.",
+    },
+    { status: 410 },
+  );
 }

@@ -223,14 +223,11 @@ test("Domain and Objective execution relationships derive from Initiatives while
     await page.goto(
       `/workforce?view=ownership&cycle=${cycleId}&position=${positionId}`,
     );
-    await expect
-      .soft(
-        page
-          .getByRole("table", { name: "Domain contributions" })
-          .getByRole("row")
-          .filter({ hasText: before.name }),
-      )
-      .toContainText(prefix + " Engineer");
+    await page
+      .getByRole("button", { name: prefix + " Engineer", exact: true })
+      .click();
+    await page.getByText("Planning evidence", { exact: true }).click();
+    await expect.soft(page.getByRole("dialog")).toContainText(before.name);
     await page.goto(`/capabilities?topic=${before.id}`);
     await expect(
       page.getByRole("combobox", { name: "Accountable position", exact: true }),

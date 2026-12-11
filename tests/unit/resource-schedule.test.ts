@@ -1106,3 +1106,84 @@ test("ongoing capacity failures keep prerequisites blocked without dropping depe
     1100,
   );
 });
+
+test("pooled BAU uses the existing allocator once and preserves position-backed forecasts", () => {
+  const input: Parameters<typeof resourceSchedule>[0] = setup();
+  input.horizonYears = 1;
+  input.strategic = true;
+  const before = resourceSchedule(input);
+  input.workforce.bauWork = input.workforce.bauWork!.map((b) => ({
+    ...b,
+    positionId: null,
+    teamId: "team",
+  }));
+  const after = resourceSchedule(input);
+  assert.deepEqual(after.improvements, before.improvements);
+  assert.deepEqual(after.resources, before.resources);
+  assert.deepEqual(
+    after.requirements?.baselineOperational,
+    before.requirements?.baselineOperational,
+  );
+  assert.deepEqual(after.resourceRequirements, before.resourceRequirements);
+});
+
+test("team BAU remains a staffing requirement before the first position exists", () => {
+  const input: Parameters<typeof resourceSchedule>[0] = setup();
+  input.horizonYears = 1;
+  input.workforce.positions = [];
+  input.workforce.defaultProductiveHours = 1200;
+  input.workforce.bauWork = [
+    {
+      id: "pooled",
+      revision: "r",
+      title: "Operations",
+      positionId: null,
+      teamId: "team",
+      hoursPerYear: 600,
+      active: true,
+      notes: "",
+    },
+  ];
+  input.rows = [];
+  input.selectedIds = [];
+  const schedule = resourceSchedule(input);
+  assert.equal(schedule.resources.length, 0);
+  const requirement = schedule.resourceRequirements!.teams.find(
+    (t) => t.teamId === "team",
+  )!;
+  assert.equal(requirement.operationalHours, 600);
+  assert.equal(requirement.unmetOperationalHours, 600);
+  assert.equal(schedule.resourceRequirements!.deliveryValidated, false);
+  assert.equal(requirement.additionalFte, 0.5);
+  assert.equal(requirement.sustainingFte, 0.5);
+});
+
+test("dated pooled BAU changes delivery without manufacturing capacity", () => {
+  const input: Parameters<typeof resourceSchedule>[0] = setup();
+  input.horizonYears = 1;
+  input.strategic = true;
+  input.workforce.bauWork = [
+    {
+      id: "pooled",
+      revision: "r",
+      title: "Operations",
+      positionId: null,
+      teamId: "team",
+      hoursPerYear: 1200,
+      startDate: "2027-01-01",
+      endDate: "2027-03-31",
+      active: true,
+      notes: "",
+    },
+  ];
+  const result = resourceSchedule(input);
+  assert.equal(result.improvements[0].start, "2027-04-01");
+  assert.equal(
+    result.resources[0].months.reduce((n, m) => n + m.productive, 0),
+    1200,
+  );
+  assert.equal(
+    result.resources[0].months.reduce((n, m) => n + m.operational, 0),
+    300,
+  );
+});

@@ -38,18 +38,27 @@ export const teamInput = z
     active: z.boolean(),
   })
   .strict();
-/** Recurring business-as-usual work held by one position. */
+/** Recurring work belongs to one position or a pooled team, never both. */
 export const bauInput = z
   .object({
-    positionId: id,
+    positionId: id.nullable(),
+    teamId: id.nullable().optional(),
     title: z.string().trim().min(1).max(200),
-    hoursPerYear: z.number().finite().gt(0).max(8784),
+    hoursPerYear: z.number().finite().gt(0).max(99999999.99),
     startDate: z.iso.date().nullable().optional(),
     endDate: z.iso.date().nullable().optional(),
     notes: z.string().trim().max(4000),
     active: z.boolean(),
   })
   .strict()
+  .refine(
+    (v) => !v.positionId || v.hoursPerYear <= 8784,
+    "Position operational work cannot exceed 8784 annual hours",
+  )
+  .refine(
+    (v) => Boolean(v.positionId) !== Boolean(v.teamId),
+    "Choose one position or team for operational work",
+  )
   .refine(
     (v) => !v.startDate || !v.endDate || v.endDate >= v.startDate,
     "Operational period end precedes start",

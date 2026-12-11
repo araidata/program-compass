@@ -645,7 +645,10 @@ function applyBau(s: AssistantSnapshot, o: ProposalOperation, id: string) {
     ...inputFields(old, bauInput.shape),
     ...o.values,
   });
-  requireRef(s.workforce.positions, values.positionId, "BAU position");
+  if (values.positionId)
+    requireRef(s.workforce.positions, values.positionId, "BAU position");
+  if (values.teamId)
+    requireRef(s.workforce.teams ?? [], values.teamId, "BAU team");
   storedDecimals(values, ["hoursPerYear"], 2);
   if (values.hoursPerYear <= 0)
     throw new Error("BAU work must be at least 0.01 hours per year");
@@ -1250,11 +1253,7 @@ export function prepareProposal(
     )
       continue;
     for (const entry of row.estimationEvidence.workBreakdown) {
-      if (
-        entry.frequency !== "monthly" ||
-        !entry.positionId ||
-        entry.teamId !== row.values.teamId
-      )
+      if (entry.frequency !== "monthly" || entry.teamId !== row.values.teamId)
         continue;
       const deliverable = entry.deliverable.trim().toLowerCase();
       if (
@@ -1262,12 +1261,14 @@ export function prepareProposal(
           (b) =>
             b.active &&
             (editedWorkloads.has(b.id) || editedWorkloads.has(row.id)) &&
-            b.positionId === entry.positionId &&
+            (b.positionId
+              ? b.positionId === entry.positionId
+              : b.teamId === entry.teamId) &&
             b.title.trim().toLowerCase() === deliverable,
         )
       ) {
         throw new Error(
-          "The same recurring deliverable is already recorded as BAU for this position",
+          "The same recurring deliverable is already recorded as BAU for this position or team",
         );
       }
     }
@@ -1568,6 +1569,12 @@ export function evaluateProposal(
   for (const o of operations)
     if (o.kind === "position" || o.kind === "bau") {
       const id = o.recordId ?? o.createId ?? `draft:${o.id}`;
+      if (o.kind === "bau") {
+        for (const workforce of [source.workforce, snapshot.workforce]) {
+          const teamId = workforce.bauWork?.find((b) => b.id === id)?.teamId;
+          if (teamId) capacityUnits.add(teamId);
+        }
+      }
       const ids =
         o.kind === "position"
           ? [id]

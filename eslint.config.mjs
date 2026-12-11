@@ -19,6 +19,10 @@ const eslintConfig = defineConfig([
     "playwright-report/**",
     "test-results/**",
     "outputs/**",
+    "output/**",
+    "prototypes/**",
+    ".claude/**",
+    ".playwright-mcp/**",
   ]),
 ]);
 

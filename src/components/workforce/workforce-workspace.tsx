@@ -20,7 +20,6 @@ import { Download, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DeleteRecordButton } from "@/components/planning/delete-record-button";
 import { Metric, MetricStrip } from "@/components/ui/metric";
-import { DataTable, EmptyRow, Td, Th, Tr } from "@/components/ui/table";
 import {
   Count,
   FilterSelect,
@@ -28,7 +27,6 @@ import {
   Toolbar,
   ViewTabs,
 } from "@/components/ui/toolbar";
-import { MaturityBar } from "@/components/analytics/visuals";
 import {
   Sheet,
   SheetContent,
@@ -37,12 +35,7 @@ import {
 } from "@/components/ui/sheet";
 import { useScope } from "@/components/use-scope";
 import { useHistorical } from "@/components/planning/historical-provider";
-import { domainResources } from "@/lib/domain/context";
-import {
-  descendants,
-  type WorkforceData,
-  type PositionView,
-} from "@/lib/domain/workforce";
+import { type WorkforceData, type PositionView } from "@/lib/domain/workforce";
 import { downloadCsv } from "@/lib/domain/csv";
 import {
   headcount,
@@ -51,6 +44,7 @@ import {
   statusLabel,
   today,
 } from "@/lib/domain/position-status";
+import { domainResources } from "@/lib/domain/context";
 import { withScope } from "@/lib/pillars";
 
 type Draft = { kind: "position"; value: PositionView };
@@ -77,19 +71,17 @@ export function WorkforceWorkspace({
   const router = useRouter();
   const scope = useScope();
   const historical = useHistorical();
-  const view =
+  const view: string =
     params.get("view") === "chart"
       ? "chart"
       : params.get("view") === "organization"
         ? "organization"
         : params.get("view") === "ownership"
-          ? "ownership"
+          ? "positions"
           : params.get("view") === "positions"
             ? "positions"
             : "teams";
   const search = params.get("search") ?? "";
-  const positionId = params.get("position") ?? "";
-  const rollup = params.get("rollup") === "true";
   const statusFilter = params.get("status") ?? "";
   const positionGroup: PositionGrouping =
     params.get("group") === "pillar" || params.get("group") === "none"
@@ -135,35 +127,6 @@ export function WorkforceWorkspace({
         ? !!p.statusReview
         : p.status === statusFilter),
   );
-  const ownerIds = positionId
-    ? rollup
-      ? descendants(
-          data.positions.map((p) => ({
-            id: p.id,
-            managerId: p.managerPositionId ?? null,
-          })),
-          positionId,
-        )
-      : new Set([positionId])
-    : null;
-  const owned = data.ownership
-    .map((c) =>
-      historical
-        ? {
-            ...c,
-            positionIds: domainResources(
-              c.id,
-              historical.dataset?.planning ?? null,
-            ).positionIds,
-          }
-        : c,
-    )
-    .filter(
-      (c) =>
-        (!scope || c.pillarKeys.includes(scope.id)) &&
-        (!ownerIds || c.positionIds?.some((id) => ownerIds.has(id))) &&
-        `${c.code} ${c.name}`.toLowerCase().includes(search.toLowerCase()),
-    );
   function filter(key: string, value: string) {
     setFilters({ [key]: value });
   }
@@ -223,7 +186,7 @@ export function WorkforceWorkspace({
     }
   }
   async function save() {
-    if (!draft || busy) return;
+    if (!draft || busy || !canEdit) return;
     setSaving(true);
     setError("");
     try {
@@ -250,72 +213,45 @@ export function WorkforceWorkspace({
     }
   }
   function exportView() {
-    if (view === "ownership")
-      downloadCsv("ownership.csv", [
-        [
-          "Domain",
-          "Name",
-          "Contributing positions",
-          "Target date",
-          "Current",
-          "Target",
-        ],
-        ...owned.map((c) => [
-          c.code,
-          c.name,
-          (c.positionIds ?? [])
-            .map((id) => data.positions.find((p) => p.id === id)?.title ?? id)
-            .join("; "),
-          c.targetDate,
-          c.currentLevel,
-          c.targetLevel,
-        ]),
-      ]);
-    else
-      downloadCsv("positions.csv", [
-        [
-          "ID",
-          "Title",
-          "Department",
-          "Pillar",
-          "Team",
-          "Position status",
-          "Status needs review",
-          "Effective date",
-          "Anticipated fill date",
-          "Target implementation year",
-          "Triggering condition",
-          "FTE",
-          ...(showCompensation
-            ? [
-                "Job grade",
-                "Annual salary (1.0 FTE)",
-                "Annual cost",
-                "Currency",
-              ]
-            : []),
-          "Justification",
-        ],
-        ...visiblePositions.map((p) => [
-          p.id,
-          p.title,
-          data.departments?.find((d) => d.id === positionDepartmentId(data, p))
-            ?.name,
-          data.pillars.find((x) => x.id === p.pillarId)?.name,
-          data.teams?.find((t) => t.id === p.teamId)?.name ?? "No team",
-          statusLabel(p.status),
-          p.statusReview ?? "",
-          p.effectiveDate,
-          p.anticipatedFillDate,
-          p.startYear,
-          p.triggerCondition,
-          p.fte,
-          ...(showCompensation
-            ? [p.jobGradeCode, p.annualSalary, p.annualCost, p.currency]
-            : []),
-          p.justification,
-        ]),
-      ]);
+    downloadCsv("positions.csv", [
+      [
+        "ID",
+        "Title",
+        "Department",
+        "Pillar",
+        "Team",
+        "Position status",
+        "Status needs review",
+        "Effective date",
+        "Anticipated fill date",
+        "Target implementation year",
+        "Triggering condition",
+        "FTE",
+        ...(showCompensation
+          ? ["Job grade", "Annual salary (1.0 FTE)", "Annual cost", "Currency"]
+          : []),
+        "Justification",
+      ],
+      ...visiblePositions.map((p) => [
+        p.id,
+        p.title,
+        data.departments?.find((d) => d.id === positionDepartmentId(data, p))
+          ?.name,
+        data.pillars.find((x) => x.id === p.pillarId)?.name,
+        data.teams?.find((t) => t.id === p.teamId)?.name ?? "No team",
+        statusLabel(p.status),
+        p.statusReview ?? "",
+        p.effectiveDate,
+        p.anticipatedFillDate,
+        p.startYear,
+        p.triggerCondition,
+        p.fte,
+        ...(showCompensation
+          ? [p.jobGradeCode, p.annualSalary, p.annualCost, p.currency]
+          : []),
+        p.justification,
+      ]),
+    ]);
   }
   const asOf = historical?.dataset?.capturedAt.slice(0, 10) ?? today();
   const frozenMetrics =
@@ -332,18 +268,31 @@ export function WorkforceWorkspace({
   const money = (n: number) =>
     n.toLocaleString("en-US", { maximumFractionDigits: 0 });
   const unknownNote = (n: number) => (n ? ` · ${n} without a cost` : "");
-  const tab = view;
+  const contributions = draft
+    ? data.ownership.filter((c) =>
+        (historical
+          ? domainResources(c.id, historical.dataset?.planning ?? null)
+              .positionIds
+          : c.positionIds
+        )?.includes(draft.value.id),
+      )
+    : [];
+  const tab = view === "chart" ? "organization" : view;
   const isOrganization = view === "organization";
   const isChart = view === "chart";
   const isTeams = view === "teams";
-  const rowsShown = (view === "positions" ? visiblePositions : owned).length;
+  const rowsShown = visiblePositions.length;
   return (
     <fieldset
       disabled={!hydrated}
       aria-label="Workforce workspace"
       className="min-w-0 space-y-5"
     >
-      <div className={isChart ? "hidden" : "space-y-3"}>
+      <div
+        className={
+          isChart || isTeams || isOrganization ? "hidden" : "space-y-3"
+        }
+      >
         {metricsUnavailable ? (
           <p role="note">
             Workforce metrics were not captured. Recorded positions and
@@ -448,13 +397,7 @@ export function WorkforceWorkspace({
                   <Printer aria-hidden="true" />
                   Print
                 </Button>
-                {canEdit && view !== "ownership" && (
-                  <Button size="sm" onClick={() => add("position")}>
-                    <Plus aria-hidden="true" />
-                    Add position
-                  </Button>
-                )}
-                {canEdit && view === "ownership" && (
+                {canEdit && (
                   <Button size="sm" onClick={() => add("position")}>
                     <Plus aria-hidden="true" />
                     Add position
@@ -469,51 +412,38 @@ export function WorkforceWorkspace({
             value={tab}
             options={[
               { value: "organization", label: "Organization" },
-              { value: "chart", label: "Org Chart" },
-              { value: "teams", label: "Teams and capacity" },
+              { value: "teams", label: "Teams & workload" },
               { value: "positions", label: "Positions" },
-              { value: "ownership", label: "Domain contributions" },
             ]}
             onChange={(v) => filter("view", v)}
           />
         </Toolbar>
+        {(isOrganization || isChart) && (
+          <ViewTabs
+            label="Organization display"
+            mode="toggle"
+            value={isChart ? "chart" : "organization"}
+            options={[
+              { value: "organization", label: "Table" },
+              { value: "chart", label: "Chart" },
+            ]}
+            onChange={(v) => filter("view", v)}
+          />
+        )}
+        {isOrganization && (
+          <CompensationToggle
+            visible={showCompensation}
+            onChange={setShowCompensation}
+          />
+        )}
         {!isTeams && !isOrganization && !isChart && (
           <Toolbar>
             <SearchField
               label="Search"
               value={search}
               onChange={(v) => filter("search", v)}
-              placeholder={
-                view === "ownership" ? "Search domains" : "Search positions"
-              }
+              placeholder="Search positions"
             />
-            {view === "ownership" && (
-              <>
-                <FilterSelect
-                  label="Position"
-                  value={positionId}
-                  onChange={(v) => filter("position", v)}
-                >
-                  <option value="">All positions and unassigned</option>
-                  {data.positions.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.title}
-                    </option>
-                  ))}
-                </FilterSelect>
-                <label className="flex items-center gap-2 text-dense text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-primary"
-                    checked={rollup}
-                    onChange={(e) =>
-                      filter("rollup", e.target.checked ? "true" : "")
-                    }
-                  />
-                  Include reports
-                </label>
-              </>
-            )}
             {view === "positions" && (
               <>
                 <FilterSelect
@@ -616,9 +546,6 @@ export function WorkforceWorkspace({
         {view === "positions"
           ? ` · Pillar: ${pillarFilter === "__none" ? "Enterprise leadership" : (data.pillars.find((p) => p.id === pillarFilter)?.name ?? "All")} · Team: ${teamFilter === "__none" ? "No team" : (data.teams?.find((t) => t.id === teamFilter)?.name ?? "All")} · Status: ${statusFilter || "All"}`
           : ""}
-        {positionId
-          ? ` · Position: ${data.positions.find((p) => p.id === positionId)?.title ?? "Unknown"} · ${rollup ? "Includes reports" : "Direct assignments"}`
-          : ""}
       </p>
       {isChart ? (
         <OrgChartView
@@ -660,7 +587,7 @@ export function WorkforceWorkspace({
             }}
           />
         </>
-      ) : view === "positions" ? (
+      ) : (
         <PositionsView
           showCompensation={showCompensation}
           data={data}
@@ -674,74 +601,6 @@ export function WorkforceWorkspace({
           onAdd={(context) => add("position", context)}
           onDeleted={() => void reload("Deleted")}
         />
-      ) : (
-        <>
-          <DataTable caption="Domain contributions">
-            <thead>
-              <tr>
-                <Th className="w-[38%]">Domain</Th>
-                <Th>Contributing positions</Th>
-                <Th className="w-56">Current → target</Th>
-                <Th>Due</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {owned.map((c) => (
-                <Tr key={c.id}>
-                  <Td>
-                    <Link
-                      className="hover:underline"
-                      href={withScope(`/capabilities?topic=${c.id}`, scope)}
-                    >
-                      {c.name}
-                    </Link>
-                  </Td>
-                  <Td>
-                    {(c.positionIds ?? [])
-                      .map(
-                        (id) =>
-                          data.positions.find((p) => p.id === id)?.title ?? id,
-                      )
-                      .join(" · ") || (
-                      <span className="text-subtle-foreground">Unassigned</span>
-                    )}
-                  </Td>
-                  <Td>
-                    <div className="flex items-center gap-3">
-                      <MaturityBar
-                        current={c.currentLevel}
-                        target={c.targetLevel}
-                        size="sm"
-                        className="flex-1"
-                      />
-                      <span className="w-20 text-right text-meta whitespace-nowrap text-muted-foreground tabular">
-                        {c.currentLevel ?? "Unknown"} →{" "}
-                        {c.targetLevel ?? "No target"}
-                      </span>
-                    </div>
-                  </Td>
-                  <Td className="whitespace-nowrap">
-                    {c.targetDate ?? (
-                      <span className="text-subtle-foreground">No date</span>
-                    )}
-                  </Td>
-                </Tr>
-              ))}
-              {!owned.length && (
-                <EmptyRow
-                  colSpan={4}
-                  title="No matching domains"
-                  description="Contributions are derived from the positions associated with initiatives that impact each domain."
-                />
-              )}
-            </tbody>
-          </DataTable>
-          <p className="text-meta text-muted-foreground">
-            Contributions are derived through initiatives; they do not allocate
-            hours or staffing. Rollup counts each domain once across the
-            reporting subtree.
-          </p>
-        </>
       )}
       <Sheet
         open={draft !== null}
@@ -754,8 +613,9 @@ export function WorkforceWorkspace({
             {draft?.value.id ? "Edit" : "Add"} {draft?.kind}
           </SheetTitle>
           <SheetDescription>
-            Save position planning records. Login accounts are managed
-            separately.
+            {canEdit
+              ? "Edit the position, operational assumptions and staffing justification."
+              : "Recorded position and planning evidence. This view is read-only."}
           </SheetDescription>
           {draft && (
             <form
@@ -765,240 +625,286 @@ export function WorkforceWorkspace({
                 void save();
               }}
             >
-              <>
-                <label className="block">
-                  Position title
-                  <input
-                    required
-                    maxLength={150}
-                    className="form-input mt-1"
-                    value={draft.value.title}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        value: { ...draft.value, title: e.target.value },
-                      })
-                    }
-                  />
-                </label>
-                <PositionStatusFields
-                  value={draft.value}
-                  onChange={(value) => setDraft({ ...draft, value })}
-                />
-                <label className="block">
-                  Department
-                  <select
-                    className="form-input mt-1"
-                    value={draft.value.departmentId ?? ""}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        value: {
-                          ...draft.value,
-                          departmentId: e.target.value || null,
-                          ...(e.target.value
-                            ? { pillarId: null, teamId: null }
-                            : {}),
-                        },
-                      })
-                    }
-                  >
-                    <option value="">Through pillar / unassigned</option>
-                    {(data.departments ?? []).map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="mt-1 block text-meta font-normal text-muted-foreground">
-                    Choose a department only for positions sitting directly at
-                    department level, such as the CIO.
-                  </span>
-                </label>
-                <label className="block">
-                  Pillar
-                  <select
-                    className="form-input mt-1"
-                    value={draft.value.pillarId ?? ""}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        value: {
-                          ...draft.value,
-                          departmentId: null,
-                          pillarId: e.target.value || null,
-                          teamId:
-                            data.teams?.find((t) => t.id === draft.value.teamId)
-                              ?.pillarId === e.target.value
-                              ? draft.value.teamId
-                              : null,
-                        },
-                      })
-                    }
-                  >
-                    <option value="">
-                      {draft.value.departmentId
-                        ? "Department level (no pillar)"
-                        : "Enterprise leadership (cross-pillar)"}
-                    </option>
-                    {data.pillars.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block">
-                  Team
-                  <select
-                    className="form-input mt-1"
-                    value={draft.value.teamId ?? ""}
-                    onChange={(e) => {
-                      const teamId = e.target.value || null;
-                      const team = data.teams?.find((t) => t.id === teamId);
-                      setDraft({
-                        ...draft,
-                        value: {
-                          ...draft.value,
-                          teamId,
-                          departmentId: team ? null : draft.value.departmentId,
-                          pillarId: team ? team.pillarId : draft.value.pillarId,
-                        },
-                      });
-                    }}
-                  >
-                    <option value="">
-                      No team (excluded from team capacity)
-                    </option>
-                    {(data.teams ?? [])
-                      .filter(
-                        (t) =>
-                          (t.active || t.id === draft.value.teamId) &&
-                          (!draft.value.pillarId ||
-                            t.pillarId === draft.value.pillarId),
-                      )
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <label className="block">
-                  Productive hours per year at 1.0 FTE
-                  <input
-                    type="number"
-                    min="0"
-                    max="8784"
-                    step="1"
-                    placeholder={`Default ${data.defaultProductiveHours ?? "unknown; configure in Settings"}`}
-                    className="form-input mt-1"
-                    value={draft.value.productiveHours ?? ""}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        value: {
-                          ...draft.value,
-                          productiveHours:
-                            e.target.value === ""
-                              ? null
-                              : Number(e.target.value),
-                        },
-                      })
-                    }
-                  />
-                  <span className="mt-1 block font-normal text-meta text-muted-foreground">
-                    Paid hours minus holidays, leave, training and admin. Leave
-                    blank to use the default. Enter 0 for no delivery capacity.
-                  </span>
-                </label>
-                <label className="block">
-                  Reports to position
-                  <select
-                    className="form-input mt-1"
-                    value={draft.value.managerPositionId ?? ""}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        value: {
-                          ...draft.value,
-                          managerPositionId: e.target.value || null,
-                        },
-                      })
-                    }
-                  >
-                    <option value="">External leadership / unassigned</option>
-                    {data.positions
-                      .filter((p) => p.id !== draft.value.id)
-                      .map((p) => (
-                        <option value={p.id} key={p.id}>
-                          {p.title}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <label className="block">
-                  Position FTE
-                  <input
-                    required
-                    type="number"
-                    min="0.01"
-                    max="1"
-                    step="0.01"
-                    className="form-input mt-1"
-                    value={draft.value.fte}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        value: {
-                          ...draft.value,
-                          fte: Number(e.target.value),
-                        },
-                      })
-                    }
-                  />
-                </label>
-                <CompensationToggle
-                  visible={showCompensation}
-                  onChange={setShowCompensation}
-                />
-                {showCompensation && (
-                  <PositionCompensation
-                    position={draft.value}
-                    grades={data.jobGrades ?? []}
+              <fieldset disabled={!canEdit} className="space-y-4">
+                <>
+                  <label className="block">
+                    Position title
+                    <input
+                      required
+                      maxLength={150}
+                      className="form-input mt-1"
+                      value={draft.value.title}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          value: { ...draft.value, title: e.target.value },
+                        })
+                      }
+                    />
+                  </label>
+                  <PositionStatusFields
+                    value={draft.value}
                     onChange={(value) => setDraft({ ...draft, value })}
                   />
-                )}
-              </>
-              {error && (
-                <p role="alert" className="text-critical">
-                  {error}
-                </p>
-              )}
-              <div className="sticky bottom-0 -mx-5 flex gap-2 border-t bg-popover px-5 py-3">
-                <Button type="submit" disabled={busy}>
-                  {saving ? "Saving…" : "Save"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setDraft(null)}
-                >
-                  Cancel
-                </Button>
-                {canEdit && draft.value.id && (
-                  <DeleteRecordButton
-                    url={`/api/workforce/${draft.value.id}`}
-                    body={{ kind: draft.kind, revision: draft.value.revision }}
-                    label={draft.kind}
-                    disabled={busy}
-                    onBusy={setDeleting}
-                    onError={setError}
-                    onDeleted={() => void reload("Deleted")}
+                  <label className="block">
+                    Department
+                    <select
+                      className="form-input mt-1"
+                      value={draft.value.departmentId ?? ""}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          value: {
+                            ...draft.value,
+                            departmentId: e.target.value || null,
+                            ...(e.target.value
+                              ? { pillarId: null, teamId: null }
+                              : {}),
+                          },
+                        })
+                      }
+                    >
+                      <option value="">Through pillar / unassigned</option>
+                      {(data.departments ?? []).map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="mt-1 block text-meta font-normal text-muted-foreground">
+                      Choose a department only for positions sitting directly at
+                      department level, such as the CIO.
+                    </span>
+                  </label>
+                  <label className="block">
+                    Pillar
+                    <select
+                      className="form-input mt-1"
+                      value={draft.value.pillarId ?? ""}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          value: {
+                            ...draft.value,
+                            departmentId: null,
+                            pillarId: e.target.value || null,
+                            teamId:
+                              data.teams?.find(
+                                (t) => t.id === draft.value.teamId,
+                              )?.pillarId === e.target.value
+                                ? draft.value.teamId
+                                : null,
+                          },
+                        })
+                      }
+                    >
+                      <option value="">
+                        {draft.value.departmentId
+                          ? "Department level (no pillar)"
+                          : "Enterprise leadership (cross-pillar)"}
+                      </option>
+                      {data.pillars.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    Team
+                    <select
+                      className="form-input mt-1"
+                      value={draft.value.teamId ?? ""}
+                      onChange={(e) => {
+                        const teamId = e.target.value || null;
+                        const team = data.teams?.find((t) => t.id === teamId);
+                        setDraft({
+                          ...draft,
+                          value: {
+                            ...draft.value,
+                            teamId,
+                            departmentId: team
+                              ? null
+                              : draft.value.departmentId,
+                            pillarId: team
+                              ? team.pillarId
+                              : draft.value.pillarId,
+                          },
+                        });
+                      }}
+                    >
+                      <option value="">
+                        No team (excluded from team capacity)
+                      </option>
+                      {(data.teams ?? [])
+                        .filter(
+                          (t) =>
+                            (t.active || t.id === draft.value.teamId) &&
+                            (!draft.value.pillarId ||
+                              t.pillarId === draft.value.pillarId),
+                        )
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    Productive hours per year at 1.0 FTE
+                    <input
+                      type="number"
+                      min="0"
+                      max="8784"
+                      step="1"
+                      placeholder={`Default ${data.defaultProductiveHours ?? "unknown; configure in Settings"}`}
+                      className="form-input mt-1"
+                      value={draft.value.productiveHours ?? ""}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          value: {
+                            ...draft.value,
+                            productiveHours:
+                              e.target.value === ""
+                                ? null
+                                : Number(e.target.value),
+                          },
+                        })
+                      }
+                    />
+                    <span className="mt-1 block font-normal text-meta text-muted-foreground">
+                      Paid hours minus holidays, leave, training and admin.
+                      Leave blank to use the default. Enter 0 for no delivery
+                      capacity.
+                    </span>
+                  </label>
+                  <label className="block">
+                    Reports to position
+                    <select
+                      className="form-input mt-1"
+                      value={draft.value.managerPositionId ?? ""}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          value: {
+                            ...draft.value,
+                            managerPositionId: e.target.value || null,
+                          },
+                        })
+                      }
+                    >
+                      <option value="">External leadership / unassigned</option>
+                      {data.positions
+                        .filter((p) => p.id !== draft.value.id)
+                        .map((p) => (
+                          <option value={p.id} key={p.id}>
+                            {p.title}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    Position FTE
+                    <input
+                      required
+                      type="number"
+                      min="0.01"
+                      max="1"
+                      step="0.01"
+                      className="form-input mt-1"
+                      value={draft.value.fte}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          value: {
+                            ...draft.value,
+                            fte: Number(e.target.value),
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                  <details className="pc-disclosure">
+                    <summary>Planning evidence</summary>
+                    <p className="mt-2 text-dense">
+                      <Link
+                        className="text-primary hover:underline"
+                        href={withScope("/roadmap/capacity", scope)}
+                      >
+                        Review delivery and sustaining requirements in Capacity
+                        Plan
+                      </Link>
+                    </p>
+                    <p className="mt-2 text-meta text-muted-foreground">
+                      Domain contributions through initiatives
+                    </p>
+                    <ul className="mt-1 space-y-1 text-dense">
+                      {contributions.map((c) => (
+                        <li key={c.id}>
+                          <Link
+                            className="text-primary hover:underline"
+                            href={withScope(
+                              `/capabilities?topic=${c.id}`,
+                              scope,
+                            )}
+                          >
+                            {c.name}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                    {!contributions.length && (
+                      <p className="text-meta text-muted-foreground">
+                        No named initiative contributions recorded.
+                      </p>
+                    )}
+                  </details>
+                  <CompensationToggle
+                    visible={showCompensation}
+                    onChange={setShowCompensation}
                   />
+                  {showCompensation && (
+                    <PositionCompensation
+                      position={draft.value}
+                      grades={data.jobGrades ?? []}
+                      onChange={(value) => setDraft({ ...draft, value })}
+                    />
+                  )}
+                </>
+                {error && (
+                  <p role="alert" className="text-critical">
+                    {error}
+                  </p>
                 )}
-              </div>
+                <div className="sticky bottom-0 -mx-5 flex gap-2 border-t bg-popover px-5 py-3">
+                  <Button type="submit" disabled={busy}>
+                    {saving ? "Saving…" : "Save"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setDraft(null)}
+                  >
+                    Cancel
+                  </Button>
+                  {canEdit && draft.value.id && (
+                    <DeleteRecordButton
+                      url={`/api/workforce/${draft.value.id}`}
+                      body={{
+                        kind: draft.kind,
+                        revision: draft.value.revision,
+                      }}
+                      label={draft.kind}
+                      disabled={busy}
+                      onBusy={setDeleting}
+                      onError={setError}
+                      onDeleted={() => void reload("Deleted")}
+                    />
+                  )}
+                </div>
+              </fieldset>
             </form>
           )}
         </SheetContent>

@@ -149,6 +149,7 @@ model OrganizationalFunction {
   leadPosition       Position?              @relation("TeamLeadPosition", fields: [leadPositionId], references: [id], onDelete: SetNull)
   active             Boolean                @default(true)
   positions          Position[]
+  bauWork            BauWork[]
   initiativeEfforts  InitiativeTeamEffort[]
   improvements       Initiative[]           @relation("ImprovementTeam")
   ownedTechnologies  Technology[]           @relation("TechnologyOwningDepartment")
@@ -378,8 +379,10 @@ model Position {
 // Recurring business-as-usual work held by a role; reduces the team's available hours.
 model BauWork {
   id           String   @id @default(uuid())
-  positionId   String
-  position     Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  positionId   String?
+  position     Position? @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  teamId       String?
+  team         OrganizationalFunction? @relation(fields: [teamId], references: [id], onDelete: Restrict)
   title        String
   hoursPerYear Decimal  @db.Decimal(10, 2)
   startDate    DateTime? @db.Date
@@ -390,6 +393,7 @@ model BauWork {
   updatedAt    DateTime @updatedAt
 
   @@index([positionId])
+  @@index([teamId])
 }
 
 // Estimated hours a team must contribute to an initiative.

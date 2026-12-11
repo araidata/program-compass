@@ -1208,3 +1208,22 @@ test("AI position proposals preserve explicit zero productive hours", () => {
   });
   assert.equal(prepared.snapshot.workforce.positions[0].productiveHours, 0);
 });
+
+test("pooled BAU cannot duplicate initiative-owned monthly work", () => {
+  assert.throws(
+    () =>
+      prepareProposal(snapshot(), {
+        ...batch,
+        operations: [
+          ...batch.operations,
+          op("bau", "bau", {
+            title: "Pilot",
+            positionId: null,
+            teamId: "unit",
+            hoursPerYear: 24,
+          }),
+        ],
+      }),
+    /ongoing|recurring|BAU/i,
+  );
+});
