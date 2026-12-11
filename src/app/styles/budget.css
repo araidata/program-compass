@@ -270,6 +270,8 @@
   }
   .n {
     text-align: right;
+    /* A signed amount never breaks after its minus sign. */
+    white-space: nowrap;
   }
   /* Gridlines both ways, as in a spreadsheet. */
   td {

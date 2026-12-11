@@ -57,7 +57,7 @@ const amounts = (plan: BudgetPlan, prior?: BudgetPlan): TableColumn[] => [
     shared: true,
     numeric: true,
   },
-  { key: "change", label: "Change", width: 92, shared: true, numeric: true },
+  { key: "change", label: "Change", width: 112, shared: true, numeric: true },
 ];
 
 export function Overview({
