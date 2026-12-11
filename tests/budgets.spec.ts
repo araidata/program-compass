@@ -170,7 +170,7 @@ test("annual budget entry, next-year planning, positions, reclass, captures and 
     await positions
       .getByRole("button", { name: /^Priority 1/ })
       .dragTo(positions.getByLabel("Analyst: Job code"), {
-        targetPosition: { x: 10, y: 34 },
+        targetPosition: { x: 10, y: 24 },
       });
     await expect(
       positions.getByRole("button", { name: /^Priority 1, Analyst/ }),

@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMethods } from "@/components/planning/method-provider";
+import { fiscalYearOf } from "@/lib/domain/improvements";
 import {
   renewalAmount,
   type Obligation,
@@ -50,7 +51,11 @@ const compact = (n: number) =>
       : usd(n);
 const longDate = (d: string) =>
   `${months[+d.slice(5, 7) - 1]} ${+d.slice(8)}, ${d.slice(0, 4)}`;
-const yearOf = (c: RenewalCycle) => c.renewalDate.slice(0, 4);
+/** Renewals group by fiscal year, named by the year it ends (Oct 2026 is FY2027). */
+const fiscalLabel = (date: string, fiscalStartMonth: number) =>
+  `FY${fiscalYearOf(date, fiscalStartMonth)}`;
+const followingLabel = (c: RenewalCycle, fiscalStartMonth: number) =>
+  `FY${fiscalYearOf(c.renewalDate, fiscalStartMonth) + 1}`;
 const monthOf = (c: RenewalCycle) => +c.renewalDate.slice(5, 7) - 1;
 
 async function call(method: string, body: unknown) {
@@ -102,6 +107,8 @@ export function RenewalsTracker({
   canEdit: boolean;
 }) {
   const fiscalStartMonth = useMethods().values.fiscalStartMonth;
+  const fy = (date: string) => fiscalLabel(date, fiscalStartMonth);
+  const yearOf = (c: RenewalCycle) => fy(c.renewalDate);
   const linked = useSearchParams().get("renewal");
   const [data, setData] = useState(initial);
   const { asOf } = data;
@@ -109,14 +116,8 @@ export function RenewalsTracker({
   const hasNext = new Set(data.cycles.map((c) => c.priorCycleId));
   const [year, setYear] = useState(() => {
     const target = initial.cycles.find((c) => c.id === linked);
-    if (target) return yearOf(target);
-    const list = initial.cycles.filter((c) => !isAdjustment(c));
-    const open = list.filter((c) => renewalStage(c.renewalStatus) < doneStage);
-    const dates = (open.length ? open : list).map((c) => c.renewalDate).sort();
-    return (
-      (open.length ? dates[0] : dates.at(-1))?.slice(0, 4) ??
-      initial.asOf.slice(0, 4)
-    );
+    // A linked renewal opens its own year; otherwise the current fiscal year.
+    return target ? yearOf(target) : fy(initial.asOf);
   });
   const [stage, setStage] = useState<number | null>(null);
   const [month, setMonth] = useState<number | null>(null);
@@ -219,8 +220,8 @@ export function RenewalsTracker({
   async function addEntry(entry: RenewalEntry) {
     const problem = await create(newRenewal(entry, fiscalStartMonth));
     if (problem) return problem;
-    showYear(entry.date.slice(0, 4));
-    setNotice({ text: `${entry.vendor} added to ${entry.date.slice(0, 4)}.` });
+    showYear(fy(entry.date));
+    setNotice({ text: `${entry.vendor} added to ${fy(entry.date)}.` });
     return null;
   }
   async function startNext(id: string) {
@@ -228,7 +229,7 @@ export function RenewalsTracker({
     const c = latest.current.cycles.find((x) => x.id === id);
     if (!c) return;
     const values = nextRenewal(c, asOf),
-      next = values.renewalDate.slice(0, 4);
+      next = fy(values.renewalDate);
     const problem = await create(values, {
       obligation: obligationOf(c),
       priorCycleId: c.id,
@@ -282,14 +283,14 @@ export function RenewalsTracker({
       setNotice({
         text: `${c.vendor || c.productOrService} is done.`,
         action: {
-          label: `Start ${+yearOf(c) + 1} renewal`,
+          label: `Start ${followingLabel(c, fiscalStartMonth)} renewal`,
           run: () => void startNext(c.id),
         },
       });
   }
   function changeDate(c: RenewalCycle, date: string) {
     save(c.id, datePatch(c, date));
-    if (year !== "All" && date.slice(0, 4) !== year) showYear(date.slice(0, 4));
+    if (year !== "All" && fy(date) !== year) showYear(fy(date));
     setFresh(c.id);
   }
   function changeCoOp(c: RenewalCycle, agreement: string) {
@@ -671,6 +672,9 @@ function Overview({
   onYear: (year: string) => void;
   onAdjustments: () => void;
 }) {
+  const fiscalStartMonth = useMethods().values.fiscalStartMonth;
+  const yearOf = (c: RenewalCycle) =>
+    fiscalLabel(c.renewalDate, fiscalStartMonth);
   const sum = (l: RenewalCycle[]) => l.reduce((t, c) => t + amountOf(c), 0);
   const total = sum(list);
   // Compare only contracts with both figures, so a missing cost is not a saving.
@@ -694,13 +698,18 @@ function Overview({
           pressed: undefined as boolean | undefined,
           now: false,
         }))
-      : months.map((name, i) => ({
-          name,
-          list: list.filter((c) => monthOf(c) === i),
-          select: () => onMonth(i),
-          pressed: month === i,
-          now: asOf.slice(0, 7) === `${year}-${String(i + 1).padStart(2, "0")}`,
-        }));
+      : months.map((_, n) => {
+          const i = (fiscalStartMonth - 1 + n) % 12;
+          return {
+            name: months[i],
+            list: list.filter((c) => monthOf(c) === i),
+            select: () => onMonth(i),
+            pressed: month === i,
+            now:
+              fiscalLabel(asOf, fiscalStartMonth) === year &&
+              +asOf.slice(5, 7) - 1 === i,
+          };
+        });
   const tallest = Math.max(1, ...columns.map((c) => sum(c.list)));
   const extra = sum(adjustments);
   return (
@@ -999,6 +1008,7 @@ function fields({ c, asOf, currency, locked, edit }: RowProps) {
 
 function Row(props: RowProps) {
   const { c, asOf, currency, locked, hasNext, canEdit, earlier, edit } = props;
+  const fiscalStartMonth = useMethods().values.fiscalStartMonth;
   const f = fields(props);
   const stage = renewalStage(c.renewalStatus);
   const [tone, due] = dueText(c, asOf);
@@ -1039,7 +1049,7 @@ function Row(props: RowProps) {
             className="next"
             onClick={() => edit.startNext(c.id)}
           >
-            Start {+yearOf(c) + 1} renewal
+            Start {followingLabel(c, fiscalStartMonth)} renewal
           </button>
         )}
       </div>

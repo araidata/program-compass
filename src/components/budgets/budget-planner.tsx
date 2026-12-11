@@ -1,7 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useMethods } from "@/components/planning/method-provider";
+import { fiscalCalendarYear, fiscalYearOf } from "@/lib/domain/improvements";
 import {
+  currentPlan,
   planYear,
   sortedPlans,
   type Section,
@@ -49,8 +52,12 @@ export function BudgetPlanner({
   const params = useSearchParams();
   const { store, data, pending, touched, error } = useBudgetStore(initial);
   const plans = sortedPlans(data);
+  const fiscalStartMonth = useMethods().values.fiscalStartMonth;
+  // Local calendar date, so the fiscal year turns over at the user's midnight.
+  const today = new Date().toLocaleDateString("en-CA");
   const [planId, setPlanId] = useState(
-    plans.find((p) => p.id === params.get("fy"))?.id ?? plans.at(-1)?.id,
+    plans.find((p) => p.id === params.get("fy"))?.id ??
+      currentPlan(plans, today)?.id,
   );
   const [view, setView] = useState<"budget" | "positions">(
     params.get("view") === "positions" ? "positions" : "budget",
@@ -93,7 +100,7 @@ export function BudgetPlanner({
     }
     window.history.replaceState(null, "", `?${query}`);
   }
-  const plan = plans.find((p) => p.id === planId) ?? plans.at(-1);
+  const plan = plans.find((p) => p.id === planId) ?? currentPlan(plans, today);
   const prior = plan && plans.find((p) => planYear(p) === planYear(plan) - 1);
   const linesOf = (p?: BudgetPlan) =>
     data.lines.filter((l) => l.planId === p?.id);
@@ -102,9 +109,10 @@ export function BudgetPlanner({
       (r) => r.planId === p.id,
     ).length;
   const last = plans.at(-1);
+  const thisYear = fiscalYearOf(today, fiscalStartMonth);
   const nextLabel = last
     ? last.label.replace(/\d+/, (y) => String(Number(y) + 1))
-    : "first year";
+    : `FY${thisYear}`;
 
   const top = (
     <div className="top">
@@ -144,7 +152,9 @@ export function BudgetPlanner({
       onCreate={(percent) => {
         setPlanning(false);
         store.createPlan(
-          last ? planYear(last) + 1 : new Date().getFullYear(),
+          last
+            ? planYear(last) + 1
+            : fiscalCalendarYear(thisYear, fiscalStartMonth),
           last && percent !== null ? { copyFrom: last.id, percent } : null,
           (id) => go({ plan: id }),
         );
@@ -264,7 +274,7 @@ export function BudgetPlanner({
       </section>
       {budget ? (
         <>
-          <section className="card">
+          <section className="card sheet">
             <div className="tabs" role="tablist" aria-label="Budget sections">
               {tabs.map((t, i) => (
                 <button
@@ -289,15 +299,7 @@ export function BudgetPlanner({
                     document.getElementById(`budget-tab-${to}`)?.focus();
                   }}
                 >
-                  <span>{t}</span>
-                  <b>
-                    {short(
-                      t === "Overview"
-                        ? now
-                        : sumCents(lines.filter((l) => l.worksheet === t)),
-                      plan.currency,
-                    )}
-                  </b>
+                  {t}
                 </button>
               ))}
             </div>

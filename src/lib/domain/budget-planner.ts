@@ -245,6 +245,11 @@ export const planYear = (plan: BudgetPlan) =>
   Number(plan.periodStart.slice(0, 4));
 export const sortedPlans = (data: BudgetsData) =>
   [...data.plans].sort((a, b) => a.periodStart.localeCompare(b.periodStart));
+/** The plan for the fiscal year containing `today`, else the nearest earlier one. */
+export const currentPlan = (sorted: BudgetPlan[], today: string) =>
+  sorted.find((p) => p.periodStart <= today && today <= p.periodEnd) ??
+  sorted.findLast((p) => p.periodStart <= today) ??
+  sorted[0];
 
 /** Copy one item into another year, optionally raising its costs (rounded to whole dollars). */
 export function carryLine(

@@ -47,7 +47,7 @@
     display: flex;
     align-items: center;
     gap: 18px;
-    padding: 0 0 14px;
+    padding: 0 0 10px;
   }
   h1 {
     font-size: 20px;
@@ -185,45 +185,41 @@
   .yr.add:hover i {
     background: var(--acc);
   }
-  .tabs {
-    display: grid;
-    grid-template-columns: 0.8fr repeat(7, 1fr);
-    border-bottom: 1px solid var(--bd);
-    background: var(--head);
-    border-radius: 10px 10px 0 0;
+  .sheet {
+    margin-bottom: 4px;
     overflow: hidden;
   }
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--bd);
+    background: var(--head);
+    overflow-x: auto;
+  }
   .tabs button {
+    flex: 1 0 auto;
     border: 0;
     border-right: 1px solid var(--hl);
     background: none;
-    text-align: left;
-    padding: 10px 12px 9px;
+    padding: 6px 10px;
     display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 4px;
-    min-height: 76px;
+    align-items: baseline;
+    justify-content: center;
+    white-space: nowrap;
     color: var(--mut);
     font-size: 13px;
-    line-height: 17px;
+    line-height: 18px;
   }
   .tabs button:last-child {
-    border: 0;
+    border-right: 0;
   }
   .tabs button:hover {
     background: var(--hov);
-  }
-  .tabs b {
-    color: var(--fg);
-    font-size: 15px;
-    font-weight: 600;
   }
   .tabs [aria-selected="true"] {
     background: var(--card);
     color: var(--fg);
     font-weight: 600;
-    box-shadow: inset 0 3px var(--pri);
+    box-shadow: inset 0 2px var(--pri);
   }
   .tabs button:focus-visible {
     outline-offset: -2px;
@@ -232,11 +228,12 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 16px 16px 12px;
+    padding: 6px 12px;
+    min-height: 34px;
   }
   .sh h2 {
-    font-size: 16px;
-    line-height: 24px;
+    font-size: 14px;
+    line-height: 20px;
     margin: 0;
     font-weight: 650;
   }
@@ -264,19 +261,25 @@
     font-weight: 550;
     color: var(--mut);
     text-align: left;
-    padding: 7px 8px;
+    padding: 4px 8px;
     background: var(--head);
-    border-block: 1px solid var(--hl);
+    border: 1px solid var(--hl);
+    border-left: 0;
     vertical-align: bottom;
     line-height: 15px;
   }
   .n {
     text-align: right;
   }
+  /* Gridlines both ways, as in a spreadsheet. */
   td {
     border-bottom: 1px solid var(--hl);
+    border-right: 1px solid var(--hl);
     padding: 0;
-    height: 38px;
+    height: 30px;
+  }
+  :is(th, td):last-child {
+    border-right: 0;
   }
   td.r {
     padding: 0 8px;
@@ -300,7 +303,7 @@
   td textarea {
     display: block;
     width: 100%;
-    height: 37px;
+    height: 29px;
     border: 0;
     background: none;
     padding: 0 8px;
@@ -311,11 +314,11 @@
   }
   td textarea {
     resize: none;
-    padding: 8px;
+    padding: 4px 8px;
     line-height: 20px;
     field-sizing: content;
     height: auto;
-    min-height: 37px;
+    min-height: 29px;
   }
   td select {
     appearance: none;
@@ -334,7 +337,7 @@
   }
   th:first-child,
   td:first-child > :first-child {
-    padding-left: 16px;
+    padding-left: 12px;
   }
   td.hd {
     padding-left: 8px;
@@ -380,8 +383,8 @@
     border: 0;
     background: none;
     color: var(--sub);
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
     border-radius: 6px;
     opacity: 0;
     font-size: 17px;
@@ -399,11 +402,11 @@
     border-top: 1px solid var(--bd);
     border-bottom: 0;
     padding: 0 8px;
-    height: 44px;
+    height: 32px;
     background: var(--head);
   }
   tfoot td:first-child {
-    padding-left: 16px;
+    padding-left: 12px;
   }
   td select.mv {
     color: var(--sub);
@@ -431,7 +434,7 @@
   }
   .bars i {
     display: block;
-    height: 7px;
+    height: 5px;
     border-radius: 0 3px 3px 0;
     background: var(--past);
   }
@@ -448,8 +451,8 @@
   }
   .tip {
     color: var(--mut);
-    font-size: 13px;
-    padding: 10px 16px 12px;
+    font-size: 12px;
+    padding: 6px 12px 10px;
     margin: 0;
   }
   .arr {
@@ -533,7 +536,7 @@
     font-weight: 600;
   }
   th {
-    height: 46px;
+    height: 32px;
   }
   table {
     table-layout: fixed;
@@ -610,14 +613,11 @@
     gap: 6px;
     align-items: center;
   }
-  .tabs span {
-    text-wrap: balance;
-  }
   td.bars {
-    padding: 0 16px 0 20px;
+    padding: 0 12px 0 16px;
   }
   .pick td:first-child {
-    padding-left: 16px;
+    padding-left: 12px;
   }
   .pick td:first-child .lk {
     padding: 0 !important;

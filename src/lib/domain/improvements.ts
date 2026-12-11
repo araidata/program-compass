@@ -207,6 +207,9 @@ export function quarterOf(date: string, fiscalStartMonth = 1) {
     fiscalStartMonth === 1 || month0 < fiscalStartMonth - 1 ? year : year + 1;
   return fy * 4 + Math.floor(offset / 3);
 }
+/** Fiscal year containing an ISO date, labelled by its ending year (Oct 2026 starts FY2027). */
+export const fiscalYearOf = (date: string, fiscalStartMonth = 1) =>
+  Math.floor(quarterOf(date, fiscalStartMonth) / 4);
 export const quarterLabel = (index: number) =>
   `Q${(index % 4) + 1} ${Math.floor(index / 4)}`;
 

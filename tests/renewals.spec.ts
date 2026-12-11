@@ -186,17 +186,17 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
       .toBe("Renamed product");
     await page.getByRole("button", { name: "Track", exact: true }).click();
 
-    // Finish one and start the next year from it.
+    // Finish one and start the next year from it. November falls in the next fiscal year.
     await first
       .getByRole("combobox", { name: /^Renewal status/ })
       .selectOption("COMPLETE");
     const done = row.filter({
-      has: page.getByText(`Start ${year + 1} renewal`),
+      has: page.getByText(`Start FY${year + 2} renewal`),
     });
     await done
-      .getByRole("button", { name: `Start ${year + 1} renewal` })
+      .getByRole("button", { name: `Start FY${year + 2} renewal` })
       .click();
-    await page.getByRole("button", { name: `See ${year + 1}` }).click();
+    await page.getByRole("button", { name: `See FY${year + 2}` }).click();
     await expect(row).toHaveCount(1);
     await expect(row.getByLabel("Renewal date for")).toHaveValue(
       `${year + 1}-11-12`,
@@ -211,7 +211,9 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
       notes: "",
     });
     // The finished year is now history.
-    await page.getByRole("button", { name: String(year), exact: true }).click();
+    await page
+      .getByRole("button", { name: `FY${year + 1}`, exact: true })
+      .click();
     await page.getByLabel("Search renewals").fill("Renamed product");
     await expect(row.getByLabel("Renewal amount for")).toBeDisabled();
 

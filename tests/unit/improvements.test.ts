@@ -10,6 +10,7 @@ import {
   parsePeriod,
   parsePriority,
   quarterOf,
+  fiscalYearOf,
   readiness,
   teamPlans,
   selectedTeamDemand,
@@ -108,6 +109,10 @@ test("periods follow the configured fiscal year", () => {
   assert.equal(parsePeriod("FY2028", 10)?.end, "2028-09-30");
   assert.equal(parsePeriod("Q1 2028", 10)?.end, "2027-12-31");
   assert.equal(quarterOf("2027-11-15", 10), 2028 * 4);
+  assert.equal(fiscalYearOf("2026-12-11", 10), 2027);
+  assert.equal(fiscalYearOf("2026-09-30", 10), 2026);
+  assert.equal(fiscalYearOf("2026-10-01", 10), 2027);
+  assert.equal(fiscalYearOf("2026-12-11"), 2026);
   assert.equal(parsePeriod("2027 Q3")?.label, "Q3 2027");
   assert.equal(parsePeriod("soon"), null);
 });

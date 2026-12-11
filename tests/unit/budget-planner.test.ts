@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   blankLine,
   carryLine,
+  currentPlan,
   parseCell,
   parseNumber,
   priorLines,
@@ -11,7 +12,11 @@ import {
   writeCell,
   type Section,
 } from "../../src/lib/domain/budget-planner";
-import { budgetLineInput, type BudgetLine } from "../../src/lib/domain/budgets";
+import {
+  budgetLineInput,
+  type BudgetLine,
+  type BudgetPlan,
+} from "../../src/lib/domain/budgets";
 
 const line = (section: Section, id = "line") =>
   blankLine("plan", section, "account", id, 0);
@@ -93,4 +98,18 @@ test("retyped items match last year by name within their section, one to one", (
   const other = set(line("Conferences", "d"), { name: "Course" });
   const matched = priorLines([now, twin, other], [was]);
   assert.deepEqual([...matched.keys()], ["b"]);
+});
+test("the page opens on the fiscal year containing today", () => {
+  const plan = (fy: number) =>
+    ({
+      id: `FY${fy}`,
+      label: `FY${fy}`,
+      periodStart: `${fy - 1}-10-01`,
+      periodEnd: `${fy}-09-30`,
+    }) as BudgetPlan;
+  const plans = [plan(2026), plan(2027), plan(2028)];
+  assert.equal(currentPlan(plans, "2026-12-11")?.id, "FY2027");
+  assert.equal(currentPlan(plans, "2026-09-30")?.id, "FY2026");
+  assert.equal(currentPlan([plan(2026)], "2026-12-11")?.id, "FY2026");
+  assert.equal(currentPlan([plan(2028)], "2026-12-11")?.id, "FY2028");
 });
