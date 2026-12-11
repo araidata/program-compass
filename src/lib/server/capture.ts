@@ -171,6 +171,7 @@ export async function captureDataset(
                 capabilityViews,
                 s,
                 financial,
+                new Date().toISOString().slice(0, 10),
               );
               return [
                 s.id,

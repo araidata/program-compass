@@ -770,6 +770,14 @@ body:has([data-objective-panel]) [data-slot="sheet-overlay"] {
   display: grid;
   gap: 6px;
   font-size: 13.5px;
+  max-height: var(--available-height);
+  overflow-y: auto;
+}
+.strategy-ui.teams .sum {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 16px 0 14px;
+  font-weight: 650;
 }
 .strategy-ui input.invalid {
   border-color: var(--critical);

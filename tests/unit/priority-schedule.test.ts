@@ -795,3 +795,126 @@ test("timing repair resolves operating conflicts without displacing earlier obje
       );
   assert.deepEqual(data, original);
 });
+
+const gateWorkforce = {
+  ...workforce,
+  defaultProductiveHours: 1200,
+  pillars: [
+    { id: "sec", key: "secops", name: "Information Security" },
+    { id: "it", key: "it", name: "Infrastructure" },
+  ],
+  teams: [
+    { id: "eng", name: "Engineering", pillarId: "sec" },
+    { id: "arch", name: "Architecture", pillarId: "sec" },
+    { id: "net", name: "Network", pillarId: "it" },
+  ],
+  positions: [
+    position("p1", { pillarId: "sec" }),
+    position("p2", { pillarId: "sec", teamId: "arch" }),
+    position("p3", { pillarId: "it", teamId: "net" }),
+  ],
+} as unknown as WorkforceData;
+const shared = (
+  id: string,
+  priority: number,
+  hours: Record<string, number>,
+  patch: PlanningRow["values"] = {},
+): PlanningRow => ({
+  ...improvement(id, priority, {
+    teamId: Object.keys(hours)[0],
+    effortHours: Object.values(hours).reduce((n, h) => n + h, 0),
+    ...patch,
+  }),
+  teamEfforts: Object.entries(hours).map(([teamId, h]) => ({
+    teamId,
+    pillarId: null,
+    positionId: null,
+    role: "",
+    hours: h,
+    recurringHoursPerMonth: 0,
+    startDate: null,
+    endDate: null,
+    notes: "",
+  })) as unknown as PlanningRow["teamEfforts"],
+});
+const gateInput = (rows: PlanningRow[]) => ({
+  ...base,
+  workforce: gateWorkforce,
+  planning: planning(rows),
+  optimization: false as const,
+});
+
+test("work waits until every team of the chosen pillar has time", () => {
+  const rows = [
+    // Fills Engineering for the first three months.
+    shared("first", 5, { eng: 300 }),
+    shared("second", 3, { eng: 100, arch: 100, net: 100 }),
+  ];
+  const input = gateInput(rows);
+  const find = (s: ReturnType<typeof priorityCapacitySchedule>) =>
+    s.improvements.find((i) => i.id === "second")!;
+  const open = find(priorityCapacitySchedule(input));
+  assert.equal(open.start, "2027-01-01", "other teams start it at once");
+  const schedule = priorityCapacitySchedule({
+    ...input,
+    waitForPillarId: "sec",
+  });
+  const held = find(schedule);
+  assert.equal(held.start, "2027-04-01");
+  assert.ok(held.allocations.every((a) => a.month >= 3));
+  assert.equal(held.unmetHours, 0);
+  assert.equal(held.end, open.end, "waiting does not delay this finish");
+  assert.deepEqual(
+    priorityCapacitySchedule({ ...input, waitForPillarId: "missing" }),
+    priorityCapacitySchedule(input),
+  );
+});
+
+test("work the chosen pillar never reaches holds no other team's time", () => {
+  const rows = [
+    shared("all", 5, { eng: 3600 }),
+    shared("never", 3, { eng: 40, net: 60 }),
+    shared("elsewhere", 1, { net: 100 }),
+  ];
+  const s = priorityCapacitySchedule({
+    ...gateInput(rows),
+    waitForPillarId: "sec",
+  });
+  const never = s.improvements.find((i) => i.id === "never")!;
+  assert.equal(never.start, null);
+  assert.equal(never.state, "unscheduled");
+  assert.equal(never.waitingFor, "Information Security");
+  assert.deepEqual(never.allocations, []);
+  assert.deepEqual(never.unallocated, [
+    { teamId: "eng", hours: 40, reason: "capacity" },
+    { teamId: "net", hours: 60, reason: "blocked" },
+  ]);
+  // Work without the chosen pillar is never held.
+  assert.equal(
+    s.improvements.find((i) => i.id === "elsewhere")!.start,
+    "2027-01-01",
+  );
+});
+
+test("waiting leaves work in progress where it is", () => {
+  const rows = [
+    shared("busy", 5, { eng: 300 }),
+    shared(
+      "running",
+      1,
+      { eng: 20, net: 20 },
+      {
+        status: "in-progress",
+        startDate: "2027-01-01",
+        endDate: "2027-06-30",
+      },
+    ),
+  ];
+  const input = gateInput(rows);
+  const pick = (s: ReturnType<typeof priorityCapacitySchedule>) =>
+    s.improvements.find((i) => i.id === "running");
+  assert.deepEqual(
+    pick(priorityCapacitySchedule({ ...input, waitForPillarId: "sec" })),
+    pick(priorityCapacitySchedule(input)),
+  );
+});

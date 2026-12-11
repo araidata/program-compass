@@ -66,6 +66,22 @@ test("every team's hours are typed straight into the table", () => {
   assert.doesNotMatch(html, /aria-expanded/);
 });
 
+test("a shared column lists its teams even when only one has hours", () => {
+  const initial = effortGridFixture();
+  initial.options.pillars = [{ id: "inf", label: "Infrastructure" }];
+  initial.options.teams = ["team-a", "team-c"].map((id) => ({
+    id,
+    label: `Infrastructure · ${id}`,
+    active: true,
+    pillarId: "inf",
+  }));
+  initial.rows[0].teamEfforts = [initial.rows[0].teamEfforts![0]];
+  const html = renderToStaticMarkup(
+    createElement(EffortGrid, { initial, canEdit: true }),
+  );
+  assert.match(html, /120 hours on Alpha detailed\. Edit by team/);
+});
+
 test("teams sharing a column open one pop-up instead of guessing a split", () => {
   const html = renderToStaticMarkup(
     createElement(EffortGrid, { initial: effortGridFixture(), canEdit: true }),

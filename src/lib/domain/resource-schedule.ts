@@ -60,6 +60,8 @@ export type ScheduledImprovement = {
   }[];
   late: boolean;
   feasible: boolean;
+  /** Set when a start gate found no month in which this work could begin. */
+  waitingFor?: string;
 };
 export type ResourceMonth = {
   productive: number;
@@ -190,6 +192,8 @@ export type ResourceScheduleInput = {
   workforce: WorkforceData;
   rows: PlanningRow[];
   selectedIds: string[];
+  /** Unstarted, uncommitted work begins no earlier than this month start (ISO). */
+  notBefore?: string;
   members: {
     initiativeId?: string | null;
     positionId?: string | null;
@@ -208,6 +212,9 @@ export type ResourceScheduleInput = {
   objectivePriorities?: Record<string, number>;
   /** Initiatives sharing an objective reserve capacity together, in initiative order. */
   objectiveGroups?: Record<string, string>;
+  /** Unstarted work begins only in a month when every gated team it needs has
+   * free time. Teams outside the gate never hold a start back. */
+  startGate?: { label: string; teamIds: readonly string[] };
   /** Calculation-only controls; never persisted as scenario or source changes. */
   optimization?:
     | false
@@ -217,6 +224,9 @@ export type ResourceScheduleInput = {
         mandatoryPriorities?: boolean;
       };
 };
+
+/** Free hours a gated team needs before work may start: about one day. */
+const START_GATE_HOURS = 8;
 
 export function resourceSchedule(
   input: ResourceScheduleInput,
@@ -458,6 +468,7 @@ function allocateResourceSchedule(
       months[0],
       r.requestedStart,
       override?.earliestStart,
+      fixed || imp.status === "in-progress" ? null : input.notBefore,
     );
     let blocked = false;
     for (const depId of [...imp.dependencyIds].sort()) {
@@ -682,6 +693,68 @@ function allocateResourceSchedule(
       }));
       results.set(id, r);
       return r;
+    }
+    // Optional start gate: hold the whole initiative, including other teams'
+    // work, until every gated team it needs has time. Started work is exempt.
+    if (input.startGate && !fixed && imp.status !== "in-progress") {
+      const gated = requirements.filter(
+        (l) =>
+          !!l.teamId &&
+          !l.external &&
+          l.hours > 1e-6 &&
+          input.startGate!.teamIds.includes(l.teamId),
+      );
+      const needs = [...new Set(gated.map((l) => l.teamId))].map((teamId) => {
+        const teamLines = gated.filter((l) => l.teamId === teamId);
+        return {
+          teamId,
+          pool: teamLines[0].pool,
+          hours: teamLines.reduce((sum, l) => sum + l.hours, 0),
+        };
+      });
+      const ready = (need: (typeof needs)[number], m: number) =>
+        need.pool.reduce(
+          (sum, p) => sum + Math.max(0, p.months[m].remaining),
+          0,
+        ) >=
+        Math.min(need.hours, START_GATE_HOURS) - 1e-6;
+      const open = months
+        .map((_, m) => m)
+        .filter(
+          (m) =>
+            iso(starts[m + 1] - day) >= earliest &&
+            (!gate?.until || months[m] <= gate.until),
+        );
+      const first = open.find((m) => needs.every((need) => ready(need, m)));
+      if (needs.length && first === undefined) {
+        // Name the teams with no time at all; otherwise no month suits them all.
+        const never = needs.filter((need) => !open.some((m) => ready(need, m)));
+        const short = new Set(
+          (never.length ? never : needs).map((need) => need.teamId),
+        );
+        r.waitingFor = input.startGate.label;
+        add(
+          "capacity",
+          `${input.startGate.label} has no time to start this within the planning horizon.`,
+        );
+        r.unallocated = requirements.map((l) => ({
+          teamId: l.teamId,
+          hours: l.hours,
+          reason: l.external
+            ? "external"
+            : l.assignment
+              ? "assignment"
+              : short.has(l.teamId)
+                ? "capacity"
+                : "blocked",
+        }));
+        results.set(id, r);
+        return r;
+      }
+      if (needs.length) {
+        earliest = maxDate(earliest, months[first!]);
+        r.earliestStart = earliest;
+      }
     }
     const eligible = months
       .map((_, m) => m)

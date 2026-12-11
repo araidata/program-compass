@@ -50,6 +50,22 @@ export const scenarioAssumptions = z
     scheduling: schedulingAssumptions.default(() =>
       schedulingAssumptions.parse({}),
     ),
+    /** People added to an existing title, in this scenario only. */
+    addedPeople: z
+      .array(
+        z
+          .object({
+            id: z.string().min(1).max(100),
+            positionId: z.string().min(1).max(150),
+            count: z.number().int().min(1).max(20),
+            startDate: z.iso.date(),
+          })
+          .strict(),
+      )
+      .max(100)
+      .optional(),
+    /** Objectives this scenario does before any other work. */
+    firstObjectives: z.array(z.string().min(1).max(150)).max(1000).optional(),
     // Legacy budget selection (before automatic Annual Budget coverage). Kept only so
     // older scenarios and captures still parse; calculations no longer read it.
     budgetYears: z

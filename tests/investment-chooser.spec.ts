@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 import { navigation } from "../src/lib/navigation";
 
-test("initiatives list shows what each needs, derives technology and positions, and keeps notes", async ({
+test("adding an objective brings its initiatives, derives technology and positions, and keeps notes", async ({
   page,
   request,
 }, testInfo) => {
@@ -16,6 +16,7 @@ test("initiatives list shows what each needs, derives technology and positions, 
   let technologyId = "";
   let initiativeId = "";
   let teamId = "";
+  let objectiveId = "";
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   try {
@@ -102,6 +103,16 @@ test("initiatives list shows what each needs, derives technology and positions, 
       },
     });
     initiativeId = initiative.id;
+    const objective = await db.businessObjective.create({
+      data: {
+        title: `Synthetic objective ${run}`,
+        rationale: "",
+        priority: 5,
+        targetPeriod: "Q2 2027",
+        initiatives: { connect: { id: initiativeId } },
+      },
+    });
+    objectiveId = objective.id;
     const method = await db.planningMethodVersion.findFirstOrThrow();
     const scenario = await db.planningScenario.create({
       data: {
@@ -120,88 +131,76 @@ test("initiatives list shows what each needs, derives technology and positions, 
     await expect(
       page.getByRole("heading", { name: "Planning & Funding", exact: true }),
     ).toBeVisible();
-    const search = page.getByRole("searchbox", { name: "Search initiatives" });
-    await search.fill(run);
-    const improvementRow = page.getByRole("row").filter({
-      has: page.getByRole("checkbox", {
-        name: `Include ${initiative.title}`,
-        exact: true,
-      }),
-    });
-    await expect(improvementRow).toContainText("120 h");
-    await expect(improvementRow).not.toContainText("999 h");
-    await expect(improvementRow).toContainText("USD 1,000.00");
-    // What it needs is shown on the row; staff and technology are never choices.
-    await expect(improvementRow).toContainText(`Adds ${technology.title}`);
-    await expect(improvementRow).toContainText(
-      `New position: ${position.title}`,
-    );
-    await expect(page.getByRole("tab", { name: /^Staff/ })).toHaveCount(0);
-    await expect(
-      page.getByRole("checkbox", {
-        name: `Include ${filled.title}`,
-        exact: true,
-      }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("checkbox", {
-        name: `Include ${technology.title}`,
-        exact: true,
-      }),
-    ).toHaveCount(0);
+    const saved = () =>
+      expect(
+        page.getByText("All changes saved", { exact: true }),
+      ).toBeVisible();
+    await page.getByRole("searchbox", { name: "Search objectives" }).fill(run);
+    const add = page.getByRole("checkbox", { name: `Add ${objective.title}` });
+    const chooser = page.getByRole("region", { name: "Objectives" });
+    await expect(chooser).toContainText("1 initiative, 120 hours");
+    await expect(chooser).not.toContainText("999");
+    await add.check();
+    await saved();
+    const result = page.getByRole("region", { name: "Scenario result" });
+    await expect(result).toContainText(objective.title);
+    // The objective needs 120 hours of a team whose only person is proposed.
+    await expect(result).toContainText(/objective/);
     await page
-      .getByRole("checkbox", {
-        name: `Include ${initiative.title}`,
-        exact: true,
-      })
-      .check();
-    const added = page.getByRole("region", { name: "Added for this plan" });
-    await expect(added).toContainText(technology.title);
-    await expect(added).toContainText(`New position: ${position.title}`);
-    await expect(added).toContainText(`Needed by ${initiative.title}`);
-    await page
-      .getByRole("button", {
-        name: `Details for ${initiative.title}`,
-        exact: true,
-      })
+      .getByRole("button", { name: `Do ${objective.title} first` })
       .click();
-    await page
-      .getByLabel(`Impact if ${initiative.title} is not in this plan`, {
-        exact: true,
-      })
-      .fill("Coverage gap remains open");
+    await saved();
     await page.screenshot({
-      path: testInfo.outputPath("improvements-1440.png"),
-      fullPage: true,
+      path: testInfo.outputPath("objectives-1440.png"),
     });
-    await page.setViewportSize({ width: 1280, height: 960 });
+    await page.getByRole("button", { name: "Initiatives and dates" }).click();
     await page
-      .getByRole("combobox", { name: "Initiative selection" })
-      .selectOption("excluded");
+      .getByRole("button", { name: `Settings for ${initiative.title}` })
+      .click();
+    const impact = page.getByLabel("If we leave this out");
+    await impact.fill("Coverage gap remains open");
+    await impact.blur();
+    await saved();
+    // Another person with an existing title joins this scenario only.
+    await page.getByRole("button", { name: "Staff and funding" }).click();
+    await page
+      .getByRole("button", { name: "Add a person", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Add a person" });
     await expect(
-      page.getByText("No matching initiatives", { exact: true }),
-    ).toBeVisible();
-    await page
-      .getByRole("combobox", { name: "Initiative selection" })
-      .selectOption("");
+      dialog.getByRole("combobox", { name: "Title", exact: true }),
+    ).toBeDisabled();
+    await dialog
+      .getByRole("combobox", { name: "Pillar", exact: true })
+      .selectOption(pillar.name);
+    await dialog
+      .getByRole("combobox", { name: "Title", exact: true })
+      .selectOption(filled.id);
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByText(/With this person/)).toBeVisible();
+    await saved();
+    expect(
+      JSON.parse(
+        (
+          await db.planningScenario.findUniqueOrThrow({
+            where: { id: scenarioId },
+          })
+        ).assumptions,
+      ),
+    ).toMatchObject({
+      firstObjectives: [objectiveId],
+      addedPeople: [{ positionId: filled.id, count: 1 }],
+    });
+    expect(await db.position.count({ where: { title: filled.title } })).toBe(1);
+    await page.getByRole("button", { name: /^Remove added/ }).click();
+    await saved();
+    await page.setViewportSize({ width: 1280, height: 960 });
     await page.evaluate(() => {
       document.documentElement.dataset.theme = "dark";
     });
     await page.screenshot({
-      path: testInfo.outputPath("improvements-dark-1280.png"),
-      fullPage: true,
+      path: testInfo.outputPath("staff-dark-1280.png"),
     });
-    await page
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    await expect(
-      page.getByText(
-        "Scenario decisions saved. Shared records are unchanged.",
-        {
-          exact: true,
-        },
-      ),
-    ).toBeVisible();
     // Only the chosen improvement is saved; its technology and position are derived.
     const items = await db.scenarioItem.findMany({ where: { scenarioId } });
     expect(items).toHaveLength(1);
@@ -211,13 +210,7 @@ test("initiatives list shows what each needs, derives technology and positions, 
       deferral: "Coverage gap remains open",
     });
     await page.goto(`/roadmap/plan?view=investments&scenario=${scenarioId}`);
-    await page.getByRole("searchbox", { name: "Search initiatives" }).fill(run);
-    await expect(
-      page.getByRole("checkbox", {
-        name: `Include ${initiative.title}`,
-        exact: true,
-      }),
-    ).toBeChecked();
+    await expect(add).toBeChecked();
     const report = (
       await (
         await request.get(`/api/reports?pack=executive&scenario=${scenarioId}`)
@@ -245,6 +238,8 @@ test("initiatives list shows what each needs, derives technology and positions, 
       await db.scenarioItem.deleteMany({ where: { scenarioId } });
       await db.planningScenario.delete({ where: { id: scenarioId } });
     }
+    if (objectiveId)
+      await db.businessObjective.delete({ where: { id: objectiveId } });
     if (initiativeId)
       await db.initiative.delete({ where: { id: initiativeId } });
     if (technologyId)

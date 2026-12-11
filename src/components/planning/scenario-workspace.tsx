@@ -1,1962 +1,429 @@
 "use client";
-import { AssistantLink } from "@/components/assistant/assistant-link";
-import { useEffect, useMemo, useState } from "react";
-import { ScopedLink } from "@/components/scoped-link";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Prisma } from "@/generated/prisma/browser";
-import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/dialog";
-import { Menu, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
-import { MultiSelect } from "@/components/ui/multi-select";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { Metric, MetricStrip } from "@/components/ui/metric";
-import { Section } from "@/components/ui/section";
-import {
-  EmptyState,
-  InlineNotice,
-  SaveIndicator,
-} from "@/components/ui/states";
-import { DataTable, RowHeader, Td, Th, Tr } from "@/components/ui/table";
-import { ViewTabs, Toolbar } from "@/components/ui/toolbar";
-import { CompensationToggle } from "@/components/compensation-visibility";
+import { notify } from "@/components/ui/toast";
 import { useUrlFilters } from "@/components/use-url-filters";
-import {
-  scenarioReport,
-  resourceIdentity,
-  type FinanceData,
-  type FinanceRow,
-  type Scenario,
-} from "@/lib/domain/finance";
-import {
-  readScenarioAssumptions,
-  scenarioHorizon,
-} from "@/lib/domain/scenario-assumptions";
-import { staffingNeed, type YearNeed } from "@/lib/domain/plan-need";
-import { useScope } from "@/components/use-scope";
-import { startingPoints, sumMoney } from "@/lib/domain/scenario-workspace";
-import {
-  withInheritedPriority,
-  type PlanningData,
-} from "@/lib/domain/planning";
-import type { WorkforceData } from "@/lib/domain/workforce";
-import type { CapabilityView } from "@/lib/domain/capabilities";
-import { formatMoney } from "@/lib/domain/report-presentation";
 import { downloadCsv } from "@/lib/domain/csv";
-import { useMethods } from "./method-provider";
-import { useHistorical } from "./historical-provider";
-import { RecordEditor, type RecordDraft } from "./record-editor";
+import { scenarioReport, type FinanceData } from "@/lib/domain/finance";
+import type { PlanningData } from "@/lib/domain/planning";
+import { planObjectives } from "@/lib/domain/scenario-outcome";
+import type { WorkforceData } from "@/lib/domain/workforce";
 import { financeFields } from "./finance-fields";
-import { InvestmentChooser, type InvestmentMember } from "./investment-chooser";
+import { useHistorical } from "./historical-provider";
+import { useMethods } from "./method-provider";
+import { RecordEditor } from "./record-editor";
+import { ScenarioCompare } from "./scenario-compare";
+import { editorTab, ScenarioEditor } from "./scenario-editor";
+import { ScenarioList } from "./scenario-list";
+import { useOutcomes } from "./scenario-outcomes";
+import { Dialog, type ScenarioAction } from "./scenario-parts";
+import { send, useScenarioStore } from "./scenario-store";
 import {
-  scenarioSchedule,
-  type ScenarioSchedule,
-} from "@/lib/domain/scenario-schedule";
-import { ScheduleResults, ResourceRequirements } from "./schedule-results";
-type Props = {
+  chosenIn,
+  chosenObjectives,
+  priorityNames,
+  readScenario,
+  statusOf,
+  statusShort,
+  yearsText,
+  type ScenarioView,
+} from "./scenario-view";
+
+type Asking = { kind: "rename" | "delete" | "advanced"; view: ScenarioView };
+
+export function ScenarioWorkspace({
+  initial,
+  planning,
+  workforce,
+  canEdit,
+}: {
   initial: FinanceData;
   planning: PlanningData;
   workforce: WorkforceData;
-  capabilities: CapabilityView[];
   canEdit: boolean;
-};
-type Report = ReturnType<typeof scenarioReport>;
-type Result = { report: Report | null; error: string };
-const attempt = (calculate: () => Report | null): Result => {
-  try {
-    return { report: calculate(), error: "" };
-  } catch (e) {
-    return {
-      report: null,
-      error:
-        e instanceof Error ? e.message : "Cannot reconcile financial sources",
-    };
-  }
-};
-/** The schedule search can take over a second; wait for a pause in editing. */
-const SCHEDULE_DELAY_MS = 500;
-function useSettled<T>(value: T, delay: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return settled;
-}
-const tabs = [
-  { value: "plan", label: "Plan" },
-  { value: "timeline", label: "Timeline and capacity" },
-  { value: "outcomes", label: "Outcomes" },
-  { value: "compare", label: "Compare" },
-];
-const delta = (a: string, b: string) =>
-  new Prisma.Decimal(a).minus(b).toFixed(2);
-const total = (r: Report, n = 5) =>
-  sumMoney(r.annual.slice(0, n).map((a) => a.total));
-async function send(url: string, method: string, body: unknown) {
-  const response = await fetch(url, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const payload = await response.json();
-  if (!response.ok)
-    throw new Error(payload.error?.message ?? "Could not save scenario");
-  return payload.data as { id: string };
-}
-export function ScenarioWorkspace(props: Props) {
-  const [data, setData] = useState(props.initial);
-  const [dirty, setDirty] = useState(false);
-  const [saving, setBusy] = useState(false);
-  const [reloadRequired, setReloadRequired] = useState(false);
-  const busy = saving || reloadRequired;
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [sheet, setSheet] = useState<"create" | "rename" | null>(null);
-  const [name, setName] = useState("");
-  const [start, setStart] =
-    useState<(typeof startingPoints)[number]>("Custom Selection");
-  const [sourceId, setSourceId] = useState("");
-  const [horizonYears, setHorizonYears] = useState(5);
-  const [year, setYear] = useState(
-    props.initial.methods[0]?.values.planStartYear ??
-      new Date().getUTCFullYear(),
-  );
-  const [confirm, setConfirm] = useState(false);
-  const [advanced, setAdvanced] = useState<RecordDraft | null>(null);
-  const methods = useMethods();
+}) {
   const historical = useHistorical();
+  const editable = canEdit && !historical;
+  const { store, data, saving, error, conflict } = useScenarioStore(
+    initial,
+    editable,
+  );
+  const methods = useMethods();
+  const router = useRouter();
   const { params, setFilters } = useUrlFilters();
-  const scenarios = data.rows.filter((r) => r.kind === "scenario");
-  const selected =
-    scenarios.find((r) => r.id === params.get("scenario")) ??
-    scenarios.find((r) => r.values.active && r.values.isDefault) ??
-    scenarios.find((r) => r.values.active) ??
-    scenarios[0];
-  const editable = props.canEdit && !historical;
-  async function refresh() {
-    setReloadRequired(true);
-    const r = await fetch("/api/finance", { cache: "no-store" });
-    if (!r.ok)
-      throw new Error(
-        "Saved records could not be refreshed. Reload before editing again.",
-      );
-    setData((await r.json()).data);
-    setReloadRequired(false);
-  }
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [showArchived, setShowArchived] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<Asking | null>(null);
+
+  const views = useMemo(
+    () =>
+      data.rows
+        .filter((r) => r.kind === "scenario")
+        .map((r) => readScenario(data, r))
+        .sort((a, b) => b.row.revision.localeCompare(a.row.revision)),
+    [data],
+  );
+  const comparing = params.get("view") === "compare";
+  const compared = (params.get("compare") ?? "")
+    .split(",")
+    .map((id) => views.find((v) => v.id === id))
+    .filter((v) => v !== undefined);
+  const open = comparing
+    ? undefined
+    : views.find((v) => v.id === params.get("scenario"));
+  const { fiscalStartMonth } = methods.values;
+  const objectives = useMemo(
+    () => planObjectives(planning, fiscalStartMonth),
+    [planning, fiscalStartMonth],
+  );
+  const outcomes = useOutcomes(
+    data,
+    planning,
+    workforce,
+    (open
+      ? [open]
+      : comparing
+        ? compared
+        : views.filter((v) => showArchived || !v.archived)
+    ).map((v) => v.id),
+    historical ? historical.dataset : undefined,
+  );
+  const comparable = views.filter((v) => !v.archived && v.ids.size);
+
+  const openScenario = (id: string) =>
+    setFilters({ scenario: id, view: "", compare: "", step: "" });
+  const home = () =>
+    setFilters({ scenario: "", view: "", compare: "", step: "" });
+  const compare = (ids: string[]) =>
+    setFilters({
+      scenario: "",
+      view: "compare",
+      compare: ids.join(","),
+      step: "",
+    });
+  const unpick = (id: string) =>
+    setPicked((p) => new Set([...p].filter((x) => x !== id)));
+
   async function run(action: () => Promise<void>) {
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
       await action();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
+      notify({
+        type: "error",
+        title: e instanceof Error ? e.message : "The change could not be saved",
+      });
     } finally {
       setBusy(false);
     }
   }
-  const update = (patch: FinanceRow["values"]) =>
-    run(async () => {
-      await send(`/api/finance/${selected.id}`, "PATCH", {
+  /** Read after pending edits are saved, so its revision is the newest. */
+  const current = (id: string) =>
+    store.get().data.rows.find((r) => r.kind === "scenario" && r.id === id)!;
+  const create = (body: Record<string, unknown>) =>
+    store.run(() => send("/api/finance/scenarios", "POST", body));
+  const change = (id: string, values: Record<string, boolean>) =>
+    store.run(() =>
+      send(`/api/finance/${id}`, "PATCH", {
         kind: "scenario",
-        revision: selected.revision,
-        values: { ...selected.values, ...patch },
+        revision: current(id).revision,
+        values: { ...current(id).values, ...values },
+      }),
+    );
+  function createNew() {
+    const names = new Set(views.map((v) => v.title));
+    let n = views.length + 1;
+    while (names.has(`Scenario ${n}`)) n++;
+    void run(async () => {
+      const made = await create({
+        title: `Scenario ${n}`,
+        startingPoint: "Custom Selection",
+        startYear: methods.values.planStartYear,
+        horizonYears: 3,
+        sourceId: null,
+        planningBoundary: { kind: "enterprise" },
       });
-      await refresh();
-      setSheet(null);
-      setMessage("Scenario saved.");
+      openScenario(made.id);
     });
+  }
+  function act(action: ScenarioAction, view: ScenarioView) {
+    switch (action) {
+      case "rename":
+      case "delete":
+        return setAsking({ kind: action, view });
+      case "export":
+        return exportScenario(view);
+      case "advanced":
+        return void run(async () => {
+          await store.run(async () => undefined);
+          setAsking({
+            kind: "advanced",
+            view: readScenario(store.get().data, current(view.id)),
+          });
+        });
+      case "duplicate":
+        return void run(async () => {
+          const made = await create({
+            title: `${view.title.slice(0, 145)} copy`,
+            startingPoint: "Duplicate Existing Scenario",
+            startYear: view.year,
+            sourceId: view.id,
+          });
+          openScenario(made.id);
+          notify({
+            type: "success",
+            title: "Copied. You're editing the copy.",
+          });
+        });
+      case "default":
+        return void run(async () => {
+          await change(view.id, { isDefault: true });
+          notify({
+            type: "success",
+            title: `${view.title} is now the default`,
+          });
+        });
+      case "archive":
+        return void run(async () => {
+          await change(
+            view.id,
+            view.archived
+              ? { active: true }
+              : { active: false, isDefault: false },
+          );
+          unpick(view.id);
+          if (!view.archived) home();
+          notify({
+            type: "success",
+            title: view.archived ? "Restored" : "Archived",
+          });
+        });
+      case "snapshot":
+        return void run(async () => {
+          const day = new Date().toISOString().slice(0, 10);
+          const made = await store.run(() =>
+            send("/api/cycles", "POST", {
+              name: `${view.title} · ${day}`.slice(0, 150),
+              notes: `Scenario ${view.id}; frozen financial and planned outcome results.`,
+            }),
+          );
+          const url = new URL(window.location.href);
+          url.searchParams.set("cycle", made.id);
+          router.push(url.pathname + url.search);
+        });
+    }
+  }
+  function remove(view: ScenarioView) {
+    setAsking(null);
+    void run(async () => {
+      await store.run(() =>
+        send(`/api/finance/${view.id}`, "DELETE", {
+          kind: "scenario",
+          revision: current(view.id).revision,
+        }),
+      );
+      unpick(view.id);
+      home();
+    });
+  }
+  function exportScenario(view: ScenarioView) {
+    const { outcome } = outcomes.get(view.id);
+    let annual: (string | number | null)[][] = [];
+    try {
+      const report = historical
+        ? historical.dataset?.scenarioResults?.[view.id]
+        : scenarioReport(data, planning, workforce, [], view.row);
+      annual = (report?.annual ?? []).map((a) => [
+        a.year,
+        a.baseline,
+        a.baselineComplete === false ? null : a.incremental,
+        a.total,
+        a.budget,
+        a.missing.length,
+      ]);
+    } catch {
+      // The objectives still export when costs cannot be reconciled.
+    }
+    downloadCsv(`scenario-${view.id}.csv`, [
+      ["Scenario", view.title, yearsText(view.years), view.currency],
+      [],
+      ["Objective", "Priority", "Due", "Result", "Initiatives", "Hours"],
+      ...chosenObjectives(view, objectives).map((o) => {
+        const status = statusOf(view, o, outcome);
+        const work = chosenIn(view, o);
+        return [
+          o.title,
+          priorityNames[o.priority] ?? "",
+          o.period ?? "",
+          status ? statusShort(status, o) : "",
+          work.length,
+          work.reduce((n, i) => n + i.hours, 0),
+        ];
+      }),
+      [],
+      [
+        "Fiscal year",
+        "Baseline",
+        "New spending",
+        "Known total",
+        "Funding available",
+        "Costs not entered",
+      ],
+      ...annual,
+    ]);
+  }
+
   return (
-    <div className="space-y-5">
-      <Toolbar
-        actions={
-          editable && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                disabled={busy || dirty}
-                onClick={() => {
-                  setName("");
-                  setStart("Custom Selection");
-                  setSheet("create");
-                }}
-              >
-                Create scenario
-              </Button>
-              {selected && (
-                <>
-                  <AssistantLink
-                    kind="scenario"
-                    recordId={selected.id}
-                    title={String(selected.values.title)}
-                  />
-                  <Button
-                    variant="outline"
-                    disabled={busy || dirty}
-                    onClick={() => {
-                      setName(`${selected.values.title} copy`);
-                      setSourceId(selected.id);
-                      setStart("Duplicate Existing Scenario");
-                      setSheet("create");
-                    }}
-                  >
-                    Duplicate
-                  </Button>
-                  <Menu>
-                    <MenuTrigger
-                      disabled={busy || dirty}
-                      render={<Button variant="outline" />}
-                    >
-                      Manage scenario
-                    </MenuTrigger>
-                    <MenuContent>
-                      <MenuItem
-                        disabled={busy || dirty}
-                        onClick={() => {
-                          setName(String(selected.values.title));
-                          setSheet("rename");
-                        }}
-                      >
-                        Rename
-                      </MenuItem>
-                      <MenuItem
-                        disabled={busy || dirty}
-                        onClick={() =>
-                          setAdvanced({
-                            kind: "scenario",
-                            id: selected.id,
-                            revision: selected.revision,
-                            values: selected.values,
-                          })
-                        }
-                      >
-                        Advanced assumptions
-                      </MenuItem>
-                      <MenuItem
-                        disabled={busy || dirty}
-                        onClick={() =>
-                          void update({
-                            active: !selected.values.active,
-                            ...(selected.values.active
-                              ? { isDefault: false }
-                              : {}),
-                          })
-                        }
-                      >
-                        {selected.values.active ? "Archive" : "Restore"}
-                      </MenuItem>
-                      <MenuItem
-                        disabled={busy || dirty || !selected.values.active}
-                        onClick={() => void update({ isDefault: true })}
-                      >
-                        Set as default
-                      </MenuItem>
-                      <MenuItem
-                        className="text-critical"
-                        disabled={busy || dirty}
-                        onClick={() => setConfirm(true)}
-                      >
-                        Delete
-                      </MenuItem>
-                    </MenuContent>
-                  </Menu>
-                </>
-              )}
-            </div>
-          )
-        }
-      >
-        <div className="w-80">
-          <MultiSelect
-            label="Working scenario"
-            selectionMode="single"
-            options={scenarios.map((s) => ({
-              id: s.id,
-              label: `${s.values.title}${s.values.isDefault ? " · Default" : ""}${s.values.active ? "" : " · Archived"}`,
-            }))}
-            value={selected ? [selected.id] : []}
-            disabled={busy || dirty}
-            onChange={(ids) => {
-              if (ids[0]) setFilters({ scenario: ids[0], step: "" });
-            }}
-          />
-        </div>
-      </Toolbar>
-      {reloadRequired && (
-        <Button variant="outline" onClick={() => window.location.reload()}>
-          Reload saved workspace
-        </Button>
-      )}
-      <SaveIndicator
-        state={busy ? "saving" : error ? "error" : message ? "saved" : "idle"}
-        message={error || message}
-      />
-      {selected ? (
+    <div className={`scn ${historical ? "frozen" : ""}`}>
+      {open ? (
         <ScenarioEditor
-          key={selected.id}
-          {...props}
-          initial={data}
-          selected={selected}
-          editable={editable}
-          dirty={dirty}
-          setDirty={setDirty}
-          busy={busy}
-          run={run}
-          refresh={refresh}
-          setMessage={setMessage}
+          key={open.id}
+          view={open}
+          objectives={objectives}
+          data={data}
+          planning={planning}
+          workforce={workforce}
+          outcomes={outcomes}
+          editable={editable && !busy}
+          edit={(edit) => store.edit(open.id, edit)}
+          tab={editorTab(params.get("view"))}
+          planStartYear={methods.values.planStartYear}
+          saveState={{ saving: saving || busy, error, conflict }}
+          canCompare={comparable.length > 1}
+          onTab={(view) => setFilters({ view })}
+          onBack={home}
+          onCompare={() => compare(comparable.map((v) => v.id))}
+          onAction={(action) => act(action, open)}
+          onRetry={() => void store.flush()}
+        />
+      ) : comparing && compared.length > 1 ? (
+        <ScenarioCompare
+          views={compared}
+          objectives={objectives}
+          outcomes={outcomes}
+          workforce={workforce}
+          onOpen={openScenario}
+          onBack={home}
         />
       ) : (
-        <EmptyState
-          title="No scenarios yet"
-          description="Create a scenario to evaluate investments, funding and planned outcomes."
+        <ScenarioList
+          views={views}
+          objectives={objectives}
+          outcomes={outcomes}
+          editable={editable}
+          busy={busy}
+          error={error}
+          picked={picked}
+          showArchived={showArchived}
+          onPick={(id, on) => {
+            const next = new Set(picked);
+            if (on) next.add(id);
+            else next.delete(id);
+            setPicked(next);
+          }}
+          onShowArchived={setShowArchived}
+          onNew={createNew}
+          onOpen={openScenario}
+          onCompare={() => compare([...picked])}
+          onAction={act}
         />
       )}
-      <Sheet
-        open={sheet !== null}
-        onOpenChange={(open) => {
-          if (!busy && !open) setSheet(null);
-        }}
-      >
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>
-              {sheet === "rename" ? "Rename scenario" : "Create scenario"}
-            </SheetTitle>
-          </SheetHeader>
-          <form
-            className="space-y-5 overflow-auto px-4 pb-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (sheet === "rename") {
-                void update({ title: name });
-                return;
-              }
-              void run(async () => {
-                const created = await send("/api/finance/scenarios", "POST", {
-                  title: name,
-                  startingPoint: start,
-                  startYear: year,
-                  horizonYears,
-                  sourceId: sourceId || null,
-                });
-                await refresh();
-                setFilters({ scenario: created.id, view: "plan", step: "" });
-                setSheet(null);
-                setMessage("Scenario created.");
-              });
-            }}
-          >
-            <label className="block text-dense">
-              Scenario name
-              <input
-                required
-                maxLength={150}
-                className="form-input mt-1 w-full"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            {sheet === "create" && (
-              <>
-                <label className="block text-dense">
-                  Starting point
-                  <select
-                    className="form-input mt-1 w-full"
-                    value={start}
-                    onChange={(e) => setStart(e.target.value as typeof start)}
-                  >
-                    {startingPoints.map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
-                </label>
-                {start === "Duplicate Existing Scenario" ? (
-                  <MultiSelect
-                    label="Source scenario"
-                    selectionMode="single"
-                    options={scenarios.map((s) => ({
-                      id: s.id,
-                      label: String(s.values.title),
-                    }))}
-                    value={sourceId ? [sourceId] : []}
-                    onChange={(ids) => setSourceId(ids[0] ?? "")}
-                  />
-                ) : (
-                  <label className="block text-dense">
-                    Starting fiscal year
-                    <input
-                      type="number"
-                      required
-                      min={2000}
-                      max={2196}
-                      className="form-input mt-1 w-full"
-                      value={year}
-                      onChange={(e) => setYear(Number(e.target.value))}
-                    />
-                  </label>
-                )}
-                {start !== "Duplicate Existing Scenario" && (
-                  <label className="block text-dense">
-                    Planning horizon (years)
-                    <select
-                      className="form-input mt-1 w-full"
-                      value={horizonYears}
-                      onChange={(e) => setHorizonYears(Number(e.target.value))}
-                    >
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <p className="text-meta text-muted-foreground">
-                  Inherits fiscal month {methods.values.fiscalStartMonth},{" "}
-                  {methods.values.currency}, compensation and workforce
-                  assumptions. Duplicates preserve their recorded duration.
-                </p>
-                <p className="text-meta text-muted-foreground">
-                  Current Staffing and Funding includes baseline obligations and
-                  authorized positions. Funded investment flags are unavailable.
-                  Approved Investments adds approved initiatives and recorded
-                  budget approvals; Technology has no approval flag. Approval
-                  does not establish funding or delivery feasibility.
-                </p>
-              </>
-            )}
-            <Button
-              type="submit"
-              disabled={
-                busy ||
-                !name.trim() ||
-                (sheet === "create" &&
-                  start === "Duplicate Existing Scenario" &&
-                  !sourceId)
-              }
+      {asking?.kind === "rename" && (
+        <RenameDialog
+          title={asking.view.title}
+          onClose={() => setAsking(null)}
+          onRename={(title) => {
+            store.edit(asking.view.id, { values: { title } });
+            setAsking(null);
+          }}
+        />
+      )}
+      {asking?.kind === "delete" && (
+        <Dialog
+          title={`Delete ${asking.view.title}?`}
+          onClose={() => setAsking(null)}
+        >
+          <p>
+            This can&apos;t be undone. Your objectives and initiatives
+            aren&apos;t affected.
+          </p>
+          <div className="end">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setAsking(null)}
             >
-              Save scenario
-            </Button>
-          </form>
-        </SheetContent>
-      </Sheet>
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        title="Delete scenario?"
-        description="Deletes this scenario's decisions, annual targets and funding limits. Shared records and historical captures remain intact."
-        confirmLabel="Delete scenario"
-        destructive
-        onConfirm={() =>
-          void run(async () => {
-            await send(`/api/finance/${selected.id}`, "DELETE", {
-              kind: "scenario",
-              revision: selected.revision,
-            });
-            await refresh();
-            setFilters({ scenario: "" });
-            setMessage("Scenario deleted.");
-          })
-        }
-      />
-      {advanced && (
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn p"
+              onClick={() => remove(asking.view)}
+            >
+              Delete
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {asking?.kind === "advanced" && (
         <RecordEditor
-          draft={advanced}
-          fields={financeFields(
-            "scenario",
-            data,
-            props.planning,
-            props.workforce,
-          )}
-          title="Advanced scenario assumptions"
+          draft={{
+            kind: "scenario",
+            id: asking.view.id,
+            revision: asking.view.row.revision,
+            values: asking.view.row.values,
+          }}
+          fields={financeFields("scenario", data, planning, workforce)}
+          title="Advanced scenario settings"
           endpoint="/api/finance"
           deletable={false}
-          onClose={() => setAdvanced(null)}
+          onClose={() => setAsking(null)}
           onSaved={() => {
-            setAdvanced(null);
-            void run(refresh);
+            setAsking(null);
+            void run(() => store.reload());
           }}
         />
       )}
     </div>
   );
 }
-function ScenarioEditor({
-  initial: data,
-  selected,
-  planning,
-  workforce,
-  capabilities,
-  editable,
-  dirty,
-  setDirty,
-  busy,
-  run,
-  refresh,
-  setMessage,
-}: Props & {
-  selected: FinanceRow;
-  editable: boolean;
-  dirty: boolean;
-  setDirty: (v: boolean) => void;
-  busy: boolean;
-  run: (action: () => Promise<void>) => Promise<void>;
-  refresh: () => Promise<void>;
-  setMessage: (s: string) => void;
+
+function RenameDialog({
+  title,
+  onClose,
+  onRename,
+}: {
+  title: string;
+  onClose: () => void;
+  onRename: (title: string) => void;
 }) {
-  const { params, setFilters } = useUrlFilters();
-  const historical = useHistorical();
-  const router = useRouter();
-  // Older links (summary, investments, resources) open the Plan tab.
-  const tab = tabs.some((t) => t.value === params.get("view"))
-    ? params.get("view")!
-    : "plan";
-  const [members, setMembers] = useState<Record<string, InvestmentMember>>({});
-  const [funding, setFunding] = useState<Record<string, string>>({});
-  const [assumptions, setAssumptions] = useState(() =>
-    readScenarioAssumptions(selected.values.assumptions),
-  );
-  const [showCompensation, setShowCompensation] = useState(false);
-  const [compareIds, setCompareIds] = useState<string[]>([selected.id]);
-  const scenario = selected.values as Scenario;
-  const currentMembers = Object.fromEntries(
-    data.rows
-      .filter((r) => r.kind === "item" && r.values.scenarioId === selected.id)
-      .map((r) => [
-        resourceIdentity(r.values),
-        {
-          included: Boolean(r.values.included),
-          startDate: String(r.values.startDate ?? ""),
-          endDate: String(r.values.endDate ?? ""),
-          deferral: String(r.values.deferral ?? ""),
-        },
-      ]),
-  );
-  const merged = { ...currentMembers, ...members };
-  // Improvements are the only decisions; requirements and commitments follow.
-  const resources = useMemo(
-    () =>
-      planning.rows
-        .filter((r) => r.kind === "initiative")
-        .map((r) => ({
-          id: r.id,
-          key: `initiative:${r.id}`,
-          title: String(r.values.title),
-          detail: `${r.values.investmentState} · ${r.values.status}`,
-          drivers: (r.values.capabilityIds as string[])
-            .map((id) => capabilities.find((c) => c.id === id)?.code ?? id)
-            .join(", "),
-        })),
-    [planning, capabilities],
-  );
-  // Rebuilt only when a decision changes, so calculations can be reused.
-  const draft = useMemo(() => {
-    const rows = data.rows.filter(
-      (r) =>
-        !(
-          r.kind === "item" &&
-          r.values.scenarioId === selected.id &&
-          members[resourceIdentity(r.values)!]
-        ) &&
-        !(
-          r.kind === "budget" &&
-          r.values.scenarioId === selected.id &&
-          String(r.values.year) in funding
-        ),
-    );
-    for (const [key, m] of Object.entries(members)) {
-      const resource = resources.find((r) => r.key === key)!;
-      rows.push({
-        id: `draft:${key}`,
-        revision: "",
-        kind: "item",
-        values: {
-          title: resource.title,
-          scenarioId: selected.id,
-          initiativeId: resource.id,
-          technologyId: null,
-          positionId: null,
-          included: m.included,
-          startDate: m.startDate || null,
-          endDate: m.endDate || null,
-          source: "Scenario workspace",
-          deferral: m.deferral,
-        },
-      });
-    }
-    for (const [year, amount] of Object.entries(funding))
-      rows.push({
-        id: `draft:funding:${year}`,
-        revision: "",
-        kind: "budget",
-        values: {
-          title: `FY ${year} funding`,
-          scenarioId: selected.id,
-          year: Number(year),
-          amount: /^\d{1,12}(\.\d{1,2})?$/.test(amount) ? amount : null,
-          source: "Scenario funding limit",
-        },
-      });
-    const draftScenario = {
-      ...selected,
-      values: { ...selected.values, assumptions: JSON.stringify(assumptions) },
-    };
-    const draftData = {
-      ...data,
-      rows: rows.map((r) => (r.id === selected.id ? draftScenario : r)),
-    };
-    return {
-      rows,
-      scenario: draftScenario,
-      data: draftData,
-      ...attempt(() =>
-        historical
-          ? (historical.dataset?.scenarioResults?.[selected.id] ?? null)
-          : scenarioReport(
-              draftData,
-              planning,
-              workforce,
-              capabilities,
-              draftScenario,
-            ),
-      ),
-    };
-  }, [
-    data,
-    selected,
-    members,
-    funding,
-    assumptions,
-    resources,
-    planning,
-    workforce,
-    capabilities,
-    historical,
-  ]);
-  const { report, rows, data: draftData } = draft;
-  // Costs follow every edit; the slower schedule follows once editing pauses.
-  const settled = useSettled(draft, SCHEDULE_DELAY_MS);
-  const calculated = useMemo(
-    () =>
-      !settled.report
-        ? null
-        : historical
-          ? (historical.dataset?.scenarioSchedules?.[selected.id] ?? null)
-          : scenarioSchedule(
-              settled.data,
-              planning,
-              workforce,
-              capabilities,
-              settled.scenario,
-              settled.report,
-            ),
-    [settled, historical, selected.id, planning, workforce, capabilities],
-  );
-  const schedule = report ? calculated : null;
-  const updatingSchedule = !!report && !historical && settled !== draft;
-  const saved = useMemo(() => {
-    const results = new Map<
-      string,
-      Result & { schedule: ScenarioSchedule | null }
-    >();
-    if (tab !== "compare") return results;
-    for (const id of compareIds) {
-      if (id === selected.id) continue;
-      const row = data.rows.find((r) => r.id === id && r.kind === "scenario");
-      if (!row) continue;
-      const result = attempt(() =>
-        historical
-          ? (historical.dataset?.scenarioResults?.[id] ?? null)
-          : scenarioReport(data, planning, workforce, capabilities, row),
-      );
-      results.set(id, {
-        ...result,
-        schedule: !result.report
-          ? null
-          : historical
-            ? (historical.dataset?.scenarioSchedules?.[id] ?? null)
-            : scenarioSchedule(
-                data,
-                planning,
-                workforce,
-                capabilities,
-                row,
-                result.report,
-              ),
-      });
-    }
-    return results;
-  }, [
-    tab,
-    compareIds,
-    selected.id,
-    data,
-    historical,
-    planning,
-    workforce,
-    capabilities,
-  ]);
-  const comparisons = new Map(saved);
-  if (tab === "compare" && compareIds.includes(selected.id))
-    comparisons.set(selected.id, { report, error: draft.error, schedule });
-  const money = (v: string | null) =>
-    v === null ? "Unknown" : formatMoney(v, scenario.currency);
-  function changeMany(keys: string[], patch: Partial<InvestmentMember>) {
-    setMembers((previous) => {
-      const next = { ...previous };
-      for (const key of keys)
-        next[key] = {
-          ...(next[key] ??
-            currentMembers[key] ?? {
-              included: false,
-              startDate: "",
-              endDate: "",
-              deferral: "",
-            }),
-          ...patch,
-        };
-      return next;
-    });
-    setDirty(true);
-  }
-  const improvements = planning.rows.filter((r) => r.kind === "initiative");
-  const included = new Set(
-    report?.planningRows
-      .filter((r) => r.kind === "initiative")
-      .map((r) => r.id),
-  );
-  // New positions the plan adds: required by improvements or added directly.
-  const positions = workforce.positions.filter((p) =>
-    report?.requirements.some((q) => q.kind === "position" && q.id === p.id),
-  );
-  const scope = useScope();
-  const inheritedPriority = Object.fromEntries(
-    withInheritedPriority(planning)
-      .filter((r) => r.kind === "initiative")
-      .map((r) => [r.id, (r.values.priority as number | null) ?? null]),
-  );
-  const scheduled = schedule?.improvements ?? [];
-  const reasonFor = (i: (typeof scheduled)[number]) =>
-    i.constraints.find((c) => c.type !== "target")?.message ??
-    i.constraints[0]?.message ??
-    null;
-  const delivery = Object.fromEntries(
-    scheduled.map((i) => [
-      i.id,
-      {
-        end: i.end,
-        internalEnd: i.internalEnd,
-        late: i.late,
-        reason: i.late || !i.end ? reasonFor(i) : null,
-      },
-    ]),
-  );
-  // Late or unscheduled work, with the schedule's own reason.
-  const attention = scheduled
-    .filter((i) => i.state !== "deferred" && i.state !== "completed")
-    .filter((i) => i.late || !i.end)
-    .map((i) => ({
-      id: i.id,
-      title: i.title,
-      status: i.end
-        ? `Late · finishes ${i.end}`
-        : i.internalEnd
-          ? `Internal work through ${i.internalEnd}; completion unconfirmed`
-          : "Not scheduled",
-      reason: reasonFor(i),
-    }));
-  const need = historical
-    ? (historical.dataset?.scenarioSchedules?.[selected.id]?.staffingNeed ?? [])
-    : schedule && Array.isArray(schedule.resources)
-      ? staffingNeed(schedule, scenario.startYear)
-      : [];
+  const [name, setName] = useState(title);
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <ViewTabs
-          label="Scenario workspace"
-          options={tabs}
-          value={tab}
-          onChange={(view) => setFilters({ view, step: "" })}
+    <Dialog title="Rename scenario" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim()) onRename(name.trim());
+        }}
+      >
+        <input
+          className="f mb-4 w-full"
+          aria-label="Name"
+          maxLength={150}
+          value={name}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setName(e.target.value)}
         />
-        <span role="status" className="text-meta text-muted-foreground">
-          {updatingSchedule ? "Updating schedule…" : ""}
-        </span>
-        <div className="flex items-center gap-2">
-          <CompensationToggle
-            visible={showCompensation}
-            onChange={setShowCompensation}
-          />
-          {editable && (
-            <>
-              <Button
-                variant="outline"
-                disabled={busy || !dirty}
-                onClick={() => {
-                  setMembers({});
-                  setFunding({});
-                  setAssumptions(
-                    readScenarioAssumptions(selected.values.assumptions),
-                  );
-                  setDirty(false);
-                }}
-              >
-                Discard changes
-              </Button>
-              <Button
-                disabled={busy || !dirty}
-                onClick={() =>
-                  void run(async () => {
-                    await send(
-                      `/api/finance/scenarios/${selected.id}/decisions`,
-                      "PATCH",
-                      {
-                        revision: selected.revision,
-                        assumptions: JSON.stringify(assumptions),
-                        items: rows
-                          .filter(
-                            (r) =>
-                              r.kind === "item" &&
-                              r.values.scenarioId === selected.id,
-                          )
-                          .map((r) => r.values),
-                        budgets: rows
-                          .filter(
-                            (r) =>
-                              r.kind === "budget" &&
-                              r.values.scenarioId === selected.id,
-                          )
-                          .map((r) => r.values),
-                      },
-                    );
-                    await refresh();
-                    setMembers({});
-                    setFunding({});
-                    setDirty(false);
-                    setMessage(
-                      "Scenario decisions saved. Shared records are unchanged.",
-                    );
-                  })
-                }
-              >
-                Save changes
-              </Button>
-              <Button
-                variant="outline"
-                disabled={busy || dirty || !report}
-                onClick={() =>
-                  void run(async () => {
-                    const capture = await send("/api/cycles", "POST", {
-                      name: `${scenario.title} · ${new Date().toISOString().slice(0, 10)}`.slice(
-                        0,
-                        150,
-                      ),
-                      notes: `Scenario ${selected.id}; frozen financial and planned outcome results.`,
-                    });
-                    const url = new URL(window.location.href);
-                    url.searchParams.set("cycle", capture.id);
-                    router.push(url.pathname + url.search);
-                  })
-                }
-              >
-                Save snapshot for reporting
-              </Button>
-            </>
-          )}
+        <div className="end">
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn p" disabled={!name.trim()}>
+            Rename
+          </button>
         </div>
-      </div>
-      {dirty && (
-        <InlineNotice>
-          Unsaved scenario changes · results are a preview. Save before
-          switching scenarios or capturing a snapshot.
-        </InlineNotice>
-      )}
-      {draft.error && (
-        <InlineNotice tone="caution">
-          {draft.error}. Review Annual Budget coverage, fiscal periods and
-          currencies.
-        </InlineNotice>
-      )}
-      {historical && (
-        <InlineNotice>
-          {historical.dataset?.scenarioResults?.[selected.id]
-            ? "Saved historical results · read only"
-            : "Historical inputs preserved; this older capture has no frozen calculated results."}
-        </InlineNotice>
-      )}
-      {report && (
-        <MetricStrip columns={4}>
-          <Metric
-            label="Three-year plan cost"
-            value={money(total(report, 3))}
-            detail={
-              report.complete ? "Known costs" : "Incomplete · known subtotal"
-            }
-          />
-          <Metric
-            label="Plan cost"
-            value={money(report.cumulative)}
-            detail={`${scenario.startYear}–${scenario.startYear + scenarioHorizon(scenario) - 1} · ${scenario.currency}`}
-          />
-          <Metric
-            label="New spending awaiting allocation"
-            value={
-              report.annual.some((a) => a.coverage.notRequested === null)
-                ? "Unknown"
-                : money(
-                    sumMoney(
-                      report.annual.map((a) => a.coverage.notRequested!),
-                    ),
-                  )
-            }
-            detail={`${scenarioHorizon(selected.values)} years · not yet requested in Annual Budget`}
-          />
-          <Metric
-            label="Additional internal capacity"
-            value={
-              need.some((year) => year.fte === null)
-                ? "Unknown"
-                : need.length
-                  ? `${Math.max(...need.map((year) => year.fte!)).toLocaleString("en-US", { maximumFractionDigits: 1 })} FTE`
-                  : "Not calculated"
-            }
-            detail={`Peak annual specialist shortfall · ${positions.length} proposed positions`}
-          />
-        </MetricStrip>
-      )}
-      {tab === "timeline" && report && (
-        <>
-          {schedule && (
-            <ScheduleResults
-              schedule={schedule}
-              planning={planning}
-              workforce={workforce}
-            />
-          )}
-          {historical && !schedule && (
-            <InlineNotice>
-              This capture predates frozen capacity schedules. Its historical
-              financial and planned outcomes are retained; no current schedule
-              is substituted.
-            </InlineNotice>
-          )}
-        </>
-      )}
-      {tab === "plan" && report && (
-        <>
-          {scope && (
-            <p className="text-meta text-muted-foreground">
-              Showing {scope.name} initiatives · personnel totals use the
-              scenario’s recorded workforce planning boundary
-            </p>
-          )}
-          <NeedByYear
-            report={report}
-            currency={scenario.currency}
-            need={need}
-            teams={workforce.teams ?? []}
-            attention={attention}
-          />
-          {schedule && (
-            <ResourceRequirements
-              schedule={schedule}
-              planning={planning}
-              workforce={workforce}
-            />
-          )}
-          <fieldset disabled={busy} className="min-w-0 space-y-5">
-            <InvestmentChooser
-              frozenLines={historical ? report.lines : undefined}
-              resources={resources}
-              members={merged}
-              requirements={report?.requirements ?? []}
-              onChange={(key, patch) => changeMany([key], patch)}
-              onMany={editable ? changeMany : undefined}
-              readOnly={!editable}
-              data={draftData}
-              planning={planning}
-              workforce={workforce}
-              scenario={scenario}
-              deferred={Object.fromEntries(
-                Object.entries(assumptions.scheduling.improvements).map(
-                  ([id, v]) => [id, v.deferred],
-                ),
-              )}
-              priority={Object.fromEntries(
-                Object.entries(assumptions.scheduling.improvements).map(
-                  ([id, v]) => [id, v.priority],
-                ),
-              )}
-              inheritedPriority={inheritedPriority}
-              delivery={delivery}
-              onPriority={
-                editable
-                  ? (id, value) => {
-                      setAssumptions((a) => {
-                        const improvements = { ...a.scheduling.improvements };
-                        const current = improvements[id] ?? {
-                          earliestStart: null,
-                          priority: null,
-                          fixed: false,
-                          effortMultiplier: 1,
-                          deferred: false,
-                        };
-                        const next = { ...current, priority: value };
-                        if (!next.deferred && next.priority == null)
-                          delete improvements[id];
-                        else improvements[id] = next;
-                        return {
-                          ...a,
-                          scheduling: { ...a.scheduling, improvements },
-                        };
-                      });
-                      setDirty(true);
-                    }
-                  : undefined
-              }
-              onDefer={
-                editable
-                  ? (id, value) => {
-                      setAssumptions((a) => {
-                        const improvements = { ...a.scheduling.improvements };
-                        const current = improvements[id] ?? {
-                          earliestStart: null,
-                          priority: null,
-                          fixed: false,
-                          effortMultiplier: 1,
-                          deferred: false,
-                        };
-                        const next = { ...current, deferred: value };
-                        if (!next.deferred && next.priority == null)
-                          delete improvements[id];
-                        else improvements[id] = next;
-                        return {
-                          ...a,
-                          scheduling: { ...a.scheduling, improvements },
-                        };
-                      });
-                      setDirty(true);
-                    }
-                  : undefined
-              }
-            />
-          </fieldset>
-          {report.fundingNotices.length > 0 && (
-            <InlineNotice tone="caution">
-              {report.fundingNotices.join(" ")}{" "}
-              <ScopedLink className="text-link underline" href="/budgets">
-                Annual Budget
-              </ScopedLink>
-            </InlineNotice>
-          )}
-          <Section
-            title="Annual financial outlook"
-            description="Committed costs are funded through Workforce, Maintenance and existing technology. New spending is matched to each year's Annual Budget automatically: approved, then submitted, then the source estimate. The funding target is an optional comparison."
-          >
-            <FinancialTable
-              report={report}
-              showCompensation={showCompensation}
-              funding={funding}
-              editable={editable && !busy}
-              onFunding={(year, value) => {
-                setFunding((v) => ({ ...v, [year]: value }));
-                setDirty(true);
-              }}
-            />
-            {editable && (
-              <Button
-                variant="outline"
-                className="mt-3"
-                disabled={busy}
-                onClick={() => {
-                  const amount =
-                    funding[scenario.startYear] ??
-                    String(report.annual[0].budget ?? "");
-                  setFunding(
-                    Object.fromEntries(
-                      report.annual.map((a) => [a.year, amount]),
-                    ),
-                  );
-                  setDirty(true);
-                }}
-              >
-                Apply first-year funding to all plan years
-              </Button>
-            )}
-          </Section>
-          {!report.complete && (
-            <InlineNotice tone="caution">
-              Cost inputs are incomplete. Totals show known amounts; funding
-              conclusions are provisional.
-            </InlineNotice>
-          )}
-          <details className="pc-disclosure">
-            <summary>Financial details and sources</summary>
-            <div className="space-y-4 p-4">
-              {report.annual.map((a) => (
-                <div key={a.year}>
-                  <h3 className="mb-2 font-medium">
-                    FY {a.year} · through {a.end}
-                  </h3>
-                  <DataTable>
-                    <thead>
-                      <tr>
-                        <Th>Expense</Th>
-                        <Th>Amount</Th>
-                        <Th>Basis</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {a.details.map((d) => (
-                        <Tr key={d.identity}>
-                          <RowHeader>
-                            {d.title}
-                            <p className="text-meta font-normal text-muted-foreground">
-                              {d.source}
-                            </p>
-                          </RowHeader>
-                          <Td>
-                            {d.personnel && !showCompensation
-                              ? "Hidden"
-                              : money(d.total)}
-                          </Td>
-                          <Td>{d.basis}</Td>
-                        </Tr>
-                      ))}
-                    </tbody>
-                  </DataTable>
-                </div>
-              ))}
-            </div>
-          </details>
-          <div className="flex gap-4 text-dense">
-            <Button
-              variant="outline"
-              onClick={() =>
-                downloadCsv(`scenario-${selected.id}.csv`, [
-                  ["Scenario", scenario.title, "Currency", scenario.currency],
-                  [
-                    "Fiscal start year",
-                    "Baseline",
-                    "Incremental",
-                    "Known total",
-                    "Funding limit",
-                    "Incomplete lines",
-                  ],
-                  ...report.annual.map((a) => [
-                    a.year,
-                    a.baseline,
-                    a.baselineComplete === false ? null : a.incremental,
-                    a.total,
-                    a.budget,
-                    a.missing.length,
-                  ]),
-                ])
-              }
-            >
-              Export planning CSV
-            </Button>
-            <ScopedLink
-              className="text-link underline"
-              href={`/roadmap?scenario=${selected.id}${historical ? `&cycle=${historical.cycleId}` : ""}`}
-            >
-              Calculated scenario Roadmap
-            </ScopedLink>
-            <ScopedLink
-              className="text-link underline"
-              href={`/roadmap${historical ? `?cycle=${historical.cycleId}` : ""}`}
-            >
-              Enterprise Roadmap
-            </ScopedLink>
-            <ScopedLink
-              className="text-link underline"
-              href={`/reports?scenario=${selected.id}${historical ? `&cycle=${historical.cycleId}` : ""}`}
-            >
-              Reports
-            </ScopedLink>
-          </div>
-        </>
-      )}
-      {tab === "outcomes" && report && (
-        <>
-          <Section title="Initiative selection">
-            <DataTable>
-              <thead>
-                <tr>
-                  <Th>Initiative</Th>
-                  <Th>Selection / timing</Th>
-                  <Th>Direct objective contribution</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {improvements.map((i) => (
-                  <Tr key={i.id}>
-                    <RowHeader>
-                      <ScopedLink
-                        className="text-link underline"
-                        href={`/roadmap?initiative=${i.id}`}
-                      >
-                        {String(i.values.title)}
-                      </ScopedLink>
-                    </RowHeader>
-                    <Td>
-                      {included.has(i.id) ? "Included" : "Excluded"} ·{" "}
-                      {merged[`initiative:${i.id}`]?.startDate
-                        ? "Scenario timing"
-                        : "Inherited timing"}
-                      <p>
-                        {merged[`initiative:${i.id}`]?.startDate ||
-                          String(
-                            i.values.startDate ??
-                              i.values.targetPeriod ??
-                              "Unknown",
-                          )}{" "}
-                        →{" "}
-                        {merged[`initiative:${i.id}`]?.endDate ||
-                          String(i.values.endDate ?? "Unknown")}
-                      </p>
-                    </Td>
-                    <Td>
-                      {(i.values.objectiveIds as string[])
-                        .map(
-                          (id) =>
-                            planning.options.objectives.find((o) => o.id === id)
-                              ?.label ?? id,
-                        )
-                        .join(", ") || "None recorded"}
-                    </Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </Section>
-          <Section
-            title="Deficiency planned coverage"
-            description="Selection does not establish remediation or objective achievement."
-          >
-            <DataTable>
-              <thead>
-                <tr>
-                  <Th>Deficiency</Th>
-                  <Th>Selected remediation</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {planning.rows
-                  .filter(
-                    (r) => r.kind === "issue" && r.values.status !== "resolved",
-                  )
-                  .map((issue) => {
-                    const covering = improvements.filter(
-                      (i) =>
-                        included.has(i.id) &&
-                        ((i.values.issueIds as string[]).includes(issue.id) ||
-                          (issue.values.initiativeIds as string[]).includes(
-                            i.id,
-                          )),
-                    );
-                    return (
-                      <Tr key={issue.id}>
-                        <RowHeader>{String(issue.values.title)}</RowHeader>
-                        <Td>
-                          {covering
-                            .map((i) => String(i.values.title))
-                            .join(", ") || "No included remediation"}
-                        </Td>
-                      </Tr>
-                    );
-                  })}
-              </tbody>
-            </DataTable>
-          </Section>
-          <Section title="Known constraints">
-            <ul className="space-y-2 text-dense">
-              {report.constraints.length ? (
-                report.constraints.map((c, i) => (
-                  <li key={i}>
-                    <strong>{c.type}</strong> · {c.message}
-                  </li>
-                ))
-              ) : (
-                <li>
-                  No recorded constraints. Delivery feasibility remains
-                  unvalidated.
-                </li>
-              )}
-            </ul>
-          </Section>
-        </>
-      )}
-      {tab === "compare" && (
-        <Section
-          title="Compare investment strategies"
-          description="Compare delivery, workforce and investment across plans."
-        >
-          <ScopedLink
-            className="text-dense text-link hover:underline"
-            href={`/reports?pack=strategic&preset=comparison&scenario=${selected.id}${historical ? `&cycle=${historical.cycleId}` : ""}`}
-          >
-            Prepare executive scenario trade-offs report (working scenario is
-            the baseline)
-          </ScopedLink>
-          <MultiSelect
-            label="Scenarios to compare"
-            options={data.rows
-              .filter((r) => r.kind === "scenario")
-              .map((r) => ({ id: r.id, label: String(r.values.title) }))}
-            value={compareIds}
-            onChange={setCompareIds}
-          />
-          <DataTable className="mt-4">
-            <thead>
-              <tr>
-                <Th>Scenario</Th>
-                <Th>Three-year / total plan cost</Th>
-                <Th>Investment / expense mix</Th>
-                <Th>Known funding shortfall</Th>
-                <Th>Investments / workforce</Th>
-                <Th>Strategic outcomes</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {compareIds.map((id) => {
-                const row = data.rows.find((r) => r.id === id);
-                if (!row) return null;
-                const result = comparisons.get(id) ?? {
-                  report: null,
-                  error: "Projection unavailable",
-                  schedule: null,
-                };
-                const r = result.report;
-                if (!r)
-                  return (
-                    <Tr key={id}>
-                      <RowHeader>{String(row.values.title)}</RowHeader>
-                      <Td colSpan={5}>{result.error}</Td>
-                    </Tr>
-                  );
-                const m = (v: string | null) =>
-                  v === null ? "Unknown" : formatMoney(v, r.scenario.currency);
-                const expense = (personnel: boolean) => {
-                  const values = r.annual.flatMap((a) =>
-                    a.details
-                      .filter((d) => d.personnel === personnel)
-                      .map((d) => d.total),
-                  );
-                  return values.some((v) => v === null)
-                    ? null
-                    : sumMoney(values);
-                };
-                const positions = workforce.positions.filter(
-                  (p) =>
-                    p.status === "proposed" &&
-                    r.members.some((i) => i.positionId === p.id && i.included),
-                );
-                const comparedSchedule = result.schedule;
-                const work = r.planningRows.filter(
-                  (i) => i.kind === "initiative",
-                );
-                return (
-                  <Tr key={id}>
-                    <RowHeader>
-                      {r.scenario.title}
-                      <p className="text-meta font-normal">
-                        {r.scenario.startYear}–
-                        {r.scenario.startYear + scenarioHorizon(r.scenario) - 1}{" "}
-                        · {r.scenario.currency}
-                        <br />
-                        {r.complete
-                          ? "Complete known costs"
-                          : "Incomplete · known subtotal"}
-                      </p>
-                    </RowHeader>
-                    <Td>
-                      {m(total(r, 3))}
-                      <br />
-                      {m(r.cumulative)}
-                    </Td>
-                    <Td>
-                      Incremental{" "}
-                      {r.annual.some((a) => a.baselineComplete === false)
-                        ? "Unknown"
-                        : m(sumMoney(r.annual.map((a) => a.incremental)))}
-                      <br />
-                      Non-personnel {m(expense(false))}
-                      <br />
-                      {showCompensation
-                        ? `Personnel ${m(expense(true))}`
-                        : "Personnel hidden"}
-                      <br />
-                      Separate savings{" "}
-                      {m(
-                        sumMoney(
-                          r.annual.flatMap((a) =>
-                            a.details
-                              .filter((d) => d.category === "savings")
-                              .map((d) => d.total),
-                          ),
-                        ),
-                      )}
-                    </Td>
-                    <Td>
-                      {r.annual.some((a) => a.budget === null)
-                        ? "Funding unknown"
-                        : m(
-                            sumMoney(
-                              r.annual.map((a) =>
-                                Prisma.Decimal.max(
-                                  0,
-                                  new Prisma.Decimal(
-                                    a.fundingRequirement ?? a.total,
-                                  ).minus(a.budget!),
-                                ).toFixed(2),
-                              ),
-                            ),
-                          )}
-                      {r.annual.map((a) => (
-                        <p className="text-meta" key={a.year}>
-                          {a.year}:{" "}
-                          {a.budget === null
-                            ? "Unknown"
-                            : m(
-                                Prisma.Decimal.max(
-                                  0,
-                                  new Prisma.Decimal(
-                                    a.fundingRequirement ?? a.total,
-                                  ).minus(a.budget),
-                                ).toFixed(2),
-                              )}
-                        </p>
-                      ))}
-                    </Td>
-                    <Td>
-                      {work.length} included /{" "}
-                      {improvements.length - work.length} excluded initiatives
-                      <br />
-                      {
-                        planning.rows.filter(
-                          (p) =>
-                            p.kind === "technology" &&
-                            p.values.state !== "retired" &&
-                            (r.members.find((i) => i.technologyId === p.id)
-                              ?.included ??
-                              p.values.state === "existing"),
-                        ).length
-                      }{" "}
-                      technology
-                      <br />
-                      {positions.length} proposed positions ·{" "}
-                      {positions.reduce((s, p) => s + p.fte, 0)} FTE
-                      <br />
-                      {
-                        r.members.filter((i) => i.startDate || i.endDate).length
-                      }{" "}
-                      timing overrides
-                      <br />
-                      {
-                        r.members.filter(
-                          (member) =>
-                            member.included &&
-                            member.startDate &&
-                            r.lines.some(
-                              (line) =>
-                                resourceIdentity(line) ===
-                                  resourceIdentity(member) &&
-                                line.startDate &&
-                                member.startDate! > line.startDate,
-                            ),
-                        ).length
-                      }{" "}
-                      deferred resource starts
-                      <br />
-                      {
-                        r.constraints.filter(
-                          (c) => c.type === "Requirement unavailable",
-                        ).length
-                      }{" "}
-                      unavailable requirements
-                      {comparedSchedule && (
-                        <p className="mt-2 text-meta">
-                          Year 1: {comparedSchedule.annual[0].fte.toFixed(2)}{" "}
-                          available FTE ·{" "}
-                          {Math.round(
-                            comparedSchedule.annual[0].productive,
-                          ).toLocaleString()}{" "}
-                          productive h −{" "}
-                          {Math.round(
-                            comparedSchedule.annual[0].operational,
-                          ).toLocaleString()}{" "}
-                          operational h ={" "}
-                          {Math.round(
-                            comparedSchedule.annual[0].strategic,
-                          ).toLocaleString()}{" "}
-                          strategic h.
-                          <br />
-                          Year 3 / 5 completions:{" "}
-                          {comparedSchedule.annual[2]?.completed ??
-                            "Unavailable"}{" "}
-                          / {comparedSchedule.annual.at(-1)!.completed}.<br />
-                          {
-                            comparedSchedule.improvements.filter(
-                              (i) =>
-                                i.state === "unscheduled" ||
-                                i.state === "deferred",
-                            ).length
-                          }{" "}
-                          unscheduled/deferred ·{" "}
-                          {
-                            comparedSchedule.improvements.filter((i) =>
-                              i.constraints.some((c) => c.type === "capacity"),
-                            ).length
-                          }{" "}
-                          resource bottlenecks.
-                          <br />
-                          {
-                            comparedSchedule.improvements.filter((i) => i.late)
-                              .length
-                          }{" "}
-                          miss requested completion.
-                          <br />
-                          {id !== selected.id && schedule
-                            ? comparedSchedule.improvements.filter(
-                                (i) =>
-                                  i.end !==
-                                  schedule.improvements.find(
-                                    (s) => s.id === i.id,
-                                  )?.end,
-                              ).length
-                            : 0}{" "}
-                          completion dates differ from working scenario.
-                        </p>
-                      )}
-                    </Td>
-                    <Td>
-                      {
-                        new Set(
-                          work.flatMap(
-                            (i) => i.values.objectiveIds as string[],
-                          ),
-                        ).size
-                      }{" "}
-                      objectives supported
-                      <br />
-                      {
-                        planning.rows.filter(
-                          (i) =>
-                            i.kind === "issue" &&
-                            i.values.status !== "resolved" &&
-                            work.some(
-                              (w) =>
-                                (w.values.issueIds as string[]).includes(
-                                  i.id,
-                                ) ||
-                                (i.values.initiativeIds as string[]).includes(
-                                  w.id,
-                                ),
-                            ),
-                        ).length
-                      }{" "}
-                      deficiencies with planned coverage
-                    </Td>
-                  </Tr>
-                );
-              })}
-            </tbody>
-          </DataTable>
-        </Section>
-      )}
-    </div>
-  );
-}
-function FinancialTable({
-  report,
-  showCompensation,
-  funding,
-  onFunding,
-  editable,
-}: {
-  report: Report;
-  showCompensation: boolean;
-  funding: Record<string, string>;
-  onFunding: (year: number, value: string) => void;
-  editable: boolean;
-}) {
-  const money = (v: string | null) =>
-    v === null ? "Unknown" : formatMoney(v, report.scenario.currency);
-  const subtotal = (
-    a: Report["annual"][number],
-    predicate: (d: Report["annual"][number]["details"][number]) => boolean,
-    requireAllocation = false,
-  ) => {
-    if (
-      requireAllocation &&
-      a.details.some((d) => d.category === "reported-baseline")
-    )
-      return null;
-    const values = a.details.filter(predicate).map((d) => d.total);
-    return values.some((v) => v === null) ? null : sumMoney(values);
-  };
-  type Row = {
-    label: string;
-    values: (string | null)[];
-    personnel?: boolean;
-    sub?: boolean;
-  };
-  const covered = (key: keyof Report["annual"][number]["coverage"]) =>
-    report.annual.map((a) => a.coverage?.[key] ?? null);
-  const categories: Row[] = [
-    // Committed: each funded through its own source, never compared with Annual Budget.
-    {
-      label: "Personnel · Workforce",
-      personnel: true,
-      values: report.annual.map((a) =>
-        subtotal(a, (d) => d.personnel && d.existing, true),
-      ),
-    },
-    {
-      label: "Renewals · Maintenance",
-      values: report.annual.map((a) =>
-        subtotal(
-          a,
-          (d) => !d.personnel && d.existing && Boolean(d.renewalBasis),
-          true,
-        ),
-      ),
-    },
-    {
-      label: "Existing technology and services",
-      values: report.annual.map((a) =>
-        subtotal(
-          a,
-          (d) =>
-            !d.personnel &&
-            d.existing &&
-            !d.renewalBasis &&
-            d.category !== "reported-baseline",
-          true,
-        ),
-      ),
-    },
-    {
-      label: "New positions · Workforce",
-      personnel: true,
-      values: report.annual.map((a) =>
-        subtotal(a, (d) => d.personnel && !d.existing),
-      ),
-    },
-    {
-      label: "New non-personnel spending",
-      values: report.annual.map((a) =>
-        subtotal(a, (d) => !d.personnel && !d.existing),
-      ),
-    },
-    {
-      label: "Approved in Annual Budget",
-      sub: true,
-      values: covered("approved"),
-    },
-    {
-      label: "Requested, awaiting approval",
-      sub: true,
-      values: covered("submitted"),
-    },
-    { label: "In a draft Annual Budget", sub: true, values: covered("draft") },
-    {
-      label: "New spending awaiting budget allocation",
-      sub: true,
-      values: covered("notRequested"),
-    },
-    {
-      label: "Total program budget (known)",
-      values: report.annual.map((a) => a.total),
-    },
-    {
-      label: "Incremental investment / reduction",
-      values: report.annual.map((a) =>
-        a.baselineComplete === false ? null : a.incremental,
-      ),
-    },
-    {
-      label: "Applicable separate savings",
-      values: report.annual.map((a) =>
-        subtotal(a, (d) => d.category === "savings"),
-      ),
-    },
-    {
-      label: "Funding surplus / (shortfall) · known costs",
-      values: report.annual.map((a) =>
-        a.budget === null ||
-        (a.missing.length > 0 &&
-          !new Prisma.Decimal(a.fundingRequirement ?? a.total).greaterThan(
-            a.budget,
-          ))
-          ? null
-          : delta(a.budget, a.fundingRequirement ?? a.total),
-      ),
-    },
-  ];
-  if (report.budgetReferences) {
-    const refs = report.budgetReferences;
-    const reference = (value: unknown) =>
-      report.annual.map((a) =>
-        Number(refs.year) === a.year &&
-        (typeof value === "string" || typeof value === "number") &&
-        /^\d+(\.\d+)?$/.test(String(value))
-          ? String(value)
-          : null,
-      );
-    categories.unshift(
-      {
-        label: "Salary budget reference (not a funding limit)",
-        personnel: true,
-        values: reference(refs.salary),
-      },
-      {
-        label: "Maintenance budget reference (not a funding limit)",
-        values: reference(refs.maintenance),
-      },
-      {
-        label: "Approved new budget reference",
-        values: reference(refs.newInvestment),
-      },
-    );
-  }
-
-  return (
-    <DataTable tableClassName="table-fixed">
-      <thead>
-        <tr>
-          <Th className="w-[24%]">Financial category</Th>
-          {report.annual.map((a) => (
-            <Th key={a.year}>
-              FY {a.year}
-              <span className="block text-meta">{a.detail}</span>
-            </Th>
-          ))}
-          <Th>Cumulative</Th>
-        </tr>
-      </thead>
-      <tbody>
-        {categories.map((row) => (
-          <Tr key={row.label}>
-            <RowHeader
-              className={
-                row.sub ? "pl-8 font-normal text-muted-foreground" : undefined
-              }
-            >
-              {row.label}
-            </RowHeader>
-            {row.values.map((v, i) => (
-              <Td key={i}>
-                {row.personnel && !showCompensation ? "Hidden" : money(v)}
-              </Td>
-            ))}
-            <Td>
-              {row.personnel && !showCompensation
-                ? "Hidden"
-                : row.values.some((v) => v === null)
-                  ? "Unknown"
-                  : money(sumMoney(row.values))}
-            </Td>
-          </Tr>
-        ))}
-        <Tr>
-          <RowHeader>
-            {report.annual[0]?.fundingLimitBasis === "new-investment"
-              ? "New investment funding limit (excludes existing payroll and renewals)"
-              : "Total plan funding limit (legacy comparison)"}
-          </RowHeader>
-          {report.annual.map((a) => (
-            <Td key={a.year}>
-              {editable ? (
-                <input
-                  aria-label={`Funding limit FY ${a.year}`}
-                  className="form-input w-full min-w-0"
-                  inputMode="decimal"
-                  value={funding[a.year] ?? a.budget ?? ""}
-                  placeholder="Unknown"
-                  onChange={(e) => onFunding(a.year, e.target.value)}
-                />
-              ) : (
-                money(a.budget)
-              )}
-            </Td>
-          ))}
-          <Td>
-            {report.annual.some((a) => a.budget === null)
-              ? "Unknown"
-              : money(sumMoney(report.annual.map((a) => a.budget)))}
-          </Td>
-        </Tr>
-        <Tr>
-          <RowHeader>Incomplete cost lines</RowHeader>
-          {report.annual.map((a) => (
-            <Td key={a.year}>{a.missing.length}</Td>
-          ))}
-          <Td>{report.complete ? "Complete" : "Incomplete"}</Td>
-        </Tr>
-      </tbody>
-    </DataTable>
-  );
-}
-
-/** Cost and staffing the plan needs, by fiscal year, with what is already covered. */
-function NeedByYear({
-  report,
-  currency,
-  need,
-  teams,
-  attention,
-}: {
-  report: Report;
-  currency: string;
-  need: YearNeed[];
-  teams: { id: string; name: string }[];
-  attention: {
-    id: string;
-    title: string;
-    status: string;
-    reason: string | null;
-  }[];
-}) {
-  const money = (v: string | null) =>
-    v == null ? "Unknown" : formatMoney(v, currency);
-  const fte = (n: number | null) =>
-    n === null
-      ? "Unknown"
-      : n < 0.05
-        ? "—"
-        : n.toLocaleString(undefined, { maximumFractionDigits: 1 });
-  const team = (id: string | null) =>
-    teams.find((t) => t.id === id)?.name ?? "Unassigned work";
-  const requested = (a: Report["annual"][number]) =>
-    a.coverage.submitted == null || a.coverage.draft == null
-      ? null
-      : sumMoney([a.coverage.submitted, a.coverage.draft]);
-  const rows: [
-    string,
-    (a: Report["annual"][number], i: number) => React.ReactNode,
-    string?,
-  ][] = [
-    ["Plan cost (known)", (a) => money(a.total)],
-    ["Approved in Annual Budget", (a) => money(a.coverage.approved)],
-    ["Requested or in draft", (a) => money(requested(a))],
-    [
-      "New spending awaiting budget allocation",
-      (a) => money(a.coverage.notRequested),
-      "Not yet linked to a covering budget request. This is not the additional cash needed above the available new budget.",
-    ],
-    [
-      "Additional new funding required",
-      (a) => money(a.additionalFundingRequired ?? null),
-      "Known requirement above the applicable funding limit. Unknown requirements remain provisional; existing payroll and renewals are tracked separately for new-investment plans.",
-    ],
-    [
-      "Dated scheduling shortfall (partial FTE)",
-      (_a, i) => {
-        const y = need[i];
-        if (!y) return "—";
-        const top = y.teams
-          .filter((t) => t.fte !== null && t.fte >= 0.05)
-          .slice(0, 2);
-        return (
-          <>
-            {fte(y.fte)}
-            {top.length > 0 && (
-              <span className="block text-meta text-muted-foreground">
-                {top.map((t) => `${team(t.teamId)} ${fte(t.fte)}`).join(" · ")}
-              </span>
-            )}
-          </>
-        );
-      },
-      "Validated internal capacity gaps and ongoing operating shortfalls, ÷ productive hours per FTE. External dependencies and work awaiting validation are excluded.",
-    ],
-    [
-      "Work awaiting validation (hours)",
-      (_a, i) => {
-        const y = need[i];
-        return y?.unvalidatedHours ? (
-          <>
-            {Math.round(y.unvalidatedHours).toLocaleString()}
-            <span className="block text-meta text-muted-foreground">
-              {Math.round(y.externalHours).toLocaleString()} external; remaining
-              work blocked or unassigned
-            </span>
-          </>
-        ) : (
-          "—"
-        );
-      },
-      "These hours require coordination before they can support a hiring decision within the selected planning boundary.",
-    ],
-  ];
-  return (
-    <Section
-      title="What this plan needs"
-      description="Calculated from the selected initiatives, their requirements and the schedule. Committed costs come from Workforce, Maintenance and Technology; new spending is matched to Annual Budget automatically."
-    >
-      <DataTable caption="Need by fiscal year">
-        <thead>
-          <tr>
-            <Th>Fiscal year</Th>
-            {report.annual.map((a) => (
-              <Th key={a.year} className="text-right">
-                FY {a.year}
-              </Th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([label, cell, hint]) => (
-            <Tr key={label}>
-              <RowHeader>
-                {label}
-                {hint && (
-                  <p className="text-meta font-normal text-muted-foreground">
-                    {hint}
-                  </p>
-                )}
-              </RowHeader>
-              {report.annual.map((a, i) => (
-                <Td key={a.year} className="text-right tabular">
-                  {cell(a, i)}
-                </Td>
-              ))}
-            </Tr>
-          ))}
-        </tbody>
-      </DataTable>
-      {attention.length > 0 && (
-        <details className="pc-disclosure mt-3" open={attention.length <= 3}>
-          <summary>
-            {attention.length} initiative{attention.length === 1 ? "" : "s"}{" "}
-            need attention
-          </summary>
-          <ul className="space-y-1.5 p-3 text-dense">
-            {attention.slice(0, 12).map((a) => (
-              <li key={a.id}>
-                <span className="font-medium">{a.title}</span>{" "}
-                <span className="text-caution">{a.status}</span>
-                {a.reason && (
-                  <span className="block text-meta text-muted-foreground">
-                    {a.reason}
-                  </span>
-                )}
-              </li>
-            ))}
-            {attention.length > 12 && (
-              <li className="text-meta text-muted-foreground">
-                {attention.length - 12} more on Timeline and capacity.
-              </li>
-            )}
-          </ul>
-        </details>
-      )}
-    </Section>
+      </form>
+    </Dialog>
   );
 }

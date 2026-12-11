@@ -290,7 +290,7 @@ export const teamEffortInput = z
     pillarId: id.nullable().optional(),
     positionId: id.nullable().optional(),
     role: z.string().trim().max(200).default(""),
-    hours: z.number().finite().gt(0).max(1e8),
+    hours: z.number().finite().min(0).max(1e8),
     startDate: date,
     endDate: date,
     notes: text,

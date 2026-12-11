@@ -116,6 +116,8 @@ export function priorityCapacitySchedule(input: {
   added?: AddedHeadcount;
   /** First day added people supply hours, ISO yyyy-mm-dd. */
   hireFrom: string;
+  /** Pillar whose teams must all have time before unstarted work begins. */
+  waitForPillarId?: string;
   /** Optional calculation-only search budget; source planning decisions stay intact. */
   optimization?: ResourceScheduleInput["optimization"];
 }): ResourceSchedule {
@@ -182,8 +184,20 @@ export function priorityCapacitySchedule(input: {
       objectiveGroups[row.id] = objective;
     }
   }
+  const waitFor = input.waitForPillarId
+    ? workforce.pillars.find((p) => p.id === input.waitForPillarId)
+    : undefined;
   return resourceSchedule({
     optimization: input.optimization,
+    startGate: waitFor && {
+      label: waitFor.name,
+      teamIds: [
+        `pillar:${waitFor.id}`,
+        ...(workforce.teams ?? [])
+          .filter((t) => t.pillarId === waitFor.id)
+          .map((t) => t.id),
+      ],
+    },
     strategic: true,
     objectivePriorities,
     objectiveGroups,

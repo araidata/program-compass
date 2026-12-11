@@ -121,12 +121,12 @@ export const planningSteps = [
     area: "Planning & Funding",
     href: "/roadmap/plan",
     first:
-      "Create or select a scenario. On Plan, tick the initiatives in this plan; their technology, new positions and prerequisites are added automatically.",
+      "Choose New scenario, then tick the objectives to take on. Their initiatives, prerequisites and technology come with them.",
     steps: [
-      "Set priority per initiative for this scenario, or keep the default from the initiative or its objectives. Mark work Not in this plan period, or set scenario dates in its details.",
-      "Read What this plan needs: plan cost, what Annual Budget already approves or requests, additional funding required and FTE needed to meet target dates, with the reasons any initiative is late.",
-      "Timeline and capacity shows the calculated schedule; Outcomes the projected maturity. Nothing is stored until you choose Save changes.",
-      "Duplicate the scenario to try a different order or timing, then Compare cost, funding need, staffing and outcomes.",
+      "See which objectives finish on time and which teams are full. Do an objective first, remove one, or add a person to a full team to see what changes.",
+      "On Initiatives and dates, change an initiative's dates or priority for this scenario only.",
+      "On Staff and funding, enter the funding you have for each year. Changes save on their own.",
+      "Duplicate the scenario to try something different, then Compare.",
     ],
     result:
       "A five-year plan showing the funding and staffing it takes. Shortfalls, incomplete costs and late work remain visible.",

@@ -824,7 +824,9 @@ test("monthly work and BAU edits compare both final identities regardless of wri
     /recurring.*BAU/i,
   );
 });
-test("reserved native IDs decide tied capacity allocations before acceptance and resolve scenario aliases", () => {
+test("reserved native IDs decide tied capacity allocations before acceptance and resolve scenario aliases", (t) => {
+  // Live schedules start no earlier than the current month.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-05") });
   const { saved } = retainedWorkload();
   saved.planning.rows = [];
   saved.workforce.bauWork = [];

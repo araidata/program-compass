@@ -178,7 +178,17 @@ export function InitiativeEditor({
     ? null
     : teamEfforts.some((e) => !e.teamId && !e.pillarId)
       ? "Choose a team for each row, or remove it."
-      : teamEfforts.some((e) => !(e.hours > 0))
+      : teamEfforts.some(
+            (e) =>
+              !(e.hours > 0) &&
+              // A team already saved with 0 hours (lead or monthly only) is fine.
+              !initialEfforts.some(
+                (p) =>
+                  p.hours === 0 &&
+                  p.teamId === e.teamId &&
+                  (p.positionId ?? null) === (e.positionId ?? null),
+              ),
+          )
         ? "Enter delivery hours for each team."
         : parsed && !parsed.success
           ? [...new Set(parsed.error.issues.map((i) => i.message))].join(". ")

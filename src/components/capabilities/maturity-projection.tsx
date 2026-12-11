@@ -82,8 +82,15 @@ export function CapabilityMaturityProjection({
       projection = historical
         ? (historical.dataset?.scenarioSchedules?.[selected.id]?.maturity ??
           null)
-        : scenarioSchedule(finance, planning, workforce, [item], selected)
-            .maturity;
+        : scenarioSchedule(
+            finance,
+            planning,
+            workforce,
+            [item],
+            selected,
+            undefined,
+            new Date().toISOString().slice(0, 10),
+          ).maturity;
   } catch (e) {
     projectionError =
       e instanceof Error ? e.message : "Projection inputs unavailable";

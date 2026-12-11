@@ -398,7 +398,10 @@ export function RoadmapTimeline({
   const placedIds = new Set(placed.map((i) => i.row.id));
   const links = placed.flatMap((item) =>
     item.dependencyIds
-      .filter((id) => placedIds.has(id))
+      // Unplaced work has no bar for an arrow to leave or reach.
+      .filter(
+        (id) => placedIds.has(id) && item.start && itemById.get(id)?.start,
+      )
       .map((from) => ({
         from,
         to: item.row.id,
@@ -954,7 +957,9 @@ export function RoadmapTimeline({
                     const end = noAllocations
                       ? item.allocationMonths?.length
                         ? "No allocations in this view"
-                        : "No work allocated · finish unconfirmed"
+                        : item.waitingFor
+                          ? `Waiting for ${item.waitingFor}`
+                          : "No work allocated · finish unconfirmed"
                       : timingUnconfirmed
                         ? `Partial · ${compactNumber(item.unplacedHours ?? 0)} h unplaced`
                         : monthYear(item.end!);

@@ -284,10 +284,10 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       ).status(),
     ).toBe(409);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`/roadmap/plan?scenario=${s1}&compare=${s2}`);
-    await expect(
-      page.getByRole("combobox", { name: "Working scenario", exact: true }),
-    ).toHaveValue(base.title);
+    await page.goto(`/roadmap/plan?scenario=${s1}&view=costs`);
+    await expect(page.getByLabel("Scenario name", { exact: true })).toHaveValue(
+      base.title,
+    );
     await page
       .getByText("Financial details and sources", { exact: true })
       .click();
@@ -322,7 +322,6 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
         })
         .first(),
     ).toContainText("0.20");
-    await page.getByRole("tab", { name: "Outcomes", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Known constraints", exact: true }),
     ).toBeVisible();
@@ -330,14 +329,16 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
       page.getByText(/2027: known plan costs.*exceed limit/),
     ).toBeVisible();
     await expect(
-      page.getByText("New spending awaiting allocation", { exact: true }),
+      page.getByText("New spending awaiting budget allocation", {
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(
       page.getByText("Additional funding required", { exact: true }),
     ).toHaveCount(0);
-    await page.getByRole("tab", { name: "Plan", exact: true }).click();
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export planning CSV" }).click();
+    await page.getByRole("button", { name: /^More actions for/ }).click();
+    await page.getByRole("menuitem", { name: "Export to spreadsheet" }).click();
     expect((await download).suggestedFilename()).toContain(s1);
     const before = await client.initiative.findUniqueOrThrow({
       where: { id: initiativeId },
@@ -402,17 +403,18 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
         })
       ).status(),
     ).toBe(200);
-    await page.goto(
-      `/roadmap/plan?scenario=${s1}&cycle=${cycleId}&view=resources`,
-    );
+    await page.goto(`/roadmap/plan?scenario=${s1}&cycle=${cycleId}&view=dates`);
     await page
-      .getByRole("button", { name: `Details for ${before.title}`, exact: true })
+      .getByRole("button", {
+        name: `Settings for ${before.title}`,
+        exact: true,
+      })
       .click();
     await expect(
-      page.getByLabel(`Scenario start for ${before.title}`, { exact: true }),
+      page.getByLabel("Start no earlier than", { exact: true }),
     ).toBeDisabled();
     await expect(
-      page.getByLabel(`Scenario start for ${before.title}`, { exact: true }),
+      page.getByLabel("Start no earlier than", { exact: true }),
     ).toHaveValue("2027-01-01");
     expect(
       (

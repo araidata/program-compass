@@ -43,6 +43,7 @@ const rules: [
   [/^Fixed window/, "critical", "Dates conflict with the plan", "schedule"],
   [/^Fixed commitment cannot/, "critical", "Dates can't be checked", undefined],
   [/^Earliest eligible/, "critical", "Can't start within the plan", "schedule"],
+  [/ has no time to start this/, "critical", "Waiting for a team", "teams"],
   [/^Insufficient /, "critical", "Not enough team capacity", "teams"],
   [/fixed commitment exceeds/, "critical", "Team is overbooked", "teams"],
   [/^Ongoing operations/, "caution", "Ongoing work exceeds capacity", "teams"],

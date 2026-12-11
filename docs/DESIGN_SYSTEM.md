@@ -116,6 +116,6 @@ Phases 3 and 4 are complete: tokens, themes, shell, navigation, palette/search, 
 
 Maintenance & Renewals (2026-12-10) follows the approved demo, superseding the FinSec Ops register: a year total with stage bar and month chart, then one in-place editable list (Track) or all twelve fields as columns (Spreadsheet). Styles are scoped to `.rn` in app/styles/renewals.css. Stage colours always appear beside the status name.
 
-Planning & Funding uses four peer tabs (Summary, Investments, Outcomes, Compare), a searchable working-scenario selector, compact creation/rename panels and explicit Save changes/Discard changes. Investment categories retain bounded searchable tables, status/selection filters, matching-record bulk actions and expandable timing/required-investment details. Summary edits annual limits directly; source details and advanced target assumptions stay in disclosures. Historical capture browsing preserves filters/details with mutation controls disabled.
+Planning & Funding follows the approved demo in outputs/scenario-demo: a scenario list, a three-tab editor that saves on its own, and Compare. Its styles are scoped to `.scn` in src/app/styles/scenarios.css.
 
 The initiative panel reads and edits in one wide sheet. Reading order is facts, outcome, planning considerations, dependencies, with delivery teams alongside. Editing keeps every field visible in named sections with a section list, per-section Edited markers and a discard confirmation.

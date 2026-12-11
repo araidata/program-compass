@@ -18,52 +18,56 @@ export const guideTopics: GuideTopic[] = [
     area: "Planning & Funding",
     href: "/roadmap/plan",
     intro:
-      "A scenario is one version of the five-year plan: which initiatives, technology and positions you fund, and when. Every scenario draws on the same shared initiative, technology and position records, so editing a scenario never changes those records or any other scenario.",
+      "A scenario is one version of the plan: the objectives you take on, their initiatives, and when. Every scenario draws on the same shared initiative, technology and position records, so editing a scenario never changes those records or any other scenario.",
     groups: [
       {
         heading: "Create and manage a scenario",
         items: [
           [
-            "Create scenario",
-            "Choose a starting point. Every option except Duplicate starts with existing obligations and authorized positions (filled, vacant or approved for the future). Current Staffing and Funding and Custom Selection stop there, ready for you to add investments. All Planned Investments also includes every active initiative and technology, proposed positions and all Annual Budget lines. Approved Investments adds approved initiatives and budget lines with an approved amount. Duplicate Existing Scenario copies another scenario's choices.",
+            "New scenario",
+            "Opens an empty scenario ready for objectives. To start from another one, open its menu and choose Duplicate.",
           ],
           [
-            "Horizon and fiscal year",
-            "Enter the starting fiscal year. The fiscal start month, currency and compensation rules come from Settings. Every scenario covers five years: years 1–3 are detailed and years 4–5 are directional.",
-          ],
-          [
-            "Working scenario",
-            "Pick the scenario you are editing from the Working scenario list. Its menu lets you duplicate, rename, archive or restore, set it as the default, or delete it. A pillar scope filters the initiative list; plan totals stay enterprise-wide.",
+            "Start, length and staff counted",
+            "Choose the first fiscal year and one to five years. Staff counted decides whose time the plan can use. The fiscal start month and currency come from Settings.",
           ],
           [
             "Saving",
-            "Changes are a preview until you choose Save changes; Discard changes returns to the last saved version. Save before switching scenarios or saving a snapshot for reporting, or the unsaved changes are lost.",
+            "Changes save on their own. The top of the page says when they are saved and offers to try again if one could not be.",
+          ],
+          [
+            "More",
+            "Duplicate, rename, make default, archive or delete. Inside a scenario, More also saves a snapshot for reports and exports to a spreadsheet.",
           ],
         ],
       },
       {
-        heading: "The four tabs",
+        heading: "Inside a scenario",
         items: [
           [
-            "Plan",
-            "Headline figures, then What this plan needs by fiscal year: plan cost, approved and requested Annual Budget, additional funding required and FTE needed to meet target dates, with the schedule's reason for any late initiative. Below: the initiatives in this plan with their priority for this scenario, requirements, effort and calculated finish, then the annual financial outlook. Current staff, existing technology and renewals are counted automatically; competing technology alternatives count once.",
+            "Objectives",
+            "Tick an objective to add it with all its initiatives, or open it to choose some of them. Beside the list you see when each objective would finish, whether that is on time, and how much of each team's time it uses. The triangle does an objective first.",
           ],
           [
-            "Timeline and capacity",
-            "The calculated schedule and team capacity: hours available, operational work, hours planned for initiatives and what remains, by year or quarter.",
+            "Add a person",
+            "Adds someone with an existing title to this scenario only, and shows how many objectives would then be on time. Workforce does not change.",
           ],
           [
-            "Outcomes",
-            "Which initiatives are selected, the objectives they support, deficiencies covered and remaining constraints. Domain maturity is managed through manual assessments.",
+            "Initiatives and dates",
+            "Calculated dates for each initiative. Open one to set its dates or priority in this scenario.",
+          ],
+          [
+            "Staff and funding",
+            "Team time by year, new spending and the funding you have. The full cost list is one link away.",
           ],
           [
             "Compare",
-            "Pick two or more scenarios to see three- and five-year cost, the mix of investment and existing expense, known funding shortfall, investments and workforce, and strategic outcomes side by side.",
+            "Tick two or more scenarios in the list to see which objectives finish on time in each.",
           ],
         ],
       },
       {
-        heading: "Reading the annual financial outlook",
+        heading: "Reading the full cost list",
         items: [
           [
             "Committed costs",
@@ -110,7 +114,7 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Positions",
-            "Filled positions supply time from the start of the scenario. Vacant and approved positions supply time from their anticipated fill date in Workforce; without one they supply none. A new position needed by a selected initiative supplies time from when that initiative is requested to start, unless the position records its own start.",
+            "Work never starts before the current month. Filled positions supply time from the start of the scenario. Vacant and approved positions supply time from their anticipated fill date in Workforce; without one they supply none. A new position needed by a selected initiative supplies time from when that initiative is requested to start, unless the position records its own start.",
           ],
           [
             "Productive hours",
@@ -156,15 +160,15 @@ export const guideTopics: GuideTopic[] = [
         items: [
           [
             "Target dates",
-            "Open an initiative's details to set its scenario start and target completion; its derived technology and positions move with it.",
+            "On Initiatives and dates, open an initiative to set its earliest start and finish; its derived technology and positions move with it.",
           ],
           [
             "Priority",
-            "Orders work in this scenario only, so alternative plans can sequence differently. Default: the initiative's recorded priority, else the highest priority of its linked objectives.",
+            "Orders work in this scenario only, so alternative plans can sequence differently. Default: the initiative's recorded priority, else the highest priority of its linked objectives. Doing an objective first puts its initiatives ahead of the rest.",
           ],
           [
-            "Not in this plan period",
-            "Keeps the initiative selected but leaves it out of the schedule. Capacity, effort and team settings are inherited from Settings, Workforce and the Roadmap; change them there.",
+            "Everything else",
+            "Capacity, effort and team settings are inherited from Settings, Workforce and the Roadmap; change them there.",
           ],
         ],
       },
@@ -172,24 +176,20 @@ export const guideTopics: GuideTopic[] = [
         heading: "Reading the results",
         items: [
           [
-            "Headline figures",
-            "Staffing counts, available FTE, how many initiatives finish by year 3 and year 5, and how many are unscheduled or deferred.",
+            "On time or late",
+            "An objective is on time when all its chosen initiatives finish by its due date.",
           ],
           [
-            "Resource capacity",
-            "Compare productive capacity, BAU work, project capacity, planned projects, remaining capacity and utilization by position or team.",
+            "No finish date",
+            "The work needs a team that is not counted or confirmed, has no hours estimated, or waits for earlier work that has no date.",
           ],
           [
-            "Calculated initiative schedule",
-            "Intended or committed dates beside the earliest eligible date and the calculated start and finish. Filter by constraint, domain, objective or status.",
+            "Doesn't fit",
+            "The teams it needs have too little time left in the plan years.",
           ],
           [
-            "Constraints",
-            "Capacity needs identify internal shortages. Assignment needs identify unassigned internal work. External participation is shown separately and never creates an internal staffing requirement. Internal work can be allocated while external completion remains unconfirmed. Dependencies explain prerequisite work that must finish first.",
-          ],
-          [
-            "Strategic objective dependencies",
-            "For each objective, how many supporting initiatives are feasible by year 5, and which are outstanding and why.",
+            "Team time used",
+            "Each team's planned and ongoing work as a share of the time its positions have. Months already past are left out.",
           ],
           [
             "Domain assessments",

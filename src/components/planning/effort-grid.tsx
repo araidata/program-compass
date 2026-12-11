@@ -45,6 +45,8 @@ type Target = {
   value: number | null;
   min: number;
   allowEmpty: boolean;
+  /** Shows a saved 0 as "0" rather than as an empty cell. */
+  showZero?: boolean;
   change: (v: number | null) => Change;
 };
 type Estimate = {
@@ -505,7 +507,16 @@ function RailItem({
   );
 }
 
-/** Teams sharing one column on an initiative are edited in a small pop-up. */
+/** With no hours left, nothing else would be lost by dropping this team. */
+const bare = (e: TeamEffort) =>
+  !e.recurringHoursPerMonth &&
+  !e.notes &&
+  !e.startDate &&
+  !e.endDate &&
+  !e.positionId &&
+  e.contributionRole !== "Responsible";
+
+/** Every number a cell can edit. Columns shared by several teams list them all. */
 function targetsFor(
   row: PlanningRow,
   column: WorkKey,
@@ -535,21 +546,14 @@ function targetsFor(
       const unit =
         laborUnitLabel(e, options.teams ?? [], options.pillars) +
         (e.role ? ` ${e.role}` : "");
-      // Clearing a team's hours drops it only when nothing else would be lost.
-      const bare =
-        !e.recurringHoursPerMonth &&
-        !e.notes &&
-        !e.startDate &&
-        !e.endDate &&
-        !e.positionId &&
-        e.contributionRole !== "Responsible";
       return {
         key,
         label: `${what} for ${unit} on ${title}`,
         unit,
         value: mode === "impl" ? e.hours : (e.recurringHoursPerMonth ?? null),
-        min: mode === "impl" ? 0.01 : -100000,
-        allowEmpty: mode === "ongoing" || bare,
+        min: mode === "impl" ? 0 : -100000,
+        allowEmpty: true,
+        showZero: mode === "impl",
         change: (v) => (r) => ({
           values: r.values,
           teamEfforts: (r.teamEfforts ?? []).flatMap((l) =>
@@ -557,8 +561,8 @@ function targetsFor(
               ? [l]
               : mode === "ongoing"
                 ? [{ ...l, recurringHoursPerMonth: v }]
-                : v
-                  ? [{ ...l, hours: v }]
+                : v || !bare(l)
+                  ? [{ ...l, hours: v ?? 0 }]
                   : [],
           ),
         }),
@@ -572,48 +576,51 @@ function targetsFor(
       (!lines.length || row.values.recurringHoursPerMonth != null);
     return whole ? [...existing, summary()] : existing;
   }
-  if (!lines.length && (owns || row.values.effortHours != null))
+  if (!lines.length && row.values.effortHours != null)
     return owns ? [summary()] : [];
-  if (existing.length === 1) return existing;
-  const added = teams
-    .teamsOf(column)
-    .filter((t) => !lines.some((e) => e.teamId === t.id))
-    .map((t): Target => ({
-      key: `team:${t.id}`,
-      label: `${what} for ${t.label} on ${title}`,
-      unit: t.label,
-      value: null,
-      min: 0.01,
-      allowEmpty: true,
-      change: (v) => (r) => ({
-        values: r.values,
-        teamEfforts: v
-          ? [
-              ...(r.teamEfforts ?? []).filter(
-                (l) => lineKey(l) !== `team:${t.id}`,
-              ),
-              {
-                teamId: t.id,
-                pillarId: null,
-                positionId: null,
-                role: "",
-                hours: v,
-                recurringHoursPerMonth: null,
-                contributionRole: "Supporting",
-                supportOrder:
-                  Math.max(
-                    0,
-                    ...(r.teamEfforts ?? []).map((l) => l.supportOrder ?? 0),
-                  ) + 1,
-                startDate: null,
-                endDate: null,
-                notes: "",
-              },
-            ]
-          : (r.teamEfforts ?? []),
-      }),
-    }));
-  return [...existing, ...added];
+  const members = teams.teamsOf(column);
+  if (!lines.length && owns && !members.length) return [summary()];
+  if (existing.length === 1 && members.length < 2) return existing;
+  // Teams keep their place in the list whether or not they have hours yet.
+  const list = members.map(
+    (t): Target =>
+      existing.find((e) => e.key === `team:${t.id}`) ?? {
+        key: `team:${t.id}`,
+        label: `${what} for ${t.label} on ${title}`,
+        unit: t.label,
+        value: null,
+        min: 0,
+        allowEmpty: true,
+        change: (v) => (r) => ({
+          values: r.values,
+          teamEfforts: v
+            ? [
+                ...(r.teamEfforts ?? []).filter(
+                  (l) => lineKey(l) !== `team:${t.id}`,
+                ),
+                {
+                  teamId: t.id,
+                  pillarId: null,
+                  positionId: null,
+                  role: "",
+                  hours: v,
+                  recurringHoursPerMonth: null,
+                  contributionRole: "Supporting",
+                  supportOrder:
+                    Math.max(
+                      0,
+                      ...(r.teamEfforts ?? []).map((l) => l.supportOrder ?? 0),
+                    ) + 1,
+                  startDate: null,
+                  endDate: null,
+                  notes: "",
+                },
+              ]
+            : (r.teamEfforts ?? []),
+        }),
+      },
+  );
+  return [...list, ...existing.filter((e) => !list.includes(e))];
 }
 
 const InitiativeRow = memo(function InitiativeRow({
@@ -653,7 +660,11 @@ const InitiativeRow = memo(function InitiativeRow({
         const key = (t: Target) => `${mode}:${t.key}`;
         const current = (t: Target) =>
           pending && key(t) in pending ? pending[key(t)] : t.value;
-        const v = single ? current(single) : item.cells[mode][c.key];
+        const v = single
+          ? current(single)
+          : targets.some((t) => pending && key(t) in pending)
+            ? targets.reduce((sum, t) => sum + (current(t) ?? 0), 0)
+            : item.cells[mode][c.key];
         const look = {
           className: v ? "v" : "v nil",
           style: {
@@ -679,28 +690,26 @@ const InitiativeRow = memo(function InitiativeRow({
                 {...look}
               />
             ) : targets.length ? (
-              <Popover>
-                <PopoverTrigger
-                  className={look.className}
-                  style={look.style}
-                  aria-label={`${c.name}, ${fmt(v ?? null) || "no"} hours on ${item.title}. Edit by team`}
-                >
-                  {v ? fmt(v) : "–"}
-                </PopoverTrigger>
-                <PopoverContent className="strategy-ui teams">
-                  <b>{c.name}</b>
-                  {targets.map((t) => (
+              <TeamHours
+                name={c.name}
+                title={item.title}
+                total={v ?? null}
+                look={look}
+              >
+                {(close) =>
+                  targets.map((t) => (
                     <div key={t.key} className="line" style={hue(c.key)}>
                       <span>{t.unit.split(" · ").at(-1)}</span>
                       <NumberCell
                         target={t}
                         value={current(t)}
                         onCommit={commit(t)}
+                        onLast={close}
                       />
                     </div>
-                  ))}
-                </PopoverContent>
-              </Popover>
+                  ))
+                }
+              </TeamHours>
             ) : (
               <span
                 {...look}
@@ -722,16 +731,58 @@ const InitiativeRow = memo(function InitiativeRow({
   );
 });
 
+/** A cell shared by several teams: opens the list of every team in the group. */
+function TeamHours({
+  name,
+  title,
+  total,
+  look,
+  children,
+}: {
+  name: string;
+  title: string;
+  total: number | null;
+  look: { className: string; style: React.CSSProperties };
+  children: (close: () => void) => React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        className={look.className}
+        style={look.style}
+        aria-label={`${name}, ${fmt(total) || "no"} hours on ${title}. Edit by team`}
+      >
+        {total ? fmt(total) : "–"}
+      </PopoverTrigger>
+      <PopoverContent
+        className="strategy-ui teams"
+        aria-label={`${name} hours by team`}
+      >
+        <b>{name}</b>
+        {children(() => setOpen(false))}
+        <div className="sum">
+          <span>Total</span>
+          <span>{total ? fmt(total) : "–"}</span>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function NumberCell({
   target,
   value,
   onCommit,
+  onLast,
   className = "",
   style,
 }: {
   target: Target;
   value: number | null;
   onCommit: (v: number | null) => void;
+  /** Enter in the last box of a team list. */
+  onLast?: () => void;
   className?: string;
   style?: React.CSSProperties;
 }) {
@@ -740,12 +791,10 @@ function NumberCell({
   const [invalid, setInvalid] = useState(false);
   const cancelled = useRef(false);
   const editing = useRef(false);
+  const typed = useRef(false);
   const parse = (raw: string) => {
     const trimmed = raw.trim().replace(/,/g, "");
-    const next =
-      trimmed === "" || (allowEmpty && Number(trimmed) === 0)
-        ? null
-        : Number(trimmed);
+    const next = trimmed === "" ? null : Number(trimmed);
     const ok =
       next === null ? allowEmpty : Number.isFinite(next) && next >= min;
     return { ok, next };
@@ -757,24 +806,30 @@ function NumberCell({
       aria-invalid={invalid || undefined}
       title={
         invalid
-          ? allowEmpty
+          ? min < 0
             ? "Enter a number"
-            : `Enter at least ${min}. To remove this team, open the initiative`
+            : `Enter a number of at least ${min}`
           : target.unit
       }
       style={style}
       placeholder="–"
       className={`${className}${invalid ? " invalid" : ""}`}
-      value={text ?? (value ? fmt(value) : "")}
+      value={
+        text ?? (value || (value === 0 && target.showZero) ? fmt(value) : "")
+      }
       onFocus={(e) => {
         editing.current = true;
-        setText(value === null ? "" : String(value));
+        typed.current = false;
+        if (!invalid) setText(value === null ? "" : String(value));
         const input = e.currentTarget;
         requestAnimationFrame(() => {
-          if (document.activeElement === input) input.select();
+          // Selecting after typing has begun would lose the first digit.
+          if (document.activeElement === input && !typed.current)
+            input.select();
         });
       }}
       onChange={(e) => {
+        typed.current = true;
         setText(e.target.value);
         setInvalid(false);
       }}
@@ -782,6 +837,8 @@ function NumberCell({
         if (!editing.current) return;
         editing.current = false;
         const { ok, next } = parse(text ?? "");
+        // Keep a mistake on screen rather than quietly restoring the old number.
+        if (!ok && text !== null && !cancelled.current) return setInvalid(true);
         if (
           !cancelled.current &&
           text !== null &&
@@ -798,6 +855,15 @@ function NumberCell({
           e.preventDefault();
           if (parse(text ?? "").ok) {
             const input = e.currentTarget;
+            const list = [
+              ...(input.closest(".teams")?.querySelectorAll("input") ?? []),
+            ];
+            if (list.length) {
+              const next = list[list.indexOf(input) + 1];
+              if (next) return next.focus();
+              input.blur();
+              return onLast?.();
+            }
             const below = input
               .closest("tr")
               ?.nextElementSibling?.querySelector<HTMLElement>(

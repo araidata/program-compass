@@ -138,26 +138,28 @@ test("native three-year scenario inherits October and calculation scope, renders
   test.setTimeout(120000);
   const title = `Synthetic calendar ${randomUUID()}`;
   await page.goto("/roadmap/plan");
-  await page
-    .getByRole("button", { name: "Create scenario", exact: true })
-    .click();
-  await page.getByLabel("Scenario name", { exact: true }).fill(title);
-  await page.getByLabel("Starting fiscal year", { exact: true }).fill("2027");
-  await page
-    .getByRole("combobox", { name: "Planning horizon (years)", exact: true })
-    .selectOption("3");
   const creationResponse = page.waitForResponse(
     (r) =>
       new URL(r.url()).pathname === "/api/finance/scenarios" &&
       r.request().method() === "POST",
   );
-  await page
-    .getByRole("button", { name: "Save scenario", exact: true })
-    .click();
+  await page.getByRole("button", { name: "New scenario" }).click();
   const creation = await creationResponse;
   expect(creation.status(), await creation.text()).toBe(201);
   calendar.scenarioIds.push((await creation.json()).data.id);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByLabel("Scenario name", { exact: true }).fill(title);
+  await page
+    .getByRole("combobox", { name: "Start", exact: true })
+    .selectOption("2027");
+  const staff = page.getByRole("combobox", {
+    name: "Staff counted",
+    exact: true,
+  });
+  await expect(staff).toHaveValue("all");
+  await staff.selectOption("usual");
+  await expect(
+    page.getByText("All changes saved", { exact: true }),
+  ).toBeVisible();
   const saved = await calendar.db.planningScenario.findFirstOrThrow({
     where: { title },
   });
@@ -167,22 +169,6 @@ test("native three-year scenario inherits October and calculation scope, renders
     horizonYears: 3,
     planningBoundary: calendar.boundary,
   });
-  const needs = page.getByRole("table", {
-    name: "Need by fiscal year",
-    exact: true,
-  });
-  await expect(needs.getByRole("columnheader")).toHaveText([
-    "Fiscal year",
-    "FY 2027",
-    "FY 2028",
-    "FY 2029",
-  ]);
-  await expect(
-    page.getByLabel("Funding limit FY 2029", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByLabel("Funding limit FY 2030", { exact: true }),
-  ).toHaveCount(0);
   const finance = await read<FinanceData>(request, "/api/finance");
   const planning = await read<PlanningData>(request, "/api/planning");
   const workforce = await read<WorkforceData>(request, "/api/workforce");

@@ -63,6 +63,8 @@ export type RoadmapItem = {
   allocationMonths?: { start: string; end: string; hours: number }[];
   allocatedHours?: number;
   unplacedHours?: number;
+  /** Unit whose free time this work is still waiting for. */
+  waitingFor?: string;
   oneTimeCost: number | null;
   recurringCost: number | null;
   currency: string;
@@ -337,6 +339,7 @@ export function scenarioRoadmapItems(
       allocationMonths,
       allocatedHours,
       unplacedHours: s.unmetHours,
+      waitingFor: s.waitingFor,
     };
   });
 }

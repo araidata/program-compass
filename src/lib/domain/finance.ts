@@ -9,6 +9,7 @@ import {
   assumptionsText,
   scenarioHorizon,
 } from "./scenario-assumptions";
+import { withAddedPeople } from "./scenario-people";
 import { reconcileRenewals } from "./renewal-finance";
 import type { RenewalsData } from "./renewals";
 import { MAX_LEVEL } from "./maturity";
@@ -635,6 +636,12 @@ export function scenarioReport(
   capabilities: CapabilityView[],
   scenarioRow: FinanceRow,
 ) {
+  const recorded = scenarioRow.values as Scenario;
+  ({
+    data,
+    workforce,
+    row: scenarioRow,
+  } = withAddedPeople(data, workforce, scenarioRow));
   const scenario = scenarioRow.values as Scenario;
   const sourceWorkforce = workforce;
   workforce = planningWorkforce(
@@ -1003,7 +1010,7 @@ export function scenarioReport(
       });
   }
   return {
-    scenario,
+    scenario: recorded,
     methods,
     budgetReferences: {
       year: workforce.configuration?.budget.fiscal_year ?? null,

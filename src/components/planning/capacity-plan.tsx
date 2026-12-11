@@ -42,6 +42,7 @@ function primaryReason(i: ScheduledImprovement) {
   const reasons = new Set(i.unallocated?.map((u) => u.reason));
   const types = new Set(i.constraints.map((c) => c.type));
   if (types.has("estimate")) return "Missing estimate";
+  if (i.waitingFor) return "Team capacity";
   if (reasons.has("blocked") || types.has("dependency"))
     return "Waiting on prerequisite";
   if (reasons.has("capacity") || types.has("capacity")) return "Team capacity";

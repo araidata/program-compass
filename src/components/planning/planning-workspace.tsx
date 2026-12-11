@@ -299,6 +299,8 @@ export function PlanningWorkspace({
               workforce,
               capabilities,
               selectedScenario,
+              undefined,
+              new Date().toISOString().slice(0, 10),
             )
         : undefined,
     [
@@ -317,6 +319,29 @@ export function PlanningWorkspace({
     capacityBasis && kind === "initiative" && !historical && !!workforce;
   const added = parseHeadcount(params.get("add"));
   const addedKey = formatHeadcount(added);
+  // Optional start rule, carried in the URL like simulated hires.
+  // Units doing the planned work, the one with the most hours first.
+  const pillarHours = new Map<string, number>();
+  for (const row of data.rows.filter((r) => r.kind === "initiative"))
+    for (const effort of row.teamEfforts ?? []) {
+      const pillarId =
+        workforce?.teams?.find((t) => t.id === effort.teamId)?.pillarId ??
+        effort.pillarId;
+      if (pillarId && effort.hours > 0)
+        pillarHours.set(
+          pillarId,
+          (pillarHours.get(pillarId) ?? 0) + effort.hours,
+        );
+    }
+  const waitOptions = (workforce?.pillars ?? [])
+    .filter((p) => pillarHours.has(p.id))
+    .sort(
+      (a, b) =>
+        pillarHours.get(b.id)! - pillarHours.get(a.id)! ||
+        a.name.localeCompare(b.name),
+    );
+  const waitFor = waitOptions.find((p) => p.key === params.get("wait"));
+  const waitForPillarId = waitFor?.id;
   const planStartYear = methods.values.planStartYear;
   const planFiscalStart = methods.values.fiscalStartMonth;
   const hireFrom = fiscalYearStartIso(planStartYear, planFiscalStart);
@@ -330,6 +355,7 @@ export function PlanningWorkspace({
             fiscalStartMonth: planFiscalStart,
             horizonYears,
             hireFrom,
+            waitForPillarId,
           })
         : undefined,
     // hireFrom only matters once headcount is added.
@@ -342,6 +368,7 @@ export function PlanningWorkspace({
       planStartYear,
       planFiscalStart,
       horizonYears,
+      waitForPillarId,
     ],
   );
   const whatIfSchedule = useMemo(
@@ -355,6 +382,7 @@ export function PlanningWorkspace({
             horizonYears,
             hireFrom,
             added: parseHeadcount(addedKey),
+            waitForPillarId,
           })
         : baseLive,
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -570,6 +598,7 @@ export function PlanningWorkspace({
     if (path === "/roadmap") q.set("basis", "capacity");
     if (span !== "3") q.set("years", span === "1" ? "3" : span);
     if (addedKey) q.set("add", addedKey);
+    if (waitFor) q.set("wait", waitFor.key);
 
     const text = q.toString();
     return link(text ? `${path}?${text}` : path);
@@ -610,6 +639,7 @@ export function PlanningWorkspace({
                     scenario: v.startsWith("scenario:") ? v.slice(9) : "",
                     add: "",
                     hire: "",
+                    wait: "",
                   },
             )
           }
@@ -634,6 +664,27 @@ export function PlanningWorkspace({
             </optgroup>
           )}
         </FilterSelect>
+        {outcome && waitOptions.length > 0 && (
+          <Tooltip
+            content="Choose a unit to hold each initiative until every team it needs from that unit has time. Work in progress is unchanged."
+            className="max-w-80"
+          >
+            <span>
+              <FilterSelect
+                label="Initiatives start"
+                value={waitFor?.key ?? ""}
+                onChange={(v) => setFilters({ wait: v })}
+              >
+                <option value="">Start when any team is free</option>
+                {waitOptions.map((p) => (
+                  <option key={p.id} value={p.key}>
+                    Wait for {p.name}
+                  </option>
+                ))}
+              </FilterSelect>
+            </span>
+          </Tooltip>
+        )}
         {outcome && (
           <>
             <Tooltip
@@ -721,6 +772,18 @@ export function PlanningWorkspace({
         className="min-w-0"
         aria-label="Capacity plan"
       >
+        {waitFor && !historical && (
+          <InlineNotice>
+            Initiatives wait to start until {waitFor.name} has time.{" "}
+            <button
+              type="button"
+              className="font-medium text-link hover:underline"
+              onClick={() => setFilters({ wait: "" })}
+            >
+              Stop waiting
+            </button>
+          </InlineNotice>
+        )}
         {workforce && base ? (
           <CapacityPlan
             workforce={workforce}

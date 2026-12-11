@@ -88,20 +88,12 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
     scenarioId = s.id;
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(`/roadmap/plan?scenario=${s.id}&view=timeline`);
-    await expect(
-      page.getByRole("heading", {
-        name: "Planning boundary capacity",
-        exact: true,
-      }),
-    ).toBeVisible();
-    const schedule = page.getByLabel("Resource-constrained schedule", {
-      exact: true,
-    });
     const work = () =>
-      schedule.getByRole("row").filter({
-        has: page.getByRole("rowheader", { name: i.title, exact: false }),
-      });
-    await expect(work()).toContainText("Feb 28, 2027");
+      page
+        .getByRole("region", { name: "Initiatives and dates" })
+        .locator(".tl")
+        .filter({ hasText: i.title });
+    await expect(work()).toContainText("Feb 2027");
     // Capacity is inherited from Workforce: an override stored by an older scenario
     // is still readable but no longer applied, and the scenario offers none.
     await db.planningScenario.update({
@@ -120,11 +112,8 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
           .productiveHours,
       ),
     ).toBe(1200);
-    await expect(work()).toContainText("Feb 28, 2027");
-    await page.getByRole("tab", { name: "Plan", exact: true }).click();
-    await page
-      .getByRole("link", { name: "Calculated scenario Roadmap", exact: true })
-      .click();
+    await expect(work()).toContainText("Feb 2027");
+    await page.goto(`/roadmap?scenario=${s.id}`);
     await expect(
       page.getByRole("combobox", {
         name: "Schedule",
@@ -162,8 +151,9 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
         .startDate,
     ).toBeNull();
     await page.goto(`/roadmap/plan?scenario=${s.id}&view=timeline`);
+    await page.getByRole("button", { name: /^More actions for/ }).click();
     await page
-      .getByRole("button", { name: "Save snapshot for reporting", exact: true })
+      .getByRole("menuitem", { name: "Save snapshot for reports" })
       .click();
     await expect(
       page.getByText("Saved historical results · read only", { exact: true }),
@@ -185,7 +175,7 @@ test("resource scenarios save assumptions, calculate capacity, preserve enterpri
       data: { productiveHours: 600 },
     });
     await page.reload();
-    await expect(work()).toContainText("Feb 28, 2027");
+    await expect(work()).toContainText("Feb 2027");
     expect(
       JSON.stringify(
         (await db.planningCycle.findUniqueOrThrow({ where: { id: cycleId } }))

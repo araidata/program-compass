@@ -1,5 +1,10 @@
 import { planningWorkforce, boundaryResourceKinds } from "./planning-boundary";
-import { planScheduling, scenarioHorizon } from "./scenario-assumptions";
+import {
+  planScheduling,
+  scenarioHorizon,
+  type ScenarioAssumptions,
+} from "./scenario-assumptions";
+import { withAddedPeople } from "./scenario-people";
 import { withInheritedPriority } from "./planning";
 import { fiscalYearStartIso } from "./improvements";
 import {
@@ -11,7 +16,7 @@ import {
 } from "./finance";
 import { scenarioInputs } from "./scenario-workspace";
 import { resourceSchedule, type FundingGate } from "./resource-schedule";
-import type { PlanningData } from "./planning";
+import type { PlanningData, PlanningRow } from "./planning";
 import type { MaturityProjection } from "./maturity-projection";
 import type { WorkforceData } from "./workforce";
 import type { CapabilityView } from "./capabilities";
@@ -28,7 +33,10 @@ export function scenarioSchedule(
   capabilities: CapabilityView[],
   row: FinanceRow,
   financial = scenarioReport(data, planning, workforce, capabilities, row),
+  /** Today (ISO) for a live plan: unstarted work is never placed in past months. */
+  today?: string,
 ) {
+  ({ data, workforce, row } = withAddedPeople(data, workforce, row));
   const input = scenarioInputs(data, row),
     scenario = row.values as Scenario;
   const sourceWorkforce = workforce;
@@ -122,15 +130,19 @@ export function scenarioSchedule(
               .join(" "),
           };
   }
+  const rows = withInheritedPriority(planning);
   const schedule = resourceSchedule({
     startYear: scenario.startYear,
     horizonYears: scenarioHorizon(scenario),
     fiscalStartMonth: scenario.fiscalStartMonth,
     workforce,
-    rows: withInheritedPriority(planning),
+    rows,
     selectedIds,
+    notBefore: today ? `${today.slice(0, 7)}-01` : undefined,
     members,
-    assumptions: planScheduling(input.assumptions.scheduling),
+    assumptions: planScheduling(
+      withFirstObjectives(input.assumptions, rows, selectedIds),
+    ),
     funding: availability,
     resourceKinds,
     collaboratorPositions: sourceWorkforce.positions
@@ -217,5 +229,35 @@ export function scenarioSchedule(
       ).length,
     },
   };
+}
+
+/** "Do first" objectives outrank all other work; an initiative's own scenario priority still wins. */
+function withFirstObjectives(
+  assumptions: ScenarioAssumptions,
+  rows: PlanningRow[],
+  selectedIds: string[],
+): ScenarioAssumptions["scheduling"] {
+  const first = new Set(assumptions.firstObjectives);
+  if (!first.size) return assumptions.scheduling;
+  const improvements = { ...assumptions.scheduling.improvements };
+  for (const id of selectedIds) {
+    const row = rows.find((r) => r.id === id);
+    if (!row || improvements[id]?.priority != null) continue;
+    const isFirst = ((row.values.objectiveIds as string[]) ?? []).some((o) =>
+      first.has(o),
+    );
+    improvements[id] = {
+      ...(improvements[id] ?? {
+        earliestStart: null,
+        fixed: false,
+        deferred: false,
+        effortMultiplier: 1,
+      }),
+      priority: isFirst
+        ? 5
+        : Math.min(4, (row.values.priority as number | null) ?? 3),
+    };
+  }
+  return { ...assumptions.scheduling, improvements };
 }
 export type ScenarioSchedule = ReturnType<typeof scenarioSchedule>;

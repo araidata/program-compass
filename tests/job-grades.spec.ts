@@ -439,7 +439,7 @@ test("desktop compensation is hidden until revealed in editor, CSV, funding, rep
       });
       expect(reset.status(), await reset.text()).toBe(200);
     }
-    await page.goto(`/roadmap/plan?scenario=${scenarioId}&view=summary`);
+    await page.goto(`/roadmap/plan?scenario=${scenarioId}&view=costs`);
     await expect(toggle()).not.toBeChecked();
     await page
       .getByText("Financial details and sources", { exact: true })
@@ -457,7 +457,7 @@ test("desktop compensation is hidden until revealed in editor, CSV, funding, rep
     await page.emulateMedia({ media: "print" });
     await expect(line).toContainText("Hidden");
     await page.emulateMedia({ media: "screen" });
-    await page.goto(`/roadmap/plan?scenario=${scenarioId}&view=investments`);
+    await page.goto(`/roadmap/plan?scenario=${scenarioId}&view=costs`);
     await expect(toggle()).not.toBeChecked();
     await toggle().check();
     await page.goto(`/reports?pack=management&scenario=${scenarioId}`);

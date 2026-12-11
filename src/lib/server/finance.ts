@@ -29,6 +29,7 @@ import {
 import {
   defaultPlanningBoundary,
   validatePlanningBoundary,
+  type PlanningBoundary,
 } from "@/lib/domain/planning-boundary";
 import { loadWorkforce } from "./workforce";
 type Raw = Record<string, unknown> & { id: string; updatedAt: Date };
@@ -173,6 +174,7 @@ export async function saveFinance(
             (await tx.scenarioBudget.count({
               where: {
                 scenarioId: id,
+                amount: { not: null },
                 OR: [{ year: { lt: year } }, { year: { gt: lastYear } }],
               },
             }));
@@ -280,7 +282,7 @@ export async function saveFinance(
             } as Prisma.InputJsonObject,
           },
         });
-        return { id: record.id };
+        return { id: record.id, revision: record.updatedAt.toISOString() };
       },
       { timeout: 30_000, maxWait: 10_000 },
     );
@@ -354,6 +356,7 @@ export async function createScenario(
     startYear: number;
     sourceId: string | null;
     horizonYears?: number;
+    planningBoundary?: PlanningBoundary;
   },
 ) {
   return db().$transaction(
@@ -404,7 +407,7 @@ export async function createScenario(
       if (!source) {
         const error = validatePlanningBoundary(
           workforce!,
-          defaultPlanningBoundary(workforce!),
+          input.planningBoundary ?? defaultPlanningBoundary(workforce!),
         );
         if (error) throw new HttpError(400, error);
       }
@@ -417,7 +420,8 @@ export async function createScenario(
             ),
             horizonYears: input.horizonYears ?? 5,
             fundingLimitBasis: "new-investment",
-            planningBoundary: defaultPlanningBoundary(workforce!),
+            planningBoundary:
+              input.planningBoundary ?? defaultPlanningBoundary(workforce!),
           });
       await tx.planningScenario.create({
         data: {
@@ -511,6 +515,19 @@ export async function saveScenarioDecisions(
           const error = validatePlanningBoundary(workforce, boundary);
           if (error) throw new HttpError(400, error);
         }
+        // A title removed from Workforce later is skipped, never a blocked save.
+        const kept = new Set(
+          readScenarioAssumptions(before.assumptions).addedPeople?.map(
+            (p) => p.id,
+          ),
+        );
+        for (const added of readScenarioAssumptions(input.assumptions)
+          .addedPeople ?? [])
+          if (
+            !kept.has(added.id) &&
+            !(await tx.position.findUnique({ where: { id: added.positionId } }))
+          )
+            throw new HttpError(400, "That title is no longer in Workforce");
       }
       const previousItems = await tx.scenarioItem.findMany({
         where: { scenarioId: id },
@@ -533,7 +550,9 @@ export async function saveScenarioDecisions(
           },
         })) ||
         previousBudgets.some(
-          (b) => b.year < before.startYear || b.year > lastYear,
+          (b) =>
+            b.amount !== null &&
+            (b.year < before.startYear || b.year > lastYear),
         )
       )
         throw new HttpError(
@@ -669,7 +688,7 @@ export async function saveScenarioDecisions(
           ) as Prisma.InputJsonObject,
         },
       });
-      return { id: after.id };
+      return { id: after.id, revision: after.updatedAt.toISOString() };
     },
     { timeout: 30000, maxWait: 10000 },
   );

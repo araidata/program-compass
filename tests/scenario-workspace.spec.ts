@@ -21,17 +21,17 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const title = `Synthetic scenario ${run}`;
-  async function save() {
-    await page
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    await expect(
-      page.getByText(
-        "Scenario decisions saved. Shared records are unchanged.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-  }
+  const tab = (name: string) =>
+    page.getByRole("navigation", { name: "Scenario" }).getByRole("button", {
+      name,
+      exact: true,
+    });
+  const saved = () =>
+    expect(page.getByText("All changes saved", { exact: true })).toBeVisible();
+  const menu = async (item: string) => {
+    await page.getByRole("button", { name: /^More actions for/ }).click();
+    await page.getByRole("menuitem", { name: item, exact: true }).click();
+  };
   try {
     const cap = await db.capability.findUniqueOrThrow({
       where: { code: "GV.01" },
@@ -119,50 +119,40 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     budgetLineId = b.id;
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto("/roadmap/plan");
-    await page
-      .getByRole("button", { name: "Create scenario", exact: true })
-      .click();
-    await page.getByLabel("Scenario name", { exact: true }).fill(title);
-    await page.getByLabel("Starting fiscal year", { exact: true }).fill("2028");
-    await page
-      .getByRole("button", { name: "Save scenario", exact: true })
-      .click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "New scenario" }).click();
+    const name = page.getByLabel("Scenario name", { exact: true });
+    await name.fill(title);
+    await saved();
     const first = await db.planningScenario.findFirstOrThrow({
       where: { title },
     });
     scenarioIds.push(first.id);
-    await expect(page.getByLabel("Funding limit FY 2028")).toHaveValue("");
-    await page.getByRole("tab", { name: "Plan", exact: true }).click();
-    await page.getByRole("searchbox", { name: "Search initiatives" }).fill(run);
     await page
-      .getByRole("checkbox", { name: `Include ${i.title}`, exact: true })
-      .check();
+      .getByRole("combobox", { name: "Start", exact: true })
+      .selectOption("2028");
     await page
-      .getByRole("button", { name: `Details for ${i.title}`, exact: true })
+      .getByRole("combobox", { name: "Length", exact: true })
+      .selectOption("5");
+    await page.getByRole("searchbox", { name: "Search objectives" }).fill(run);
+    const group = "Initiatives without an objective";
+    await page
+      .getByRole("button", { name: `Show initiatives for ${group}` })
       .click();
-    // Its technology and position are added automatically, never selected.
+    await page.getByRole("checkbox", { name: i.title }).check();
+    await saved();
     await expect(
-      page.getByRole("region", { name: "Added for this plan" }),
-    ).toContainText(t.title);
+      page.getByRole("region", { name: "Scenario result" }),
+    ).toContainText(group);
+    await tab("Initiatives and dates").click();
     await page
-      .getByLabel(`Scenario start for ${i.title}`, { exact: true })
-      .fill("2028-01-01");
-    await page
-      .getByLabel(`Scenario end for ${i.title}`, { exact: true })
-      .fill("2028-06-30");
-    // Annual Budget requests are matched automatically; there is nothing to select.
-    await expect(
-      page.getByRole("checkbox", { name: `Include request ${b.title}` }),
-    ).toHaveCount(0);
-    await page.getByRole("tab", { name: "Plan", exact: true }).click();
-    await page.getByLabel("Funding limit FY 2028").fill("1000.10");
-    await page
-      .getByRole("button", {
-        name: "Apply first-year funding to all plan years",
-        exact: true,
-      })
+      .getByRole("button", { name: `Settings for ${i.title}`, exact: true })
       .click();
+    await page.getByLabel("Start no earlier than").fill("2028-01-01");
+    await page.getByLabel("Finish by").fill("2027-06-30");
+    await expect(page.getByText("This is before the start")).toBeVisible();
+    await page.getByLabel("Finish by").fill("2028-06-30");
+    await saved();
+    // A failed save keeps what was typed and can be tried again.
     await page.route(
       `**/api/finance/scenarios/${first.id}/decisions`,
       (route) =>
@@ -174,21 +164,30 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
           }),
         }),
     );
-    await page
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    await expect(
-      page.getByText("Synthetic temporary save failure", { exact: true }),
-    ).toBeVisible();
-    await expect(page.getByLabel("Funding limit FY 2028")).toHaveValue(
-      "1000.10",
+    await tab("Staff and funding").click();
+    for (const year of [2028, 2029, 2030, 2031, 2032]) {
+      const funding = page.getByLabel(`Funding available FY ${year}`);
+      await funding.fill("1000.10");
+      await funding.blur();
+    }
+    await expect(page.getByRole("status")).toContainText(
+      "Synthetic temporary save failure",
     );
     await page.unroute(`**/api/finance/scenarios/${first.id}/decisions`);
-    await save();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await saved();
+    // Years that hold funding can't be dropped without clearing it.
+    await page
+      .getByRole("combobox", { name: "Length", exact: true })
+      .selectOption("3");
+    await expect(
+      page.getByText(/Clear the funding for FY 2031 and FY 2032 first/),
+    ).toBeVisible();
     await page.reload();
-    await expect(page.getByLabel("Funding limit FY 2032")).toHaveValue(
-      "1000.1",
+    await expect(page.getByLabel("Funding available FY 2032")).toHaveValue(
+      "1,000.1",
     );
+    await page.getByRole("button", { name: "See the full cost list" }).click();
     await expect(
       page.getByRole("row").filter({
         has: page.getByRole("rowheader", {
@@ -282,21 +281,8 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
         await db.annualBudgetLine.findUniqueOrThrow({ where: { id: b.id } })
       ).requested?.toString(),
     ).toBe("1500");
-    await page.getByRole("tab", { name: "Outcomes", exact: true }).click();
-    await expect(
-      page.getByRole("heading", { name: "Initiative selection", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Scenario Maturity", exact: true }),
-    ).toHaveCount(0);
-    await page.getByRole("button", { name: "Duplicate", exact: true }).click();
-    await page
-      .getByLabel("Scenario name", { exact: true })
-      .fill(`${title} copy`);
-    await page
-      .getByRole("button", { name: "Save scenario", exact: true })
-      .click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await menu("Duplicate");
+    await expect(name).toHaveValue(`${title} copy`);
     const duplicate = await db.planningScenario.findFirstOrThrow({
       where: { title: `${title} copy` },
     });
@@ -304,11 +290,8 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
     expect(
       await db.scenarioItem.count({ where: { scenarioId: duplicate.id } }),
     ).toBe(await db.scenarioItem.count({ where: { scenarioId: first.id } }));
-    await page.getByRole("tab", { name: "Plan", exact: true }).click();
-    await page
-      .getByRole("checkbox", { name: `Include ${i.title}`, exact: true })
-      .uncheck();
-    await save();
+    await page.getByRole("button", { name: `Remove ${group}` }).click();
+    await saved();
     expect(
       (
         await db.scenarioItem.findFirstOrThrow({
@@ -316,17 +299,18 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
         })
       ).included,
     ).toBe(true);
-    await page.getByRole("tab", { name: "Compare", exact: true }).click();
-    const compare = page.getByRole("combobox", {
-      name: "Scenarios to compare",
-      exact: true,
-    });
-    await compare.fill(title);
-    await page.getByRole("option", { name: title, exact: true }).click();
-    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "‹ All scenarios" }).click();
+    await page
+      .getByRole("checkbox", { name: `Compare ${title}`, exact: true })
+      .check();
+    await page
+      .getByRole("checkbox", { name: `Compare ${title} copy`, exact: true })
+      .check();
+    await page.getByRole("button", { name: "Compare 2", exact: true }).click();
     await expect(
-      page.getByRole("rowheader", { name: new RegExp(title) }),
+      page.getByRole("columnheader", { name: new RegExp(run) }),
     ).toHaveCount(2);
+    const comparison = page.url();
     for (const theme of ["light", "dark"]) {
       await page.getByRole("button", { name: "Theme", exact: true }).click();
       await page
@@ -336,18 +320,17 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
         })
         .click();
       await page.keyboard.press("Escape");
-      for (const view of [
-        "Plan",
-        "Timeline and capacity",
-        "Outcomes",
-        "Compare",
+      for (const [view, url] of [
+        ["list", "/roadmap/plan"],
+        ["compare", comparison],
+        ["objectives", `/roadmap/plan?scenario=${first.id}`],
+        ["dates", `/roadmap/plan?scenario=${first.id}&view=dates`],
+        ["staff", `/roadmap/plan?scenario=${first.id}&view=staff`],
       ]) {
-        await page.getByRole("tab", { name: view, exact: true }).click();
+        await page.goto(url);
+        await expect(page.locator(".scn")).toBeVisible();
         await page.screenshot({
-          path: testInfo.outputPath(
-            `scenario-${view.toLowerCase().replaceAll(" ", "-")}-${theme}-1280.png`,
-          ),
-          fullPage: true,
+          path: testInfo.outputPath(`scenario-${view}-${theme}-1280.png`),
         });
         expect(
           await page.evaluate(
@@ -356,9 +339,8 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
         ).toBe(true);
       }
     }
-    await page
-      .getByRole("button", { name: "Save snapshot for reporting", exact: true })
-      .click();
+    await page.goto(`/roadmap/plan?scenario=${duplicate.id}`);
+    await menu("Save snapshot for reports");
     await expect(
       page.getByText("Saved historical results · read only", { exact: true }),
     ).toBeVisible();
@@ -372,8 +354,7 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
       where: { id: t.id },
       data: { annualLicenseCost: 99999 },
     });
-    await page.reload();
-    await page.getByRole("tab", { name: "Plan", exact: true }).click();
+    await page.goto(page.url() + "&view=costs");
     // Without its improvement the duplicate carries no derived technology or position
     // and no Annual Budget request applies; the frozen snapshot ignores the later edit.
     const frozenTotal = page.getByRole("row").filter({
@@ -390,42 +371,21 @@ test("Scenario Workspace saves isolated selections, timing and funding; duplicat
           .dataset,
       ),
     ).toBe(captured);
-    await page.getByRole("tab", { name: "Plan", exact: true }).click();
-    await page
-      .getByRole("button", { name: `Details for ${i.title}`, exact: true })
-      .click();
-    await expect(
-      page.getByLabel(`Scenario start for ${i.title}`, { exact: true }),
-    ).toBeDisabled();
-    await expect(
-      page.getByRole("button", { name: "Save changes", exact: true }),
-    ).toHaveCount(0);
+    await expect(name).toBeDisabled();
     await page.goto(`/roadmap/plan?scenario=${duplicate.id}`);
-    await page.getByText("Manage scenario", { exact: true }).click();
-    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    await name.fill(`${title} renamed`);
+    await saved();
+    await menu("Make default");
+    await expect(page.getByText("Default", { exact: true })).toBeVisible();
+    await menu("Archive");
+    await page.getByRole("checkbox", { name: /Show \d+ archived/ }).check();
     await page
-      .getByLabel("Scenario name", { exact: true })
-      .fill(`${title} renamed`);
-    await page
-      .getByRole("button", { name: "Save scenario", exact: true })
+      .getByRole("button", { name: `More actions for ${title} renamed` })
       .click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByText("Manage scenario", { exact: true }).click();
-    await page
-      .getByRole("menuitem", { name: "Set as default", exact: true })
-      .click();
-    await expect(
-      page.getByRole("combobox", { name: "Working scenario", exact: true }),
-    ).toHaveValue(`${title} renamed · Default`);
-    await page.getByText("Manage scenario", { exact: true }).click();
-    await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
-    await expect(
-      page.getByRole("combobox", { name: "Working scenario", exact: true }),
-    ).toHaveValue(`${title} renamed · Archived`);
-    await page.getByText("Manage scenario", { exact: true }).click();
     await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
     await page
-      .getByRole("button", { name: "Delete scenario", exact: true })
+      .getByRole("dialog")
+      .getByRole("button", { name: "Delete", exact: true })
       .click();
     await expect
       .poll(() => db.planningScenario.count({ where: { id: duplicate.id } }))

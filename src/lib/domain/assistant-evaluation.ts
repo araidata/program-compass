@@ -1375,6 +1375,7 @@ function calculateScenario(s: AssistantSnapshot, row: FinanceRow) {
     s.capabilities,
     row,
     financial,
+    new Date().toISOString().slice(0, 10),
   );
   const staffing = staffingNeed(
     schedule,
