@@ -1,9 +1,7 @@
-import { SettingsLink } from "@/components/settings-link";
 import { readPageCycle } from "@/lib/server/snapshots";
 import { MethodProvider } from "@/components/planning/method-provider";
 import { HistoricalProvider } from "@/components/planning/historical-provider";
 import { HistoricalUnavailable } from "@/components/planning/historical-notice";
-import { ScopedLink } from "@/components/scoped-link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/page-header";
 import { WorkforceWorkspace } from "@/components/workforce/workforce-workspace";
@@ -26,24 +24,7 @@ export default async function WorkforcePage({
     <div>
       <PageHeader
         title="Workforce"
-        description="Organization, positions and operational work supporting your strategic plan."
-        actions={
-          <>
-            <ScopedLink
-              href="/capabilities/planning?view=responsibility"
-              className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
-            >
-              Responsibility ownership
-            </ScopedLink>
-            <ScopedLink
-              href="/roadmap/capacity"
-              className="inline-flex h-8 items-center rounded-md border border-input bg-card px-3 text-dense font-medium text-foreground transition-colors hover:bg-hover"
-            >
-              Capacity plan
-            </ScopedLink>
-            <SettingsLink tab="teams" label="Team settings" />
-          </>
-        }
+        description="Who we have, how they are organized and how much of their time is left for strategic work."
       />
       {cycle && !cycle.dataset ? (
         <HistoricalUnavailable />

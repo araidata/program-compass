@@ -301,11 +301,34 @@ test("desktop compensation is hidden until revealed in editor, CSV, funding, rep
     await page.goto(`/workforce?view=positions&search=${run}`);
     const toggle = () =>
       page.getByRole("checkbox", { name: "Show compensation details" }).first();
-    await expect(toggle()).not.toBeChecked();
+    // Compensation lives in the Workforce ⋯ menu and starts hidden.
+    const workforceMenu = () =>
+      page
+        .getByRole("button", { name: "More workforce actions", exact: true })
+        .click();
+    const compensationFlag = () =>
+      page.getByRole("button", {
+        name: "Compensation visible · Hide",
+        exact: true,
+      });
+    const exportPositions = async () => {
+      const waiting = page.waitForEvent("download");
+      await workforceMenu();
+      await page
+        .getByRole("menuitem", { name: "Export positions CSV", exact: true })
+        .click();
+      return readFile((await (await waiting).path())!, "utf8");
+    };
+    await workforceMenu();
+    await expect(
+      page.getByRole("menuitemcheckbox", { name: "Show compensation" }),
+    ).toHaveAttribute("aria-checked", "false");
+    await page.keyboard.press("Escape");
+    await expect(compensationFlag()).toHaveCount(0);
     await expect(
       page.getByRole("columnheader", { name: "Annual cost", exact: true }),
     ).toHaveCount(0);
-    const hiddenCsv = await csvDownload(page, "Export CSV");
+    const hiddenCsv = await exportPositions();
     expect(hiddenCsv).not.toContain("Annual cost");
     expect(hiddenCsv).not.toContain("99040.8");
     await page
@@ -349,10 +372,11 @@ test("desktop compensation is hidden until revealed in editor, CSV, funding, rep
         (p: { id: string }) => p.id === id,
       ).annualCost,
     ).toBe(49520.4);
-    const shownCsv = await csvDownload(page, "Export CSV");
+    const shownCsv = await exportPositions();
     expect(shownCsv).toContain("Job grade");
     expect(shownCsv).toContain("49520.4");
-    await toggle().uncheck();
+    await compensationFlag().click();
+    await expect(compensationFlag()).toHaveCount(0);
     await page.emulateMedia({ media: "print" });
     await expect(
       page.getByRole("columnheader", { name: "Annual cost", exact: true }),
@@ -374,11 +398,13 @@ test("desktop compensation is hidden until revealed in editor, CSV, funding, rep
       path: testInfo.outputPath("workforce-hidden-1280.png"),
       fullPage: true,
     });
-    await toggle().focus();
-    await page.keyboard.press("Space");
-    await expect(toggle()).toBeChecked();
+    await workforceMenu();
+    await page
+      .getByRole("menuitemcheckbox", { name: "Show compensation" })
+      .click();
+    await expect(compensationFlag()).toBeVisible();
     await page.reload();
-    await expect(toggle()).not.toBeChecked();
+    await expect(compensationFlag()).toHaveCount(0);
     await page.goto("/settings?tab=workforce");
     await expect(toggle()).not.toBeChecked();
     await expect(
@@ -490,17 +516,7 @@ test("desktop compensation is hidden until revealed in editor, CSV, funding, rep
       path: testInfo.outputPath("reports-revealed-1440.png"),
       fullPage: false,
     });
-    await client.position.update({
-      where: { id },
-      data: { status: "proposed" },
-    });
-    await page.goto("/workforce/planning?view=justifications");
-    const staffingCase = page.locator(`#position-${id}`);
-    await expect(toggle()).not.toBeChecked();
-    await expect(staffingCase).toContainText("Hidden");
-    await toggle().check();
-    await expect(staffingCase).not.toContainText("Hidden");
-    await client.position.update({ where: { id }, data: { status: "filled" } });
+    // Live staffing justifications were retired; /workforce/planning now redirects to Workforce.
     for (const { href } of navigationGroups.flatMap((g) => g.items)) {
       const response = await page.goto(href);
       expect(response?.status(), href).toBe(200);

@@ -20,16 +20,14 @@ test("Resources uses native pooled operational work and retires separate capacit
       data: { name, pillarId: pillar.id },
     });
     teamId = team.id;
-    await page.goto("/workforce");
+    await page.goto("/workforce?view=teams");
     await expect(
-      page.getByRole("tab", { name: "Teams & workload", exact: true }),
-    ).toBeVisible();
+      page.getByRole("tab", { name: "Teams & BAU", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
     await expect(
       page.getByRole("tab", { name: "Skills", exact: true }),
     ).toHaveCount(0);
-    await page
-      .getByRole("button", { name: `Expand ${name}`, exact: true })
-      .click();
+    await page.getByRole("button", { name, exact: true }).click();
     await page
       .getByRole("button", { name: "Add team work", exact: true })
       .click();
@@ -42,9 +40,7 @@ test("Resources uses native pooled operational work and retires separate capacit
     expect(work.positionId).toBeNull();
     expect(Number(work.hoursPerYear)).toBe(1200);
     await page.reload();
-    await page
-      .getByRole("button", { name: `Expand ${name}`, exact: true })
-      .click();
+    await page.getByRole("button", { name, exact: true }).click();
     await expect(
       page.getByText("Existing operations", { exact: true }),
     ).toBeVisible();

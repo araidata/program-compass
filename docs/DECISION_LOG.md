@@ -16,6 +16,10 @@
 
 2026-12-08 — Preserve operating labor at allocation level. Aaron approved the minimum native changes and cleaned plan population in Development before Production. Detailed monthly hours replace the initiative summary, including explicit zero, and net per existing labor resource; old records retain scalar fallback. Contribution role/order and objective responsible team/completion statement remain typed business fields. No external-resource feature, new organizational units, planning-boundary change or provenance text in application records. Implementation and operating totals are separate measures and never added together.
 
+## 2026-12-11 — Workforce redesign and team BAU share
+
+Workforce opens on a full, single-view org chart and uses the Strategy palette. Responsibility ownership and Capacity plan header links are removed; compensation, export, print, team settings and hierarchy configuration move to a ⋯ menu. Team BAU is set as a share of capacity (per team, per pillar or for selected teams) by maintaining one team-level BAU allowance record rather than a new team column, so existing scheduler and capacity calculations stay unchanged. Pillars remain fixed planning scopes: they can be renamed and moved between departments, not created, in the hierarchy editor.
+
 ## 2026-12-08 — Native Workforce Org Chart
 
 Use a transient HTML/SVG projection of existing department/pillar/team placement, leadPositionId and managerPositionId for the graphical Org Chart tab. No graph dependency, separate organization store or planning change. Default to compact executive/pillar overview; focus teams and pillars before revealing positions. Organizational connectors remain distinct from saved position-reporting links. Retain native Security and dual leadership, with a consistent position anchor for reporting. Scoped global CSS follows the established Tailwind/Turbopack pipeline. The source audit found no placement corrections necessary in either environment, so no hierarchy records were rewritten.

@@ -217,3 +217,21 @@ export function additionalFte(
       ? shortfall / productiveHours
       : null;
 }
+
+/** Title of the single team-level BAU record that the team BAU share controls. */
+export const TEAM_BAU_ALLOWANCE = "Team BAU allowance";
+
+/**
+ * Annual hours for a team's BAU allowance so that all of the team's BAU equals
+ * `share` of its capacity. Other recorded BAU is kept; when it already exceeds the
+ * target the allowance is zero.
+ */
+export function teamBauAllowance(
+  cap: Pick<TeamCapacity, "capacityHours" | "bauHours">,
+  currentAllowanceHours: number,
+  share: number,
+) {
+  const other = cap.bauHours - currentAllowanceHours;
+  const hours = cap.capacityHours * share - other;
+  return hours > 0 ? Math.round(hours * 100) / 100 : 0;
+}

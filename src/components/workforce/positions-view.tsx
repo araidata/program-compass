@@ -1,6 +1,14 @@
 "use client";
 import { Fragment, useId, useState } from "react";
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+} from "lucide-react";
+import { pillarColor } from "./pillar-color";
 import { ScopedLink } from "@/components/scoped-link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +27,7 @@ export type PositionContext = {
   teamId?: string | null;
 };
 export type PositionGrouping = "team" | "pillar" | "none";
+type SortKey = "title" | "department" | "pillar" | "team" | "status" | "fte";
 
 const readableDate = (d: string) =>
   new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", {
@@ -67,6 +76,63 @@ export function PositionsView({
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const prefix = useId();
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({
+    key: "title",
+    dir: 1,
+  });
+  const sortValue = (p: PositionView, key: SortKey): string | number =>
+    key === "title"
+      ? p.title
+      : key === "fte"
+        ? p.fte
+        : key === "status"
+          ? statusLabel(p.status)
+          : key === "pillar"
+            ? (data.pillars.find((x) => x.id === p.pillarId)?.name ?? "~")
+            : key === "team"
+              ? (data.teams?.find((t) => t.id === p.teamId)?.name ?? "~")
+              : (data.departments?.find(
+                  (d) => d.id === positionDepartmentId(data, p),
+                )?.name ?? "~");
+  const sorted = [...positions].sort((a, b) => {
+    const x = sortValue(a, sort.key),
+      y = sortValue(b, sort.key);
+    const order =
+      typeof x === "number" && typeof y === "number"
+        ? x - y
+        : String(x).localeCompare(String(y));
+    return order * sort.dir || a.title.localeCompare(b.title);
+  });
+  const sortTh = (
+    k: SortKey,
+    children: string,
+    className?: string,
+    align?: "left" | "right",
+  ) => {
+    const active = sort.key === k;
+    const Icon = !active ? ArrowUpDown : sort.dir > 0 ? ArrowUp : ArrowDown;
+    return (
+      <Th
+        key={k}
+        className={className}
+        align={align}
+        aria-sort={
+          active ? (sort.dir > 0 ? "ascending" : "descending") : "none"
+        }
+      >
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 hover:text-foreground"
+          onClick={() =>
+            setSort({ key: k, dir: active ? (sort.dir > 0 ? -1 : 1) : 1 })
+          }
+        >
+          {children}
+          <Icon className="size-3" aria-hidden="true" />
+        </button>
+      </Th>
+    );
+  };
   const groups = new Map<
     string,
     {
@@ -77,14 +143,16 @@ export function PositionsView({
       positions: PositionView[];
     }
   >();
-  for (const position of positions) {
+  for (const position of sorted) {
     const group = positionGroup(data, position, groupBy);
     const id = group.id;
     if (!groups.has(id)) groups.set(id, { ...group, positions: [] });
     groups.get(id)!.positions.push(position);
   }
-  const ordered = [...groups.values()].sort((a, b) =>
-    a.label.localeCompare(b.label),
+  const ordered = [...groups.values()].sort(
+    (a, b) =>
+      (a.pillar || a.label).localeCompare(b.pillar || b.label) ||
+      a.label.localeCompare(b.label),
   );
   const columns = (canEdit ? 8 : 7) + (showCompensation ? 2 : 0);
   return (
@@ -110,13 +178,13 @@ export function PositionsView({
       <DataTable caption="Positions">
         <thead>
           <tr>
-            <Th className="w-[34%]">Position</Th>
-            <Th>Department</Th>
-            <Th>Pillar</Th>
-            <Th>Team</Th>
-            <Th>Status</Th>
+            {sortTh("title", "Position", "w-[30%]")}
+            {sortTh("department", "Department")}
+            {sortTh("pillar", "Pillar")}
+            {sortTh("team", "Team")}
+            {sortTh("status", "Status")}
             <Th>Planning detail</Th>
-            <Th align="right">FTE</Th>
+            {sortTh("fte", "FTE", undefined, "right")}
             {showCompensation && (
               <>
                 <Th>Job grade</Th>
@@ -136,7 +204,16 @@ export function PositionsView({
             {groupBy !== "none" && (
               <tbody>
                 <tr className="bg-muted/40">
-                  <td colSpan={columns} className="border-b px-4 py-2">
+                  <td
+                    colSpan={columns}
+                    className="border-b border-l-4 px-4 py-2"
+                    style={{
+                      borderLeftColor: pillarColor(
+                        data.pillars,
+                        group.positions[0]?.pillarId ?? null,
+                      ),
+                    }}
+                  >
                     <div className="flex items-center justify-between gap-4">
                       <button
                         type="button"

@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 
-test("Org Chart explores native units, reporting, collapse, search and viewport without mutating records", async ({
+test("Org chart shows every unit at once with lenses, search, zoom and team editing without mutating records", async ({
   page,
 }) => {
   const db = database(),
@@ -58,86 +58,54 @@ test("Org Chart explores native units, reporting, collapse, search and viewport 
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.setViewportSize({ width: 1280, height: 1000 });
-    await page.goto("/workforce?view=chart");
+    await page.goto("/workforce");
     await expect(
-      page.getByRole("button", { name: "Chart", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+      page.getByRole("tab", { name: "Org chart", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    const chart = page.getByRole("region", { name: "Organization chart" });
+    // Department, pillar and team are all visible without any clicks.
     await expect(
-      page.getByRole("heading", { name: "The organization, at a glance" }),
+      chart.getByText(department.name, { exact: true }),
     ).toBeVisible();
-    await expect(page.locator(".org-chart-position")).toHaveCount(0);
-    await page
-      .getByLabel("Explore organization")
-      .selectOption(`pillar:${pillarId}`);
-    await expect(
-      page.getByRole("heading", { name: pillar.name, exact: true }),
-    ).toBeVisible();
-    await page
-      .getByLabel("Explore organization")
-      .selectOption(`team:${teamId}`);
-    await expect(page.locator(".org-chart-position")).toHaveCount(13);
-    await page
-      .getByRole("button", { name: `Collapse ${team.name}`, exact: true })
-      .click();
-    await expect(page.locator(".org-chart-position")).toHaveCount(0);
-    await page
-      .getByRole("button", { name: `Expand ${team.name}`, exact: true })
-      .click();
-    await expect(page.locator(".org-chart-position")).toHaveCount(13);
-    const zoom = await page.getByLabel("Zoom level").textContent();
-    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
-    await expect(page.getByLabel("Zoom level")).not.toHaveText(zoom!);
-    await page.getByRole("button", { name: "Fit chart", exact: true }).click();
-    const canvas = page.getByRole("region", {
-      name: "Organization chart canvas",
+    await expect(chart.getByText(pillar.name, { exact: true })).toBeVisible();
+    const card = chart.getByRole("button", {
+      name: new RegExp(`^${team.name}: 13 filled, 1 open`),
     });
-    await expect
-      .poll(async () =>
-        canvas.evaluate((element) => {
-          const viewport = element.getBoundingClientRect();
-          return Array.from(
-            element.querySelectorAll(".org-chart-unit, .org-chart-position"),
-          ).every((node) => {
-            const box = node.getBoundingClientRect();
-            return (
-              box.left >= viewport.left &&
-              box.top >= viewport.top &&
-              box.right <= viewport.right &&
-              box.bottom <= viewport.bottom
-            );
-          });
-        }),
-      )
-      .toBe(true);
-    for (let i = 0; i < 3; i++)
-      await page.getByRole("button", { name: "Zoom in", exact: true }).click();
-    await canvas.focus();
-    await page.keyboard.press("ArrowDown");
-    expect(await canvas.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
-    const beforeDrag = await canvas.evaluate((e) => e.scrollTop);
-    const box = await canvas.boundingBox();
-    expect(box).not.toBeNull();
-    await page.mouse.move(box!.x + 20, box!.y + 200);
-    await page.mouse.down();
-    await page.mouse.move(box!.x + 20, box!.y + 100, { steps: 4 });
-    await page.mouse.up();
-    expect(await canvas.evaluate((e) => e.scrollTop)).toBeGreaterThan(
-      beforeDrag,
+    await expect(card).toBeVisible();
+    await expect(card.locator(".wf-dots i.f")).toHaveCount(13);
+    await expect(card.locator(".wf-dots i.v")).toHaveCount(1);
+    await expect(card).toContainText(`Lead: ${lead.title}`);
+    // Hover lists the team's roles.
+    await card.hover();
+    await expect(page.getByRole("tooltip")).toContainText(
+      `Chart engineer 0 ${run}`,
     );
+    // Lenses and search highlight matching teams.
+    await chart.getByRole("button", { name: /^Open roles/ }).click();
+    await expect(card).toHaveClass(/is-hit/);
+    await chart.getByRole("button", { name: /^No lead/ }).click();
+    await expect(card).not.toHaveClass(/is-hit/);
+    await chart.getByRole("button", { name: "Everyone", exact: true }).click();
     await page
-      .getByLabel("Find a team or position")
+      .getByLabel("Find a team, lead or position")
       .fill(`Chart engineer 0 ${run}`);
-    await page
-      .locator(".org-chart-results")
-      .getByRole("button", { name: `Chart engineer 0 ${run}`, exact: false })
-      .click();
-    await expect(
-      page.getByRole("complementary", { name: "Position details" }),
-    ).toContainText(lead.title);
-    await expect(page.locator(".org-chart-reporting")).toHaveCount(1);
-    await page
-      .getByRole("button", { name: "Close position details", exact: true })
-      .click();
+    await expect(card).toHaveClass(/is-hit/);
+    await page.getByLabel("Find a team, lead or position").fill("");
+    // Zoom changes the stage scale; Fit returns it.
+    const stage = chart.locator(".wf-stage");
+    const fitted = await stage.evaluate((e) => e.style.transform);
+    await chart.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await expect(stage).not.toHaveAttribute("style", `transform: ${fitted};`);
+    await chart.getByRole("button", { name: "Fit", exact: true }).click();
+    await expect
+      .poll(() => stage.evaluate((e) => e.style.transform))
+      .toBe(fitted);
+    // A team card opens the team editor.
+    await card.click();
+    await expect(page.getByRole("dialog").getByLabel("Team name")).toHaveValue(
+      team.name,
+    );
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Theme", exact: true }).click();
     await page.getByText("Dark", { exact: true }).click();
     await page.keyboard.press("Escape");
@@ -154,10 +122,6 @@ test("Org Chart explores native units, reporting, collapse, search and viewport 
         orderBy: { id: "asc" },
       }),
     ).toEqual(before);
-    await page.getByRole("tab", { name: "Organization", exact: true }).click();
-    await expect(
-      page.getByRole("table", { name: "Workforce organization", exact: true }),
-    ).toBeVisible();
   } finally {
     if (teamId)
       await db.organizationalFunction.update({

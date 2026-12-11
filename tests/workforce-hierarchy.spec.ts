@@ -33,33 +33,59 @@ test("one position can lead its pillar and team with independent reporting and u
       }),
     ).toMatchObject({ name: "Information Technology" });
     await page.setViewportSize({ width: 1280, height: 1000 });
-    await page.goto("/workforce?view=organization");
-    await expect(
-      page.getByRole("table", { name: "Workforce organization", exact: true }),
-    ).toBeVisible();
+    const openHierarchy = async () => {
+      await page
+        .getByRole("button", { name: "More workforce actions", exact: true })
+        .click();
+      await page
+        .getByRole("menuitem", { name: "Configure hierarchy", exact: true })
+        .click();
+      const editor = page.getByRole("dialog", {
+        name: "Organization hierarchy",
+      });
+      await expect(editor).toBeVisible();
+      return editor;
+    };
+    await page.goto("/workforce");
+    const existing = (await db.workforceDepartment.findMany()).map((d) => d.id);
+    let editor = await openHierarchy();
+    await editor
+      .getByRole("button", { name: "Department", exact: true })
+      .click();
+    let created: { id: string; name: string } | null = null;
+    await expect
+      .poll(async () => {
+        created = await db.workforceDepartment.findFirst({
+          where: { id: { notIn: existing } },
+        });
+        return !!created;
+      })
+      .toBe(true);
+    departmentId = created!.id;
+    const nameField = editor.locator(
+      `input[aria-label="Department name"][value="${created!.name}"]`,
+    );
+    await nameField.fill(`Hierarchy ${run}`);
+    await nameField.press("Enter");
+    await expect
+      .poll(
+        async () =>
+          (
+            await db.workforceDepartment.findUnique({
+              where: { id: departmentId },
+            })
+          )?.name,
+      )
+      .toBe(`Hierarchy ${run}`);
+    await editor.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(editor).not.toBeVisible();
     await page
-      .getByRole("button", { name: "Add department", exact: true })
+      .getByRole("button", { name: "Add position", exact: true })
       .click();
     const dialog = page.getByRole("dialog");
     await dialog
-      .getByRole("textbox", { name: "Department name", exact: true })
-      .fill(`Hierarchy ${run}`);
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(dialog).not.toBeVisible();
-    departmentId = (
-      await db.workforceDepartment.findUniqueOrThrow({
-        where: { name: `Hierarchy ${run}` },
-      })
-    ).id;
-    await page
-      .getByRole("button", {
-        name: `Add position to Hierarchy ${run}`,
-        exact: true,
-      })
-      .click();
-    await expect(
-      dialog.getByRole("combobox", { name: /^Department/ }),
-    ).toHaveValue(departmentId);
+      .getByRole("combobox", { name: /^Department/ })
+      .selectOption(departmentId);
     await expect(
       dialog.getByRole("combobox", { name: "Pillar", exact: true }),
     ).toHaveValue("");
@@ -112,35 +138,45 @@ test("one position can lead its pillar and team with independent reporting and u
       data: { managerPositionId: positionIds[1] },
     });
     await page.reload();
-    await page
-      .getByRole("button", { name: `Edit Hierarchy ${run}`, exact: true })
-      .click();
-    const departmentLeader = dialog.getByRole("combobox", {
-      name: "Department leader",
+    editor = await openHierarchy();
+    // A department leader must sit directly in the department.
+    const departmentLeader = editor.getByRole("combobox", {
+      name: `Hierarchy ${run} lead`,
       exact: true,
     });
     await expect(
       departmentLeader.locator(`option[value="${positionIds[1]}"]`),
     ).toHaveCount(0);
     await departmentLeader.selectOption(cio.id);
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(dialog).not.toBeVisible();
-    await page
-      .getByRole("button", { name: `Edit Pillar ${run}`, exact: true })
-      .click();
+    await expect
+      .poll(
+        async () =>
+          (
+            await db.workforceDepartment.findUnique({
+              where: { id: departmentId },
+            })
+          )?.leadPositionId,
+      )
+      .toBe(cio.id);
     await expect(
-      dialog.getByRole("textbox", { name: "Pillar name", exact: true }),
-    ).toHaveValue(`Pillar ${run}`);
-    const pillarLeader = dialog.getByRole("combobox", {
-      name: "Pillar leader",
+      editor.locator(`input[aria-label="Pillar name"][value="Pillar ${run}"]`),
+    ).toBeVisible();
+    const pillarLeader = editor.getByRole("combobox", {
+      name: `Pillar ${run} lead`,
       exact: true,
     });
     await expect(
       pillarLeader.locator(`option[value="${positionIds[2]}"]`),
     ).toHaveCount(1);
     await pillarLeader.selectOption(positionIds[2]);
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(dialog).not.toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          (await db.pillar.findUnique({ where: { id: pillarId } }))
+            ?.leadPositionId,
+      )
+      .toBe(positionIds[2]);
+    await editor.getByRole("button", { name: "Done", exact: true }).click();
     let data = await load();
     const teamView = data.teams!.find((t) => t.id === teamId)!;
     const teamResponse = await request.patch(`/api/workforce/${teamId}`, {
@@ -158,51 +194,32 @@ test("one position can lead its pillar and team with independent reporting and u
     });
     expect(teamResponse.ok()).toBe(true);
     await page.reload();
-    const org = page.getByRole("table", {
-      name: "Workforce organization",
-      exact: true,
-    });
-    for (const name of [`Pillar ${run}`, `Team ${run}`]) {
-      await expect(
-        org.getByRole("row").filter({
-          has: page.getByText(name, { exact: true }),
-        }),
-      ).toContainText(`Team leader ${run}`);
-    }
-    const pillarRow = org.getByRole("row").filter({
-      has: page.getByText(`Pillar ${run}`, { exact: true }),
-    });
-    await expect(pillarRow.getByRole("cell").nth(3)).toHaveText("2.00");
-    await expect(pillarRow.getByRole("cell").nth(4)).toHaveText("2,000");
+    const chart = page.getByRole("region", { name: "Organization chart" });
+    const departmentNode = chart
+      .locator(".wf-node")
+      .filter({ has: page.getByRole("heading", { name: `Hierarchy ${run}` }) });
+    // The CIO, pillar leader and team leader count once each.
+    await expect(departmentNode).toContainText(`Lead: ${title}`);
+    await expect(departmentNode).toContainText("3 positions (1 direct)");
+    const pillarNode = chart
+      .locator(".wf-node.is-pillar")
+      .filter({ has: page.getByRole("heading", { name: `Pillar ${run}` }) });
+    await expect(pillarNode).toContainText(`Lead: Team leader ${run}`);
+    await expect(pillarNode).toContainText("2 positions");
+    await expect(pillarNode).toContainText("1 teams · 2 filled");
+    const pillarColumn = pillarNode.locator("xpath=..");
     await expect(
-      org
-        .getByRole("row")
-        .filter({
-          has: page.getByText(`Team ${run}`, { exact: true }),
-        })
-        .getByRole("cell")
-        .nth(2),
-    ).toHaveText("1");
-    // Team membership is not displayed as an additional direct pillar position.
+      pillarColumn.getByRole("button", {
+        name: `Team ${run}: 1 filled, led by Team leader ${run}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    // Team membership is not shown again as a direct pillar position.
     await expect(
-      pillarRow.locator("xpath=following-sibling::tr[1]"),
-    ).toContainText("1 direct position");
-    const row = org
-      .getByRole("row")
-      .filter({ has: page.getByText(`Hierarchy ${run}`, { exact: true }) });
-    await expect(row).toContainText(title);
-    await expect(row.getByRole("cell").nth(2)).toHaveText("3");
-    await expect(row.getByRole("cell").nth(3)).toHaveText("3.00");
-    // The CIO remains one of three occupied positions, but only the two delivery
-    // positions supply hours. Leadership and financial placement remain intact.
-    await expect(row.getByRole("cell").nth(4)).toHaveText("2,000");
-    await expect(
-      org
-        .getByRole("row")
-        .filter({ has: page.getByText(`Pillar ${run}`, { exact: true }) })
-        .getByRole("cell")
-        .nth(2),
-    ).toHaveText("2");
+      pillarColumn.getByRole("button", {
+        name: /^Pillar staff \(no team\): 1 filled/,
+      }),
+    ).toBeVisible();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -212,6 +229,11 @@ test("one position can lead its pillar and team with independent reporting and u
       path: testInfo.outputPath("organization-1280.png"),
       fullPage: true,
     });
+    // Only delivery positions in teams supply team hours; the CIO has none.
+    await page.goto("/workforce?view=teams");
+    await expect(
+      page.getByRole("region", { name: `Pillar ${run}`, exact: true }),
+    ).toContainText("1 filled · 1,000 h");
     data = await load();
     const department = data.departments!.find((d) => d.id === departmentId)!;
     const wrongLeader = await request.patch(`/api/workforce/${departmentId}`, {

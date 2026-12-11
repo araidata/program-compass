@@ -158,3 +158,15 @@ test("a filled position with unknown productive hours does not manufacture capac
   assert.equal(r.roles[0].capacityKnown, false);
   assert.equal(r.fteNeeded, null);
 });
+
+test("team BAU allowance tops up other BAU to the requested share", async () => {
+  const { teamBauAllowance } =
+    await import("../../src/lib/domain/team-capacity");
+  // 3,000 h capacity, 200 h position BAU plus a 400 h allowance today.
+  const cap = { capacityHours: 3000, bauHours: 600 };
+  assert.equal(teamBauAllowance(cap, 400, 0.25), 550);
+  assert.equal(teamBauAllowance(cap, 0, 0.25), 150);
+  // Other BAU already exceeds the share: no allowance.
+  assert.equal(teamBauAllowance(cap, 400, 0.05), 0);
+  assert.equal(teamBauAllowance({ capacityHours: 0, bauHours: 0 }, 0, 0.3), 0);
+});

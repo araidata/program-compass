@@ -30,11 +30,11 @@ Objective: retain complete strategic outcomes and team-attributed implementation
 
 ## Workforce Org Chart (2026-12-08)
 
-`src/lib/domain/org-chart.ts` projects native `WorkforceData` departments, pillars, teams, positions, leadership and explicit manager relationships into deterministic HTML/SVG layout data, reusing `organizationPositions`. It returns visible placement/reporting edges, breadcrumbs and bounds; unmatched positions remain visible in an Unplaced branch. This is a transient rendering projection, with no new organization model, schema, persistence or capacity/financial/planning calculation changes.
+`src/components/workforce/org-chart-view.tsx` renders the whole organization at once (department › pillar › team cards with one dot per non-eliminated position) from native `WorkforceData`, with local search, attention lenses, pan and zoom. It has no layout model; the retired `org-chart.ts` projection and Organization table were removed. `hierarchy-editor.tsx` edits departments, pillar placement/leads and team placement through the existing `/api/workforce` department, pillar and team writes; `team-sheet.tsx` is the single team editor.
 
-`src/components/workforce/org-chart-view.tsx` owns local focus, expansion, search, selection, zoom and pan state, and delegates editing to the existing position editor. `fitOrgChart` shares bounded viewport fitting: overview and explicit Fit use both dimensions; initial focused views use width. Saved reporting connectors are highlighted for the selected position only where both endpoints are visible.
+Team BAU share writes one active team-level `BauWork` record titled `Team BAU allowance` (`TEAM_BAU_ALLOWANCE`). `teamBauAllowance` sizes it so the team's total BAU equals the share of its capacity for the selected year; position and other team BAU are unchanged, so the scheduler and Capacity Plan read it like any team BAU. No schema change.
 
-`src/app/styles/org-chart.css` uses prefixed `org-chart-*` selectors and existing Meridian tokens, imported through `src/app/globals.css`. This follows the existing global stylesheet pipeline because the custom `*.css` Tailwind Turbopack rule does not export CSS-module class mappings. Keep chart rules scoped by their prefix; the established design system remains visual authority.
+`src/app/styles/workforce.css` holds `.workforce-ui`/`wf-*` rules and shares the Strategy palette variables from `strategy.css`, imported through `src/app/globals.css`.
 
 ## Workforce delivery capacity (2026-12-08, superseded by organizational remediation)
 

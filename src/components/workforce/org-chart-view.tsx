@@ -1,582 +1,524 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft,
-  ArrowUpRight,
-  ChevronDown,
-  ChevronRight,
-  Focus,
-  Minus,
-  Plus,
-  Search,
-  X,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Maximize, Minus, Plus, Search } from "lucide-react";
 import { statusLabel } from "@/lib/domain/position-status";
-import {
-  fitOrgChart,
-  orgChart,
-  type OrgChartNode,
-} from "@/lib/domain/org-chart";
-import type { PositionView, WorkforceData } from "@/lib/domain/workforce";
+import type {
+  PositionView,
+  TeamView,
+  WorkforceData,
+} from "@/lib/domain/workforce";
+import { pillarColor } from "./pillar-color";
 
+type Lens = "all" | "open" | "nolead" | "empty";
+type Group = {
+  key: string;
+  name: string;
+  lead: string | null;
+  team: TeamView | null;
+  positions: PositionView[];
+};
+
+const dotClass = (p: PositionView) =>
+  p.status === "filled"
+    ? "f"
+    : p.status === "vacant" || p.status === "approved_future"
+      ? "v"
+      : "p";
+const money = (n: number) =>
+  n >= 1e6
+    ? `$${(n / 1e6).toFixed(1)}M`
+    : `$${Math.round(n / 1e3).toLocaleString("en-US")}K`;
+const cost = (ps: PositionView[]) =>
+  ps.reduce((s, p) => s + (p.annualCost ?? 0), 0);
+
+function Ring({
+  value,
+  color,
+  size = 40,
+}: {
+  value: number;
+  color: string;
+  size?: number;
+}) {
+  const r = size / 2 - 4,
+    c = 2 * Math.PI * r;
+  return (
+    <svg width={size} height={size} aria-hidden="true" className="shrink-0">
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke="var(--hl)"
+        strokeWidth="4"
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke={color}
+        strokeWidth="4"
+        strokeLinecap="round"
+        strokeDasharray={`${c * value} ${c}`}
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+      />
+      <text
+        x="50%"
+        y="52%"
+        textAnchor="middle"
+        dominantBaseline="middle"
+        fill="var(--fg)"
+        fontSize={size / 4}
+        fontWeight="700"
+      >
+        {Math.round(value * 100)}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * The whole organization at once: departments, pillars and every team with one dot per
+ * position. Lenses and search highlight what needs attention; drag to pan, scroll to zoom.
+ */
 export function OrgChartView({
   data,
   scopeKey,
   canEdit,
-  onOpenPosition,
+  showCompensation,
+  onEditTeam,
+  onConfigure,
 }: {
   data: WorkforceData;
   scopeKey: string | null;
   canEdit: boolean;
-  onOpenPosition: (p: PositionView) => void;
+  showCompensation: boolean;
+  onEditTeam: (team: TeamView) => void;
+  onConfigure: () => void;
 }) {
-  const initialFocus = data.pillars.find((p) => p.key === scopeKey);
-  const [focus, setFocus] = useState<string | null>(
-    initialFocus ? `pillar:${initialFocus.id}` : null,
-  );
-  const [expanded, setExpanded] = useState<Set<string>>(
-    () =>
-      new Set(
-        initialFocus
-          ? [`pillar:${initialFocus.id}`]
-          : (data.departments ?? []).map((d) => `department:${d.id}`),
-      ),
-  );
-  const [zoom, setZoom] = useState(1);
-  const zoomRef = useRef(1);
-  const [size, setSize] = useState({ width: 1100, height: 600 });
+  const [lens, setLens] = useState<Lens>("all");
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<PositionView | null>(null);
-  const [panning, setPanning] = useState(false);
+  const [view, setView] = useState({ x: 0, y: 0, z: 1 });
+  const [tip, setTip] = useState<{ group: Group; x: number; y: number } | null>(
+    null,
+  );
   const viewport = useRef<HTMLDivElement>(null);
-  const gesture = useRef<{
-    x: number;
-    y: number;
-    left: number;
-    top: number;
-  } | null>(null);
-  const pendingFit = useRef(true);
-  const chart = useMemo(
-    () => orgChart(data, { focus, expanded }),
-    [data, focus, expanded],
-  );
-  const changeZoom = useCallback(
-    (value: number, point?: { x: number; y: number }) => {
-      const el = viewport.current;
-      if (!el) return;
-      const next = Math.max(0.2, Math.min(1.5, value));
-      const x = point?.x ?? el.clientWidth / 2,
-        y = point?.y ?? el.clientHeight / 2;
-      const worldX = (el.scrollLeft + x) / zoomRef.current,
-        worldY = (el.scrollTop + y) / zoomRef.current;
-      zoomRef.current = next;
-      setZoom(next);
-      requestAnimationFrame(() => {
-        el.scrollLeft = worldX * next - x;
-        el.scrollTop = worldY * next - y;
-      });
-    },
-    [],
-  );
-  const fit = useCallback(
-    (fitHeight = true) => {
-      const el = viewport.current;
-      if (!el) return;
-      const z = fitOrgChart(
-        chart,
-        { width: el.clientWidth, height: el.clientHeight },
-        fitHeight,
+  const stage = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+
+  const title = (id: string | null | undefined) =>
+    data.positions.find((p) => p.id === id)?.title ?? null;
+  const active = data.positions.filter((p) => p.status !== "eliminated");
+  const pillars = data.pillars.filter((p) => !scopeKey || p.key === scopeKey);
+  const departments = [
+    ...(data.departments ?? []).map((d) => ({
+      id: d.id as string | null,
+      name: d.name,
+      lead: title(d.leadPositionId),
+    })),
+    { id: null, name: "No department", lead: null },
+  ]
+    .map((d) => ({
+      ...d,
+      pillars: pillars.filter((p) => (p.departmentId ?? null) === d.id),
+      direct: scopeKey
+        ? []
+        : active.filter(
+            (p) => d.id && p.departmentId === d.id && !p.pillarId && !p.teamId,
+          ),
+    }))
+    .filter((d) => d.pillars.length || d.direct.length || (d.id && !scopeKey));
+  const groupsFor = (pillarId: string): Group[] => {
+    const teams: Group[] = (data.teams ?? [])
+      .filter((t) => t.pillarId === pillarId)
+      .map((t) => ({
+        key: t.id,
+        name: t.name,
+        lead: title(t.leadPositionId),
+        team: t,
+        positions: active.filter((p) => p.teamId === t.id),
+      }))
+      .sort(
+        (a, b) =>
+          b.positions.length - a.positions.length ||
+          a.name.localeCompare(b.name),
       );
-      zoomRef.current = z;
-      setZoom(z);
-      el.scrollLeft = 0;
-      el.scrollTop = 0;
-    },
-    [chart],
+    const direct = active.filter((p) => p.pillarId === pillarId && !p.teamId);
+    return direct.length
+      ? [
+          ...teams,
+          {
+            key: `direct:${pillarId}`,
+            name: "Pillar staff (no team)",
+            lead: null,
+            team: null,
+            positions: direct,
+          },
+        ]
+      : teams;
+  };
+  const q = query.trim().toLowerCase();
+  const matches = (g: Group) =>
+    (!q ||
+      g.name.toLowerCase().includes(q) ||
+      (g.lead ?? "").toLowerCase().includes(q) ||
+      g.positions.some((p) => p.title.toLowerCase().includes(q))) &&
+    (lens === "all" ||
+      (lens === "open" && g.positions.some((p) => p.status !== "filled")) ||
+      (lens === "nolead" && !!g.team && !g.lead && g.positions.length > 0) ||
+      (lens === "empty" && !!g.team && g.positions.length === 0));
+  const allGroups = pillars.flatMap((p) => groupsFor(p.id));
+  const count = (l: Lens) =>
+    allGroups.filter((g) =>
+      l === "open"
+        ? g.positions.some((p) => p.status !== "filled")
+        : l === "nolead"
+          ? !!g.team && !g.lead && g.positions.length > 0
+          : !!g.team && g.positions.length === 0,
+    ).length;
+  const filtering = lens !== "all" || !!q;
+  const scoped = active.filter(
+    (p) => !scopeKey || pillars.some((x) => x.id === p.pillarId),
   );
+
+  const fit = useCallback(() => {
+    const el = viewport.current,
+      st = stage.current;
+    if (!el || !st) return;
+    const z = Math.min(1, (el.clientWidth - 24) / st.scrollWidth, 1);
+    setView({ z, x: (el.clientWidth - st.scrollWidth * z) / 2, y: 8 });
+  }, []);
+  useLayoutEffect(() => {
+    fit();
+  }, [fit, scopeKey, data.departments?.length, data.pillars.length]);
   useEffect(() => {
     const el = viewport.current;
     if (!el) return;
-    const observer = new ResizeObserver(() =>
-      setSize({ width: el.clientWidth, height: el.clientHeight }),
-    );
-    observer.observe(el);
-    const wheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
-      event.preventDefault();
-      const box = el.getBoundingClientRect();
-      changeZoom(zoomRef.current * (event.deltaY < 0 ? 1.1 : 1 / 1.1), {
-        x: event.clientX - box.left,
-        y: event.clientY - box.top,
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect(),
+        mx = e.clientX - r.left,
+        my = e.clientY - r.top,
+        k = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+      setView((v) => {
+        const z = Math.max(0.25, Math.min(2, v.z * k)),
+          f = z / v.z;
+        return { z, x: mx - (mx - v.x) * f, y: my - (my - v.y) * f };
       });
     };
     el.addEventListener("wheel", wheel, { passive: false });
+    window.addEventListener("resize", fit);
     return () => {
-      observer.disconnect();
       el.removeEventListener("wheel", wheel);
+      window.removeEventListener("resize", fit);
     };
-  }, [changeZoom]);
-  useEffect(() => {
-    if (pendingFit.current) {
-      const id = requestAnimationFrame(() => {
-        pendingFit.current = false;
-        fit(!focus);
-      });
-      return () => cancelAnimationFrame(id);
-    }
-  }, [fit, size.width, focus]);
-  function navigate(id: string | null) {
-    pendingFit.current = true;
-    setFocus(id);
-    setSelected(null);
-    setQuery("");
-    setExpanded(
-      new Set(
-        id ? [id] : (data.departments ?? []).map((d) => `department:${d.id}`),
-      ),
-    );
-  }
-  function toggle(id: string) {
-    setExpanded((old) => {
-      const next = new Set(old);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+  }, [fit]);
+  const zoomBy = (k: number) =>
+    setView((v) => {
+      const el = viewport.current!;
+      const cx = el.clientWidth / 2,
+        cy = el.clientHeight / 2,
+        z = Math.max(0.25, Math.min(2, v.z * k)),
+        f = z / v.z;
+      return { z, x: cx - (cx - v.x) * f, y: cy - (cy - v.y) * f };
     });
-  }
-  const results = query.trim()
-    ? Array.from(chart.all.values())
-        .filter(
-          (n) =>
-            n.title.toLowerCase().includes(query.trim().toLowerCase()) ||
-            n.leader?.title.toLowerCase().includes(query.trim().toLowerCase()),
-        )
-        .slice(0, 8)
-    : [];
-  function choose(id: string) {
-    const n = chart.all.get(id);
-    if (!n) return;
-    if (n.position) {
-      navigate(n.parent);
-      setSelected(n.position);
-    } else if (
-      n.leader &&
-      n.leader.title.toLowerCase().includes(query.trim().toLowerCase())
-    ) {
-      navigate(n.id);
-      setSelected(n.leader);
-    } else navigate(n.id);
-  }
-  const selectedNode = selected ? chart.positionNode.get(selected.id) : null;
-  const highlighted = selectedNode
-    ? chart.reporting.filter(
-        (e) => e.from === selectedNode.id || e.to === selectedNode.id,
-      )
-    : [];
-  const reportingManager = selected?.managerPositionId
-    ? data.positions.find((p) => p.id === selected.managerPositionId)
-    : null;
-  const current = focus ? chart.all.get(focus) : null;
-  const contextPillar = chart.breadcrumbs.find((n) => n.kind === "pillar");
-  const selectPosition = (p: PositionView) =>
-    setSelected((old) => (old?.id === p.id ? null : p));
-  const card = (n: OrgChartNode) => {
-    if (n.position) {
-      const p = n.position;
-      return (
-        <button
-          type="button"
-          className={`org-chart-position ${selected?.id === p.id ? "org-chart-selected" : ""}`}
-          style={{ left: n.x, top: n.y, width: n.width, height: n.height }}
-          key={n.id}
-          onClick={() => selectPosition(p)}
-          aria-pressed={selected?.id === p.id}
-        >
-          <span className="org-chart-roleTitle">{p.title}</span>
-          <span className="org-chart-roleMeta">
-            {p.jobGradeCode ?? "Grade not recorded"}
-            <span className={p.status === "vacant" ? "org-chart-vacant" : ""}>
-              {statusLabel(p.status)}
-            </span>
-          </span>
-        </button>
-      );
-    }
+
+  const card = (g: Group, color: string) => {
+    const filled = g.positions.filter((p) => p.status === "filled").length;
+    const open = g.positions.length - filled;
+    const label = `${g.name}: ${filled} filled${open ? `, ${open} open or planned` : ""}${g.lead ? `, led by ${g.lead}` : g.team ? ", no lead" : ""}`;
     return (
-      <article
-        key={n.id}
-        className={`org-chart-unit ${n.kind === "department" ? "org-chart-department" : ""}`}
-        style={{ left: n.x, top: n.y, width: n.width, height: n.height }}
-        aria-label={`${n.kind}: ${n.title}`}
+      <button
+        key={g.key}
+        type="button"
+        className={`wf-tc${g.positions.length ? "" : " is-empty"}${filtering && matches(g) ? " is-hit" : ""}`}
+        style={{ "--c": color } as React.CSSProperties}
+        aria-label={label}
+        disabled={!g.team}
+        onClick={() => g.team && onEditTeam(g.team)}
+        onMouseMove={(e) => setTip({ group: g, x: e.clientX, y: e.clientY })}
+        onMouseLeave={() => setTip(null)}
+        onFocus={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setTip({ group: g, x: r.right, y: r.top });
+        }}
+        onBlur={() => setTip(null)}
       >
-        <button
-          type="button"
-          className="org-chart-unitTitle"
-          onClick={() => navigate(n.id)}
-          title={`Focus on ${n.title}`}
-        >
-          {n.kind === "team" && n.title.endsWith(" Leadership")
-            ? "Leadership"
-            : n.title}
-          <ArrowUpRight aria-hidden="true" />
-        </button>
-        {n.leader ? (
-          <button
-            type="button"
-            className="org-chart-leader"
-            onClick={() => selectPosition(n.leader!)}
-          >
-            <span className="org-chart-leaderLine" />
-            {n.leader.title}
-          </button>
-        ) : (
-          <span className="org-chart-unitContext">
-            {n.kind === "department"
-              ? "Department"
-              : n.kind === "pillar"
-                ? "Pillar"
-                : n.kind === "unplaced"
-                  ? "Placement not recorded"
-                  : "Team"}
-          </span>
-        )}
-        <div className="org-chart-unitFooter">
-          <span>
-            {n.positions} {n.positions === 1 ? "position" : "positions"}
-            {n.teams > 0 ? ` · ${n.teams} teams` : ""}
-          </span>
-          {n.children.length > 0 && (
-            <button
-              type="button"
-              className="org-chart-expand"
-              onClick={() =>
-                !n.expanded &&
-                (n.kind === "pillar" || n.kind === "team") &&
-                focus !== n.id
-                  ? navigate(n.id)
-                  : toggle(n.id)
-              }
-              aria-expanded={n.expanded}
-              aria-label={`${n.expanded ? "Collapse" : "Expand"} ${n.title}`}
-            >
-              {n.expanded ? (
-                <ChevronDown aria-hidden="true" />
-              ) : (
-                <ChevronRight aria-hidden="true" />
-              )}
-            </button>
+        <span className="wf-tc-name">{g.name}</span>
+        <span className={`wf-tc-lead${g.lead || !g.team ? "" : " is-none"}`}>
+          {g.lead
+            ? `Lead: ${g.lead}`
+            : g.team
+              ? "No lead"
+              : "Reports to the pillar"}
+        </span>
+        <span className="wf-dots" aria-hidden="true">
+          {g.positions.length ? (
+            g.positions
+              .slice()
+              .sort((a, b) => dotClass(a).localeCompare(dotClass(b)))
+              .map((p) => <i key={p.id} className={dotClass(p)} />)
+          ) : (
+            <span className="wf-tc-none">No positions</span>
           )}
-        </div>
-      </article>
+        </span>
+        {showCompensation && cost(g.positions) > 0 && (
+          <span className="wf-cost">{money(cost(g.positions))} / yr</span>
+        )}
+      </button>
     );
   };
+
   return (
-    <section className="org-chart-chart" aria-label="Workforce org chart">
-      <div className="org-chart-explore">
-        <nav className="org-chart-breadcrumbs" aria-label="Org chart location">
-          <button type="button" onClick={() => navigate(null)}>
-            Organization
-          </button>
-          {chart.breadcrumbs.map((n) => (
-            <span key={n.id}>
-              <ChevronRight aria-hidden="true" />
-              <button
-                type="button"
-                onClick={() => navigate(n.id)}
-                aria-current={n.id === focus ? "location" : undefined}
-              >
-                {n.title}
-              </button>
-            </span>
-          ))}
-        </nav>
-        <div className="org-chart-search">
-          <Search aria-hidden="true" />
+    <section className="space-y-3" aria-label="Organization chart">
+      <div className="wf-bar">
+        <label className="wf-search">
+          <Search className="size-4" aria-hidden="true" />
+          <span className="sr-only">Find a team, lead or position</span>
           <input
-            aria-label="Find a team or position"
-            placeholder="Find a team or position"
+            type="search"
+            className="field"
+            placeholder="Find a team, lead or position…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setQuery("");
-            }}
           />
-          {query && (
-            <div
-              className="org-chart-results"
-              aria-label="Chart search results"
+        </label>
+        <span className="grow" />
+        <div className="wf-lens" role="group" aria-label="Highlight">
+          {(
+            [
+              ["all", "Everyone"],
+              ["open", "Open roles"],
+              ["nolead", "No lead"],
+              ["empty", "Empty teams"],
+            ] as const
+          ).map(([key, name]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={lens === key}
+              onClick={() => setLens(key)}
             >
-              {results.length ? (
-                results.map((n) => (
-                  <button
-                    type="button"
-                    key={n.id}
-                    data-chart-id={n.id}
-                    onClick={(event) =>
-                      choose(event.currentTarget.dataset.chartId!)
-                    }
-                  >
-                    <span>{n.title}</span>
-                    <small>
-                      {n.kind}
-                      {n.parent
-                        ? ` · ${chart.all.get(n.parent)?.title ?? ""}`
-                        : ""}
-                    </small>
-                  </button>
-                ))
-              ) : (
-                <p>No matching teams or positions.</p>
-              )}
-            </div>
-          )}
+              {name}
+              {key !== "all" && <b className="tabular">{count(key)}</b>}
+            </button>
+          ))}
         </div>
       </div>
-      <div className="org-chart-heading">
-        <div>
-          {current && (
-            <button
-              type="button"
-              className="org-chart-back"
-              onClick={() => navigate(current.parent)}
-            >
-              <ArrowLeft aria-hidden="true" />
-              Back
+      <div
+        ref={viewport}
+        className="wf-chart"
+        onPointerDown={(e) => {
+          if ((e.target as HTMLElement).closest("button,input")) return;
+          drag.current = { x: e.clientX - view.x, y: e.clientY - view.y };
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setTip(null);
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (d)
+            setView((v) => ({ ...v, x: e.clientX - d.x, y: e.clientY - d.y }));
+        }}
+        onPointerUp={() => (drag.current = null)}
+      >
+        <div className="wf-chart-tools">
+          {canEdit && (
+            <button type="button" className="btn" onClick={onConfigure}>
+              Configure hierarchy
             </button>
           )}
-          <h2>{current?.title ?? "The organization, at a glance"}</h2>
-          <p>
-            {current
-              ? `${current.positions} positions${current.teams ? ` across ${current.teams} teams` : ""}. Expand a branch to review its positions.`
-              : `${data.departments?.length ?? 0} departments · ${data.pillars.length} pillars · ${data.positions.length} positions. Choose a pillar to explore.`}
-          </p>
-        </div>
-        <label className="org-chart-focusSelect">
-          Explore
-          <select
-            aria-label="Explore organization"
-            value={focus ?? ""}
-            onChange={(e) => navigate(e.target.value || null)}
+          <span className="grow" />
+          <button
+            type="button"
+            className="btn"
+            aria-label="Zoom out"
+            onClick={() => zoomBy(1 / 1.2)}
           >
-            <option value="">Entire organization</option>
-            <optgroup label="Departments">
-              {data.departments?.map((d) => (
-                <option key={d.id} value={`department:${d.id}`}>
-                  {d.name}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Pillars">
-              {data.pillars.map((p) => (
-                <option key={p.id} value={`pillar:${p.id}`}>
-                  {p.name}
-                </option>
-              ))}
-            </optgroup>
-            {contextPillar && (
-              <optgroup label="Teams">
-                {data.teams
-                  ?.filter((t) => `pillar:${t.pillarId}` === contextPillar.id)
-                  .map((t) => (
-                    <option key={t.id} value={`team:${t.id}`}>
-                      {t.name}
-                    </option>
-                  ))}
-              </optgroup>
-            )}
-          </select>
-        </label>
-      </div>
-      <div className="org-chart-canvasFrame">
+            <Minus className="size-3.5" aria-hidden="true" />
+          </button>
+          <button type="button" className="btn" onClick={fit}>
+            <Maximize className="size-3.5" aria-hidden="true" /> Fit
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-label="Zoom in"
+            onClick={() => zoomBy(1.2)}
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="wf-legend wf-chart-legend">
+          <i className="f" /> Filled
+          <i className="v" /> Vacant
+          <i className="p" /> Proposed or conditional
+          <span>
+            Hover a team for its roles{canEdit ? " · click to edit" : ""} · drag
+            to pan · scroll to zoom
+          </span>
+        </div>
         <div
-          ref={viewport}
-          className={`org-chart-viewport ${panning ? "org-chart-panning" : ""}`}
-          tabIndex={0}
-          role="region"
-          aria-label="Organization chart canvas"
-          aria-describedby="org-chart-navigation"
-          onKeyDown={(e) => {
-            if (e.target !== e.currentTarget) return;
-            const el = e.currentTarget;
-            const delta = 100;
-            if (
-              [
-                "ArrowDown",
-                "ArrowUp",
-                "ArrowLeft",
-                "ArrowRight",
-                "+",
-                "-",
-                "=",
-                "Home",
-              ].includes(e.key)
-            )
-              e.preventDefault();
-            if (e.key === "ArrowDown") el.scrollTop += delta;
-            if (e.key === "ArrowUp") el.scrollTop -= delta;
-            if (e.key === "ArrowLeft") el.scrollLeft -= delta;
-            if (e.key === "ArrowRight") el.scrollLeft += delta;
-            if (e.key === "+" || e.key === "=")
-              changeZoom(zoomRef.current + 0.1);
-            if (e.key === "-") changeZoom(zoomRef.current - 0.1);
-            if (e.key === "Home") fit();
-          }}
-          onPointerDown={(e) => {
-            if (
-              e.button !== 0 ||
-              (e.target as HTMLElement).closest("button,input,select,a")
-            )
-              return;
-            gesture.current = {
-              x: e.clientX,
-              y: e.clientY,
-              left: e.currentTarget.scrollLeft,
-              top: e.currentTarget.scrollTop,
-            };
-            e.currentTarget.setPointerCapture(e.pointerId);
-            setPanning(true);
-          }}
-          onPointerMove={(e) => {
-            if (!gesture.current) return;
-            e.currentTarget.scrollLeft =
-              gesture.current.left - (e.clientX - gesture.current.x);
-            e.currentTarget.scrollTop =
-              gesture.current.top - (e.clientY - gesture.current.y);
-          }}
-          onPointerUp={() => {
-            gesture.current = null;
-            setPanning(false);
-          }}
-          onPointerCancel={() => {
-            gesture.current = null;
-            setPanning(false);
+          ref={stage}
+          className={`wf-stage${filtering ? " is-filtering" : ""}`}
+          style={{
+            transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`,
           }}
         >
-          {!chart.nodes.length ? (
-            <div className="org-chart-empty">
-              Add departments, pillars and positions in Workforce to build your
-              organization chart.
-            </div>
-          ) : (
-            <div
-              style={{
-                width: Math.max(size.width, chart.width * zoom),
-                height: Math.max(size.height, chart.height * zoom),
-                position: "relative",
-              }}
-            >
-              <div
-                className="org-chart-board"
-                style={{
-                  width: chart.width,
-                  height: chart.height,
-                  transform: `scale(${zoom})`,
-                  left: Math.max(0, (size.width - chart.width * zoom) / 2),
-                }}
-              >
-                <svg
-                  className="org-chart-lines"
-                  width={chart.width}
-                  height={chart.height}
-                  aria-hidden="true"
-                >
-                  {chart.edges.map((e) => (
-                    <path key={`${e.from}-${e.to}`} d={e.path} />
-                  ))}
-                  {highlighted.map((e) => (
-                    <path
-                      key={`reporting:${e.from}-${e.to}`}
-                      className="org-chart-reporting"
-                      d={e.path}
-                    />
-                  ))}
-                </svg>
-                {chart.nodes.map(card)}
+          <ul className="wf-tree">
+            <li>
+              <div className="wf-node is-root">
+                <h4>
+                  {scopeKey
+                    ? (pillars[0]?.name ?? "Organization")
+                    : "Organization"}
+                </h4>
+                <span className="wf-meta">
+                  {departments.filter((d) => d.id).length} departments ·{" "}
+                  {pillars.length} pillars ·{" "}
+                  {
+                    (data.teams ?? []).filter((t) =>
+                      pillars.some((p) => p.id === t.pillarId),
+                    ).length
+                  }{" "}
+                  teams · {scoped.length} positions
+                  {showCompensation && ` · ${money(cost(scoped))} / yr`}
+                </span>
               </div>
-            </div>
+              <ul>
+                {departments.map((d) => {
+                  const dp = active.filter(
+                    (p) =>
+                      d.pillars.some((x) => x.id === p.pillarId) ||
+                      d.direct.includes(p),
+                  );
+                  return (
+                    <li key={d.id ?? "none"}>
+                      <div className="wf-node">
+                        <h4>{d.name}</h4>
+                        <span className="wf-meta">
+                          {d.lead ? (
+                            `Lead: ${d.lead}`
+                          ) : d.id ? (
+                            <em>No lead</em>
+                          ) : (
+                            "Pillars without a department"
+                          )}
+                          {" · "}
+                          {dp.length} positions
+                          {d.direct.length
+                            ? ` (${d.direct.length} direct)`
+                            : ""}
+                          {showCompensation && dp.length
+                            ? ` · ${money(cost(dp))}`
+                            : ""}
+                        </span>
+                      </div>
+                      {d.pillars.length > 0 && (
+                        <ul>
+                          {d.pillars.map((p) => {
+                            const color = pillarColor(data.pillars, p.id);
+                            const groups = groupsFor(p.id);
+                            const ps = groups.flatMap((g) => g.positions);
+                            const filled = ps.filter(
+                              (x) => x.status === "filled",
+                            ).length;
+                            return (
+                              <li key={p.id}>
+                                <div
+                                  className="wf-node is-pillar"
+                                  style={
+                                    { "--c": color } as React.CSSProperties
+                                  }
+                                >
+                                  <h4>{p.name}</h4>
+                                  <span className="wf-meta">
+                                    {p.leadPositionId ? (
+                                      `Lead: ${title(p.leadPositionId)}`
+                                    ) : (
+                                      <em>No lead</em>
+                                    )}
+                                  </span>
+                                  <span className="wf-pillar-stats">
+                                    <Ring
+                                      value={ps.length ? filled / ps.length : 0}
+                                      color={color}
+                                    />
+                                    <span>
+                                      <b className="tabular">{ps.length}</b>{" "}
+                                      positions
+                                      <br />
+                                      <span className="wf-meta">
+                                        {groups.filter((g) => g.team).length}{" "}
+                                        teams · {filled} filled
+                                      </span>
+                                    </span>
+                                  </span>
+                                  {showCompensation && cost(ps) > 0 && (
+                                    <span className="wf-cost">
+                                      {money(cost(ps))} / yr
+                                    </span>
+                                  )}
+                                </div>
+                                {groups.length > 0 && (
+                                  <div className="wf-teamcol">
+                                    {groups.map((g) => card(g, color))}
+                                  </div>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          </ul>
+        </div>
+      </div>
+      {tip && (
+        <div
+          className="wf-tip"
+          role="tooltip"
+          style={{
+            left: Math.min(tip.x + 14, window.innerWidth - 300),
+            top: tip.y + 14,
+          }}
+        >
+          <b>{tip.group.name}</b>
+          <span className="wf-meta">
+            {tip.group.positions.filter((p) => p.status === "filled").length}{" "}
+            filled of {tip.group.positions.length}
+            {tip.group.lead ? ` · Lead: ${tip.group.lead}` : ""}
+          </span>
+          {tip.group.positions.length > 0 && (
+            <ul>
+              {tip.group.positions.slice(0, 14).map((p) => (
+                <li key={p.id}>
+                  <i className={dotClass(p)} /> {p.title}
+                  {p.status !== "filled" && (
+                    <span className="wf-meta"> · {statusLabel(p.status)}</span>
+                  )}
+                </li>
+              ))}
+              {tip.group.positions.length > 14 && (
+                <li className="wf-meta">
+                  +{tip.group.positions.length - 14} more
+                </li>
+              )}
+            </ul>
           )}
         </div>
-        <div className="org-chart-zoom" role="group" aria-label="Chart zoom">
-          <button
-            type="button"
-            onClick={() => changeZoom(zoom - 0.1)}
-            disabled={zoom <= 0.2}
-            aria-label="Zoom out"
-          >
-            <Minus aria-hidden="true" />
-          </button>
-          <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
-          <button
-            type="button"
-            onClick={() => changeZoom(zoom + 0.1)}
-            disabled={zoom >= 1.5}
-            aria-label="Zoom in"
-          >
-            <Plus aria-hidden="true" />
-          </button>
-          <span />
-          <button type="button" onClick={() => fit()} aria-label="Fit chart">
-            <Focus aria-hidden="true" />
-          </button>
-        </div>
-        {selected && (
-          <aside className="org-chart-inspector" aria-label="Position details">
-            <div className="org-chart-inspectorTop">
-              <h3>{selected.title}</h3>
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                aria-label="Close position details"
-              >
-                <X aria-hidden="true" />
-              </button>
-            </div>
-            <p>
-              {statusLabel(selected.status)} ·{" "}
-              {selected.jobGradeCode ?? "Grade not recorded"} ·{" "}
-              {selected.fte.toFixed(2)} FTE
-            </p>
-            <dl>
-              <dt>Reports to</dt>
-              <dd>
-                {reportingManager?.title ?? "No reporting position recorded"}
-              </dd>
-              <dt>Team</dt>
-              <dd>
-                {data.teams?.find((t) => t.id === selected.teamId)?.name ??
-                  "Direct organizational position"}
-              </dd>
-            </dl>
-            {canEdit && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onOpenPosition(selected)}
-              >
-                Open position
-                <ArrowUpRight aria-hidden="true" />
-              </Button>
-            )}
-          </aside>
-        )}
-      </div>
-      <div className="org-chart-legend">
-        <div>
-          <span>
-            <i />
-            Organizational placement
-          </span>
-          <span>
-            <i className="org-chart-dashed" />
-            Saved reporting line · select a position
-          </span>
-        </div>
-        <p id="org-chart-navigation">
-          Drag background to pan · Ctrl + scroll to zoom · Arrow keys to pan
-        </p>
-      </div>
+      )}
     </section>
   );
 }

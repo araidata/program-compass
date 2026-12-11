@@ -2,7 +2,6 @@
 import { workforceSetKey } from "@/lib/domain/captured-workforce";
 import { CompensationToggle } from "@/components/compensation-visibility";
 import { PositionCompensation } from "./position-compensation";
-import { OrganizationView } from "./organization-view";
 import dynamic from "next/dynamic";
 import { positionDepartmentId } from "@/lib/domain/workforce-hierarchy";
 import { TeamsView } from "./teams-view";
@@ -16,7 +15,26 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useUrlFilters, useHydrated } from "@/components/use-url-filters";
-import { Download, Plus, Printer } from "lucide-react";
+import {
+  Download,
+  MoreHorizontal,
+  Network,
+  Plus,
+  Printer,
+  Settings,
+} from "lucide-react";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/components/ui/menu";
+import { TeamSheet, blankTeam } from "./team-sheet";
+import { HierarchyEditor } from "./hierarchy-editor";
+import { WorkforceSummary } from "./workforce-summary";
+import type { TeamView } from "@/lib/domain/workforce";
 import { Button } from "@/components/ui/button";
 import { DeleteRecordButton } from "@/components/planning/delete-record-button";
 import { Metric, MetricStrip } from "@/components/ui/metric";
@@ -71,16 +89,20 @@ export function WorkforceWorkspace({
   const router = useRouter();
   const scope = useScope();
   const historical = useHistorical();
-  const view: string =
-    params.get("view") === "chart"
-      ? "chart"
-      : params.get("view") === "organization"
-        ? "organization"
-        : params.get("view") === "ownership"
-          ? "positions"
-          : params.get("view") === "positions"
-            ? "positions"
-            : "teams";
+  const viewParam = params.get("view");
+  const view: "chart" | "teams" | "positions" =
+    viewParam === "teams"
+      ? "teams"
+      : viewParam === "positions" || viewParam === "ownership"
+        ? "positions"
+        : "chart";
+  const [teamDraft, setTeamDraft] = useState<TeamView | null>(null);
+  const [hierarchyOpen, setHierarchyOpen] = useState(false);
+  const [year, setYear] = useState(() =>
+    Number(
+      historical?.dataset?.capturedAt.slice(0, 4) ?? new Date().getFullYear(),
+    ),
+  );
   const search = params.get("search") ?? "";
   const statusFilter = params.get("status") ?? "";
   const positionGroup: PositionGrouping =
@@ -264,7 +286,6 @@ export function WorkforceWorkspace({
   const costs =
     frozenMetrics?.costs ??
     personnelCosts(historical ? [] : scopedPositions, asOf);
-  const needsReview = scopedPositions.filter((p) => p.statusReview).length;
   const money = (n: number) =>
     n.toLocaleString("en-US", { maximumFractionDigits: 0 });
   const unknownNote = (n: number) => (n ? ` · ${n} without a cost` : "");
@@ -277,263 +298,217 @@ export function WorkforceWorkspace({
         )?.includes(draft.value.id),
       )
     : [];
-  const tab = view === "chart" ? "organization" : view;
-  const isOrganization = view === "organization";
   const isChart = view === "chart";
   const isTeams = view === "teams";
   const rowsShown = visiblePositions.length;
+  const editPosition = (p: PositionView) => {
+    setError("");
+    setDraft({ kind: "position", value: { ...p } });
+  };
+  const newTeam = (pillarId: string) => setTeamDraft(blankTeam(pillarId));
   return (
     <fieldset
       disabled={!hydrated}
       aria-label="Workforce workspace"
-      className="min-w-0 space-y-5"
+      className="workforce-ui min-w-0 space-y-4"
     >
-      <div
-        className={
-          isChart || isTeams || isOrganization ? "hidden" : "space-y-3"
-        }
-      >
-        {metricsUnavailable ? (
-          <p role="note">
-            Workforce metrics were not captured. Recorded positions and
-            relationships remain available below.
-          </p>
-        ) : (
-          <section aria-label="Position summary">
-            <MetricStrip columns={4}>
-              <Metric
-                label="Authorized FTE"
-                value={counts.authorizedFte.toFixed(2)}
-                detail="Filled, vacant and approved positions"
-              />
-              <Metric
-                label="Filled FTE"
-                value={counts.filledFte.toFixed(2)}
-                detail="The only positions that supply hours"
-              />
-              <Metric
-                label="Vacant FTE"
-                value={counts.vacantFte.toFixed(2)}
-                detail="Supply no hours until filled"
-              />
-              <Metric
-                label="Future and proposed FTE"
-                value={(counts.futureFte + counts.proposedFte).toFixed(2)}
-                detail={`${counts.futureFte.toFixed(2)} approved · ${counts.proposedFte.toFixed(2)} proposed`}
-              />
-            </MetricStrip>
-          </section>
+      <WorkforceSummary
+        data={data}
+        positions={data.positions.filter(
+          (p) =>
+            p.status !== "eliminated" &&
+            (!scope ||
+              data.pillars.find((x) => x.id === p.pillarId)?.key === scope.id),
         )}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <CompensationToggle
-            visible={showCompensation}
-            onChange={setShowCompensation}
-          />
-          <p className="text-meta text-muted-foreground">
-            Only filled positions supply working hours.
-            {needsReview > 0 && (
-              <>
-                {" "}
-                <button
-                  type="button"
-                  className="font-medium text-caution hover:underline"
-                  onClick={() =>
-                    setFilters({ view: "positions", status: "review" })
-                  }
-                >
-                  {needsReview} migrated{" "}
-                  {needsReview === 1 ? "position needs" : "positions need"} a
-                  status review.
-                </button>
-              </>
-            )}
-          </p>
-        </div>
-        {showCompensation && !metricsUnavailable ? (
-          <section aria-label="Compensation summary">
-            <MetricStrip columns={4}>
-              <Metric
-                label="Authorized personnel budget"
-                value={money(costs.authorized)}
-                unit="USD / yr"
-                detail={`Includes ${money(costs.vacant)} for vacancies${unknownNote(costs.unknown.authorized)}`}
-              />
-              <Metric
-                label="Filled-position cost"
-                value={money(costs.occupied)}
-                unit="USD / yr"
-                detail={`Filled positions only${unknownNote(costs.unknown.occupied)}`}
-              />
-              <Metric
-                label="Projected future personnel cost"
-                value={money(costs.projected)}
-                unit="USD / yr"
-                detail={`Approved future and proposed${unknownNote(costs.unknown.projected)}`}
-              />
-              <Metric
-                label="Conditional positions"
-                value={money(costs.conditional)}
-                unit="USD / yr"
-                detail={`${counts.conditionalFte.toFixed(2)} FTE · not in projections`}
-              />
-            </MetricStrip>
-          </section>
-        ) : null}
-      </div>
-      <div className="space-y-3">
-        <Toolbar
-          actions={
-            isTeams || isOrganization || isChart ? null : (
-              <>
-                <Button variant="outline" size="sm" onClick={exportView}>
-                  <Download aria-hidden="true" />
-                  Export CSV
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => window.print()}
-                >
-                  <Printer aria-hidden="true" />
-                  Print
-                </Button>
-                {canEdit && (
-                  <Button size="sm" onClick={() => add("position")}>
-                    <Plus aria-hidden="true" />
-                    Add position
-                  </Button>
-                )}
-              </>
-            )
-          }
-        >
-          <ViewTabs
-            label="Workforce view"
-            value={tab}
-            options={[
-              { value: "organization", label: "Organization" },
-              { value: "teams", label: "Teams & workload" },
-              { value: "positions", label: "Positions" },
-            ]}
-            onChange={(v) => filter("view", v)}
-          />
-        </Toolbar>
-        {(isOrganization || isChart) && (
-          <ViewTabs
-            label="Organization display"
-            mode="toggle"
-            value={isChart ? "chart" : "organization"}
-            options={[
-              { value: "organization", label: "Table" },
-              { value: "chart", label: "Chart" },
-            ]}
-            onChange={(v) => filter("view", v)}
-          />
-        )}
-        {isOrganization && (
-          <CompensationToggle
-            visible={showCompensation}
-            onChange={setShowCompensation}
-          />
-        )}
-        {!isTeams && !isOrganization && !isChart && (
-          <Toolbar>
-            <SearchField
-              label="Search"
-              value={search}
-              onChange={(v) => filter("search", v)}
-              placeholder="Search positions"
+        scopeKey={scope?.id ?? null}
+        year={year}
+        onReview={() => setFilters({ view: "positions", status: "review" })}
+      />
+      {showCompensation && !metricsUnavailable && (
+        <section aria-label="Compensation summary">
+          <MetricStrip columns={4}>
+            <Metric
+              label="Authorized personnel budget"
+              value={money(costs.authorized)}
+              unit="USD / yr"
+              detail={`Includes ${money(costs.vacant)} for vacancies${unknownNote(costs.unknown.authorized)}`}
             />
-            {view === "positions" && (
-              <>
-                <FilterSelect
-                  label="Pillar"
-                  value={pillarFilter}
-                  onChange={(value) =>
-                    setFilters({ positionPillar: value, team: "" })
-                  }
-                >
-                  <option value="">
-                    All pillars{scope ? " in scope" : ""}
-                  </option>
-                  {!scope && (
-                    <option value="__none">
-                      Enterprise leadership (cross-pillar)
-                    </option>
-                  )}
-                  {positionPillars.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </FilterSelect>
-                <FilterSelect
-                  label="Team"
-                  value={teamFilter}
-                  onChange={(value) => filter("team", value)}
-                >
-                  <option value="">All teams</option>
-                  <option value="__none">No team</option>
-                  {positionTeams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                      {t.active ? "" : " (inactive)"}
-                    </option>
-                  ))}
-                </FilterSelect>
-                <FilterSelect
-                  label="Status"
-                  value={statusFilter}
-                  onChange={(v) => filter("status", v)}
-                >
-                  <option value="">All statuses</option>
-                  {positionStatuses.map((s) => (
-                    <option key={s} value={s}>
-                      {statusLabel(s)}
-                    </option>
-                  ))}
-                  <option value="review">Needs status review</option>
-                </FilterSelect>
-                <FilterSelect
-                  label="Group positions"
-                  value={positionGroup}
-                  onChange={(value) => filter("group", value)}
-                >
-                  <option value="team">Group by team</option>
-                  <option value="pillar">Group by pillar</option>
-                  <option value="none">No grouping</option>
-                </FilterSelect>
-                {(search || pillarFilter || teamFilter || statusFilter) && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      setFilters({
-                        search: "",
-                        positionPillar: "",
-                        team: "",
-                        status: "",
-                      })
-                    }
-                  >
-                    Clear filters
-                  </Button>
-                )}
-              </>
-            )}
-            <Count>{rowsShown} shown</Count>
-            <p role="status" className="text-dense text-positive">
-              {saved}
-            </p>
-          </Toolbar>
+            <Metric
+              label="Filled-position cost"
+              value={money(costs.occupied)}
+              unit="USD / yr"
+              detail={`Filled positions only${unknownNote(costs.unknown.occupied)}`}
+            />
+            <Metric
+              label="Projected future personnel cost"
+              value={money(costs.projected)}
+              unit="USD / yr"
+              detail={`Approved future and proposed${unknownNote(costs.unknown.projected)}`}
+            />
+            <Metric
+              label="Conditional positions"
+              value={money(costs.conditional)}
+              unit="USD / yr"
+              detail={`${counts.conditionalFte.toFixed(2)} FTE · not in projections`}
+            />
+          </MetricStrip>
+        </section>
+      )}
+      <div className="wf-bar">
+        <ViewTabs
+          label="Workforce view"
+          value={view}
+          options={[
+            { value: "chart", label: "Org chart" },
+            { value: "teams", label: "Teams & BAU" },
+            { value: "positions", label: "Positions" },
+          ]}
+          onChange={(v) => filter("view", v)}
+        />
+        <p role="status" className="text-dense text-positive">
+          {saved}
+        </p>
+        <span className="grow" />
+        {showCompensation && (
+          <button
+            type="button"
+            className="wf-comp-flag"
+            title="Hide compensation"
+            onClick={() => setShowCompensation(false)}
+          >
+            Compensation visible · Hide
+          </button>
         )}
+        {canEdit && (
+          <Button size="sm" onClick={() => add("position")}>
+            <Plus aria-hidden="true" />
+            Add position
+          </Button>
+        )}
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="More workforce actions"
+              />
+            }
+          >
+            <MoreHorizontal aria-hidden="true" />
+          </MenuTrigger>
+          <MenuContent>
+            {canEdit && (
+              <MenuItem onClick={() => setHierarchyOpen(true)}>
+                <Network aria-hidden="true" />
+                Configure hierarchy
+              </MenuItem>
+            )}
+            <MenuItem onClick={exportView}>
+              <Download aria-hidden="true" />
+              Export positions CSV
+            </MenuItem>
+            <MenuItem onClick={() => window.print()}>
+              <Printer aria-hidden="true" />
+              Print
+            </MenuItem>
+            <MenuItem onClick={() => router.push("/settings?tab=teams")}>
+              <Settings aria-hidden="true" />
+              Team settings
+            </MenuItem>
+            <MenuSeparator />
+            <MenuCheckboxItem
+              checked={showCompensation}
+              onCheckedChange={(checked) => setShowCompensation(checked)}
+            >
+              Show compensation
+            </MenuCheckboxItem>
+          </MenuContent>
+        </Menu>
       </div>
       {view === "positions" && (
-        <p className="text-meta text-muted-foreground">
-          Position totals follow pillar, team and search filters. Status narrows
-          the table only. Expand a group to manage its positions, or add a
-          position directly to that group.
-        </p>
+        <Toolbar>
+          <SearchField
+            label="Search"
+            value={search}
+            onChange={(v) => filter("search", v)}
+            placeholder="Search positions"
+          />
+          <FilterSelect
+            label="Pillar"
+            value={pillarFilter}
+            onChange={(value) =>
+              setFilters({ positionPillar: value, team: "" })
+            }
+          >
+            <option value="">All pillars{scope ? " in scope" : ""}</option>
+            {!scope && (
+              <option value="__none">
+                Enterprise leadership (cross-pillar)
+              </option>
+            )}
+            {positionPillars.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect
+            label="Team"
+            value={teamFilter}
+            onChange={(value) => filter("team", value)}
+          >
+            <option value="">All teams</option>
+            <option value="__none">No team</option>
+            {positionTeams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+                {t.active ? "" : " (inactive)"}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect
+            label="Status"
+            value={statusFilter}
+            onChange={(v) => filter("status", v)}
+          >
+            <option value="">All statuses</option>
+            {positionStatuses.map((s) => (
+              <option key={s} value={s}>
+                {statusLabel(s)}
+              </option>
+            ))}
+            <option value="review">Needs status review</option>
+          </FilterSelect>
+          <ViewTabs
+            label="Group positions by"
+            mode="toggle"
+            value={positionGroup}
+            options={[
+              { value: "pillar", label: "By pillar" },
+              { value: "team", label: "By team" },
+              { value: "none", label: "No groups" },
+            ]}
+            onChange={(value) => filter("group", value)}
+          />
+          {(search || pillarFilter || teamFilter || statusFilter) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setFilters({
+                  search: "",
+                  positionPillar: "",
+                  team: "",
+                  status: "",
+                })
+              }
+            >
+              Clear filters
+            </Button>
+          )}
+          <Count>{rowsShown} shown</Count>
+        </Toolbar>
       )}
       {!draft && error && (
         <p role="alert" className="text-dense text-critical">
@@ -553,40 +528,22 @@ export function WorkforceWorkspace({
           data={data}
           scopeKey={scope?.id ?? null}
           canEdit={canEdit}
-          onOpenPosition={(p) => {
-            setError("");
-            setDraft({ kind: "position", value: { ...p } });
-          }}
+          showCompensation={showCompensation}
+          onEditTeam={setTeamDraft}
+          onConfigure={() => setHierarchyOpen(true)}
         />
-      ) : isOrganization ? (
-        <OrganizationView
+      ) : isTeams ? (
+        <TeamsView
           data={data}
           canEdit={canEdit}
           scopeKey={scope?.id ?? null}
-          showCompensation={showCompensation}
+          year={year}
+          onYear={setYear}
           onChanged={reload}
-          onAddPosition={(context) => add("position", context)}
-          onEditPosition={(p) => {
-            setError("");
-            setDraft({ kind: "position", value: { ...p } });
-          }}
+          onEditPosition={editPosition}
+          onEditTeam={setTeamDraft}
+          onAddTeam={newTeam}
         />
-      ) : isTeams ? (
-        <>
-          <p role="status" className="text-dense text-positive">
-            {saved}
-          </p>
-          <TeamsView
-            data={data}
-            canEdit={canEdit}
-            scopeKey={scope?.id ?? null}
-            onChanged={reload}
-            onEditPosition={(p) => {
-              setError("");
-              setDraft({ kind: "position", value: { ...p } });
-            }}
-          />
-        </>
       ) : (
         <PositionsView
           showCompensation={showCompensation}
@@ -594,12 +551,27 @@ export function WorkforceWorkspace({
           positions={visiblePositions}
           groupBy={positionGroup}
           canEdit={canEdit}
-          onEdit={(p) => {
-            setError("");
-            setDraft({ kind: "position", value: { ...p } });
-          }}
+          onEdit={editPosition}
           onAdd={(context) => add("position", context)}
           onDeleted={() => void reload("Deleted")}
+        />
+      )}
+      <TeamSheet
+        data={data}
+        team={teamDraft}
+        year={year}
+        canEdit={canEdit}
+        onClose={() => setTeamDraft(null)}
+        onChanged={reload}
+      />
+      {canEdit && (
+        <HierarchyEditor
+          open={hierarchyOpen}
+          data={data}
+          onClose={() => setHierarchyOpen(false)}
+          onChanged={reload}
+          onEditTeam={setTeamDraft}
+          onAddTeam={newTeam}
         />
       )}
       <Sheet
