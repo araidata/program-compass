@@ -205,8 +205,9 @@
   padding: 10px 16px;
   text-align: left;
   min-width: 110px;
-  background: var(--fg);
-  color: var(--card);
+  background: color-mix(in srgb, var(--pri) 16%, var(--card));
+  border: 1px solid var(--pri);
+  color: var(--fg);
 }
 .tech-life .all[aria-pressed="false"] {
   background: var(--card);
