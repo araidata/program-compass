@@ -3,17 +3,31 @@ import { useId, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
-export type LinkChoice = { id: string; label: string; hint?: string };
+export type LinkChoice = {
+  id: string;
+  label: string;
+  hint?: string;
+  /** Heading shown above the first choice of each group. */
+  group?: string;
+};
 
 /** Search box that lists records to link; Enter or click picks one. */
 export function LinkSearch({
   label,
   options,
   onPick,
+  className,
+  autoFocus,
+  empty = "Nothing left to add",
+  placeholder,
 }: {
   label: string;
   options: LinkChoice[];
   onPick: (id: string) => void;
+  className?: string;
+  autoFocus?: boolean;
+  empty?: string;
+  placeholder?: string;
 }) {
   const id = useId();
   const [q, setQ] = useState("");
@@ -21,7 +35,7 @@ export function LinkSearch({
   const [active, setActive] = useState(0);
   const query = q.trim().toLowerCase();
   const shown = options
-    .filter((o) => o.label.toLowerCase().includes(query))
+    .filter((o) => `${o.label} ${o.hint ?? ""}`.toLowerCase().includes(query))
     .slice(0, 50);
   const pick = (o?: LinkChoice) => {
     if (!o) return;
@@ -30,87 +44,100 @@ export function LinkSearch({
     onPick(o.id);
   };
   return (
-    <div className="relative border-t border-hairline px-3 py-2">
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 left-5.5 -translate-y-1/2 font-semibold text-primary"
-      >
-        +
-      </span>
-      <input
-        role="combobox"
-        aria-label={label}
-        aria-expanded={open}
-        aria-controls={`${id}-list`}
-        aria-autocomplete="list"
-        aria-activedescendant={
-          open && shown[active] ? `${id}-${active}` : undefined
-        }
-        placeholder={`${label}…`}
-        value={q}
-        className="h-8 w-full rounded-md border border-input bg-background pr-2.5 pl-7 text-dense"
-        onChange={(e) => {
-          setQ(e.target.value);
-          setOpen(true);
-          setActive(0);
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            setOpen(true);
-            const step = e.key === "ArrowDown" ? 1 : -1;
-            setActive((a) =>
-              shown.length ? (a + step + shown.length) % shown.length : 0,
-            );
-          } else if (e.key === "Enter") {
-            e.preventDefault();
-            if (open) pick(shown[active]);
-          } else if (e.key === "Escape" && open) {
-            e.stopPropagation();
-            setOpen(false);
-          }
-        }}
-      />
-      {open && (
-        <ul
-          id={`${id}-list`}
-          role="listbox"
-          aria-label={label}
-          className="absolute inset-x-3 top-full z-30 mt-1 max-h-64 overflow-auto rounded-md border bg-popover p-1 shadow-md"
+    <div className={cn("border-t border-hairline px-3 py-2", className)}>
+      <div className="relative">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-semibold text-primary"
         >
-          {shown.map((o, i) => (
-            <li
-              key={o.id}
-              id={`${id}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              className={cn(
-                "flex cursor-pointer items-baseline justify-between gap-3 rounded px-2 py-1.5 text-dense",
-                i === active && "bg-accent",
-              )}
-              onMouseEnter={() => setActive(i)}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                pick(o);
-              }}
-            >
-              <span>{o.label}</span>
-              {o.hint && (
-                <span className="shrink-0 text-meta text-muted-foreground">
-                  {o.hint}
-                </span>
-              )}
-            </li>
-          ))}
-          {!shown.length && (
-            <li className="px-2 py-1.5 text-meta text-muted-foreground">
-              Nothing left to add{query ? " that matches" : ""}
-            </li>
-          )}
-        </ul>
-      )}
+          +
+        </span>
+        <input
+          role="combobox"
+          aria-label={label}
+          aria-expanded={open}
+          aria-controls={`${id}-list`}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            open && shown[active] ? `${id}-${active}` : undefined
+          }
+          placeholder={placeholder ?? `${label}…`}
+          autoFocus={autoFocus}
+          value={q}
+          className="h-8 w-full rounded-md border border-input bg-background pr-2.5 pl-7 text-dense"
+          onChange={(e) => {
+            setQ(e.target.value);
+            setOpen(true);
+            setActive(0);
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              setOpen(true);
+              const step = e.key === "ArrowDown" ? 1 : -1;
+              setActive((a) =>
+                shown.length ? (a + step + shown.length) % shown.length : 0,
+              );
+            } else if (e.key === "Enter") {
+              e.preventDefault();
+              if (open) pick(shown[active]);
+            } else if (e.key === "Escape" && open) {
+              e.stopPropagation();
+              setOpen(false);
+            }
+          }}
+        />
+        {open && (
+          <ul
+            id={`${id}-list`}
+            role="listbox"
+            aria-label={label}
+            className="absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-auto rounded-md border bg-popover p-1 shadow-md"
+          >
+            {shown.map((o, i) => [
+              o.group && o.group !== shown[i - 1]?.group ? (
+                <li
+                  key={`${o.group}-heading`}
+                  role="presentation"
+                  className="px-2 pt-1.5 pb-0.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                >
+                  {o.group}
+                </li>
+              ) : null,
+              <li
+                key={o.id}
+                id={`${id}-${i}`}
+                role="option"
+                aria-selected={i === active}
+                className={cn(
+                  "flex cursor-pointer items-baseline justify-between gap-3 rounded px-2 py-1.5 text-dense",
+                  i === active && "bg-accent",
+                )}
+                onMouseEnter={() => setActive(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(o);
+                }}
+              >
+                <span>{o.label}</span>
+                {o.hint && (
+                  <span className="shrink-0 text-meta text-muted-foreground">
+                    {o.hint}
+                  </span>
+                )}
+              </li>,
+            ])}
+            {!shown.length && (
+              <li className="px-2 py-1.5 text-meta text-muted-foreground">
+                {empty}
+                {query ? " that matches" : ""}
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

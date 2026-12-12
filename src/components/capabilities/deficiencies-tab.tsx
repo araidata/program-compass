@@ -1,7 +1,14 @@
 "use client";
 import { deficiencyCoverage } from "@/lib/domain/context";
 import { Fragment, useState } from "react";
-import { ChevronRight, Link2, Plus, Trash2, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMethods } from "@/components/planning/method-provider";
 import { cn } from "@/lib/utils";
@@ -14,6 +21,7 @@ import {
 } from "@/lib/domain/improvements";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import { CellInput, CellSelect, TextBlock } from "./planning-cells";
+import { LinkSearch, type LinkChoice } from "@/components/strategy/link-editor";
 import {
   ids,
   rowsOf,
@@ -124,6 +132,12 @@ export function DeficienciesTab({
   const capabilityImprovements = rowsOf(data, "initiative", item.id);
   const title = (id: string) =>
     String(improvements.find((r) => r.id === id)?.values.title ?? "Unknown");
+  // The domain's own initiatives, offered as one-click "Addressed by" choices.
+  const suggested = capabilityImprovements.filter(
+    (r) => r.values.status !== "cancelled",
+  );
+  const positions = data?.options.positions ?? [];
+  const owners = ownerChoices(positions, suggested);
   const unplanned = all.filter(
     (r) => deficiencyCoverage(r, data?.rows ?? []) === "Unaddressed",
   );
@@ -144,10 +158,12 @@ export function DeficienciesTab({
     });
     setDraft("");
   }
-  function link(rowId: string, improvementId: string) {
-    const row = all.find((r) => r.id === rowId)!;
+  function toggle(rowId: string, improvementId: string) {
+    const current = ids(all.find((r) => r.id === rowId)?.values.initiativeIds);
     planning.update("issue", rowId, {
-      initiativeIds: [...ids(row.values.initiativeIds), improvementId],
+      initiativeIds: current.includes(improvementId)
+        ? current.filter((x) => x !== improvementId)
+        : [...current, improvementId],
     });
     setLinking(null);
   }
@@ -218,7 +234,7 @@ export function DeficienciesTab({
               Status
             </th>
             <th scope="col" className="py-1.5 pl-1.5 font-medium">
-              Linked initiatives
+              Addressed by
             </th>
             <th scope="col" className="sr-only">
               Remove
@@ -296,36 +312,80 @@ export function DeficienciesTab({
                       <span className="text-meta text-muted-foreground">
                         {deficiencyCoverage(row, data?.rows ?? [])}
                       </span>
-                      {linked.map((id) => (
-                        <span
-                          key={id}
-                          className="inline-flex max-w-full items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-meta"
-                        >
-                          <button
-                            type="button"
-                            className="truncate text-link hover:underline"
-                            onClick={() => onOpenImprovement(id)}
-                            title={title(id)}
+                      {suggested.map((r) => {
+                        const on = linked.includes(r.id);
+                        const name = String(r.values.title);
+                        if (!editable && !on) return null;
+                        return (
+                          <span
+                            key={r.id}
+                            className={cn(
+                              "inline-flex max-w-full items-center rounded-full border text-meta",
+                              on
+                                ? "border-primary/40 bg-primary/10 font-medium text-foreground"
+                                : "border-dashed border-primary/50 text-link",
+                            )}
                           >
-                            {title(id)}
-                          </button>
-                          {editable && (
                             <button
                               type="button"
-                              aria-label={`Unlink ${title(id)}`}
-                              onClick={() =>
-                                planning.update("issue", row.id, {
-                                  initiativeIds: linked.filter((x) => x !== id),
-                                })
+                              disabled={!editable}
+                              aria-pressed={on}
+                              aria-label={
+                                on ? `Unlink ${name}` : `Addressed by ${name}`
                               }
-                              className="text-muted-foreground hover:text-foreground"
+                              title={
+                                on
+                                  ? "Click to unlink"
+                                  : "Click if this initiative closes the gap"
+                              }
+                              onClick={() => toggle(row.id, r.id)}
+                              className="inline-flex min-w-0 items-center gap-1 rounded-full py-0.5 pr-1.5 pl-2 hover:bg-primary/10 disabled:cursor-default"
                             >
-                              <X className="size-3" />
+                              {on && <Check className="size-3 text-primary" />}
+                              <span className="truncate">{name}</span>
                             </button>
-                          )}
-                        </span>
-                      ))}
-                      {!linked.length && !isClosed && (
+                            {on && (
+                              <button
+                                type="button"
+                                aria-label={`Open ${name}`}
+                                title="Open initiative"
+                                onClick={() => onOpenImprovement(r.id)}
+                                className="mr-1 rounded-full p-0.5 text-muted-foreground hover:text-foreground"
+                              >
+                                <ArrowUpRight className="size-3" />
+                              </button>
+                            )}
+                          </span>
+                        );
+                      })}
+                      {linked
+                        .filter((id) => !suggested.some((r) => r.id === id))
+                        .map((id) => (
+                          <span
+                            key={id}
+                            className="inline-flex max-w-full items-center gap-0.5 rounded-full border border-primary/40 bg-primary/10 py-0.5 pr-1 pl-2 text-meta"
+                          >
+                            <button
+                              type="button"
+                              className="truncate text-link hover:underline"
+                              onClick={() => onOpenImprovement(id)}
+                              title={`${title(id)} (other domain)`}
+                            >
+                              {title(id)}
+                            </button>
+                            {editable && (
+                              <button
+                                type="button"
+                                aria-label={`Unlink ${title(id)}`}
+                                onClick={() => toggle(row.id, id)}
+                                className="text-muted-foreground hover:text-foreground"
+                              >
+                                <X className="size-3" />
+                              </button>
+                            )}
+                          </span>
+                        ))}
+                      {!linked.length && !suggested.length && !isClosed && (
                         <span className="text-meta text-caution">
                           No initiative
                         </span>
@@ -338,23 +398,22 @@ export function DeficienciesTab({
                           value=""
                           onBlur={() => setLinking(null)}
                           onChange={(e) =>
-                            e.target.value && link(row.id, e.target.value)
+                            e.target.value && toggle(row.id, e.target.value)
                           }
                         >
-                          <option value="">Choose initiative…</option>
-                          {[
-                            ...capabilityImprovements,
-                            ...improvements.filter(
-                              (r) => !capabilityImprovements.includes(r),
-                            ),
-                          ]
-                            .filter((r) => !linked.includes(r.id))
+                          <option value="">
+                            Initiative from another domain…
+                          </option>
+                          {improvements
+                            .filter(
+                              (r) =>
+                                !suggested.includes(r) &&
+                                !linked.includes(r.id) &&
+                                r.values.status !== "cancelled",
+                            )
                             .map((r) => (
                               <option key={r.id} value={r.id}>
                                 {String(r.values.title)}
-                                {capabilityImprovements.includes(r)
-                                  ? ""
-                                  : " (other domain)"}
                               </option>
                             ))}
                         </select>
@@ -367,16 +426,16 @@ export function DeficienciesTab({
                             className="inline-flex items-center gap-0.5 rounded px-1 text-meta text-link hover:bg-muted"
                             title="Create an initiative that addresses this deficiency"
                           >
-                            <Plus className="size-3" /> Initiative
+                            <Plus className="size-3" /> New
                           </button>
                           <button
                             type="button"
                             onClick={() => setLinking(row.id)}
-                            aria-label={`Link an existing initiative to ${String(v.title)}`}
+                            aria-label={`Link an initiative from another domain to ${String(v.title)}`}
                             className="inline-flex items-center gap-0.5 rounded px-1 text-meta text-link hover:bg-muted"
-                            title="Link an existing initiative"
+                            title="Link an initiative from another domain"
                           >
-                            <Link2 className="size-3" /> Link
+                            Other…
                           </button>
                         </span>
                       ) : null}
@@ -395,6 +454,45 @@ export function DeficienciesTab({
                   <tr className="border-b border-hairline bg-muted/30">
                     <td />
                     <td colSpan={5} className="py-2 pr-2">
+                      <div className="mb-2 grid grid-cols-[minmax(0,1fr)_11rem] gap-3">
+                        <OwnerField
+                          deficiency={String(v.title)}
+                          ownerId={
+                            typeof v.ownerId === "string" ? v.ownerId : null
+                          }
+                          positions={positions}
+                          choices={owners}
+                          disabled={!editable}
+                          onChange={(ownerId) =>
+                            planning.update("issue", row.id, { ownerId })
+                          }
+                        />
+                        <label className="block text-meta font-medium">
+                          Due date
+                          <input
+                            key={String(v.dueDate ?? "")}
+                            type="date"
+                            aria-label={`Due date for ${String(v.title)}`}
+                            defaultValue={String(v.dueDate ?? "")}
+                            min={String(v.openedDate ?? "") || undefined}
+                            disabled={!editable}
+                            onBlur={(e) => {
+                              const dueDate = e.target.value || null;
+                              if (dueDate === (v.dueDate ?? null)) return;
+                              if (
+                                dueDate &&
+                                v.openedDate &&
+                                dueDate < String(v.openedDate)
+                              ) {
+                                e.target.value = String(v.dueDate ?? "");
+                                return;
+                              }
+                              planning.update("issue", row.id, { dueDate });
+                            }}
+                            className="form-input mt-1 h-8 w-full py-0 text-dense font-normal"
+                          />
+                        </label>
+                      </div>
                       <TextBlock
                         label="Notes (optional)"
                         value={String(v.description ?? "")}
@@ -496,5 +594,137 @@ export function DeleteButton({
     >
       <Trash2 className="size-3.5" />
     </button>
+  );
+}
+
+type PositionChoice = {
+  id: string;
+  label: string;
+  hint?: string;
+  status?: string | null;
+  teamId?: string | null;
+};
+
+/**
+ * Owner choices for a deficiency: positions on the teams already working on
+ * the domain's initiatives first, then every other position. Eliminated
+ * positions are not offered.
+ */
+export function ownerChoices(
+  positions: PositionChoice[],
+  initiatives: { values: Record<string, unknown> }[],
+): LinkChoice[] {
+  const teams = new Set<string>();
+  const teamOf = (id: unknown) =>
+    positions.find((p) => p.id === id)?.teamId ?? null;
+  for (const { values: v } of initiatives) {
+    const lines = Array.isArray(v.teamEfforts)
+      ? (v.teamEfforts as {
+          teamId?: string | null;
+          positionId?: string | null;
+        }[])
+      : [];
+    for (const t of [
+      v.teamId,
+      teamOf(v.ownerId),
+      ...ids(v.positionIds).map(teamOf),
+      ...lines.flatMap((l) => [l.teamId, teamOf(l.positionId)]),
+    ])
+      if (typeof t === "string" && t) teams.add(t);
+  }
+  const choices = positions
+    .filter((p) => p.status !== "eliminated")
+    .map((p) => ({
+      id: p.id,
+      label: p.label,
+      hint: p.hint,
+      near: !!p.teamId && teams.has(p.teamId),
+    }));
+  const anyNear = choices.some((c) => c.near);
+  return [
+    ...choices.filter((c) => c.near),
+    ...choices.filter((c) => !c.near),
+  ].map(({ near, ...c }) => ({
+    ...c,
+    group: anyNear
+      ? near
+        ? "On this domain's initiatives"
+        : "All positions"
+      : undefined,
+  }));
+}
+
+function OwnerField({
+  deficiency,
+  ownerId,
+  positions,
+  choices,
+  disabled,
+  onChange,
+}: {
+  deficiency: string;
+  ownerId: string | null;
+  positions: PositionChoice[];
+  choices: LinkChoice[];
+  disabled: boolean;
+  onChange: (ownerId: string | null) => void;
+}) {
+  const [changing, setChanging] = useState(false);
+  const owner = positions.find((p) => p.id === ownerId);
+  return (
+    <div className="text-meta font-medium">
+      Owner
+      {owner && !changing ? (
+        <div className="mt-1 flex h-8 items-center gap-2 rounded-md border border-hairline bg-card px-2.5 font-normal">
+          <span className="truncate text-dense">{owner.label}</span>
+          {owner.hint && (
+            <span className="truncate text-muted-foreground">{owner.hint}</span>
+          )}
+          {!disabled && (
+            <span className="ml-auto flex shrink-0 gap-1">
+              <button
+                type="button"
+                onClick={() => setChanging(true)}
+                className="rounded px-1 text-link hover:bg-muted"
+              >
+                Change
+              </button>
+              <button
+                type="button"
+                aria-label={`Clear owner of ${deficiency}`}
+                onClick={() => onChange(null)}
+                className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            </span>
+          )}
+        </div>
+      ) : disabled ? (
+        <p className="mt-1 h-8 leading-8 font-normal text-muted-foreground">
+          Not assigned
+        </p>
+      ) : (
+        <div
+          className="mt-1 font-normal"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setChanging(false);
+          }}
+        >
+          <LinkSearch
+            label={`Find an owner for ${deficiency}`}
+            options={choices.filter((c) => c.id !== ownerId)}
+            empty="No position"
+            placeholder="Search positions or teams…"
+            autoFocus={changing}
+            className="border-0 p-0"
+            onPick={(id) => {
+              setChanging(false);
+              onChange(id);
+            }}
+          />
+        </div>
+      )}
+    </div>
   );
 }

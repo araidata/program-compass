@@ -110,7 +110,6 @@ export function DomainDetail({
   const initiatives = links.initiatives(item.id);
   const objectives = links.objectives(item.id);
   const deficiencies = links.deficiencies(item.id);
-  const owner = item.ownerPositionTitle ?? item.accountableFunctionName;
   const exposure = item.riskExposure ?? "Not Assessed";
   const pending = !links.loaded ? (
     <p className="text-dense text-muted-foreground">Loading…</p>
@@ -196,8 +195,6 @@ export function DomainDetail({
           )}
         </p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-dense">
-          <dt className="text-subtle-foreground">Accountable</dt>
-          <dd>{owner ?? <Missing>Not assigned</Missing>}</dd>
           <dt className="text-subtle-foreground">Target date</dt>
           <dd>{date(item.targetDate) ?? <Missing>Not set</Missing>}</dd>
           <dt className="text-subtle-foreground">Exposure</dt>
@@ -306,8 +303,26 @@ export function DomainDetail({
                       {Array.isArray(v.initiativeIds) &&
                       v.initiativeIds.length ? (
                         <span className={cn(tag, "bg-muted")}>
-                          {v.initiativeIds.length} initiative
-                          {v.initiativeIds.length === 1 ? "" : "s"}
+                          {v.initiativeIds.length === 1
+                            ? String(
+                                initiatives.find(
+                                  (i) =>
+                                    i.id === (v.initiativeIds as string[])[0],
+                                )?.values.title ?? "1 initiative",
+                              )
+                            : `${v.initiativeIds.length} initiatives`}
+                        </span>
+                      ) : initiatives.length ? (
+                        <span
+                          className={cn(
+                            tag,
+                            "bg-primary/10 font-medium text-primary",
+                          )}
+                          title="Choose which of this domain's initiatives closes the gap"
+                        >
+                          Not linked yet · {initiatives.length} domain
+                          initiative{initiatives.length === 1 ? "" : "s"} to
+                          choose from
                         </span>
                       ) : (
                         <span className={miss}>No initiative</span>
