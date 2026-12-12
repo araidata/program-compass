@@ -186,29 +186,6 @@ export function DomainDetail({
         </ol>
       </Section>
 
-      <Section title="What the target looks like">
-        <p className="mb-3 text-dense leading-relaxed">
-          {item.targetState || (
-            <span className="text-muted-foreground">Not described yet.</span>
-          )}
-        </p>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-dense">
-          <dt className="text-subtle-foreground">Exposure</dt>
-          <dd>{exposure === "Not Assessed" ? "Not rated" : exposure}</dd>
-          <dt className="text-subtle-foreground">Priority</dt>
-          <dd>{item.planningPriority || "—"}</dd>
-          <dt className="text-subtle-foreground">Last reviewed</dt>
-          <dd>{date(item.lastReviewed) ?? <Missing>Never</Missing>}</dd>
-        </dl>
-        <button
-          type="button"
-          onClick={() => onEdit("assessment")}
-          className="mt-3 rounded-md border bg-card px-2.5 py-1 text-meta font-medium hover:bg-muted"
-        >
-          {canEdit ? "Edit details" : "Open details"}
-        </button>
-      </Section>
-
       <div className="space-y-4">
         <Section title={`Deficiencies · ${deficiencies.length}`}>
           {pending ??
@@ -230,6 +207,31 @@ export function DomainDetail({
               </p>
             ))}
         </Section>
+        <Section title="What the target looks like">
+          <p className="mb-3 text-dense leading-relaxed">
+            {item.targetState || (
+              <span className="text-muted-foreground">Not described yet.</span>
+            )}
+          </p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-dense">
+            <dt className="text-subtle-foreground">Exposure</dt>
+            <dd>{exposure === "Not Assessed" ? "Not rated" : exposure}</dd>
+            <dt className="text-subtle-foreground">Priority</dt>
+            <dd>{item.planningPriority || "—"}</dd>
+            <dt className="text-subtle-foreground">Last reviewed</dt>
+            <dd>{date(item.lastReviewed) ?? <Missing>Never</Missing>}</dd>
+          </dl>
+          <button
+            type="button"
+            onClick={() => onEdit("assessment")}
+            className="mt-3 rounded-md border bg-card px-2.5 py-1 text-meta font-medium hover:bg-muted"
+          >
+            {canEdit ? "Edit details" : "Open details"}
+          </button>
+        </Section>
+      </div>
+
+      <div className="space-y-4">
         <Section title={`Objectives · ${objectives.length}`}>
           {pending ??
             (objectives.length ? (
