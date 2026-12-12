@@ -5,7 +5,6 @@ import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import { useMethods } from "@/components/planning/method-provider";
-import { useScopeOptions } from "@/components/use-scope";
 import type { DomainLinks } from "./domain-links";
 
 export type PanelTab = "assessment" | "deficiencies";
@@ -104,7 +103,6 @@ export function DomainDetail({
   onEdit: (tab: PanelTab) => void;
 }) {
   const { levels } = useMethods();
-  const pillars = useScopeOptions();
   const current = item.currentLevel;
   const target = item.targetLevel;
   const initiatives = links.initiatives(item.id);
@@ -195,18 +193,10 @@ export function DomainDetail({
           )}
         </p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-dense">
-          <dt className="text-subtle-foreground">Target date</dt>
-          <dd>{date(item.targetDate) ?? <Missing>Not set</Missing>}</dd>
           <dt className="text-subtle-foreground">Exposure</dt>
           <dd>{exposure === "Not Assessed" ? "Not rated" : exposure}</dd>
           <dt className="text-subtle-foreground">Priority</dt>
           <dd>{item.planningPriority || "—"}</dd>
-          <dt className="text-subtle-foreground">Pillars</dt>
-          <dd>
-            {item.pillarKeys
-              .map((key) => pillars.find((p) => p.id === key)?.name ?? key)
-              .join(", ") || "—"}
-          </dd>
           <dt className="text-subtle-foreground">Last reviewed</dt>
           <dd>{date(item.lastReviewed) ?? <Missing>Never</Missing>}</dd>
         </dl>
@@ -266,12 +256,6 @@ export function DomainDetail({
             (deficiencies.length ? (
               deficiencies.map((r) => {
                 const v = r.values;
-                const owner = links.positionName(v.ownerId);
-                const tag = "rounded px-1.5 py-px text-[11px]";
-                const miss = cn(
-                  tag,
-                  "bg-caution-subtle font-medium text-caution",
-                );
                 return (
                   <div
                     key={r.id}
@@ -280,54 +264,6 @@ export function DomainDetail({
                     <p className="mb-1.5 text-dense font-medium">
                       {String(v.title)}
                     </p>
-                    <div className="mb-2 flex flex-wrap gap-1">
-                      {v.risk && v.risk !== "Not Assessed" ? (
-                        <span className={cn(tag, "bg-muted")}>
-                          {String(v.risk)} risk
-                        </span>
-                      ) : (
-                        <span className={miss}>Risk not rated</span>
-                      )}
-                      {owner ? (
-                        <span className={cn(tag, "bg-muted")}>{owner}</span>
-                      ) : (
-                        <span className={miss}>No owner</span>
-                      )}
-                      {date(v.dueDate) ? (
-                        <span className={cn(tag, "bg-muted")}>
-                          Due {date(v.dueDate)}
-                        </span>
-                      ) : (
-                        <span className={miss}>No due date</span>
-                      )}
-                      {Array.isArray(v.initiativeIds) &&
-                      v.initiativeIds.length ? (
-                        <span className={cn(tag, "bg-muted")}>
-                          {v.initiativeIds.length === 1
-                            ? String(
-                                initiatives.find(
-                                  (i) =>
-                                    i.id === (v.initiativeIds as string[])[0],
-                                )?.values.title ?? "1 initiative",
-                              )
-                            : `${v.initiativeIds.length} initiatives`}
-                        </span>
-                      ) : initiatives.length ? (
-                        <span
-                          className={cn(
-                            tag,
-                            "bg-primary/10 font-medium text-primary",
-                          )}
-                          title="Choose which of this domain's initiatives closes the gap"
-                        >
-                          Not linked yet · {initiatives.length} domain
-                          initiative{initiatives.length === 1 ? "" : "s"} to
-                          choose from
-                        </span>
-                      ) : (
-                        <span className={miss}>No initiative</span>
-                      )}
-                    </div>
                     {canEdit ? (
                       <div className="flex gap-1.5">
                         <button
