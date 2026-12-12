@@ -24,6 +24,11 @@ import {
 } from "@/lib/domain/strategy-work";
 
 type Mode = "impl" | "ongoing";
+export type EffortScenario = {
+  id: string;
+  title: string;
+  initiativeIds: string[];
+};
 type SortKey = "title" | Mode;
 type Change = (row: PlanningRow) => {
   values: Record<string, FieldValue>;
@@ -80,10 +85,13 @@ export function EffortGrid({
   initial,
   canEdit,
   initialObjective = null,
+  scenarios = [],
 }: {
   initial: PlanningData;
   canEdit: boolean;
   initialObjective?: string | null;
+  /** Saved scenarios and the initiatives each one includes. */
+  scenarios?: EffortScenario[];
 }) {
   const [data, setData] = useState(initial);
   const dataRef = useRef(initial);
@@ -95,6 +103,8 @@ export function EffortGrid({
   const [search, setSearch] = useState("");
   const [team, setTeam] = useState<WorkKey | null>(null);
   const [mode, setMode] = useState<Mode>("impl");
+  const [scenario, setScenario] = useState("");
+  const [order, setOrder] = useState<"deadline" | "az">("deadline");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({
     key: "title",
     dir: 1,
@@ -149,6 +159,13 @@ export function EffortGrid({
         }),
     [data.rows, teams],
   );
+  const chosen = scenarios.find((s) => s.id === scenario);
+  // A scenario only selects initiatives; their hours are shared by every scenario.
+  const inScope = useMemo(() => {
+    if (!chosen) return estimates;
+    const ids = new Set(chosen.initiativeIds);
+    return estimates.filter((x) => ids.has(x.row.id));
+  }, [estimates, chosen]);
 
   const groups = useMemo(() => {
     const list = options.objectives
@@ -158,12 +175,14 @@ export function EffortGrid({
         targetPeriod: o.targetPeriod,
         priority: o.priority,
         active: o.active !== false,
-        items: estimates.filter((x) => x.objectiveIds.includes(o.id)),
+        items: inScope.filter((x) => x.objectiveIds.includes(o.id)),
       }))
-      .filter((o) => o.active || o.items.length)
-      .sort(byTarget);
+      .filter((o) => (chosen ? o.items.length : o.active || o.items.length))
+      .sort(
+        order === "az" ? (a, b) => a.title.localeCompare(b.title) : byTarget,
+      );
     const listed = new Set(list.map((o) => o.id));
-    const loose = estimates.filter(
+    const loose = inScope.filter(
       (x) => !x.objectiveIds.some((id) => listed.has(id)),
     );
     if (loose.length)
@@ -176,14 +195,16 @@ export function EffortGrid({
         items: loose,
       });
     return list;
-  }, [options.objectives, estimates]);
+  }, [options.objectives, inScope, chosen, order]);
 
-  const [objective, setObjective] = useState<string>(
+  const [picked, setObjective] = useState<string>(
     () =>
       groups.find((g) => g.id === initialObjective)?.id ??
       groups.find((g) => g.items.length)?.id ??
       "",
   );
+  // An objective with nothing in the chosen scenario falls back to all objectives.
+  const objective = groups.some((g) => g.id === picked) ? picked : "";
 
   const { shown, unique } = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -211,7 +232,7 @@ export function EffortGrid({
     return { shown, unique: [...new Set(shown.flatMap((g) => g.items))] };
   }, [groups, objective, search, team, sort]);
   const totals = byColumn(unique, mode);
-  const programme = byColumn(estimates, mode);
+  const programme = byColumn(inScope, mode);
   const peak = Math.max(
     1,
     ...unique.flatMap((x) => Object.values(x.cells[mode])),
@@ -337,6 +358,25 @@ export function EffortGrid({
         ))}
       </div>
       <div className="bar">
+        {scenarios.length > 0 && (
+          <label className={chosen ? "scn-pick on" : "scn-pick"}>
+            <span>Scenario</span>
+            <select
+              value={scenario}
+              onChange={(e) => {
+                setScenario(e.target.value);
+                if (grid.current) grid.current.scrollTop = 0;
+              }}
+            >
+              <option value="">Baseline, all initiatives</option>
+              {scenarios.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title} ({s.initiativeIds.length})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="seg" role="group" aria-label="Hours shown by team">
           {(["impl", "ongoing"] as const).map((m) => (
             <button
@@ -360,14 +400,43 @@ export function EffortGrid({
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
+      {chosen && (
+        <div className="scn-note" role="note">
+          <b>{chosen.title}</b>
+          <span>
+            Showing the {inScope.length} initiative
+            {inScope.length === 1 ? "" : "s"} this scenario includes. Hours
+            belong to each initiative, so an edit here applies in every
+            scenario.
+          </span>
+          <button type="button" onClick={() => setScenario("")}>
+            Show baseline
+          </button>
+        </div>
+      )}
       <div className="work">
         <nav className="pane rl" aria-label="Objectives">
+          <div className="rlh">
+            <span>Objectives</span>
+            <div className="seg sm" role="group" aria-label="Order objectives">
+              {(["deadline", "az"] as const).map((o) => (
+                <button
+                  key={o}
+                  type="button"
+                  aria-pressed={order === o}
+                  onClick={() => setOrder(o)}
+                >
+                  {o === "deadline" ? "By deadline" : "A–Z"}
+                </button>
+              ))}
+            </div>
+          </div>
           <RailItem
             all
             current={!objective}
             title="All objectives"
-            detail={`${estimates.length} initiative${estimates.length === 1 ? "" : "s"}`}
-            hours={total(estimates, "impl")}
+            detail={`${inScope.length} initiative${inScope.length === 1 ? "" : "s"}`}
+            hours={total(inScope, "impl")}
             onSelect={() => choose("")}
           />
           {groups.map((g) => (
@@ -446,9 +515,11 @@ export function EffortGrid({
               <tbody>
                 <tr>
                   <td colSpan={11}>
-                    {estimates.length
+                    {inScope.length
                       ? "No initiatives match. Clear the search or team filter, or choose another objective."
-                      : "No initiatives yet. Add one from the Roadmap."}
+                      : chosen
+                        ? "This scenario includes no initiatives."
+                        : "No initiatives yet. Add one from the Roadmap."}
                   </td>
                 </tr>
               </tbody>
@@ -516,8 +587,87 @@ const bare = (e: TeamEffort) =>
   !e.positionId &&
   e.contributionRole !== "Responsible";
 
+/** The labor line key for an initiative's owner ("pillar:…" or a team ID). */
+const ownerScope = (owner: string) =>
+  owner.startsWith("pillar:")
+    ? { key: owner, teamId: null, pillarId: owner.slice(7) }
+    : { key: `team:${owner}`, teamId: owner, pillarId: null };
+
+/**
+ * Sets one team's line, adding it when missing. A whole-initiative estimate
+ * first moves to its owning team's line, since team lines replace it.
+ */
+function withLine(
+  r: PlanningRow,
+  scope: { key: string; teamId: string | null; pillarId: string | null },
+  mode: Mode,
+  v: number | null,
+): ReturnType<Change> {
+  let lines = [...(r.teamEfforts ?? [])];
+  const blank = (
+    s: typeof scope,
+    contributionRole: "Responsible" | "Supporting",
+  ): TeamEffort => ({
+    teamId: s.teamId,
+    pillarId: s.pillarId,
+    positionId: null,
+    role: "",
+    hours: 0,
+    recurringHoursPerMonth: null,
+    contributionRole,
+    supportOrder:
+      contributionRole === "Responsible"
+        ? null
+        : Math.max(0, ...lines.map((l) => l.supportOrder ?? 0)) + 1,
+    startDate: null,
+    endDate: null,
+    notes: "",
+  });
+  const update = (
+    s: typeof scope,
+    role: "Responsible" | "Supporting",
+    set: (l: TeamEffort) => TeamEffort,
+  ) => {
+    const found = lines.some((l) => lineKey(l) === s.key);
+    lines = found
+      ? lines.map((l) => (lineKey(l) === s.key ? set(l) : l))
+      : [...lines, set(blank(s, role))];
+  };
+  const owner = r.values.teamId as string | null;
+  const whole = num(r.values.effortHours);
+  const monthly = num(r.values.recurringHoursPerMonth);
+  if (owner && !lines.length && whole !== null)
+    update(ownerScope(owner), "Responsible", (l) => ({ ...l, hours: whole }));
+  if (
+    owner &&
+    mode === "ongoing" &&
+    monthly !== null &&
+    !lines.some((l) => l.recurringHoursPerMonth != null)
+  )
+    update(ownerScope(owner), "Responsible", (l) => ({
+      ...l,
+      recurringHoursPerMonth: monthly,
+    }));
+  update(scope, "Supporting", (l) =>
+    mode === "impl"
+      ? { ...l, hours: v ?? 0 }
+      : { ...l, recurringHoursPerMonth: v },
+  );
+  return {
+    values: r.values,
+    // With no hours left, nothing else would be lost by dropping the line.
+    // An explicit 0 per month is kept; a cleared box is not.
+    teamEfforts: lines.filter(
+      (l) =>
+        lineKey(l) !== scope.key ||
+        !bare(l) ||
+        (mode === "impl" ? !!v : v !== null || !!l.hours),
+    ),
+  };
+}
+
 /** Every number a cell can edit. Columns shared by several teams list them all. */
-function targetsFor(
+export function targetsFor(
   row: PlanningRow,
   column: WorkKey,
   mode: Mode,
@@ -528,14 +678,16 @@ function targetsFor(
   const title = String(row.values.title);
   const what =
     mode === "impl" ? "Implementation hours" : "Ongoing hours per month";
-  const owns = teams.keyOfResource(row.values.teamId as string) === column;
+  const owner = row.values.teamId as string | null;
+  const owns = teams.keyOfResource(owner) === column;
   const field = mode === "impl" ? "effortHours" : "recurringHoursPerMonth";
+  const min = mode === "impl" ? 0 : -100000;
   const summary = (): Target => ({
     key: field,
     label: `${what} for ${title}`,
     unit: "Whole initiative",
     value: num(row.values[field]),
-    min: mode === "impl" ? 0 : -100000,
+    min,
     allowEmpty: true,
     change: (v) => (r) => ({ values: { ...r.values, [field]: v } }),
   });
@@ -551,76 +703,68 @@ function targetsFor(
         label: `${what} for ${unit} on ${title}`,
         unit,
         value: mode === "impl" ? e.hours : (e.recurringHoursPerMonth ?? null),
-        min: mode === "impl" ? 0 : -100000,
+        min,
         allowEmpty: true,
         showZero: mode === "impl",
-        change: (v) => (r) => ({
-          values: r.values,
-          teamEfforts: (r.teamEfforts ?? []).flatMap((l) =>
-            lineKey(l) !== key
-              ? [l]
-              : mode === "ongoing"
-                ? [{ ...l, recurringHoursPerMonth: v }]
-                : v || !bare(l)
-                  ? [{ ...l, hours: v ?? 0 }]
-                  : [],
-          ),
-        }),
+        change: (v) => (r) =>
+          e.positionId
+            ? {
+                values: r.values,
+                teamEfforts: (r.teamEfforts ?? []).flatMap((l) =>
+                  lineKey(l) !== key
+                    ? [l]
+                    : mode === "ongoing"
+                      ? [{ ...l, recurringHoursPerMonth: v }]
+                      : v || !bare(l)
+                        ? [{ ...l, hours: v ?? 0 }]
+                        : [],
+                ),
+              }
+            : withLine(
+                r,
+                { key, teamId: e.teamId, pillarId: e.pillarId ?? null },
+                mode,
+                v,
+              ),
       };
     });
-  if (mode === "ongoing") {
-    const byTeam = lines.some((e) => e.recurringHoursPerMonth != null);
-    const whole =
-      owns &&
-      !byTeam &&
-      (!lines.length || row.values.recurringHoursPerMonth != null);
-    return whole ? [...existing, summary()] : existing;
-  }
-  if (!lines.length && row.values.effortHours != null)
+  // Any team in the column can take hours, including one not yet on the initiative.
+  const add = (t: { id: string; label: string }): Target => ({
+    key: `team:${t.id}`,
+    label: `${what} for ${t.label} on ${title}`,
+    unit: t.label,
+    value: null,
+    min,
+    allowEmpty: true,
+    change: (v) => (r) => withLine(r, ownerScope(t.id), mode, v),
+  });
+  const ownerKey = owner ? ownerScope(owner).key : null;
+  const wholeImpl = !lines.length && row.values.effortHours != null;
+  const wholeOngoing =
+    mode === "ongoing" &&
+    !lines.some((e) => e.recurringHoursPerMonth != null) &&
+    row.values.recurringHoursPerMonth != null;
+  // A whole estimate with no owner has no team to move to, so it stays whole.
+  if (!owner && (mode === "impl" ? wholeImpl : wholeOngoing))
     return owns ? [summary()] : [];
-  const members = teams.teamsOf(column);
-  if (!lines.length && owns && !members.length) return [summary()];
-  if (existing.length === 1 && members.length < 2) return existing;
-  // Teams keep their place in the list whether or not they have hours yet.
-  const list = members.map(
-    (t): Target =>
-      existing.find((e) => e.key === `team:${t.id}`) ?? {
-        key: `team:${t.id}`,
-        label: `${what} for ${t.label} on ${title}`,
-        unit: t.label,
-        value: null,
-        min: 0,
-        allowEmpty: true,
-        change: (v) => (r) => ({
-          values: r.values,
-          teamEfforts: v
-            ? [
-                ...(r.teamEfforts ?? []).filter(
-                  (l) => lineKey(l) !== `team:${t.id}`,
-                ),
-                {
-                  teamId: t.id,
-                  pillarId: null,
-                  positionId: null,
-                  role: "",
-                  hours: v,
-                  recurringHoursPerMonth: null,
-                  contributionRole: "Supporting",
-                  supportOrder:
-                    Math.max(
-                      0,
-                      ...(r.teamEfforts ?? []).map((l) => l.supportOrder ?? 0),
-                    ) + 1,
-                  startDate: null,
-                  endDate: null,
-                  notes: "",
-                },
-              ]
-            : (r.teamEfforts ?? []),
-        }),
-      },
+  const inColumn = teams.teamsOf(column);
+  // The whole-initiative number stays editable until team lines replace it.
+  const keepSummary =
+    mode === "impl"
+      ? wholeImpl || (!lines.length && !inColumn.length)
+      : wholeOngoing || !lines.length;
+  const members = inColumn.filter(
+    (t) => !(owns && keepSummary && `team:${t.id}` === ownerKey),
   );
-  return [...list, ...existing.filter((e) => !list.includes(e))];
+  const list = members.map(
+    (t) => existing.find((e) => e.key === `team:${t.id}`) ?? add(t),
+  );
+  const rest = existing.filter((e) => !list.includes(e));
+  const whole = owns && keepSummary ? [summary()] : [];
+  if (!list.length && !rest.length) return whole;
+  if (existing.length === 1 && !whole.length && members.length < 2)
+    return existing;
+  return [...whole, ...list, ...rest];
 }
 
 const InitiativeRow = memo(function InitiativeRow({
@@ -711,16 +855,7 @@ const InitiativeRow = memo(function InitiativeRow({
                 }
               </TeamHours>
             ) : (
-              <span
-                {...look}
-                title={
-                  canEdit && mode === "ongoing"
-                    ? "Enter implementation hours for this team first"
-                    : undefined
-                }
-              >
-                {v ? fmt(v) : "–"}
-              </span>
+              <span {...look}>{v ? fmt(v) : "–"}</span>
             )}
           </td>
         );

@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { db, nativeTransaction } from "./db";
 import { HttpError } from "./errors";
+import { applyDomainLinks } from "./domain-links";
 import type { contextInput, ContextData } from "@/lib/domain/context";
 import type { z } from "zod";
 export async function loadContext(
@@ -123,7 +124,18 @@ export async function saveContext(
       });
     } else {
       {
-        const { deficiencyIds, initiativeIds, ...fields } = input.values;
+        const {
+          initiativeIds,
+          deficiencyIds: requested,
+          ...fields
+        } = input.values;
+        const change = input.objectiveDeficiencies ?? [];
+        const deficiencyIds = [
+          ...new Set([
+            ...requested,
+            ...change.filter((c) => c.linked).map((c) => c.deficiencyId),
+          ]),
+        ].filter((v) => !change.some((c) => !c.linked && c.deficiencyId === v));
         if (
           fields.responsibleTeamId &&
           !(await tx.organizationalFunction.findUnique({
@@ -184,6 +196,11 @@ export async function saveContext(
             });
       }
     }
+    if (input.kind === "objective" && input.initiativeDomains?.length)
+      await applyDomainLinks(tx, actorId, {
+        initiativeDomains: input.initiativeDomains,
+        objectiveDeficiencies: [],
+      });
     await tx.changeEvent.create({
       data: {
         actorId,

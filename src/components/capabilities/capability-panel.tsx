@@ -334,7 +334,13 @@ function PanelBody({
   const secondary = (
     <>
       <Disclosure title="Business context" hint="Strategic objectives">
-        <ContextLinks capabilityId={item.id} />
+        <ContextLinks
+          capabilityId={item.id}
+          capabilityName={item.name}
+          planning={planning.data}
+          canEdit={canEdit && !planning.readOnly}
+          onChanged={planning.refresh}
+        />
       </Disclosure>
       <Disclosure title="Responsibilities and technology">
         <PlanningLinks capabilityId={item.id} />

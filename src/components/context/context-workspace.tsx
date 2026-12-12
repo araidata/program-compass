@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   RecordEditor,
@@ -23,6 +23,10 @@ import type { PlanningData } from "@/lib/domain/planning";
 import { downloadCsv } from "@/lib/domain/csv";
 import { targetYear } from "@/lib/domain/strategy-work";
 import { ObjectivesList } from "./objectives-list";
+import {
+  ObjectiveDomains,
+  type ObjectiveLinkChanges,
+} from "./objective-domains";
 
 export function ContextWorkspace({
   initial,
@@ -42,6 +46,14 @@ export function ContextWorkspace({
   const [data, setData] = useState(initial);
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const [status, setStatus] = useState("");
+  const [links, setLinks] = useState<ObjectiveLinkChanges | null>(null);
+  const trackLinks = useCallback(
+    (c: ObjectiveLinkChanges) =>
+      setLinks(
+        c.initiativeDomains.length || c.objectiveDeficiencies.length ? c : null,
+      ),
+    [],
+  );
   const router = useRouter();
   const scope = useScope();
   const { params, setFilters } = useUrlFilters();
@@ -374,6 +386,21 @@ export function ContextWorkspace({
           onClose={() => setDraft(null)}
           onSaved={() => void saved()}
           onDeleted={() => void saved()}
+          extraBody={links ?? undefined}
+          extra={
+            <ObjectiveDomains
+              key={draft.id ?? "new"}
+              objectiveId={draft.id}
+              deficiencyIds={
+                Array.isArray(draft.values.deficiencyIds)
+                  ? (draft.values.deficiencyIds as string[])
+                  : []
+              }
+              planning={planning}
+              capabilities={capabilities}
+              onChange={trackLinks}
+            />
+          }
         />
       )}
     </div>
