@@ -688,6 +688,40 @@ model Technology {
   initiatives              Initiative[]
   dependencies             Technology[]            @relation("TechnologyDependencies")
   dependents               Technology[]            @relation("TechnologyDependencies")
+  // Portfolio lifecycle (cataloged … retired); state/deploymentState/decision are derived from it on save.
+  lifecycle                String                  @default("cataloged")
+  // What coveragePercent (deployed) and utilizationPercent (used) are measured against.
+  adoptionScope            String                  @default("")
+  adoptionUpdatedAt        DateTime?               @db.Date
+  functions                TechnologyFunction[]
+  findings                 TechnologyFinding[]
+}
+
+/// Configurable classification; a technology may perform several functions.
+model TechnologyFunction {
+  id           String       @id @default(uuid())
+  name         String       @unique
+  createdAt    DateTime     @default(now())
+  technologies Technology[]
+}
+
+/// Saved research result (product, alternative, emerging technology or functionality).
+model TechnologyFinding {
+  id           String      @id @default(uuid())
+  category     String
+  query        String      @default("")
+  kind         String
+  name         String
+  vendor       String      @default("")
+  summary      String
+  fit          String      @default("")
+  sources      Json        @default("[]")
+  technologyId String?
+  technology   Technology? @relation(fields: [technologyId], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now())
+
+  @@index([category])
+  @@index([technologyId])
 }
 
 model NiceElement {

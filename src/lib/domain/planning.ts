@@ -8,6 +8,7 @@ import {
   type ProductOption,
 } from "./improvements";
 import { z } from "zod";
+import { lifecycleKeys } from "./technology";
 export type FieldValue =
   | string
   | number
@@ -262,6 +263,12 @@ export const planningSchemas = {
       capabilityIds: ids,
       responsibilityIds: ids,
       dependencyIds: ids,
+      // Optional so older writers (spreadsheets, assistant) leave them unchanged.
+      lifecycle: z.enum(lifecycleKeys).optional(),
+      adoptionScope: z.string().trim().max(300).optional(),
+      adoptionUpdatedAt: date.optional(),
+      functionIds: ids.optional(),
+      initiativeIds: ids.optional(),
     })
     .strict()
     .refine(
@@ -374,6 +381,8 @@ export type PlanningData = {
       applicable: boolean;
       pillars: string[];
     }[];
+    /** Configurable technology functions; absent in older captures. */
+    technologyFunctions?: { id: string; label: string }[];
     objectives: {
       id: string;
       label: string;

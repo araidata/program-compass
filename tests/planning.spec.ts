@@ -187,21 +187,10 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
       page.locator(`[data-roadmap-id="${initiative}"]`),
     ).toBeVisible();
     await page.goto(`/technology?search=${run}`);
+    await page.getByLabel("Group by").selectOption("domain");
     await expect(
-      page.getByRole("button", {
-        name: `Synthetic technology ${run}`,
-        exact: true,
-      }),
+      page.getByRole("row").filter({ hasText: `Synthetic technology ${run}` }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("tab", { name: "Domain coverage", exact: true }),
-    ).toBeVisible();
-    await page
-      .getByRole("tab", { name: "Domain coverage", exact: true })
-      .click();
-    await expect(
-      page.getByRole("table", { name: "Technology coverage by domain" }),
-    ).toContainText(`Synthetic technology ${run}`);
     await page.screenshot({
       path: testInfo.outputPath("technology.png"),
       fullPage: true,

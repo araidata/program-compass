@@ -7,7 +7,6 @@ import {
 } from "../../src/lib/domain/technology";
 import { newPlanningValues } from "../../src/lib/domain/planning-defaults";
 import { defaultMethodValues } from "../../src/lib/domain/methods";
-import { planningSchemas } from "../../src/lib/domain/planning";
 const values = () => ({
   ...newPlanningValues("technology", defaultMethodValues, "2026-12-05"),
   title: "Endpoint protection",
@@ -127,6 +126,177 @@ test("purchased or existing technology is not deployed coverage without an in-us
       state: "retired",
       deploymentState: "deployed",
     }),
+    false,
+  );
+});
+
+import {
+  adoptionBand,
+  adoptionQuadrant,
+  functionCoverage,
+  legacyTechnologyFields,
+  technologyLifecycle,
+} from "../../src/lib/domain/technology";
+import { planningSchemas } from "../../src/lib/domain/planning";
+
+test("lifecycle comes from the stored value, else from the older fields", () => {
+  assert.equal(
+    technologyLifecycle({ lifecycle: "evaluating", state: "existing" }),
+    "evaluating",
+  );
+  assert.equal(technologyLifecycle({ state: "retired" }), "retired");
+  assert.equal(
+    technologyLifecycle({
+      state: "existing",
+      decision: "replacement",
+      deploymentState: "partial",
+    }),
+    "retiring",
+  );
+  assert.equal(
+    technologyLifecycle({ state: "existing", deploymentState: "pilot" }),
+    "implementing",
+  );
+  assert.equal(
+    technologyLifecycle({ state: "existing", deploymentState: "unknown" }),
+    "operational",
+  );
+  assert.equal(
+    technologyLifecycle({ state: "proposed", procurementStatus: "purchased" }),
+    "planned",
+  );
+  assert.equal(
+    technologyLifecycle({ state: "proposed", procurementStatus: "evaluating" }),
+    "evaluating",
+  );
+  assert.equal(
+    technologyLifecycle({ state: "proposed", deploymentState: "planned" }),
+    "candidate",
+  );
+  assert.equal(
+    technologyLifecycle({ lifecycle: "bogus", state: "proposed" }),
+    "candidate",
+  );
+});
+
+test("older fields stay consistent so finance and coverage pages keep working", () => {
+  assert.deepEqual(
+    legacyTechnologyFields("operational", {
+      deploymentState: "partial",
+      decision: "optimization",
+    }),
+    {
+      state: "existing",
+      deploymentState: "partial",
+      decision: "optimization",
+    },
+  );
+  assert.deepEqual(
+    legacyTechnologyFields("retiring", {
+      deploymentState: "unknown",
+      decision: "inventory",
+    }),
+    {
+      state: "existing",
+      deploymentState: "deployed",
+      decision: "retirement",
+    },
+  );
+  assert.equal(legacyTechnologyFields("implementing", {}).state, "proposed");
+  assert.equal(
+    legacyTechnologyFields("implementing", {}).deploymentState,
+    "pilot",
+  );
+  assert.equal(legacyTechnologyFields("retired", {}).state, "retired");
+  assert.equal(legacyTechnologyFields("cataloged", {}).state, "proposed");
+  // Round trip where the older fields can express it (Implementing is stored, not derived).
+  for (const l of ["operational", "retiring", "retired"] as const)
+    assert.equal(
+      technologyLifecycle({
+        ...legacyTechnologyFields(l, {}),
+        lifecycle: null,
+      }),
+      l,
+    );
+});
+
+test("adoption bands and quadrants", () => {
+  assert.equal(adoptionBand(null), null);
+  assert.equal(adoptionBand(80), "high");
+  assert.equal(adoptionBand(50), "medium");
+  assert.equal(adoptionBand(49), "low");
+  assert.equal(adoptionQuadrant(90, 90), "adopted");
+  assert.equal(adoptionQuadrant(90, 20), "underused");
+  assert.equal(adoptionQuadrant(40, 90), "partial");
+  assert.equal(adoptionQuadrant(40, 20), "low");
+});
+
+test("function coverage flags overlap and gaps by lifecycle group", () => {
+  const fns = [
+    { id: "f1", label: "Email security" },
+    { id: "f2", label: "SIEM" },
+    { id: "f3", label: "Mobile" },
+  ];
+  const rows = [
+    { id: "a", values: { lifecycle: "operational", functionIds: ["f1"] } },
+    {
+      id: "b",
+      values: { lifecycle: "operational", functionIds: ["f1", "f2"] },
+    },
+    { id: "c", values: { lifecycle: "candidate", functionIds: ["f3"] } },
+    { id: "d", values: { lifecycle: "retiring", functionIds: ["f2"] } },
+  ];
+  const [email, siem, mobile] = functionCoverage(fns, rows);
+  assert.equal(email.signal, "overlap");
+  assert.equal(siem.signal, "covered");
+  assert.deepEqual(
+    siem.exiting.map((r) => r.id),
+    ["d"],
+  );
+  assert.equal(mobile.signal, "gap");
+  assert.deepEqual(
+    mobile.exploring.map((r) => r.id),
+    ["c"],
+  );
+});
+
+test("technology records accept the new optional fields and reject unknown lifecycles", () => {
+  const base = {
+    title: "X",
+    vendor: "",
+    category: "",
+    description: "",
+    source: "",
+    alternatives: "",
+    deficiencyType: "none",
+    state: "proposed",
+    ownerId: null,
+    coveragePercent: null,
+    utilizationPercent: null,
+    startDate: null,
+    renewalDate: null,
+    annualLicenseCost: 1200,
+    annualOperatingCost: null,
+    implementationCost: null,
+    currency: "USD",
+    capabilityIds: [],
+    responsibilityIds: [],
+    dependencyIds: [],
+    maintenanceHoursPerMonth: 4,
+  };
+  const ok = planningSchemas.technology.safeParse({
+    ...base,
+    lifecycle: "cataloged",
+    functionIds: ["f1"],
+    initiativeIds: [],
+    adoptionScope: "All laptops",
+    adoptionUpdatedAt: "2026-12-11",
+  });
+  assert.equal(ok.success, true);
+  assert.equal(planningSchemas.technology.safeParse(base).success, true);
+  assert.equal(
+    planningSchemas.technology.safeParse({ ...base, lifecycle: "identified" })
+      .success,
     false,
   );
 });

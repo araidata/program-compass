@@ -6,199 +6,120 @@ import { navigation } from "../src/lib/navigation";
 import { newPlanningValues } from "../src/lib/domain/planning-defaults";
 import { defaultMethodValues } from "../src/lib/domain/methods";
 
-test("technology needs, product choices, departments and ongoing effort persist independently", async ({
+test("technology portfolio records lifecycle, functions, team, adoption and optional cost", async ({
   page,
-  request,
 }, testInfo) => {
   test.setTimeout(180000);
   page.setDefaultTimeout(12000);
   const db = database();
   const suffix = randomUUID();
-  const title = `Synthetic endpoint need ${suffix}`;
-  const teamIds: string[] = [];
+  const title = `Synthetic portfolio product ${suffix}`;
+  let teamId = "";
+  let functionId = "";
   let id = "";
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   try {
     const pillar = await db.pillar.findFirstOrThrow();
-    for (const name of ["Technology owner", "Technology payer"])
-      teamIds.push(
-        (
-          await db.organizationalFunction.create({
-            data: { name: `${name} ${suffix}`, pillarId: pillar.id },
-          })
-        ).id,
-      );
-    const capability = await db.capability.findFirstOrThrow();
+    teamId = (
+      await db.organizationalFunction.create({
+        data: { name: `Technology team ${suffix}`, pillarId: pillar.id },
+      })
+    ).id;
+    functionId = (
+      await db.technologyFunction.create({
+        data: { name: `Synthetic function ${suffix}` },
+      })
+    ).id;
     await page.setViewportSize({ width: 1280, height: 960 });
     await page.goto("/technology");
-    await page
+    await page.getByRole("button", { name: /Add technology$/ }).click();
+    // The side panel; success toasts are also dialogs.
+    const dialog = page.locator('[role="dialog"][data-slot="sheet-content"]');
+    await dialog.getByLabel("Product name", { exact: true }).fill(title);
+    await dialog.getByLabel("Vendor", { exact: true }).fill("Vendor A");
+    await dialog
+      .getByLabel("Description", { exact: true })
+      .fill("Synthetic product description");
+    await dialog
+      .getByRole("combobox", { name: "Add functions", exact: true })
+      .selectOption(functionId);
+    await dialog.getByRole("radio", { name: /^Evaluating/ }).click();
+    await dialog
+      .getByRole("combobox", { name: "Responsible team", exact: true })
+      .selectOption(teamId);
+    await dialog
       .getByRole("button", { name: "Add technology", exact: true })
       .click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Technology need or product name").fill(title);
-    await dialog
-      .getByLabel("Technology / domain type")
-      .fill("Endpoint detection");
-    await dialog
-      .getByRole("combobox", { name: /^Record type/ })
-      .selectOption("need");
-    await dialog
-      .getByRole("combobox", { name: /^Procurement status/ })
-      .selectOption("evaluating");
-    await dialog
-      .getByRole("combobox", { name: /^Deployment state/ })
-      .selectOption("planned");
-    await dialog
-      .getByRole("combobox", { name: /^Owning team/ })
-      .selectOption(teamIds[0]);
-    await dialog
-      .getByRole("combobox", { name: /^Funding team/ })
-      .selectOption(teamIds[1]);
-    await dialog.getByLabel("Ongoing maintenance (hours / month)").fill("12.5");
-    await dialog
-      .getByLabel("Annual licensing cost", { exact: true })
-      .fill("100");
-    await dialog
-      .getByLabel("Annual operating cost", { exact: true })
-      .fill("50");
-    await dialog
-      .getByLabel("Vendor / product name", { exact: true })
-      .fill("Candidate A");
-    await dialog
-      .getByRole("button", { name: "Add option", exact: true })
-      .click();
-    await dialog
-      .getByLabel("Candidate A annual cost", { exact: true })
-      .fill("70.25");
-    await dialog
-      .getByLabel("Candidate A one-time cost", { exact: true })
-      .fill("200");
-    await dialog
-      .getByLabel("Vendor / product name", { exact: true })
-      .fill("Candidate B");
-    await dialog
-      .getByRole("button", { name: "Add option", exact: true })
-      .click();
-    await dialog
-      .getByLabel("Candidate B annual cost", { exact: true })
-      .fill("9000");
-    await dialog
-      .getByRole("combobox", { name: /^Selected product/ })
-      .selectOption("Candidate A");
-    await dialog.getByRole("button", { name: "Create", exact: true }).click();
     await expect(dialog).not.toBeVisible();
-    const stored = await db.technology.findFirstOrThrow({ where: { title } });
+    const stored = await db.technology.findFirstOrThrow({
+      where: { title },
+      include: { functions: { select: { id: true } } },
+    });
     id = stored.id;
     expect(stored).toMatchObject({
-      recordType: "need",
-      procurementStatus: "evaluating",
-      deploymentState: "planned",
-      owningDepartmentId: teamIds[0],
-      payingDepartmentId: teamIds[1],
-      selectedOption: "Candidate A",
+      lifecycle: "evaluating",
+      vendor: "Vendor A",
+      owningDepartmentId: teamId,
+      state: "proposed",
     });
-    expect(Number(stored.maintenanceHoursPerMonth)).toBe(12.5);
-    await db.technology.update({
-      where: { id },
-      data: { capabilities: { connect: { id: capability.id } } },
+    expect(stored.functions.map((f) => f.id)).toEqual([functionId]);
+
+    // Move it into use: adoption appears only for measured lifecycles.
+    await page
+      .getByRole("searchbox", { name: "Search technology" })
+      .fill(suffix);
+    const row = page.getByRole("row").filter({ hasText: title });
+    await expect(row).toContainText("Evaluating");
+    await row.click();
+    await dialog.getByRole("radio", { name: /^Operational/ }).click();
+    await dialog.getByLabel("Deployed percentage").fill("80");
+    await dialog.getByLabel("Used percentage").fill("40");
+    await dialog.getByLabel(/^Annual cost in/).fill("1200");
+    await dialog.getByLabel("Management hours per month").fill("0");
+    await dialog
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(dialog).not.toBeVisible();
+    const updated = await db.technology.findUniqueOrThrow({ where: { id } });
+    expect(updated).toMatchObject({
+      lifecycle: "operational",
+      state: "existing",
     });
-    await page.reload();
-    const row = page
-      .getByRole("row")
-      .filter({ has: page.getByRole("button", { name: title, exact: true }) });
-    await expect(row).toContainText("70.25 USD");
-    await expect(row).toContainText("12.5 h / month");
-    await expect(row).toContainText("150 h / year");
-    await expect(row).toContainText("Technology owner");
-    await expect(row).toContainText("Technology payer");
+    expect(Number(updated.coveragePercent)).toBe(80);
+    expect(Number(updated.utilizationPercent)).toBe(40);
+    expect(updated.adoptionUpdatedAt).not.toBeNull();
+    expect(Number(updated.annualLicenseCost)).toBe(1200);
+    expect(Number(updated.maintenanceHoursPerMonth)).toBe(0);
+    await expect(row).toContainText("Operational");
+    await expect(row).toContainText("80%");
     await page.screenshot({
       path: testInfo.outputPath("technology-1280.png"),
       fullPage: true,
       animations: "disabled",
     });
-    await row.getByRole("button", { name: title, exact: true }).click();
-    await expect(
-      dialog.getByRole("combobox", { name: /^Owning team/ }),
-    ).toHaveValue(teamIds[0]);
-    await dialog
-      .getByRole("combobox", { name: /^Record type/ })
-      .selectOption("product");
-    await dialog.getByLabel("Vendor", { exact: true }).fill("Vendor A");
-    await dialog
-      .getByRole("combobox", { name: /^Procurement status/ })
-      .selectOption("purchased");
-    await dialog
-      .getByRole("combobox", { name: /^Portfolio state/ })
-      .selectOption("existing");
-    await dialog.getByLabel("Ongoing maintenance (hours / month)").fill("0");
-    await dialog
-      .getByRole("combobox", { name: /^Selected product/ })
-      .selectOption("Candidate B");
-    await dialog
-      .getByRole("button", { name: "Remove Candidate B", exact: true })
+
+    // Filter by lifecycle and check the other views render it.
+    await page.getByRole("button", { name: /^Operational: / }).click();
+    await expect(row).toBeVisible();
+    await page
+      .getByRole("button", { name: "Function map", exact: true })
       .click();
     await expect(
-      dialog.getByRole("combobox", { name: /^Selected product/ }),
-    ).toHaveValue("");
-    await dialog
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    await expect(dialog).not.toBeVisible();
-    await page.reload();
-    await expect(row).toContainText("Purchased");
-    await expect(row).toContainText("Planned");
-    await expect(row).toContainText("150.00 USD");
-    await expect(row).toContainText("0 h / month");
-    await expect(row).toContainText("Specific product");
-    await expect(page.getByText("1 candidate", { exact: false })).toBeVisible();
-    const saved = (
-      await (await request.get("/api/planning")).json()
-    ).data.rows.find((r: { id: string }) => r.id === id);
-    const invalid = await request.patch(`/api/planning/${id}`, {
-      data: {
-        kind: "technology",
-        revision: saved.revision,
-        values: { ...saved.values, payingDepartmentId: "missing" },
-      },
-    });
-    expect(invalid.status()).toBe(400);
-    await page.evaluate(() =>
-      document.documentElement.setAttribute("data-theme", "dark"),
-    );
-    await page.screenshot({
-      path: testInfo.outputPath("technology-dark-1280.png"),
-      fullPage: true,
-      animations: "disabled",
-    });
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.evaluate(() =>
-      document.documentElement.setAttribute("data-theme", "light"),
-    );
-    await page.screenshot({
-      path: testInfo.outputPath("technology-1440.png"),
-      fullPage: true,
-      animations: "disabled",
-    });
-    for (const item of navigation) {
-      expect((await page.goto(item.href))?.status(), item.href).toBe(200);
-      await expectCurrentPage(page, item);
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-        item.href,
-      ).toBe(true);
-    }
+      page.getByRole("row").filter({ hasText: `Synthetic function ${suffix}` }),
+    ).toContainText(title);
+    await page.getByRole("button", { name: "Adoption", exact: true }).click();
+    await expect(page.getByText(title).first()).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
     if (id) {
       await db.technology.delete({ where: { id } });
       await db.changeEvent.deleteMany({ where: { entityId: id } });
     }
-    await db.organizationalFunction.deleteMany({
-      where: { id: { in: teamIds } },
-    });
+    if (functionId)
+      await db.technologyFunction.delete({ where: { id: functionId } });
+    if (teamId)
+      await db.organizationalFunction.delete({ where: { id: teamId } });
     await db.$disconnect();
   }
 });

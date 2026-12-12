@@ -1,4 +1,8 @@
 import "server-only";
+import {
+  legacyTechnologyFields,
+  type TechnologyLifecycle,
+} from "@/lib/domain/technology";
 import { laborBasis } from "@/lib/domain/assistant-proposals";
 import { laborPositionMatches } from "@/lib/domain/labor";
 import { randomUUID } from "node:crypto";
@@ -62,6 +66,8 @@ const relations: Record<
       model: "responsibility",
     },
     dependencyIds: { relation: "dependencies", model: "technology" },
+    functionIds: { relation: "functions", model: "technologyFunction" },
+    initiativeIds: { relation: "initiatives", model: "initiative" },
   },
 };
 function store(tx: Prisma.TransactionClient, name: string) {
@@ -235,44 +241,52 @@ export async function loadPlanningRow(
 export async function loadPlanning(
   tx: Prisma.TransactionClient = db(),
 ): Promise<PlanningData> {
-  const [rowsByKind, functions, positions, capabilities, objectives, pillars] =
-    await Promise.all([
-      Promise.all(
-        planningKinds.map(async (kind) =>
-          (
-            await store(tx, models[kind]).findMany({
-              include: include(kind),
-              orderBy: [{ title: "asc" }, { id: "asc" }],
-            })
-          ).map((r) => view(kind, r)),
-        ),
+  const [
+    rowsByKind,
+    functions,
+    positions,
+    capabilities,
+    objectives,
+    pillars,
+    technologyFunctions,
+  ] = await Promise.all([
+    Promise.all(
+      planningKinds.map(async (kind) =>
+        (
+          await store(tx, models[kind]).findMany({
+            include: include(kind),
+            orderBy: [{ title: "asc" }, { id: "asc" }],
+          })
+        ).map((r) => view(kind, r)),
       ),
-      tx.organizationalFunction.findMany({ include: { pillar: true } }),
-      tx.position.findMany({
-        select: {
-          id: true,
-          title: true,
-          pillarId: true,
-          teamId: true,
-          status: true,
-          team: { select: { name: true } },
-        },
-      }),
-      tx.capability.findMany({
-        include: { pillars: { include: { pillar: true } } },
-        orderBy: { sortOrder: "asc" },
-      }),
-      tx.businessObjective.findMany({
-        select: {
-          id: true,
-          title: true,
-          targetPeriod: true,
-          active: true,
-          priority: true,
-        },
-      }),
-      tx.pillar.findMany({ orderBy: { sortOrder: "asc" } }),
-    ]);
+    ),
+    tx.organizationalFunction.findMany({ include: { pillar: true } }),
+    tx.position.findMany({
+      select: {
+        id: true,
+        title: true,
+        pillarId: true,
+        teamId: true,
+        status: true,
+        team: { select: { name: true } },
+      },
+    }),
+    tx.capability.findMany({
+      include: { pillars: { include: { pillar: true } } },
+      orderBy: { sortOrder: "asc" },
+    }),
+    tx.businessObjective.findMany({
+      select: {
+        id: true,
+        title: true,
+        targetPeriod: true,
+        active: true,
+        priority: true,
+      },
+    }),
+    tx.pillar.findMany({ orderBy: { sortOrder: "asc" } }),
+    tx.technologyFunction.findMany({ orderBy: { name: "asc" } }),
+  ]);
   return {
     rows: rowsByKind.flat(),
     options: {
@@ -309,6 +323,10 @@ export async function loadPlanning(
         target: c.targetLevel,
         applicable: c.applicable,
         pillars: c.pillars.map((p) => p.pillar.key),
+      })),
+      technologyFunctions: technologyFunctions.map((f) => ({
+        id: f.id,
+        label: f.name,
       })),
       objectives: objectives.map((o) => ({
         id: o.id,
@@ -372,6 +390,11 @@ export async function savePlanningInTransaction(
   if (before && revision !== before.updatedAt.toISOString())
     throw new HttpError(409, "Record changed. Reload before saving.");
   const recordId = id ?? options.createId ?? randomUUID();
+  if (kind === "technology" && values.lifecycle)
+    Object.assign(
+      values,
+      legacyTechnologyFields(values.lifecycle as TechnologyLifecycle, values),
+    );
   if (kind === "technology") {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
     if (
@@ -454,7 +477,8 @@ export async function savePlanningInTransaction(
       continue;
     else
       data[key] =
-        key.endsWith("Date") && typeof value === "string"
+        (key.endsWith("Date") || key === "adoptionUpdatedAt") &&
+        typeof value === "string"
           ? new Date(`${value}T00:00:00Z`)
           : value;
   }
