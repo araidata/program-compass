@@ -50,7 +50,7 @@ import {
   TechnologyPortfolio,
   technologyCoverage,
 } from "./technology-portfolio";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   contentKey,
   createLatestGate,
@@ -121,6 +121,9 @@ const rowState = (r: PlanningRow) =>
 
 /** Stable default, so calculated schedules are not repeated on every render. */
 const noCapabilities: CapabilityView[] = [];
+/** Previous schedule stays readable but recedes while the new one calculates. */
+const updatingClass =
+  "opacity-60 transition-opacity delay-150 duration-200 motion-reduce:transition-none";
 
 export function PlanningWorkspace({
   initial,
@@ -369,6 +372,19 @@ export function PlanningWorkspace({
   const waitOptions = resolveWaitOptions(data, workforce);
   const waitFor = waitOptions.find((p) => p.key === params.get("wait"));
   const waitForPillarId = waitFor?.id;
+  // The schedule follows horizon, start-rule and hire choices one render
+  // later: the control the user touched paints at once, then the ~1 s
+  // recalculation runs, with the previous schedule dimmed until it lands.
+  const scheduleChoice = JSON.stringify([
+    horizonYears,
+    waitForPillarId ?? null,
+    addedKey,
+  ]);
+  const settledChoice = useDeferredValue(scheduleChoice);
+  const scheduleUpdating = settledChoice !== scheduleChoice;
+  const [settledHorizon, settledWait, settledAdded] = JSON.parse(
+    settledChoice,
+  ) as [number, string | null, string];
   const planStartYear = methods.values.planStartYear;
   const planFiscalStart = methods.values.fiscalStartMonth;
   const hireFrom = fiscalYearStartIso(planStartYear, planFiscalStart);
@@ -379,9 +395,9 @@ export function PlanningWorkspace({
       const inputs: ScheduleInputs = {
         startYear: planStartYear,
         fiscalStartMonth: planFiscalStart,
-        horizonYears,
+        horizonYears: settledHorizon,
         hireFrom,
-        waitForPillarId,
+        waitForPillarId: settledWait ?? undefined,
       };
       // Reuse the server's result only for the very same inputs; any change to
       // records, workforce, methods, horizon or start rule recomputes as before.
@@ -399,28 +415,28 @@ export function PlanningWorkspace({
       workforce,
       planStartYear,
       planFiscalStart,
-      horizonYears,
-      waitForPillarId,
+      settledHorizon,
+      settledWait,
       serverSchedule,
       sameRecords,
     ],
   );
   const whatIfSchedule = useMemo(
     () =>
-      baseLive && workforce && addedKey
+      baseLive && workforce && settledAdded
         ? priorityCapacitySchedule({
             planning: data,
             workforce,
             startYear: planStartYear,
             fiscalStartMonth: planFiscalStart,
-            horizonYears,
+            horizonYears: settledHorizon,
             hireFrom,
-            added: parseHeadcount(addedKey),
-            waitForPillarId,
+            added: parseHeadcount(settledAdded),
+            waitForPillarId: settledWait ?? undefined,
           })
         : baseLive,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseLive, addedKey, hireFrom],
+    [baseLive, settledAdded, hireFrom],
   );
   const liveSchedule =
     historical && capacityPage
@@ -433,7 +449,7 @@ export function PlanningWorkspace({
     workforce?.pillars.find((x) => `pillar:${x.id}` === teamId)?.name ??
     "Positions without a team";
   const baselineEnds =
-    baseLive && addedKey
+    baseLive && settledAdded
       ? new Map(baseLive.improvements.map((i) => [i.id, i.end]))
       : undefined;
   const capturedRoadmap = historical?.dataset?.roadmapResults;
@@ -654,7 +670,7 @@ export function PlanningWorkspace({
       : null;
   const outcome = capacityBasis ? scopedOutcome(liveSchedule) : null;
   const baseOutcome =
-    capacityBasis && addedKey ? scopedOutcome(baseLive) : null;
+    capacityBasis && settledAdded ? scopedOutcome(baseLive) : null;
   const chip =
     "inline-flex h-6 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 text-meta font-medium text-primary";
   const scenarioSelector =
@@ -803,8 +819,9 @@ export function PlanningWorkspace({
     return (
       <fieldset
         disabled={!hydrated}
-        className="min-w-0"
+        className={cn("min-w-0", scheduleUpdating && updatingClass)}
         aria-label="Capacity plan"
+        aria-busy={scheduleUpdating || undefined}
       >
         {waitFor && !historical && (
           <InlineNotice>
@@ -832,7 +849,9 @@ export function PlanningWorkspace({
             }
             baseline={base}
             simulated={
-              !historical && addedKey && whatIfSchedule ? whatIfSchedule : null
+              !historical && settledAdded && whatIfSchedule
+                ? whatIfSchedule
+                : null
             }
             added={added}
             onAdded={(next) => setFilters({ add: formatHeadcount(next) })}

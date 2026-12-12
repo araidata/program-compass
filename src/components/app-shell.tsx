@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { Suspense } from "react";
@@ -57,6 +57,26 @@ function href(item: NavItem, pillar: Pillar | null, cycle: string | null) {
 }
 
 /** Primary navigation: one icon-and-label destination per workspace. */
+/**
+ * Confirms a navigation click while the next page is prepared on the server.
+ * It appears only if the page takes longer than a moment, and takes no space.
+ */
+function PendingHint({ className }: { className: string }) {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      aria-hidden="true"
+      data-nav-pending={pending || undefined}
+      className={cn(
+        "pointer-events-none absolute rounded-full bg-sidebar-primary opacity-0",
+        pending &&
+          "animate-pulse opacity-100 transition-opacity delay-100 motion-reduce:animate-none",
+        className,
+      )}
+    />
+  );
+}
+
 function RailLink({
   workspace,
   pillar,
@@ -100,6 +120,9 @@ function RailLink({
       className={className}
     >
       {body}
+      {!active && (
+        <PendingHint className="top-2.5 bottom-2.5 -left-1.5 w-[3px]" />
+      )}
     </Link>
   );
 }
@@ -163,11 +186,14 @@ function SectionTabs({
           href={href(item, pillar, cycle)}
           aria-current={active === item ? "page" : undefined}
           className={cn(
-            "-mb-px flex items-center border-b-2 border-transparent px-2.5 text-dense font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
+            "relative -mb-px flex items-center border-b-2 border-transparent px-2.5 text-dense font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
             active === item && "border-primary text-foreground",
           )}
         >
           {item.title}
+          {active !== item && (
+            <PendingHint className="inset-x-2.5 -bottom-0.5 h-0.5 bg-primary" />
+          )}
         </Link>
       ))}
     </nav>
