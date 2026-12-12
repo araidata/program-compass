@@ -11,6 +11,10 @@ export function MethodProvider({
 }) {
   return <Context.Provider value={methods}>{children}</Context.Provider>;
 }
+/** The provided methods record itself (same object until it changes). */
+export function useMethodRecord() {
+  return useContext(Context);
+}
 export function useMethods() {
   const methods = useContext(Context);
   return {

@@ -51,6 +51,13 @@ import {
   technologyCoverage,
 } from "./technology-portfolio";
 import { useEffect, useMemo, useState } from "react";
+import {
+  contentKey,
+  createLatestGate,
+  isRecentRender,
+  keepUnchanged,
+  useStableValue,
+} from "@/components/use-stable-value";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, FileSpreadsheet, Plus, Printer } from "lucide-react";
@@ -70,7 +77,7 @@ import {
 import { RecordEditor, type RecordDraft } from "./record-editor";
 import { laborUnitLabel } from "@/lib/domain/labor";
 import { planningFields, newPlanningValues } from "./planning-fields";
-import { useMethods } from "./method-provider";
+import { useMethodRecord, useMethods } from "./method-provider";
 import { useHistorical } from "./historical-provider";
 import { useUrlFilters, useHydrated } from "@/components/use-url-filters";
 import { useScope } from "@/components/use-scope";
@@ -108,9 +115,9 @@ const noCapabilities: CapabilityView[] = [];
 
 export function PlanningWorkspace({
   initial,
-  finance = null,
-  capabilities = noCapabilities,
-  workforce,
+  finance: financeProp = null,
+  capabilities: capabilitiesProp = noCapabilities,
+  workforce: workforceProp,
   kinds,
   canEdit,
   now,
@@ -127,17 +134,29 @@ export function PlanningWorkspace({
    * ignoring entered dates, with what-if headcount. */
   schedulingMode?: "capacity";
 }) {
-  const [data, setData] = useState(initial);
+  // Router refreshes and refetches often return unchanged records; keeping the
+  // same objects avoids re-running the ~1 s schedules for identical inputs.
+  const [dataState, setDataState] = useState(() => ({
+    value: initial,
+    key: contentKey(initial),
+  }));
+  const data = dataState.value;
   const [previousInitial, setPreviousInitial] = useState(initial);
   if (initial !== previousInitial) {
     setPreviousInitial(initial);
-    setData(initial);
+    setDataState(keepUnchanged<PlanningData>(initial));
   }
+  const finance = useStableValue(financeProp);
+  const capabilities = useStableValue(capabilitiesProp);
+  const workforce = useStableValue(workforceProp);
+  const [renderedAt] = useState(now);
+  const [loads] = useState(createLatestGate);
   const [overview, setOverview] = useState<PlanningRow | null>(null);
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const [editSection, setEditSection] = useState<InitiativeSection>();
   const [status, setStatus] = useState("");
   const methods = useMethods();
+  const methodRecord = useStableValue(useMethodRecord());
   const historical = useHistorical();
   const scope = useScope();
   const { params, setFilters } = useUrlFilters();
@@ -154,6 +173,17 @@ export function PlanningWorkspace({
     params.get("mode") ?? (kind === "initiative" ? "timeline" : "list");
   const flag = params.get("flag") ?? "";
   const today = now.slice(0, 10);
+  // Lower-cased search text per record, built once per record set.
+  const searchText = useMemo(
+    () =>
+      new Map(
+        data.rows.map((r) => [
+          r,
+          `${r.values.title} ${r.values.description} ${r.values.vendor ?? ""} ${r.values.category ?? ""} ${r.values.selectedOption ?? ""} ${JSON.stringify(r.values.productOptions ?? [])}`.toLowerCase(),
+        ]),
+      ),
+    [data],
+  );
   const scopedCapIds = new Set(
     data.options.capabilities
       .filter((c) => !scope || c.pillars.includes(scope.id))
@@ -169,56 +199,61 @@ export function PlanningWorkspace({
       (!capability ||
         (r.values.capabilityIds as string[]).includes(capability)) &&
       (!owner || r.values.ownerId === owner) &&
-      `${r.values.title} ${r.values.description} ${r.values.vendor ?? ""} ${r.values.category ?? ""} ${r.values.selectedOption ?? ""} ${JSON.stringify(r.values.productOptions ?? [])}`
-        .toLowerCase()
-        .includes(search.toLowerCase()) &&
+      searchText.get(r)!.includes(search.toLowerCase()) &&
       (!state || rowState(r) === state) &&
       (!flag || flagList(r).some((f) => f.startsWith(flag))),
   );
   const link = (href: string) =>
     withCycle(withScope(href, scope), historical?.cycleId ?? null);
-  const improvementPlan = historical
-    ? (historical.dataset?.improvementPlan ?? null)
-    : kinds.includes("initiative")
-      ? buildImprovementPlan(
-          data,
-          workforce,
-          { ...methods, values: methods.values },
-          today,
-        )
-      : null;
+  const plansInitiatives = kinds.includes("initiative");
+  const improvementPlan = useMemo(
+    () =>
+      historical
+        ? (historical.dataset?.improvementPlan ?? null)
+        : plansInitiatives
+          ? buildImprovementPlan(data, workforce, methodRecord, today)
+          : null,
+    [historical, plansInitiatives, data, workforce, methodRecord, today],
+  );
   useEffect(() => {
     if (historical) return;
     let active = true;
     const reload = () => {
+      const ticket = loads.begin();
       void fetch("/api/planning", { cache: "no-store" })
         .then((r) => {
           if (!r.ok) throw new Error();
           return r.json();
         })
         .then((r) => {
-          if (active) setData(r.data);
+          if (active && loads.isLatest(ticket))
+            setDataState(keepUnchanged<PlanningData>(r.data));
         })
         .catch(() => {
           if (active)
             setStatus("Unable to refresh planning records. Reload to retry.");
         });
     };
-    reload();
+    // A page the server rendered moments ago already holds current records;
+    // one restored from the router cache (older) is refreshed. Focus and saves
+    // still refresh as before.
+    if (!isRecentRender(renderedAt, Date.now())) reload();
     window.addEventListener("focus", reload);
     return () => {
       active = false;
       window.removeEventListener("focus", reload);
     };
-  }, [historical]);
+  }, [historical, renderedAt, loads]);
   async function refresh(message = "Saved") {
     setDraft(null);
     setStatus(message);
     try {
+      const ticket = loads.begin();
       const r = await fetch("/api/planning", { cache: "no-store" });
       const result = await r.json();
       if (!r.ok) throw new Error();
-      setData(result.data);
+      if (loads.isLatest(ticket))
+        setDataState(keepUnchanged<PlanningData>(result.data));
       router.refresh();
     } catch {
       setStatus(`${message}. Reload to refresh the workspace.`);
