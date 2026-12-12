@@ -1,5 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { downloadCsv } from "@/lib/domain/csv";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   Popover,
@@ -177,6 +179,39 @@ export function TechnologyWorkspace({
       [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v],
     }));
   const anyFilter = Object.values(filters).some((a) => a.length);
+  const exportRows = () =>
+    downloadCsv("technology.csv", [
+      [
+        "Product",
+        "Vendor",
+        "Description",
+        "Functions",
+        "Lifecycle",
+        "Deployed %",
+        "Used %",
+        "Responsible team",
+        "Domains",
+        "Initiatives",
+        "Annual cost",
+        "Currency",
+        "Management hours per month",
+      ],
+      ...visible.map((t) => [
+        t.name,
+        t.vendor,
+        t.description,
+        t.functionIds.map((f) => fnName.get(f)).join("; "),
+        technologyLifecycles.find((l) => l.key === t.lifecycle)?.label ?? "",
+        t.deployed,
+        t.used,
+        teamName.get(t.teamId ?? "") ?? "",
+        t.capabilityIds.map((c) => capName.get(c)).join("; "),
+        t.initiativeIds.map((i) => iniName.get(i)).join("; "),
+        t.annualCost,
+        t.currency,
+        t.managementHours,
+      ]),
+    ]);
 
   return (
     <div className="technology-ui strategy-page">
@@ -189,6 +224,17 @@ export function TechnologyWorkspace({
           </p>
         </div>
         <div className="acts">
+          <Link
+            className="btn ghost"
+            href="/reports/data#spreadsheets"
+            aria-label="Excel import and templates"
+            title="Excel import and templates"
+          >
+            Excel import
+          </Link>
+          <button type="button" className="btn ghost" onClick={exportRows}>
+            Export CSV
+          </button>
           {canEdit && (
             <>
               <button
