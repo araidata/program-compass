@@ -10,6 +10,7 @@ export type DomainLinks = {
   error: boolean;
   initiatives: (capabilityId: string) => PlanningRow[];
   deficiencies: (capabilityId: string) => PlanningRow[];
+  technologies: (capabilityId: string) => PlanningRow[];
   objectives: (capabilityId: string) => { id: string; title: string }[];
   positionName: (id: unknown) => string | null;
   /** Active initiatives serving an objective, and how many of them name a domain. */
@@ -27,7 +28,7 @@ async function load<T>(url: string, signal: AbortSignal): Promise<T> {
 }
 
 /**
- * Initiatives, deficiencies and objectives linked to each domain. Links only:
+ * Initiatives, deficiencies, technologies and objectives linked to each domain. Links only:
  * nothing here changes or projects maturity. A captured cycle reads its own
  * dataset instead of live records.
  */
@@ -97,6 +98,7 @@ export function useDomainLinks(): DomainLinks {
         linked("initiative", id).filter((r) => r.values.status !== "cancelled"),
       deficiencies: (id) =>
         linked("issue", id).filter((r) => r.values.status !== "resolved"),
+      technologies: (id) => linked("technology", id),
       objectives: (id) =>
         objectiveDomains.filter((o) => o.capabilityIds.includes(id)),
       objectiveDomains,

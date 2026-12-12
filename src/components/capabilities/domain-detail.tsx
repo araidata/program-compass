@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import { useMethods } from "@/components/planning/method-provider";
 import type { DomainLinks } from "./domain-links";
+import { TechnologyTrack } from "./technology-track";
 
 export type PanelTab = "assessment" | "deficiencies";
 
@@ -111,6 +112,7 @@ export function DomainDetail({
   const initiatives = links.initiatives(item.id);
   const objectives = links.objectives(item.id);
   const deficiencies = links.deficiencies(item.id);
+  const technologies = links.technologies(item.id);
   const exposure = item.riskExposure ?? "Not Assessed";
   const pending = !links.loaded ? (
     <p className="text-dense text-muted-foreground">Loading…</p>
@@ -298,6 +300,11 @@ export function DomainDetail({
           </Section>
         </div>
       </div>
+      <TechnologyTrack
+        capabilityId={item.id}
+        technologies={technologies}
+        pending={pending}
+      />
     </div>
   );
 }
