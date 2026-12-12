@@ -17,7 +17,7 @@ const workspaces = [
   ["Settings", "/settings", "Settings"],
 ] as const;
 
-test("command and all workspace navigation work", async ({
+test("home opens Domains and all workspace navigation works", async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
@@ -26,16 +26,9 @@ test("command and all workspace navigation work", async ({
     if (message.type() === "error") errors.push(message.text());
   });
   await page.goto("/");
+  await expect(page).toHaveURL("/capabilities");
   await expect(
-    page.getByRole("heading", { name: "Command", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "No assessments recorded yet" }).or(
-      page.getByRole("heading", {
-        name: "Strategic objectives",
-        exact: true,
-      }),
-    ),
+    page.getByRole("heading", { name: "Domains", exact: true }),
   ).toBeVisible();
   for (const [title, path, heading] of workspaces) {
     await page
@@ -67,11 +60,12 @@ test("command and all workspace navigation work", async ({
     page.getByRole("heading", { name: "Technology", exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Program Compass home" }).click();
+  await expect(page).toHaveURL("/capabilities");
   await expect(
-    page.getByRole("heading", { name: "Command", exact: true }),
+    page.getByRole("heading", { name: "Domains", exact: true }),
   ).toBeVisible();
   await page.screenshot({
-    path: testInfo.outputPath("command.png"),
+    path: testInfo.outputPath("home.png"),
     fullPage: true,
   });
   expect(errors).toEqual([]);
@@ -106,7 +100,7 @@ test("suspended authentication redirects login and hides sign-out", async ({
 }) => {
   test.skip(!authenticationDisabled, "Authentication has been restored");
   await page.goto("/login?reason=expired");
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/capabilities");
   await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
   const response = await request.get("/api/auth/get-session");
   expect(response.status()).toBe(404);

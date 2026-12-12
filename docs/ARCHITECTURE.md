@@ -236,9 +236,11 @@ Enterprise strategic maturity is independent of funding feasibility. `plannedMat
 
 `captureDataset` stores optional `plannedMaturity` with the existing fiscal planning horizon alongside frozen scenario results. Existing captures are not rewritten or reconstructed with live inputs. Capabilities uses its saved planning store and the same forecast adapter, defaulting to enterprise with optional scenario selection. Roadmap coverage/details calculate from all portfolio rows rather than search-filtered rows. Overview retains its active financial context and original layout while selecting enterprise maturity. Shared report presentation reads the selected captured projection; Reports UI/API default to enterprise and retain optional scenario feasibility. Legacy scenario annual outputs remain the historical fallback when their capture lacks absolute schedules. No schema, scheduler, dependency or persistence service was added.
 
-## Workspace shell and Command (2026-12-05)
+## Workspace shell (2026-12-05; Command retired 2026-12-11)
 
-`workspaces` (src/lib/navigation.ts) groups existing `navigation` items; `findWorkspace` resolves the active workspace from a pathname. app-shell.tsx renders the rail and top-bar section tabs from it, keeping pillar scope and cycle via `withScope`/`withCycle`. Command (`src/app/(protected)/page.tsx`) reads the same RepeatableRead `captureDataset` (or a captured cycle) and derives everything from `summarize`, `executiveReport(..., horizon 3)` objectives/projection and planning rows; it writes nothing.
+`workspaces` (src/lib/navigation.ts) groups existing `navigation` items; `findWorkspace` resolves the active workspace from a pathname. app-shell.tsx renders the rail and top-bar section tabs from it, keeping pillar scope and cycle via `withScope`/`withCycle`. `src/app/(protected)/page.tsx` redirects to `/capabilities`, keeping the query string; `findNavItem("/")` resolves to Domains.
+
+Domains (capability-workspace.tsx) reads `useDomainLinks` (domain-links.ts) once: `/api/planning` and `/api/context` live, or the captured cycle's dataset. It supplies initiatives, open deficiencies and objectives per domain to the inline row detail (domain-detail.tsx) and Analysis. URL params: `view`, `filter`, `exposure`, `group`, `q`, `sort` (default A–Z), `open` (expanded row), `topic`/`panel` (edit panel and its tab).
 
 ## Workforce organizational hierarchy (2026-12-06)
 

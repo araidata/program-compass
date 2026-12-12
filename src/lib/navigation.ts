@@ -1,5 +1,4 @@
 import {
-  LayoutGrid,
   Gauge,
   Target,
   GanttChart,
@@ -13,7 +12,6 @@ import {
   CalendarRange,
   UserPlus,
   DatabaseBackup,
-  Compass,
   Wallet,
   Sheet,
   MessageSquare,
@@ -39,20 +37,6 @@ export type NavGroup = {
 };
 
 export const navigationGroups: readonly NavGroup[] = [
-  {
-    label: null,
-    items: [
-      {
-        title: "Command",
-        href: "/",
-        icon: LayoutGrid,
-        description:
-          "Program posture for the selected scope: objective outlook, exposure watchlist, pending decisions and the next 90 days.",
-        phase: 2,
-        views: ["Objectives", "Exposure", "Decisions"],
-      },
-    ],
-  },
   {
     label: "Assessment",
     items: [
@@ -250,7 +234,8 @@ export const navigation: readonly NavItem[] = [
 export const footerItems: readonly NavItem[] = [guideItem, settingsItem];
 
 export function findNavItem(pathname: string): NavItem | undefined {
-  if (pathname === "/") return navigation[0];
+  // "/" redirects to Domains.
+  if (pathname === "/") pathname = "/capabilities";
   return [...navigation]
     .sort((a, b) => b.href.length - a.href.length)
     .find(
@@ -286,18 +271,17 @@ const byHref = (href: string) => {
 };
 
 export const workspaces: readonly Workspace[] = [
-  { id: "command", title: "Command", icon: Compass, items: [byHref("/")] },
-  {
-    id: "strategy",
-    title: "Strategy",
-    icon: Target,
-    items: [byHref("/objectives"), byHref("/objectives/effort")],
-  },
   {
     id: "capabilities",
     title: "Domains",
     icon: Gauge,
     items: [byHref("/capabilities"), byHref("/capabilities/planning")],
+  },
+  {
+    id: "strategy",
+    title: "Strategy",
+    icon: Target,
+    items: [byHref("/objectives"), byHref("/objectives/effort")],
   },
   {
     id: "plan",

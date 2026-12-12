@@ -21,22 +21,24 @@ import {
 import { displayGroups } from "@/lib/domain/catalogue";
 import { useMethods } from "@/components/planning/method-provider";
 import { AssessmentView } from "./assessment-view";
-import { GapsView } from "./gaps-view";
 import { AnalysisView } from "./analysis-view";
 import { CapabilityPanel, type FunctionGroup } from "./capability-panel";
+import { useDomainLinks } from "./domain-links";
+import { DomainSummary } from "./domain-summary";
+import type { PanelTab } from "./domain-detail";
 
 export const views = [
   { id: "assessment", label: "Assessment" },
-  { id: "gaps", label: "Gaps & targets" },
   { id: "analysis", label: "Analysis" },
 ] as const;
 type ViewId = (typeof views)[number]["id"];
 
 const sorts = [
-  { id: "catalogue", label: "Catalogue order" },
-  { id: "exposure", label: "Exposure" },
+  { id: "name", label: "A–Z" },
   { id: "gap", label: "Largest gap" },
+  { id: "exposure", label: "Exposure" },
 ] as const;
+const exposures = ["Critical", "High", "Moderate", "Low"] as const;
 type SortId = (typeof sorts)[number]["id"];
 const RANK: Record<string, number> = {
   Critical: 0,
@@ -48,46 +50,6 @@ const rank = (value?: string | null) => RANK[value ?? ""] ?? 4;
 
 /** Planned level per capability at the end of plan year three. */
 export type Planned = { year: number; levels: Record<string, number | null> };
-
-function LadderLegend({
-  plannedYear,
-  className,
-}: {
-  plannedYear: number | null;
-  className?: string;
-}) {
-  const swatch = "inline-block h-2 w-3.5 rounded-[2px]";
-  return (
-    <div
-      aria-hidden="true"
-      className={cn(
-        "flex items-center gap-3 text-meta text-muted-foreground",
-        className,
-      )}
-    >
-      <span className="flex items-center gap-1.5">
-        <span className={cn(swatch, "bg-primary")} />
-        Current
-      </span>
-      {plannedYear ? (
-        <span className="flex items-center gap-1.5">
-          <span className={cn(swatch, "ladder-planned")} />
-          Planned by FY{String(plannedYear).slice(-2)}
-        </span>
-      ) : null}
-      <span className="flex items-center gap-1.5">
-        <span
-          className={cn(swatch, "border border-caution/70 bg-caution-subtle")}
-        />
-        Remaining to target
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="inline-block h-3 w-[2px] rounded-full bg-target" />
-        Target
-      </span>
-    </div>
-  );
-}
 
 export type SaveState =
   | { state: "idle" }
@@ -222,10 +184,13 @@ export function CapabilityWorkspace({
     (entry) => entry.id === params.get("filter"),
   )?.id ?? "all") as QuickFilter;
   const group = params.get("group") ?? "";
+  const exposure = params.get("exposure") ?? "";
+  const expandedId = params.get("open");
+  const panelTab = (params.get("panel") as PanelTab | null) ?? null;
   const query = params.get("q") ?? "";
   const selectedId = params.get("topic");
   const sort = (sorts.find((entry) => entry.id === params.get("sort"))?.id ??
-    "catalogue") as SortId;
+    "name") as SortId;
   const setParams = useCallback(
     (updates: Record<string, string | null>) => {
       const next = new URLSearchParams(params.toString());
@@ -264,6 +229,10 @@ export function CapabilityWorkspace({
       (item) =>
         matchesFilter(item, filter, now) &&
         (!group || item.groupCode === group) &&
+        (!exposure ||
+          (exposure === "none"
+            ? !exposures.includes(item.riskExposure as never)
+            : item.riskExposure === exposure)) &&
         (!needle ||
           item.name.toLowerCase().includes(needle) ||
           item.code.toLowerCase().includes(needle)),
@@ -276,12 +245,22 @@ export function CapabilityWorkspace({
       );
     if (sort === "gap")
       return [...list].sort((a, b) => (gap(b) ?? -1) - (gap(a) ?? -1));
-    return list;
-  }, [scoped, filter, group, query, now, sort]);
+    return [...list].sort((a, b) => a.name.localeCompare(b.name));
+  }, [scoped, filter, group, exposure, query, now, sort]);
+  const links = useDomainLinks();
 
   const selected = items.find((item) => item.id === selectedId) ?? null;
   const open = useCallback(
-    (id: string | null) => setParams({ topic: id }),
+    (id: string | null) => setParams({ topic: id, panel: null }),
+    [setParams],
+  );
+  const toggleRow = useCallback(
+    (id: string) => setParams({ open: expandedId === id ? null : id }),
+    [expandedId, setParams],
+  );
+  const edit = useCallback(
+    (id: string, tab: PanelTab) =>
+      setParams({ topic: id, panel: tab === "assessment" ? null : tab }),
     [setParams],
   );
 
@@ -422,6 +401,16 @@ export function CapabilityWorkspace({
 
   return (
     <div className="space-y-5">
+      <DomainSummary
+        items={scoped}
+        filter={filter}
+        onFilter={(id) =>
+          setParams({
+            filter: filter === id ? null : id,
+            view: null,
+          })
+        }
+      />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div
           role="tablist"
@@ -548,21 +537,26 @@ export function CapabilityWorkspace({
               </Kbd>
             ) : null}
           </label>
-          <label className="sr-only" htmlFor="group-filter">
-            Group
+          <label className="sr-only" htmlFor="exposure-filter">
+            Exposure
           </label>
           <select
-            id="group-filter"
-            value={group}
-            onChange={(event) => setParams({ group: event.target.value })}
-            className="h-8 rounded-md border border-input bg-card px-2 text-dense text-foreground"
+            id="exposure-filter"
+            value={exposure}
+            onChange={(event) => setParams({ exposure: event.target.value })}
+            className={cn(
+              "h-8 rounded-md border border-input bg-card px-2 text-dense text-foreground",
+              exposure && "border-foreground bg-foreground text-background",
+            )}
           >
-            <option value="">All groups</option>
-            {displayGroups.map((entry) => (
-              <option key={entry.code} value={entry.code}>
-                {entry.name}
+            <option value="">Exposure: All levels</option>
+            {exposures.map((level) => (
+              <option key={level} value={level}>
+                Exposure: {level} (
+                {scoped.filter((item) => item.riskExposure === level).length})
               </option>
             ))}
+            <option value="none">Exposure: Not rated</option>
           </select>
           <label className="sr-only" htmlFor="capability-sort">
             Sort
@@ -572,10 +566,7 @@ export function CapabilityWorkspace({
             value={sort}
             onChange={(event) =>
               setParams({
-                sort:
-                  event.target.value === "catalogue"
-                    ? null
-                    : event.target.value,
+                sort: event.target.value === "name" ? null : event.target.value,
               })
             }
             className="h-8 rounded-md border border-input bg-card px-2 text-dense text-foreground"
@@ -586,12 +577,18 @@ export function CapabilityWorkspace({
               </option>
             ))}
           </select>
-          {filter !== "all" || group || query || sort !== "catalogue" ? (
+          {filter !== "all" || group || exposure || query || sort !== "name" ? (
             <button
               type="button"
               onClick={() => {
                 setDraft("");
-                setParams({ filter: null, group: null, q: null, sort: null });
+                setParams({
+                  filter: null,
+                  group: null,
+                  exposure: null,
+                  q: null,
+                  sort: null,
+                });
               }}
               className="h-8 rounded-md px-2 text-dense text-link hover:bg-hover"
             >
@@ -599,12 +596,8 @@ export function CapabilityWorkspace({
             </button>
           ) : null}
           <span className="text-dense text-muted-foreground tabular">
-            {visible.length} of {scoped.length} topics
+            {visible.length} of {scoped.length} domains
           </span>
-          <LadderLegend
-            className="ml-auto"
-            plannedYear={planned?.year ?? null}
-          />
         </div>
       ) : null}
 
@@ -612,18 +605,20 @@ export function CapabilityWorkspace({
         <AssessmentView
           items={visible}
           canEdit={canEdit}
-          now={now}
-          selectedId={selectedId}
-          onOpen={open}
+          expandedId={expandedId}
+          links={links}
+          onToggle={toggleRow}
+          onEdit={edit}
           onUpdate={update}
-          planned={planned}
         />
       ) : null}
-      {view === "gaps" ? (
-        <GapsView items={visible} now={now} onOpen={open} />
-      ) : null}
       {view === "analysis" ? (
-        <AnalysisView items={scoped} enterprise={!scope} onOpen={open} />
+        <AnalysisView
+          items={scoped}
+          enterprise={!scope}
+          links={links}
+          onOpen={(id) => setParams({ view: null, open: id })}
+        />
       ) : null}
 
       <CapabilityPanel
@@ -636,6 +631,7 @@ export function CapabilityWorkspace({
         onUpdate={update}
         onStep={step}
         planned={planned}
+        requestedTab={panelTab}
         position={
           position >= 0 ? { index: position, total: visible.length } : null
         }

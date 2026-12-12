@@ -1,14 +1,14 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { riskOptions } from "@/lib/domain/capability-assessment";
 import { cn } from "@/lib/utils";
-import { byGroup, type CapabilityView } from "@/lib/domain/capabilities";
-import { MaturityLadder } from "@/components/analytics/maturity-ladder";
+import { byGroup, gap, type CapabilityView } from "@/lib/domain/capabilities";
 import { RatingInput } from "./rating-input";
-import { ReviewBadge } from "./format";
 import { useMethods } from "@/components/planning/method-provider";
-import type { CapabilityPatch, Planned } from "./capability-workspace";
+import type { CapabilityPatch } from "./capability-workspace";
+import { DomainDetail, type PanelTab } from "./domain-detail";
+import type { DomainLinks } from "./domain-links";
 import { EmptyRows } from "./empty-rows";
 import { levelFill, levelInk } from "@/lib/domain/maturity";
 
@@ -87,30 +87,97 @@ function CellSelect({
   );
 }
 
+function TargetCell({
+  item,
+  canEdit,
+  onUpdate,
+}: {
+  item: CapabilityView;
+  canEdit: boolean;
+  onUpdate: (id: string, patch: CapabilityPatch) => void;
+}) {
+  const { levels, levelName } = useMethods();
+  const value = item.targetLevel;
+  return (
+    <span className="relative inline-flex max-w-full items-center gap-2 rounded-md px-1 py-0.5 has-[select:hover]:bg-hover has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-ring">
+      {value == null ? (
+        <span className="text-subtle-foreground">—</span>
+      ) : (
+        <>
+          <span className="grid h-6 w-[22px] shrink-0 place-items-center rounded-[4px] bg-foreground/10 text-meta font-bold tabular">
+            {value}
+          </span>
+          <span className="truncate text-muted-foreground">
+            {levelName(value)}
+          </span>
+        </>
+      )}
+      {canEdit ? (
+        <select
+          aria-label={`Target maturity for ${item.name}`}
+          title={
+            value == null
+              ? "Not Assessed"
+              : levels.find((l) => l.level === value)?.definition
+          }
+          className="absolute inset-0 cursor-pointer opacity-0"
+          value={value ?? ""}
+          onChange={(e) =>
+            onUpdate(item.id, {
+              targetLevel:
+                e.target.value === "" ? null : Number(e.target.value),
+            })
+          }
+        >
+          <option value="">Not Assessed</option>
+          {levels.map((l) => (
+            <option key={l.level} value={l.level}>
+              {l.level} {l.name}
+            </option>
+          ))}
+        </select>
+      ) : null}
+    </span>
+  );
+}
+
+function GapCell({ item }: { item: CapabilityView }) {
+  const value = gap(item);
+  if (value == null) return <span className="text-subtle-foreground">—</span>;
+  if (value > 0)
+    return (
+      <span className="font-medium text-caution">
+        {value} level{value === 1 ? "" : "s"} below
+      </span>
+    );
+  if (value < 0)
+    return <span className="font-medium text-link">Above target</span>;
+  return <span className="font-medium text-positive">At target</span>;
+}
+
 /**
- * Assessment grid: capabilities grouped by function. Current maturity is a
- * keyboard radio scale (0–6 types the level, Shift+0–6 sets target, ↑/↓ move
- * rows, Enter opens detail); planning dimensions are quiet inline selects.
- * Every change autosaves through the workspace queue.
+ * Assessment grid: domains grouped by section. Current maturity is a keyboard
+ * radio scale (0–6 types the level, Shift+0–6 sets target, ↑/↓ move rows,
+ * Enter expands the row). Selecting a row expands it inline; full editing stays
+ * in the domain panel. Every change autosaves through the workspace queue.
  */
 export function AssessmentView({
   items,
   canEdit,
-  now,
-  selectedId,
-  onOpen,
+  expandedId,
+  links,
+  onToggle,
+  onEdit,
   onUpdate,
-  planned = null,
 }: {
-  planned?: Planned | null;
   items: CapabilityView[];
   canEdit: boolean;
-  now: Date;
-  selectedId?: string | null;
-  onOpen: (id: string) => void;
+  expandedId?: string | null;
+  links: DomainLinks;
+  onToggle: (id: string) => void;
+  onEdit: (id: string, tab: PanelTab) => void;
   onUpdate: (id: string, patch: CapabilityPatch) => void;
 }) {
-  const { levels } = useMethods();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const groups = byGroup(items).filter((entry) =>
     items.some((item) => item.groupCode === entry.key),
@@ -124,7 +191,7 @@ export function AssessmentView({
     });
   let row = 0;
   const head =
-    "sticky top-0 z-10 h-9 border-b bg-card px-2 text-meta font-medium text-muted-foreground";
+    "sticky top-0 z-10 h-9 border-b bg-card px-2 text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase";
   return (
     <div className="rounded-lg border bg-card">
       <table className="w-full table-fixed border-separate border-spacing-0 text-left text-dense">
@@ -133,30 +200,25 @@ export function AssessmentView({
             <th scope="col" className={cn(head, "rounded-tl-lg pl-4")}>
               Domain
             </th>
-            <th scope="col" className={head} style={{ width: 104 }}>
+            <th scope="col" className={head} style={{ width: 128 }}>
               Exposure
             </th>
-            <th scope="col" className={head} style={{ width: 156 }}>
-              Current
+            <th scope="col" className={head} style={{ width: 196 }}>
+              Current maturity
             </th>
-            <th scope="col" className={head} style={{ width: 120 }}>
+            <th scope="col" className={head} style={{ width: 168 }}>
               Target
-            </th>
-            <th scope="col" className={head} style={{ width: 210 }}>
-              {planned
-                ? `Now → FY${String(planned.year).slice(-2)} → target`
-                : "Now → target"}
             </th>
             <th
               scope="col"
               className={cn(head, "rounded-tr-lg pr-4")}
-              style={{ width: 148 }}
+              style={{ width: 140 }}
             >
-              Review
+              Gap
             </th>
           </tr>
         </thead>
-        {groups.length === 0 ? <EmptyRows colSpan={6} /> : null}
+        {groups.length === 0 ? <EmptyRows colSpan={5} /> : null}
         {groups.map((entry) => {
           const hidden = collapsed.has(entry.key);
           const rows = items.filter((item) => item.groupCode === entry.key);
@@ -165,8 +227,8 @@ export function AssessmentView({
               <tr>
                 <th
                   scope="rowgroup"
-                  colSpan={6}
-                  className="h-9 border-b border-hairline bg-muted/50 px-2 text-left font-normal"
+                  colSpan={5}
+                  className="border-y border-border bg-foreground/[0.07] px-3 py-2 text-left font-normal shadow-[inset_4px_0_0_var(--primary)]"
                 >
                   <span className="flex items-center gap-3">
                     <button
@@ -174,24 +236,32 @@ export function AssessmentView({
                       onClick={() => toggle(entry.key)}
                       aria-expanded={!hidden}
                       aria-label={`${hidden ? "Expand" : "Collapse"} ${entry.name}`}
-                      className="flex items-center gap-1.5 rounded-md px-1 py-0.5 text-dense font-semibold text-foreground hover:bg-hover"
+                      className="flex items-center gap-2 rounded-md px-1 py-0.5 text-base font-bold tracking-tight text-foreground hover:bg-hover"
                     >
                       <ChevronDown
                         aria-hidden="true"
                         className={cn(
-                          "size-3.5 text-subtle-foreground transition-transform",
+                          "size-4 transition-transform",
                           hidden && "-rotate-90",
                         )}
                       />
                       {entry.name}
                     </button>
-                    <span className="text-meta text-muted-foreground tabular">
-                      {entry.count} · avg{" "}
-                      {entry.averageCurrent?.toFixed(1) ?? "—"} →{" "}
-                      {entry.averageTarget?.toFixed(1) ?? "—"}
-                      {entry.belowTarget
-                        ? ` · ${entry.belowTarget} below target`
-                        : ""}
+                    <span className="ml-auto flex gap-4 text-meta text-muted-foreground tabular">
+                      <span>
+                        <b className="text-foreground">{entry.count}</b> domains
+                      </span>
+                      <span>
+                        avg{" "}
+                        <b className="text-foreground">
+                          {entry.averageCurrent?.toFixed(1) ?? "—"}
+                        </b>{" "}
+                        → {entry.averageTarget?.toFixed(1) ?? "—"}
+                      </span>
+                      <span>
+                        <b className="text-foreground">{entry.belowTarget}</b>{" "}
+                        below target
+                      </span>
                     </span>
                   </span>
                 </th>
@@ -199,130 +269,111 @@ export function AssessmentView({
               {rows.map((item) => {
                 const index = row++;
                 if (hidden) return null;
-                const selected = item.id === selectedId;
-                const cell = "border-b border-hairline px-2 py-1";
+                const expanded = item.id === expandedId;
+                const deficiencies = links.deficiencies(item.id).length;
+                const cell = "border-b border-hairline px-2 py-1.5";
                 return (
-                  <tr
-                    key={item.id}
-                    className={cn(
-                      "group/row transition-colors duration-100",
-                      selected ? "bg-selected" : "hover:bg-hover/60",
-                      !item.applicable && "text-muted-foreground",
-                    )}
-                  >
-                    <td className={cn(cell, "pl-4")}>
-                      <button
-                        type="button"
-                        onClick={() => onOpen(item.id)}
-                        title={item.name}
-                        className="flex w-full min-w-0 items-baseline gap-2 rounded-sm text-left"
-                      >
-                        <span className="truncate font-medium text-foreground group-hover/row:underline group-hover/row:decoration-border group-hover/row:underline-offset-2">
-                          {item.name}
-                        </span>
-                      </button>
-                    </td>
-                    <td className={cn(cell, "px-1")}>
-                      <CellSelect
-                        label={"Risk for " + item.name}
-                        value={
-                          item.assessedRiskExposure ??
-                          item.riskExposure ??
-                          "Not Assessed"
-                        }
-                        options={riskOptions}
-                        emptyValues={["Not Assessed"]}
-                        emphasis
-                        disabled={!canEdit}
-                        onChange={(v) =>
-                          onUpdate(item.id, { riskExposure: v! })
-                        }
-                      />
-                    </td>
-                    {item.applicable ? (
-                      <>
-                        <td className={cn(cell, "px-1")}>
-                          {canEdit ? (
-                            <RatingInput
-                              value={item.currentLevel}
-                              onChange={(value) =>
-                                onUpdate(item.id, { currentLevel: value })
-                              }
-                              onTarget={(value) =>
-                                onUpdate(item.id, { targetLevel: value })
-                              }
-                              label={`Current maturity for ${item.name}`}
-                              column="current"
-                              row={index}
-                              onOpen={() => onOpen(item.id)}
-                            />
-                          ) : (
-                            <ReadOnlyLevel value={item.currentLevel} />
-                          )}
-                        </td>
-                        <td className={cell}>
-                          {canEdit ? (
-                            <span className="relative flex items-center">
-                              <select
-                                aria-label={`Target maturity for ${item.name}`}
-                                title={
-                                  item.targetLevel == null
-                                    ? "Not Assessed"
-                                    : levels.find(
-                                        (l) => l.level === item.targetLevel,
-                                      )?.definition
-                                }
-                                className={cn(
-                                  "h-7 w-full min-w-0 cursor-pointer appearance-none rounded-md border border-transparent bg-transparent pr-1 pl-1.5 text-dense tabular transition-colors hover:border-input hover:bg-card focus-visible:border-ring focus-visible:bg-card",
-                                  item.targetLevel == null
-                                    ? "text-subtle-foreground"
-                                    : "text-foreground",
-                                )}
-                                value={item.targetLevel ?? ""}
-                                onChange={(e) =>
-                                  onUpdate(item.id, {
-                                    targetLevel:
-                                      e.target.value === ""
-                                        ? null
-                                        : Number(e.target.value),
-                                  })
-                                }
-                              >
-                                <option value="" aria-label="Not Assessed">
-                                  —
-                                </option>
-                                {levels.map((l) => (
-                                  <option
-                                    key={l.level}
-                                    value={l.level}
-                                    title={l.definition}
-                                  >
-                                    {l.level} {l.name}
-                                  </option>
-                                ))}
-                              </select>
+                  <Fragment key={item.id}>
+                    <tr
+                      className={cn(
+                        "group/row transition-colors duration-100",
+                        expanded ? "bg-selected" : "hover:bg-hover/60",
+                        !item.applicable && "text-muted-foreground",
+                      )}
+                    >
+                      <td className={cn(cell, "pl-4")}>
+                        <button
+                          type="button"
+                          onClick={() => onToggle(item.id)}
+                          aria-expanded={expanded}
+                          aria-label={item.name}
+                          title={item.name}
+                          className="flex w-full min-w-0 items-center gap-2 rounded-sm text-left"
+                        >
+                          <span className="truncate font-medium text-foreground group-hover/row:underline group-hover/row:decoration-border group-hover/row:underline-offset-2">
+                            {item.name}
+                          </span>
+                          {deficiencies ? (
+                            <span
+                              className="shrink-0 rounded-full bg-critical-subtle px-1.5 text-[11px] font-semibold text-critical"
+                              title={`${deficiencies} open deficienc${deficiencies === 1 ? "y" : "ies"}`}
+                            >
+                              {deficiencies}
                             </span>
-                          ) : (
-                            <ReadOnlyLevel value={item.targetLevel} />
-                          )}
+                          ) : null}
+                        </button>
+                      </td>
+                      <td className={cn(cell, "px-1")}>
+                        <CellSelect
+                          label={"Risk for " + item.name}
+                          value={
+                            item.assessedRiskExposure ??
+                            item.riskExposure ??
+                            "Not Assessed"
+                          }
+                          options={riskOptions}
+                          emptyValues={["Not Assessed"]}
+                          emphasis
+                          disabled={!canEdit}
+                          onChange={(v) =>
+                            onUpdate(item.id, { riskExposure: v! })
+                          }
+                        />
+                      </td>
+                      {item.applicable ? (
+                        <>
+                          <td className={cn(cell, "px-1")}>
+                            {canEdit ? (
+                              <RatingInput
+                                value={item.currentLevel}
+                                onChange={(value) =>
+                                  onUpdate(item.id, { currentLevel: value })
+                                }
+                                onTarget={(value) =>
+                                  onUpdate(item.id, { targetLevel: value })
+                                }
+                                label={`Current maturity for ${item.name}`}
+                                column="current"
+                                row={index}
+                                onOpen={() => onToggle(item.id)}
+                              />
+                            ) : (
+                              <ReadOnlyLevel value={item.currentLevel} />
+                            )}
+                          </td>
+                          <td className={cell}>
+                            <TargetCell
+                              item={item}
+                              canEdit={canEdit}
+                              onUpdate={onUpdate}
+                            />
+                          </td>
+                          <td className={cn(cell, "pr-4")}>
+                            <GapCell item={item} />
+                          </td>
+                        </>
+                      ) : (
+                        <td
+                          colSpan={3}
+                          className={cn(cell, "pr-4 text-meta italic")}
+                        >
+                          Not applicable to this organization
                         </td>
-                        <td className={cell}>
-                          <LadderCell
-                            current={item.currentLevel}
-                            planned={planned?.levels[item.id] ?? null}
-                            target={item.targetLevel}
+                      )}
+                    </tr>
+                    {expanded ? (
+                      <tr>
+                        <td colSpan={5} className="border-b border-border">
+                          <DomainDetail
+                            item={item}
+                            links={links}
+                            canEdit={canEdit}
+                            onEdit={(tab) => onEdit(item.id, tab)}
                           />
                         </td>
-                      </>
-                    ) : (
-                      <td colSpan={3} className={cn(cell, "text-meta italic")}>
-                        Not applicable to this organization
-                      </td>
-                    )}
-                    <td className={cn(cell, "pr-4")}>
-                      <ReviewBadge capability={item} now={now} />
-                    </td>
-                  </tr>
+                      </tr>
+                    ) : null}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -334,53 +385,13 @@ export function AssessmentView({
           <>
             Focus a rating and type <Key>0</Key>–<Key>6</Key> for current,{" "}
             <Key>Shift</Key>+digit for target. <Key>↑</Key> <Key>↓</Key> move
-            rows, <Key>Backspace</Key> clears, <Key>Enter</Key> opens detail.
+            rows, <Key>Backspace</Key> clears, <Key>Enter</Key> expands the row.
             Changes save automatically. — means not recorded.
           </>
         ) : (
           "Read-only view. — means not recorded."
         )}
       </p>
-    </div>
-  );
-}
-
-function LadderCell({
-  current,
-  planned,
-  target,
-}: {
-  current: number | null;
-  planned: number | null;
-  target: number | null;
-}) {
-  const advance = current != null && planned != null && planned > current;
-  return (
-    <div className="flex items-center gap-2.5">
-      <MaturityLadder
-        className="w-20 shrink-0"
-        current={current}
-        planned={advance ? planned : null}
-        target={target}
-      />
-      <span className="text-dense whitespace-nowrap tabular text-muted-foreground">
-        {current == null ? (
-          "Not assessed"
-        ) : (
-          <>
-            <span className="font-semibold text-foreground">{current}</span>
-            {advance ? (
-              <>
-                {" → "}
-                <span className="font-semibold text-link">{planned}</span>
-              </>
-            ) : null}
-            {target != null && target !== (advance ? planned : current)
-              ? ` → ${target}`
-              : ""}
-          </>
-        )}
-      </span>
     </div>
   );
 }

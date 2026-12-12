@@ -110,8 +110,11 @@ export function CapabilityPanel({
   onStep,
   position = null,
   planned = null,
+  requestedTab = null,
 }: {
   planned?: Planned | null;
+  /** Tab to show when the panel is opened from a row's inline detail. */
+  requestedTab?: Tab | null;
   capability: CapabilityView | null;
   functions: FunctionGroup[];
   positions: { id: string; name: string }[];
@@ -124,6 +127,10 @@ export function CapabilityPanel({
 }) {
   // Kept here so the selected tab survives moving between capabilities.
   const [tab, setTab] = useState<Tab>("assessment");
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (capability && requestedTab) setTab(requestedTab);
+  }, [capability?.id, requestedTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [wide, setWide] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

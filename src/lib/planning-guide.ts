@@ -8,9 +8,9 @@ export const planningSteps = [
     first:
       "Open a domain, record its current maturity, then set a target and explain your rating.",
     steps: [
-      "Use Cards to explore the topics or Assessment to enter ratings. Open a topic for its details and level definitions.",
+      "Use Assessment to enter ratings; select a domain to see its maturity path, links and deficiencies. Analysis shows where exposure and gaps coincide.",
       "Current means assessed today; target means the level you want to reach. Leave unknown values unassessed.",
-      "Record KPI measurements separately. Use Gaps to find the difference between current and target.",
+      "Use the Below target and High-exposure gaps figures to filter to the domains that need a plan.",
     ],
     result: "An assessed gap you can explain and prioritize.",
     next: "/objectives",
@@ -147,8 +147,8 @@ export const planningSteps = [
     ],
     result:
       "A report backed by linked records, plus a repeatable review process.",
-    next: "/",
-    nextLabel: "Review the Overview",
+    next: "/capabilities",
+    nextLabel: "Review Domains",
   },
 ] as const;
 

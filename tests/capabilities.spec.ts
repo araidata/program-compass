@@ -72,8 +72,8 @@ test("catalogue has 45 domains and no KPI assessment interface", async ({
   page,
 }) => {
   await login(page);
-  await page.goto("/capabilities?view=gaps");
-  await expect(page.getByText("45 of 45 topics")).toBeVisible();
+  await page.goto("/capabilities");
+  await expect(page.getByText("45 of 45 domains")).toBeVisible();
   await expect(page.getByRole("tab", { name: "KPI performance" })).toHaveCount(
     0,
   );
@@ -110,6 +110,7 @@ test("keyboard rating autosaves, survives reload and records history", async ({
       .getByRole("button", { name: before.name, exact: true })
       .first()
       .click();
+    await page.getByRole("button", { name: "Edit details" }).click();
     const panel = page.getByRole("dialog");
     await panel.locator("summary", { hasText: "Record history" }).click();
     await expect(
@@ -368,9 +369,10 @@ test("domain filters survive reload and exports contain independent planning dim
   page,
 }) => {
   await login(page);
-  await page.goto("/capabilities?group=GV&view=gaps");
+  await page.goto("/capabilities?group=GV&view=analysis");
   await page.reload();
-  await expect(page.getByText("9 of 45 topics")).toBeVisible();
+  await page.getByRole("tab", { name: "Assessment" }).click();
+  await expect(page.getByText("9 of 45 domains")).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
   const stream = await (await download).createReadStream();

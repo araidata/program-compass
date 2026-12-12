@@ -29,7 +29,7 @@ export async function loginPage(page: Page) {
   await page.getByLabel("Email", { exact: true }).fill(users.admin.email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/capabilities");
 }
 
 /** The current page is marked in the rail, or in the section tabs when its workspace has several. */

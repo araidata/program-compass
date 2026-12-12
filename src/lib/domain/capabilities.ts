@@ -389,6 +389,7 @@ export const quickFilters = [
   { id: "all", label: "All" },
   { id: "exposure", label: "High exposure" },
   { id: "below", label: "Below target" },
+  { id: "exposure-gap", label: "High-exposure gaps" },
   { id: "unassessed", label: "Not assessed" },
   { id: "no-target", label: "No target" },
   { id: "review", label: "Review due" },
@@ -415,6 +416,12 @@ export function matchesFilter(
       );
     case "below":
       return (gap(capability) ?? 0) > 0;
+    case "exposure-gap":
+      return (
+        (gap(capability) ?? 0) > 0 &&
+        (capability.riskExposure === "High" ||
+          capability.riskExposure === "Critical")
+      );
     case "unassessed":
       return capability.applicable && capability.currentLevel == null;
     case "no-target":

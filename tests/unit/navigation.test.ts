@@ -16,7 +16,7 @@ test("every business workspace is directly reachable and nested routes select th
     assert.equal(findNavItem(`${path}/detail`)?.href, path);
   }
   assert.equal(findNavItem("/capabilities")?.href, "/capabilities");
-  assert.equal(findNavItem("/")?.href, "/");
+  assert.equal(findNavItem("/")?.href, "/capabilities");
   assert.equal(findNavItem("/roadmapping"), undefined);
 });
 

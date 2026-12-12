@@ -44,7 +44,7 @@ test("premium desktop shell retains all destinations, scope and readable layouts
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/");
     await expect(
-      page.getByRole("link", { name: "Assess domains", exact: true }),
+      page.getByRole("region", { name: "Program posture" }),
     ).toBeVisible();
     expect(
       await page.evaluate(
@@ -52,7 +52,7 @@ test("premium desktop shell retains all destinations, scope and readable layouts
       ),
     ).toBe(true);
     await page.screenshot({
-      path: testInfo.outputPath(`premium-command-${width}.png`),
+      path: testInfo.outputPath(`premium-domains-${width}.png`),
     });
   }
   expect(errors).toEqual([]);
