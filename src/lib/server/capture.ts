@@ -26,6 +26,7 @@ import type { PlanningData } from "@/lib/domain/planning";
 import { capabilityInclude, toView } from "./capabilities";
 import { loadContext } from "./context";
 import { loadWorkforce } from "./workforce";
+import { readSerially, readSharedSnapshot } from "./shared-snapshot";
 import {
   defaultMethods,
   methodValuesSchema,
@@ -71,11 +72,100 @@ export type SnapshotDataset = {
 };
 export async function captureDataset(
   tx: Prisma.TransactionClient,
-  options: { saveResults?: boolean } = {},
+  options: {
+    saveResults?: boolean;
+    /** Read with helper connections sharing this transaction's snapshot. */
+    sharedSnapshot?: boolean;
+    /** Omit the change history (pages that never show it). */
+    history?: boolean;
+  } = {},
 ): Promise<SnapshotDataset> {
-  const record = await tx.planningMethodVersion.findFirst({
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-  });
+  // Independent reads of one consistent snapshot. In order, one at a time,
+  // unless the caller asks to share the snapshot across helper connections.
+  const jobs = [
+    (c: Prisma.TransactionClient) =>
+      c.planningMethodVersion.findFirst({
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      }),
+    (c: Prisma.TransactionClient) =>
+      c.capability.findMany({
+        include: capabilityInclude,
+        orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+      }),
+    (c: Prisma.TransactionClient) =>
+      c.pillar.findMany({
+        include: { functions: true },
+        orderBy: { sortOrder: "asc" },
+      }),
+    (c: Prisma.TransactionClient) => loadFinance(c),
+    (c: Prisma.TransactionClient) =>
+      c.applicationSettings.findUnique({ where: { id: "application" } }),
+    (c: Prisma.TransactionClient) => loadCapacity(c, "linked"),
+    (c: Prisma.TransactionClient) => loadPlanning(c),
+    (c: Prisma.TransactionClient) => loadContext(c),
+    (c: Prisma.TransactionClient) => loadWorkforce(c),
+    (c: Prisma.TransactionClient) =>
+      options.history === false
+        ? Promise.resolve([])
+        : c.changeEvent.findMany({
+            where: {
+              entityType: {
+                in: [
+                  "Capability",
+                  "Position",
+                  "WorkforceDepartment",
+                  "Pillar",
+                  "OrganizationalFunction",
+                  "BauWork",
+                  "JobGrade",
+                  "BusinessObjective",
+                  "BusinessThreat",
+                  "PlanningMethodVersion",
+                  "responsibility",
+                  "planningIssue",
+                  "initiative",
+                  "technology",
+                  "planningScenario",
+                  "scenarioItem",
+                  "annualCapabilityTarget",
+                  "scenarioBudget",
+                  "financialCost",
+                  "annualBudgetPlan",
+                  "annualBudgetLine",
+                  "annualBudgetPosition",
+                  "annualBudgetReclass",
+                  "renewalCycle",
+                  "renewalObligation",
+                  "renewalComment",
+                  "renewalProduct",
+                  "workActivity",
+                  "capacityAssignment",
+                  "skillObservation",
+                  "workforceConstraint",
+                ],
+              },
+            },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            include: { actor: { select: { name: true } } },
+          }),
+  ] as const;
+  const [
+    record,
+    caps,
+    pillars,
+    finance,
+    settings,
+    capacity,
+    planning,
+    context,
+    workforce,
+    history,
+  ] = options.sharedSnapshot
+    ? // Largest reads start first.
+      await readSharedSnapshot(tx, jobs, {
+        order: [6, 8, 3, 9, 7, 1, 5, 2, 0, 4],
+      })
+    : await readSerially(tx, jobs);
   const methods: Methods = record
     ? {
         ...record,
@@ -84,68 +174,12 @@ export async function captureDataset(
         createdAt: record.createdAt.toISOString(),
       }
     : defaultMethods;
-  const caps = await tx.capability.findMany({
-    include: capabilityInclude,
-    orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
-  });
-  const pillars = await tx.pillar.findMany({
-    include: { functions: true },
-    orderBy: { sortOrder: "asc" },
-  });
   const functionOptions = pillars.map((p) => ({
     key: p.key,
     name: p.name,
     functions: p.functions.map((f) => ({ id: f.id, name: f.name })),
   }));
-  const finance = await loadFinance(tx);
-  const assessmentName =
-    (await tx.applicationSettings.findUnique({ where: { id: "application" } }))
-      ?.currentAssessmentName ?? null;
-  const capacity = await loadCapacity(tx, "linked");
-  const planning = await loadPlanning(tx);
-  const context = await loadContext(tx);
-  const workforce = await loadWorkforce(tx);
-  const history = await tx.changeEvent.findMany({
-    where: {
-      entityType: {
-        in: [
-          "Capability",
-          "Position",
-          "WorkforceDepartment",
-          "Pillar",
-          "OrganizationalFunction",
-          "BauWork",
-          "JobGrade",
-          "BusinessObjective",
-          "BusinessThreat",
-          "PlanningMethodVersion",
-          "responsibility",
-          "planningIssue",
-          "initiative",
-          "technology",
-          "planningScenario",
-          "scenarioItem",
-          "annualCapabilityTarget",
-          "scenarioBudget",
-          "financialCost",
-          "annualBudgetPlan",
-          "annualBudgetLine",
-          "annualBudgetPosition",
-          "annualBudgetReclass",
-          "renewalCycle",
-          "renewalObligation",
-          "renewalComment",
-          "renewalProduct",
-          "workActivity",
-          "capacityAssignment",
-          "skillObservation",
-          "workforceConstraint",
-        ],
-      },
-    },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    include: { actor: { select: { name: true } } },
-  });
+  const assessmentName = settings?.currentAssessmentName ?? null;
   const capabilityViews = caps.map((c) => toView(c, methods));
   const scenarioResults = workforce
     ? Object.fromEntries(

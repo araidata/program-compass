@@ -18,11 +18,16 @@ export default async function Page({
   const cycle = await readPageCycle((await searchParams).cycle);
   const data = cycle
     ? cycle.dataset
-    : await db().$transaction((tx) => captureDataset(tx), {
-        isolationLevel: "RepeatableRead",
-        timeout: 60_000,
-        maxWait: 10_000,
-      });
+    : // One consistent snapshot, read over helper connections that share it.
+      // Live reports never show change history; cycles keep theirs.
+      await db().$transaction(
+        (tx) => captureDataset(tx, { sharedSnapshot: true, history: false }),
+        {
+          isolationLevel: "RepeatableRead",
+          timeout: 60_000,
+          maxWait: 10_000,
+        },
+      );
   const content = (
     <div className="space-y-6">
       <PageHeader
