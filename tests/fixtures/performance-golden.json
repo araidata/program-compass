@@ -23,6 +23,14 @@
     "sha256": "1acad4dad96ce4da9ef82129f9f47808f1c2b71ce7587615fca6327ba03e1e9a",
     "bytes": 679209
   },
+  "priorityCapacityWaitRule": {
+    "sha256": "0e27a554f30b28649e7c386e3435dd02944d3f2eb1fcb62ec3c877e343290956",
+    "bytes": 642101
+  },
+  "priorityCapacityWaitRuleAddedHeadcount": {
+    "sha256": "1e435ba47830da8f34f825d54d1979b5753069e6d423bc1ea26d14f74a75d525",
+    "bytes": 451209
+  },
   "managementReport": {
     "sha256": "8e59557f53d6ec003848cbd1116cc3be8d732485808807f211fa6b3927fc2b4f",
     "bytes": 1577229
