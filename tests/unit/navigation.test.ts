@@ -6,7 +6,6 @@ test("every business workspace is directly reachable and nested routes select th
   for (const path of [
     "/assistant",
     "/objectives/effort",
-    "/capabilities/planning",
     "/roadmap/plan",
     "/reports/data",
     "/renewals",
@@ -17,6 +16,8 @@ test("every business workspace is directly reachable and nested routes select th
   }
   assert.equal(findNavItem("/capabilities")?.href, "/capabilities");
   assert.equal(findNavItem("/")?.href, "/capabilities");
+  // Responsibilities & Deficiencies has no tab; its deep links stay under Domains.
+  assert.equal(findNavItem("/capabilities/planning")?.href, "/capabilities");
   assert.equal(findNavItem("/roadmapping"), undefined);
 });
 

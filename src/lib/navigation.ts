@@ -7,7 +7,6 @@ import {
   FileText,
   Settings,
   BookOpen,
-  ClipboardList,
   Calculator,
   CalendarRange,
   UserPlus,
@@ -48,15 +47,6 @@ export const navigationGroups: readonly NavGroup[] = [
           "Domain catalogue by pillar with current and target maturity and assessment cycles.",
         phase: 2,
         views: ["Matrix", "Targets", "Assessment history"],
-      },
-      {
-        title: "Responsibilities & Deficiencies",
-        href: "/capabilities/planning",
-        icon: ClipboardList,
-        description:
-          "Assign ongoing responsibilities and track domain planning deficiencies.",
-        phase: 4,
-        views: ["Responsibilities", "Deficiencies"],
       },
     ],
   },
@@ -275,7 +265,7 @@ export const workspaces: readonly Workspace[] = [
     id: "capabilities",
     title: "Domains",
     icon: Gauge,
-    items: [byHref("/capabilities"), byHref("/capabilities/planning")],
+    items: [byHref("/capabilities")],
   },
   {
     id: "strategy",
