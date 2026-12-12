@@ -95,6 +95,40 @@ export const objectiveWriteInput = z
       (!!v.desiredOutcome.trim() && !!v.outcomeConfirmation.trim()),
     "Confirm the desired outcome before marking an objective achieved",
   );
+const linkId = z.string().min(1).max(100);
+/**
+ * Objectives and Domains relate through Initiatives (and deficiencies), so a
+ * link edited from either side adds or removes the Domain on an Initiative.
+ */
+export const initiativeDomainLinks = z
+  .array(
+    z
+      .object({
+        initiativeId: linkId,
+        capabilityId: linkId,
+        linked: z.boolean(),
+      })
+      .strict(),
+  )
+  .max(200);
+export const domainLinksInput = z
+  .object({
+    initiativeDomains: initiativeDomainLinks.default([]),
+    objectiveDeficiencies: z
+      .array(
+        z
+          .object({
+            objectiveId: linkId,
+            deficiencyId: linkId,
+            linked: z.boolean(),
+          })
+          .strict(),
+      )
+      .max(200)
+      .default([]),
+  })
+  .strict();
+export type DomainLinks = z.infer<typeof domainLinksInput>;
 export const contextInput = z.discriminatedUnion("kind", [
   z
     .object({
@@ -108,6 +142,12 @@ export const contextInput = z.discriminatedUnion("kind", [
       kind: z.literal("objective"),
       values: objectiveWriteInput,
       revision: z.string().optional(),
+      initiativeDomains: initiativeDomainLinks.optional(),
+      /** Deficiencies added or removed, applied to values.deficiencyIds. */
+      objectiveDeficiencies: z
+        .array(z.object({ deficiencyId: linkId, linked: z.boolean() }).strict())
+        .max(200)
+        .optional(),
     })
     .strict(),
 ]);

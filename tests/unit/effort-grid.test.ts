@@ -4,6 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EffortGrid } from "../../src/components/planning/effort-grid";
 import { effortGridFixture } from "../fixtures/effort-grid";
+import { targetsFor } from "../../src/components/planning/effort-grid";
+import { workColumns } from "../../src/lib/domain/strategy-work";
 
 const grid = (canEdit: boolean) => {
   const initial = effortGridFixture();
@@ -91,4 +93,100 @@ test("teams sharing a column open one pop-up instead of guessing a split", () =>
 
 test("historical or read-only Effort Estimates exposes no editable hours", () => {
   assert.doesNotMatch(grid(false), /hours for/);
+});
+
+const securityTeams = () => {
+  const initial = effortGridFixture();
+  initial.options.pillars = [{ id: "is", label: "Information Security" }];
+  initial.options.teams = [
+    ["team-a", "Architecture"],
+    ["team-b", "Engineering"],
+    ["team-c", "Security Operations"],
+  ].map(([id, name]) => ({
+    id,
+    name,
+    label: `Information Security · ${name}`,
+    active: true,
+    pillarId: "is",
+  }));
+  return {
+    initial,
+    teams: workColumns(initial.options, initial.rows),
+    summary: initial.rows[1],
+  };
+};
+
+test("a team without hours on a whole-initiative estimate can be added without losing hours", () => {
+  const { initial, teams, summary } = securityTeams();
+  const [target] = targetsFor(summary, "arch", "impl", teams, initial.options);
+  assert.equal(target.value, null);
+  const saved = target.change(25)(summary);
+  assert.deepEqual(
+    saved.teamEfforts?.map((l) => [l.teamId, l.hours, l.contributionRole]),
+    [
+      ["team-b", 40, "Responsible"],
+      ["team-a", 25, "Supporting"],
+    ],
+  );
+  // The owning team's column still offers the whole estimate until it is split.
+  assert.equal(
+    targetsFor(summary, "eng", "impl", teams, initial.options)[0].key,
+    "effortHours",
+  );
+});
+
+test("ongoing hours can be added for a team with no implementation hours", () => {
+  const { initial, teams, summary } = securityTeams();
+  const [target] = targetsFor(
+    summary,
+    "ops",
+    "ongoing",
+    teams,
+    initial.options,
+  );
+  const saved = target.change(3)(summary);
+  assert.deepEqual(
+    saved.teamEfforts?.map((l) => [
+      l.teamId,
+      l.hours,
+      l.recurringHoursPerMonth,
+    ]),
+    [
+      ["team-b", 40, 2],
+      ["team-c", 0, 3],
+    ],
+  );
+});
+
+test("clearing an added team's only hours drops its line", () => {
+  const { initial, teams, summary } = securityTeams();
+  const added = targetsFor(
+    summary,
+    "ops",
+    "ongoing",
+    teams,
+    initial.options,
+  )[0].change(3)(summary);
+  const row = { ...summary, teamEfforts: added.teamEfforts };
+  const [target] = targetsFor(row, "ops", "ongoing", teams, initial.options);
+  assert.deepEqual(
+    target
+      .change(null)(row)
+      .teamEfforts?.map((l) => l.teamId),
+    ["team-b"],
+  );
+});
+
+test("objectives can be listed by deadline or A–Z, and a scenario narrows the list", () => {
+  const html = renderToStaticMarkup(
+    createElement(EffortGrid, {
+      initial: effortGridFixture(),
+      canEdit: true,
+      scenarios: [{ id: "s", title: "Plan B", initiativeIds: ["summary"] }],
+    }),
+  );
+  assert.match(html, />By deadline</);
+  assert.match(html, />A–Z</);
+  assert.match(html, /Baseline, all initiatives/);
+  assert.match(html, /Plan B \(1\)/);
 });

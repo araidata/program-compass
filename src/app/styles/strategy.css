@@ -419,6 +419,71 @@
     overflow: auto;
     min-width: 0;
   }
+  .scn-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    border: 1px solid var(--inp);
+    border-radius: 6px;
+    background: var(--card);
+    padding: 0 4px 0 12px;
+    font-size: 13px;
+  }
+  .scn-pick span {
+    color: var(--mfg);
+  }
+  .scn-pick select {
+    height: 30px;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-weight: 600;
+    color: var(--fg);
+    max-width: 260px;
+  }
+  .scn-pick:focus-within {
+    outline: 2px solid var(--pri);
+    outline-offset: -1px;
+  }
+  .scn-pick.on {
+    border-color: var(--pri);
+    background: var(--sel);
+  }
+  .scn-note {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    margin: -4px 0 12px;
+    padding: 7px 12px;
+    border-radius: 7px;
+    background: var(--sel);
+    border: 1px solid color-mix(in srgb, var(--pri) 30%, var(--card));
+    font-size: 12.5px;
+  }
+  .scn-note span {
+    flex: 1;
+    color: var(--mfg);
+  }
+  .scn-note button {
+    color: var(--pri);
+    font-weight: 600;
+  }
+  .rlh {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px 8px 12px;
+    border-bottom: 1px solid var(--hl);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--mfg);
+  }
+  .seg.sm button {
+    padding: 3px 9px;
+    font-size: 12px;
+  }
   .ob {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -527,6 +592,16 @@
   .v::placeholder {
     color: var(--inp);
     opacity: 1;
+  }
+  /* An empty cell that can take hours shows a plus on hover. */
+  input.v.nil:hover:not(:focus) {
+    background:
+      linear-gradient(var(--c), var(--c)) right 9px center / 9px 1.5px no-repeat,
+      linear-gradient(var(--c), var(--c)) right 12.75px center / 1.5px 9px
+        no-repeat;
+  }
+  input.v.nil:hover:not(:focus)::placeholder {
+    color: transparent;
   }
   input.v:hover,
   button.v:hover {
