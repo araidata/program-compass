@@ -248,6 +248,54 @@ test("executive context, strategic reports and historical evidence reconcile wit
         .selectOption(preset);
       await expect(page.locator("#strategic-executive-summary")).toBeVisible();
     }
+    // Leadership presentation: compare both scenarios and rebuild around one.
+    await page.goto(
+      `/reports?preset=full&scenarios=${scenarioIds.join(",")}&focus=${scenarioIds[1]}`,
+    );
+    const story = page.getByRole("complementary", { name: "Report builder" });
+    await expect(story).toBeVisible();
+    await expect(page.locator("#story-cover h2")).toContainText(
+      `Executive constrained ${run}`,
+    );
+    await page
+      .getByRole("group", { name: "Report on scenario" })
+      .getByRole("button", { name: `Executive funded ${run}` })
+      .click();
+    await expect(page.locator("#story-cover h2")).toContainText(
+      `Executive funded ${run}`,
+    );
+    await page.getByRole("button", { name: "Side by side" }).click();
+    await expect(page.locator("#story-decisions table th")).toContainText([
+      `Executive funded ${run}`,
+      `Executive constrained ${run}`,
+    ]);
+    await page.getByLabel("Edit wording").check();
+    const kicker = page.locator("#story-cover [data-k='cover:kicker']");
+    await kicker.click();
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.type(`Board pack ${run}`);
+    await page.keyboard.press("Enter");
+    await page.reload();
+    await expect(kicker).toHaveText(`Board pack ${run}`);
+    for (const theme of ["light", "dark"]) {
+      await page.getByRole("button", { name: "Theme", exact: true }).click();
+      await page
+        .getByRole("menuitemradio", {
+          name: theme === "light" ? "Light" : "Dark",
+          exact: true,
+        })
+        .click();
+      await page.keyboard.press("Escape");
+      await page.screenshot({
+        path: `outputs/phase8/story-${theme}.png`,
+        fullPage: true,
+      });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+    }
     const capture = await request.post("/api/cycles", {
       data: {
         name: `Executive frozen ${run}`,

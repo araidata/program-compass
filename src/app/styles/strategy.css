@@ -27,7 +27,8 @@
 }
 .strategy-ui,
 .workforce-ui,
-.technology-ui {
+.technology-ui,
+.story-ui {
   --fg: #0a1322;
   --card: #fff;
   --mut: #eef1f6;
@@ -47,7 +48,8 @@
 @media screen {
   [data-theme="dark"] .strategy-ui,
   [data-theme="dark"] .workforce-ui,
-  [data-theme="dark"] .technology-ui {
+  [data-theme="dark"] .technology-ui,
+  [data-theme="dark"] .story-ui {
     --fg: #e7eef8;
     --card: #0b1220;
     --mut: #111b2c;
