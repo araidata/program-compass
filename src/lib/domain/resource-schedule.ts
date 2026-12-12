@@ -255,8 +255,31 @@ function allocateResourceSchedule(
   );
   const months = starts.slice(0, monthCount).map(iso),
     horizonEnd = iso(starts[monthCount] - day);
+  // Last day of each month, formatted once: the placement loops compare
+  // against it for every month of every initiative.
+  const monthEnds = starts.slice(1).map((start) => iso(start - day));
+  // The same few dates are read for every position, month and requirement;
+  // read each once per calculation. Nothing outlives this call.
+  const parsed = new Map<string, number>();
+  const dateMs = (date: string) => {
+    let value = parsed.get(date);
+    if (value === undefined) parsed.set(date, (value = Date.parse(date)));
+    return value;
+  };
+  const following = new Map<string, number>();
+  const dayAfterMs = (date: string) => {
+    let value = following.get(date);
+    if (value === undefined)
+      following.set(date, (value = Date.parse(nextDay(date))));
+    return value;
+  };
   const defaultProductiveHours =
     assumptions.productiveHours ?? workforce.defaultProductiveHours ?? null;
+  // Active BAU per position, in its original order, looked up per month below.
+  const activeBau = new Map<string, NonNullable<typeof workforce.bauWork>>();
+  for (const b of workforce.bauWork ?? [])
+    if (b.active && b.positionId)
+      activeBau.set(b.positionId, [...(activeBau.get(b.positionId) ?? []), b]);
   const resources: ScheduleResource[] = workforce.positions
     .filter(
       (p) =>
@@ -323,12 +346,10 @@ function allocateResourceSchedule(
                   ? "A selected proposed position requires a scenario hiring date."
                   : null,
         months: months.map((_, m) => {
-          const lo = Math.max(starts[m], Date.parse(from)),
+          const lo = Math.max(starts[m], dateMs(from)),
             hi = Math.min(
               starts[m + 1],
-              member?.endDate
-                ? Date.parse(nextDay(member.endDate))
-                : starts[monthCount],
+              member?.endDate ? dayAfterMs(member.endDate) : starts[monthCount],
             );
           const fraction = available
             ? Math.max(0, hi - lo) / (starts[m + 1] - starts[m])
@@ -336,12 +357,10 @@ function allocateResourceSchedule(
           const productive = ((p.fte * (hours ?? 0)) / 12) * fraction;
           // BAU belongs to the role, including vacant roles: unmet operational demand is visible.
           const operational =
-            (workforce.bauWork ?? [])
-              .filter((b) => b.active && b.positionId === p.id)
-              .reduce(
-                (sum, b) => sum + operationalHoursInMonth(b, starts[m]),
-                0,
-              ) * assumptions.operationalMultiplier;
+            (activeBau.get(p.id) ?? []).reduce(
+              (sum, b) => sum + operationalHoursInMonth(b, starts[m]),
+              0,
+            ) * assumptions.operationalMultiplier;
           return {
             productive,
             operational,
@@ -513,7 +532,7 @@ function allocateResourceSchedule(
           );
         }
         const endMonth = months.findIndex(
-          (date, m) => date <= d.end! && iso(starts[m + 1] - day) >= d.end!,
+          (date, m) => date <= d.end! && monthEnds[m] >= d.end!,
         );
         earliest = maxDate(
           earliest,
@@ -736,7 +755,7 @@ function allocateResourceSchedule(
         .map((_, m) => m)
         .filter(
           (m) =>
-            iso(starts[m + 1] - day) >= earliest &&
+            monthEnds[m] >= earliest &&
             (!gate?.until || months[m] <= gate.until),
         );
       const first = open.find((m) => needs.every((need) => ready(need, m)));
@@ -774,7 +793,7 @@ function allocateResourceSchedule(
       .map((_, m) => m)
       .filter(
         (m) =>
-          iso(starts[m + 1] - day) >= earliest &&
+          monthEnds[m] >= earliest &&
           (!gate?.until || months[m] <= gate.until) &&
           (!fixed || months[m] <= r.targetEnd!),
       );
@@ -795,8 +814,8 @@ function allocateResourceSchedule(
             0,
             Math.min(
               starts[m + 1],
-              fixed ? Date.parse(nextDay(r.targetEnd!)) : starts[m + 1],
-            ) - Math.max(starts[m], Date.parse(earliest)),
+              fixed ? dayAfterMs(r.targetEnd!) : starts[m + 1],
+            ) - Math.max(starts[m], dateMs(earliest)),
           ) /
             (starts[m + 1] - starts[m]),
         0,
@@ -808,8 +827,8 @@ function allocateResourceSchedule(
             0,
             Math.min(
               starts[m + 1],
-              fixed ? Date.parse(nextDay(r.targetEnd!)) : starts[m + 1],
-            ) - Math.max(starts[m], Date.parse(earliest)),
+              fixed ? dayAfterMs(r.targetEnd!) : starts[m + 1],
+            ) - Math.max(starts[m], dateMs(earliest)),
           ) /
           (starts[m + 1] - starts[m]);
         let wanted =
@@ -820,23 +839,21 @@ function allocateResourceSchedule(
           const bucket = p.months[m];
           const availableLo = Math.max(
             starts[m],
-            p.availableFrom ? Date.parse(p.availableFrom) : starts[m + 1],
+            p.availableFrom ? dateMs(p.availableFrom) : starts[m + 1],
           );
           const availableHi = Math.min(
             starts[m + 1],
-            p.availableThrough
-              ? Date.parse(nextDay(p.availableThrough))
-              : starts[m + 1],
+            p.availableThrough ? dayAfterMs(p.availableThrough) : starts[m + 1],
           );
           const allowedLo = Math.max(
             availableLo,
-            Date.parse(earliest),
-            requirement.from ? Date.parse(requirement.from) : starts[m],
+            dateMs(earliest),
+            requirement.from ? dateMs(requirement.from) : starts[m],
           );
           const allowedHi = Math.min(
             availableHi,
-            fixed ? Date.parse(nextDay(r.targetEnd!)) : availableHi,
-            gate?.until ? Date.parse(nextDay(gate.until)) : availableHi,
+            fixed ? dayAfterMs(r.targetEnd!) : availableHi,
+            gate?.until ? dayAfterMs(gate.until) : availableHi,
           );
           const share =
             availableHi > availableLo
@@ -914,7 +931,7 @@ function allocateResourceSchedule(
         ? r.targetEnd
         : last == null
           ? r.start
-          : iso(starts[last + 1] - day)
+          : monthEnds[last]
       : null;
     if (
       input.strategic &&

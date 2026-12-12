@@ -6,6 +6,7 @@ import fixture from "../fixtures/scheduling-92.json";
 import { buildImprovementPlan } from "../../src/lib/domain/improvement-plan";
 import { priorityCapacitySchedule } from "../../src/lib/domain/priority-schedule";
 import { scenarioSchedule } from "../../src/lib/domain/scenario-schedule";
+import { waitOptions } from "../../src/components/planning/initial-schedule";
 import { buildReport } from "../../src/lib/domain/reports";
 import { buildPresentation } from "../../src/lib/domain/report-presentation";
 import { executiveReport } from "../../src/lib/domain/executive-report";
@@ -155,6 +156,22 @@ test("calculation outputs match the recorded performance baseline", () => {
         added: Object.fromEntries(fixture.teams.map((t, i) => [t, i % 2])),
       }),
     scenarioSchedule: () => scenarioResult,
+    // Start rule: initiatives wait for the unit doing the most planned work.
+    priorityCapacityWaitRule: () =>
+      priorityCapacitySchedule({
+        ...schedule,
+        horizonYears: 5,
+        waitForPillarId: waitOptions(planning, workforce)[0]?.id,
+      }),
+    priorityCapacityWaitRuleAddedHeadcount: () =>
+      priorityCapacitySchedule({
+        ...schedule,
+        horizonYears: 3,
+        added: Object.fromEntries(
+          fixture.teams.map((t, i) => [t, 1 + (i % 2)]),
+        ),
+        waitForPillarId: waitOptions(planning, workforce)[0]?.id,
+      }),
     managementReport: () =>
       buildReport(dataset, {
         scope: null,
