@@ -1,0 +1,38 @@
+{
+  "improvementPlan": {
+    "sha256": "3c94221318145acee2dc6e98a29ed209e19d76d7120e6da7057ece0eb265a045",
+    "bytes": 37469
+  },
+  "roadmapItems": {
+    "sha256": "6a196e817abbe38cf091a96244a4d9d37d27a92a94806e34bf7120674ebade7f",
+    "bytes": 160602
+  },
+  "priorityCapacity3y": {
+    "sha256": "a711990f3405bf09f11359cbefbb4fd2b99266f46f8d7c0ef39579cd9d5d114d",
+    "bytes": 433188
+  },
+  "priorityCapacity5y": {
+    "sha256": "53bcb15890c35b18bb58c3e800fa1242e58e1c3de2326b57da5c4ccd7c51b6d8",
+    "bytes": 651833
+  },
+  "priorityCapacityAddedHeadcount": {
+    "sha256": "0d43c792d019f09d1e114760a4d175714207cd7e1d273a1fd155e45679c6177d",
+    "bytes": 439300
+  },
+  "scenarioSchedule": {
+    "sha256": "1acad4dad96ce4da9ef82129f9f47808f1c2b71ce7587615fca6327ba03e1e9a",
+    "bytes": 679209
+  },
+  "managementReport": {
+    "sha256": "8e59557f53d6ec003848cbd1116cc3be8d732485808807f211fa6b3927fc2b4f",
+    "bytes": 1577229
+  },
+  "executivePresentation": {
+    "sha256": "d0dce4ceaa54cf1c124011513e1e35d068e376d5a9664d4fba436edcd93cc413",
+    "bytes": 1379427
+  },
+  "executiveReport": {
+    "sha256": "f86d8805cf8134083894c0c7687ce3de04d21d8f135b33da844fbd850e2b3efc",
+    "bytes": 2490708
+  }
+}

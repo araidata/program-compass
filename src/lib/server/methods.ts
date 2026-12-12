@@ -1,7 +1,7 @@
 import { maturityLevels } from "@/lib/domain/maturity";
 import "server-only";
 import { cache } from "react";
-import { db } from "./db";
+import { db, isSharedDb } from "./db";
 import {
   defaultMethods,
   methodValuesSchema,
@@ -11,27 +11,35 @@ import {
 import { HttpError } from "./errors";
 import type { Prisma } from "@/generated/prisma/client";
 import type { z } from "zod";
-export const loadMethods = cache(
-  async (client: Prisma.TransactionClient = db()): Promise<Methods> => {
-    try {
-      const record = await client.planningMethodVersion.findFirst({
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      });
-      return record
-        ? {
-            ...record,
-            values: methodValuesSchema.parse(record.values),
-            effectiveDate: record.effectiveDate.toISOString().slice(0, 10),
-            createdAt: record.createdAt.toISOString(),
-          }
-        : defaultMethods;
-    } catch (error) {
-      if (["P2021", "P2022"].includes((error as { code?: string }).code ?? ""))
-        return defaultMethods;
-      throw error;
-    }
-  },
-);
+async function readMethods(client: Prisma.TransactionClient): Promise<Methods> {
+  try {
+    const record = await client.planningMethodVersion.findFirst({
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    return record
+      ? {
+          ...record,
+          values: methodValuesSchema.parse(record.values),
+          effectiveDate: record.effectiveDate.toISOString().slice(0, 10),
+          createdAt: record.createdAt.toISOString(),
+        }
+      : defaultMethods;
+  } catch (error) {
+    if (["P2021", "P2022"].includes((error as { code?: string }).code ?? ""))
+      return defaultMethods;
+    throw error;
+  }
+}
+/** One read per server render; layout, page and loaders share it. */
+const loadCurrentMethods = cache(() => readMethods(db()));
+/** Current methods; a transaction reads its own, uncached. */
+export function loadMethods(
+  client?: Prisma.TransactionClient,
+): Promise<Methods> {
+  return !client || isSharedDb(client)
+    ? loadCurrentMethods()
+    : readMethods(client);
+}
 export async function saveMethods(
   actorId: string | null,
   input: z.infer<typeof methodInput>,

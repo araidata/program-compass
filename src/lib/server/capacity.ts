@@ -71,16 +71,19 @@ export async function loadCapacity(
   tx: Prisma.TransactionClient = db(),
   catalogue: "all" | "linked" = "all",
 ): Promise<CapacityData> {
-  const rows: CapacityRow[] = [];
-  for (const kind of capacityKinds)
-    rows.push(
-      ...(
-        await store(tx, models[kind]).findMany({
-          include: includes(kind),
-          orderBy: [{ title: "asc" }, { id: "asc" }],
-        })
-      ).map((r) => view(kind, r)),
-    );
+  // Kinds load together and keep their order.
+  const rows: CapacityRow[] = (
+    await Promise.all(
+      capacityKinds.map(async (kind) =>
+        (
+          await store(tx, models[kind]).findMany({
+            include: includes(kind),
+            orderBy: [{ title: "asc" }, { id: "asc" }],
+          })
+        ).map((r) => view(kind, r)),
+      ),
+    )
+  ).flat();
   const referenced = new Set(
     rows.flatMap((r) => [
       ...(Array.isArray(r.values.niceIds) ? r.values.niceIds : []),

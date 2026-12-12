@@ -136,11 +136,13 @@ export async function listCapabilities(
   client: Prisma.TransactionClient = db(),
 ): Promise<CapabilityView[]> {
   try {
-    const records = await client.capability.findMany({
-      include: capabilityInclude,
-      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
-    });
-    const methods = await loadMethods(client);
+    const [records, methods] = await Promise.all([
+      client.capability.findMany({
+        include: capabilityInclude,
+        orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+      }),
+      loadMethods(client),
+    ]);
     return records.map((record) => toView(record, methods));
   } catch (error) {
     if (isMissingTable(error)) throw new SchemaPendingError();

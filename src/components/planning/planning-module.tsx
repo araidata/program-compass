@@ -13,6 +13,12 @@ import { permits } from "@/lib/permissions";
 import type { PlanningKind } from "@/lib/domain/planning";
 import { loadFinance } from "@/lib/server/finance";
 import { loadCapabilities } from "@/lib/server/capabilities";
+import {
+  computeBaseSchedule,
+  scheduleInputs,
+  viewKind,
+  type InitialSchedule,
+} from "./initial-schedule";
 export async function PlanningModule({
   searchParams,
   title,
@@ -22,7 +28,7 @@ export async function PlanningModule({
   footer,
   schedulingMode,
 }: {
-  searchParams: Promise<{ cycle?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
   title: string;
   description: string;
   kinds: PlanningKind[];
@@ -33,20 +39,46 @@ export async function PlanningModule({
   footer?: React.ReactNode;
 }) {
   const user = await requirePage();
-  const cycle = await readPageCycle((await searchParams).cycle);
-  const data = cycle ? (cycle.dataset?.planning ?? null) : await loadPlanning();
-  const methods = cycle?.methods ?? (await loadMethods());
-  const workforce = kinds.includes("initiative")
-    ? cycle
-      ? (cycle.dataset?.workforce ?? null)
-      : await loadWorkforce()
-    : null;
-  const [finance, capabilities] = kinds.includes("initiative")
-    ? await Promise.all([
-        cycle ? (cycle.dataset?.finance ?? null) : loadFinance(),
-        cycle ? cycle.capabilities : loadCapabilities(),
-      ])
-    : [null, []];
+  const query = await searchParams;
+  // Read like the browser's URLSearchParams: the first of repeated values.
+  const params = {
+    get: (key: string) => {
+      const value = query[key];
+      return (Array.isArray(value) ? value[0] : value) ?? null;
+    },
+  };
+  const cycle = await readPageCycle(params.get("cycle") ?? undefined);
+  const initiatives = kinds.includes("initiative");
+  // Independent read-only loads run together (they were sequential).
+  const [data, methods, workforce, finance, capabilities] = await Promise.all([
+    cycle ? (cycle.dataset?.planning ?? null) : loadPlanning(),
+    cycle?.methods ?? loadMethods(),
+    !initiatives
+      ? null
+      : cycle
+        ? (cycle.dataset?.workforce ?? null)
+        : loadWorkforce(),
+    !initiatives
+      ? null
+      : cycle
+        ? (cycle.dataset?.finance ?? null)
+        : loadFinance(),
+    !initiatives ? [] : cycle ? cycle.capabilities : loadCapabilities(),
+  ]);
+  // The browser reuses this base schedule while its inputs are unchanged,
+  // instead of repeating the same calculation when the page loads.
+  let initialSchedule: InitialSchedule | null = null;
+  if (!cycle && data && workforce && viewKind(kinds, params) === "initiative") {
+    try {
+      const inputs = scheduleInputs(data, workforce, methods.values, params);
+      initialSchedule = {
+        inputs,
+        result: computeBaseSchedule(data, workforce, inputs),
+      };
+    } catch {
+      // Leave it to the browser, exactly as before.
+    }
+  }
   const content = (
     <div>
       <PageHeader title={title} description={description} actions={actions} />
@@ -60,6 +92,7 @@ export async function PlanningModule({
             workforce={workforce}
             kinds={kinds}
             schedulingMode={schedulingMode}
+            initialSchedule={initialSchedule}
             canEdit={!cycle && permits(user.role, "write")}
             now={cycle?.createdAt.toISOString() ?? new Date().toISOString()}
           />

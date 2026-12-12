@@ -50,7 +50,14 @@ import {
   TechnologyPortfolio,
   technologyCoverage,
 } from "./technology-portfolio";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import {
+  contentKey,
+  createLatestGate,
+  isRecentRender,
+  keepUnchanged,
+  useStableValue,
+} from "@/components/use-stable-value";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, FileSpreadsheet, Plus, Printer } from "lucide-react";
@@ -68,9 +75,18 @@ import {
   ViewTabs,
 } from "@/components/ui/toolbar";
 import { RecordEditor, type RecordDraft } from "./record-editor";
+import {
+  computeBaseSchedule,
+  horizonSpan,
+  reusableSchedule,
+  viewKind,
+  waitOptions as resolveWaitOptions,
+  type InitialSchedule,
+  type ScheduleInputs,
+} from "./initial-schedule";
 import { laborUnitLabel } from "@/lib/domain/labor";
 import { planningFields, newPlanningValues } from "./planning-fields";
-import { useMethods } from "./method-provider";
+import { useMethodRecord, useMethods } from "./method-provider";
 import { useHistorical } from "./historical-provider";
 import { useUrlFilters, useHydrated } from "@/components/use-url-filters";
 import { useScope } from "@/components/use-scope";
@@ -105,16 +121,20 @@ const rowState = (r: PlanningRow) =>
 
 /** Stable default, so calculated schedules are not repeated on every render. */
 const noCapabilities: CapabilityView[] = [];
+/** Previous schedule stays readable but recedes while the new one calculates. */
+const updatingClass =
+  "opacity-60 transition-opacity delay-150 duration-200 motion-reduce:transition-none";
 
 export function PlanningWorkspace({
   initial,
-  finance = null,
-  capabilities = noCapabilities,
-  workforce,
+  finance: financeProp = null,
+  capabilities: capabilitiesProp = noCapabilities,
+  workforce: workforceProp,
   kinds,
   canEdit,
   now,
   schedulingMode,
+  initialSchedule: initialScheduleProp = null,
 }: {
   initial: PlanningData;
   finance?: FinanceData | null;
@@ -126,26 +146,42 @@ export function PlanningWorkspace({
   /** Capacity plan page: places improvements by priority and team capacity,
    * ignoring entered dates, with what-if headcount. */
   schedulingMode?: "capacity";
+  /** Base schedule the server computed from these same props, if any. */
+  initialSchedule?: InitialSchedule | null;
 }) {
-  const [data, setData] = useState(initial);
+  // Router refreshes and refetches often return unchanged records; keeping the
+  // same objects avoids re-running the ~1 s schedules for identical inputs.
+  const initialKey = useMemo(() => contentKey(initial), [initial]);
+  const [dataState, setDataState] = useState(() => ({
+    value: initial,
+    key: initialKey,
+  }));
+  const data = dataState.value;
   const [previousInitial, setPreviousInitial] = useState(initial);
   if (initial !== previousInitial) {
     setPreviousInitial(initial);
-    setData(initial);
+    setDataState(keepUnchanged<PlanningData>(initial));
   }
+  const serverSchedule = useStableValue(initialScheduleProp);
+  // Current records are exactly those the server scheduled from.
+  const sameRecords = dataState.key === initialKey;
+  const finance = useStableValue(financeProp);
+  const capabilities = useStableValue(capabilitiesProp);
+  const workforce = useStableValue(workforceProp);
+  const [renderedAt] = useState(now);
+  const [loads] = useState(createLatestGate);
   const [overview, setOverview] = useState<PlanningRow | null>(null);
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const [editSection, setEditSection] = useState<InitiativeSection>();
   const [status, setStatus] = useState("");
   const methods = useMethods();
+  const methodRecord = useStableValue(useMethodRecord());
   const historical = useHistorical();
   const scope = useScope();
   const { params, setFilters } = useUrlFilters();
   const router = useRouter();
   const hydrated = useHydrated();
-  const kind = kinds.includes(params.get("view") as PlanningKind)
-    ? (params.get("view") as PlanningKind)
-    : kinds[0];
+  const kind = viewKind(kinds, params);
   const search = params.get("search") ?? "";
   const state = params.get("state") ?? "";
   const capability = params.get("capability") ?? "";
@@ -154,6 +190,17 @@ export function PlanningWorkspace({
     params.get("mode") ?? (kind === "initiative" ? "timeline" : "list");
   const flag = params.get("flag") ?? "";
   const today = now.slice(0, 10);
+  // Lower-cased search text per record, built once per record set.
+  const searchText = useMemo(
+    () =>
+      new Map(
+        data.rows.map((r) => [
+          r,
+          `${r.values.title} ${r.values.description} ${r.values.vendor ?? ""} ${r.values.category ?? ""} ${r.values.selectedOption ?? ""} ${JSON.stringify(r.values.productOptions ?? [])}`.toLowerCase(),
+        ]),
+      ),
+    [data],
+  );
   const scopedCapIds = new Set(
     data.options.capabilities
       .filter((c) => !scope || c.pillars.includes(scope.id))
@@ -169,56 +216,61 @@ export function PlanningWorkspace({
       (!capability ||
         (r.values.capabilityIds as string[]).includes(capability)) &&
       (!owner || r.values.ownerId === owner) &&
-      `${r.values.title} ${r.values.description} ${r.values.vendor ?? ""} ${r.values.category ?? ""} ${r.values.selectedOption ?? ""} ${JSON.stringify(r.values.productOptions ?? [])}`
-        .toLowerCase()
-        .includes(search.toLowerCase()) &&
+      searchText.get(r)!.includes(search.toLowerCase()) &&
       (!state || rowState(r) === state) &&
       (!flag || flagList(r).some((f) => f.startsWith(flag))),
   );
   const link = (href: string) =>
     withCycle(withScope(href, scope), historical?.cycleId ?? null);
-  const improvementPlan = historical
-    ? (historical.dataset?.improvementPlan ?? null)
-    : kinds.includes("initiative")
-      ? buildImprovementPlan(
-          data,
-          workforce,
-          { ...methods, values: methods.values },
-          today,
-        )
-      : null;
+  const plansInitiatives = kinds.includes("initiative");
+  const improvementPlan = useMemo(
+    () =>
+      historical
+        ? (historical.dataset?.improvementPlan ?? null)
+        : plansInitiatives
+          ? buildImprovementPlan(data, workforce, methodRecord, today)
+          : null,
+    [historical, plansInitiatives, data, workforce, methodRecord, today],
+  );
   useEffect(() => {
     if (historical) return;
     let active = true;
     const reload = () => {
+      const ticket = loads.begin();
       void fetch("/api/planning", { cache: "no-store" })
         .then((r) => {
           if (!r.ok) throw new Error();
           return r.json();
         })
         .then((r) => {
-          if (active) setData(r.data);
+          if (active && loads.isLatest(ticket))
+            setDataState(keepUnchanged<PlanningData>(r.data));
         })
         .catch(() => {
           if (active)
             setStatus("Unable to refresh planning records. Reload to retry.");
         });
     };
-    reload();
+    // A page the server rendered moments ago already holds current records;
+    // one restored from the router cache (older) is refreshed. Focus and saves
+    // still refresh as before.
+    if (!isRecentRender(renderedAt, Date.now())) reload();
     window.addEventListener("focus", reload);
     return () => {
       active = false;
       window.removeEventListener("focus", reload);
     };
-  }, [historical]);
+  }, [historical, renderedAt, loads]);
   async function refresh(message = "Saved") {
     setDraft(null);
     setStatus(message);
     try {
+      const ticket = loads.begin();
       const r = await fetch("/api/planning", { cache: "no-store" });
       const result = await r.json();
       if (!r.ok) throw new Error();
-      setData(result.data);
+      if (loads.isLatest(ticket))
+        setDataState(keepUnchanged<PlanningData>(result.data));
       router.refresh();
     } catch {
       setStatus(`${message}. Reload to refresh the workspace.`);
@@ -280,11 +332,7 @@ export function PlanningWorkspace({
       !historical &&
       params.get("basis") !== "planned" &&
       !selectedScenario);
-  const span = (
-    ["1", "3", "5"].includes(params.get("years") ?? "")
-      ? params.get("years")
-      : "3"
-  ) as "1" | "3" | "5";
+  const span = horizonSpan(params);
   const horizonYears = span === "5" ? 5 : 3;
   // A selected scenario shows its calculated dates through the same Roadmap views.
   // The schedule search is expensive, so it reruns only when its inputs change.
@@ -321,43 +369,43 @@ export function PlanningWorkspace({
   const addedKey = formatHeadcount(added);
   // Optional start rule, carried in the URL like simulated hires.
   // Units doing the planned work, the one with the most hours first.
-  const pillarHours = new Map<string, number>();
-  for (const row of data.rows.filter((r) => r.kind === "initiative"))
-    for (const effort of row.teamEfforts ?? []) {
-      const pillarId =
-        workforce?.teams?.find((t) => t.id === effort.teamId)?.pillarId ??
-        effort.pillarId;
-      if (pillarId && effort.hours > 0)
-        pillarHours.set(
-          pillarId,
-          (pillarHours.get(pillarId) ?? 0) + effort.hours,
-        );
-    }
-  const waitOptions = (workforce?.pillars ?? [])
-    .filter((p) => pillarHours.has(p.id))
-    .sort(
-      (a, b) =>
-        pillarHours.get(b.id)! - pillarHours.get(a.id)! ||
-        a.name.localeCompare(b.name),
-    );
+  const waitOptions = resolveWaitOptions(data, workforce);
   const waitFor = waitOptions.find((p) => p.key === params.get("wait"));
   const waitForPillarId = waitFor?.id;
+  // The schedule follows horizon, start-rule and hire choices one render
+  // later: the control the user touched paints at once, then the ~1 s
+  // recalculation runs, with the previous schedule dimmed until it lands.
+  const scheduleChoice = JSON.stringify([
+    horizonYears,
+    waitForPillarId ?? null,
+    addedKey,
+  ]);
+  const settledChoice = useDeferredValue(scheduleChoice);
+  const scheduleUpdating = settledChoice !== scheduleChoice;
+  const [settledHorizon, settledWait, settledAdded] = JSON.parse(
+    settledChoice,
+  ) as [number, string | null, string];
   const planStartYear = methods.values.planStartYear;
   const planFiscalStart = methods.values.fiscalStartMonth;
   const hireFrom = fiscalYearStartIso(planStartYear, planFiscalStart);
   const baseLive = useMemo(
-    () =>
-      kind === "initiative" && !historical && workforce
-        ? priorityCapacitySchedule({
-            planning: data,
-            workforce,
-            startYear: planStartYear,
-            fiscalStartMonth: planFiscalStart,
-            horizonYears,
-            hireFrom,
-            waitForPillarId,
-          })
-        : undefined,
+    () => {
+      if (!(kind === "initiative" && !historical && workforce))
+        return undefined;
+      const inputs: ScheduleInputs = {
+        startYear: planStartYear,
+        fiscalStartMonth: planFiscalStart,
+        horizonYears: settledHorizon,
+        hireFrom,
+        waitForPillarId: settledWait ?? undefined,
+      };
+      // Reuse the server's result only for the very same inputs; any change to
+      // records, workforce, methods, horizon or start rule recomputes as before.
+      return (
+        reusableSchedule(serverSchedule, inputs, sameRecords) ??
+        computeBaseSchedule(data, workforce, inputs)
+      );
+    },
     // hireFrom only matters once headcount is added.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -367,26 +415,28 @@ export function PlanningWorkspace({
       workforce,
       planStartYear,
       planFiscalStart,
-      horizonYears,
-      waitForPillarId,
+      settledHorizon,
+      settledWait,
+      serverSchedule,
+      sameRecords,
     ],
   );
   const whatIfSchedule = useMemo(
     () =>
-      baseLive && workforce && addedKey
+      baseLive && workforce && settledAdded
         ? priorityCapacitySchedule({
             planning: data,
             workforce,
             startYear: planStartYear,
             fiscalStartMonth: planFiscalStart,
-            horizonYears,
+            horizonYears: settledHorizon,
             hireFrom,
-            added: parseHeadcount(addedKey),
-            waitForPillarId,
+            added: parseHeadcount(settledAdded),
+            waitForPillarId: settledWait ?? undefined,
           })
         : baseLive,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseLive, addedKey, hireFrom],
+    [baseLive, settledAdded, hireFrom],
   );
   const liveSchedule =
     historical && capacityPage
@@ -399,7 +449,7 @@ export function PlanningWorkspace({
     workforce?.pillars.find((x) => `pillar:${x.id}` === teamId)?.name ??
     "Positions without a team";
   const baselineEnds =
-    baseLive && addedKey
+    baseLive && settledAdded
       ? new Map(baseLive.improvements.map((i) => [i.id, i.end]))
       : undefined;
   const capturedRoadmap = historical?.dataset?.roadmapResults;
@@ -620,7 +670,7 @@ export function PlanningWorkspace({
       : null;
   const outcome = capacityBasis ? scopedOutcome(liveSchedule) : null;
   const baseOutcome =
-    capacityBasis && addedKey ? scopedOutcome(baseLive) : null;
+    capacityBasis && settledAdded ? scopedOutcome(baseLive) : null;
   const chip =
     "inline-flex h-6 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 text-meta font-medium text-primary";
   const scenarioSelector =
@@ -769,8 +819,9 @@ export function PlanningWorkspace({
     return (
       <fieldset
         disabled={!hydrated}
-        className="min-w-0"
+        className={cn("min-w-0", scheduleUpdating && updatingClass)}
         aria-label="Capacity plan"
+        aria-busy={scheduleUpdating || undefined}
       >
         {waitFor && !historical && (
           <InlineNotice>
@@ -798,7 +849,9 @@ export function PlanningWorkspace({
             }
             baseline={base}
             simulated={
-              !historical && addedKey && whatIfSchedule ? whatIfSchedule : null
+              !historical && settledAdded && whatIfSchedule
+                ? whatIfSchedule
+                : null
             }
             added={added}
             onAdded={(next) => setFilters({ add: formatHeadcount(next) })}

@@ -18,6 +18,10 @@ export function db() {
   return globalDatabase.compassDb;
 }
 
+/** Whether a client is the shared one, without creating it. */
+export const isSharedDb = (client: unknown) =>
+  client !== undefined && client === globalDatabase.compassDb;
+
 /** An atomic batch supplies its transaction; ordinary saves start their own. */
 export function nativeTransaction<T>(
   transaction: Prisma.TransactionClient | undefined,

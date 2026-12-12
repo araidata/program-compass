@@ -42,6 +42,7 @@ export async function loadWorkforce(
       teams,
       bauWork,
       efforts,
+      methods,
     ] = await Promise.all([
       client.position.findMany({
         orderBy: [{ title: "asc" }, { id: "asc" }],
@@ -80,9 +81,9 @@ export async function loadWorkforce(
           teamEfforts: { include: { position: { select: { title: true } } } },
         },
       }),
+      loadMethods(client),
     ]);
-    const fiscalStartMonth = (await loadMethods(client)).values
-      .fiscalStartMonth;
+    const fiscalStartMonth = methods.values.fiscalStartMonth;
     const date = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
     const config = settings?.workforceConfiguration
       ? workforceConfigurationSchema.parse(settings.workforceConfiguration)
