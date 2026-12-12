@@ -210,26 +210,23 @@ export function DomainDetail({
       </Section>
 
       <div className="space-y-4">
-        <Section title={`Initiatives · ${initiatives.length}`}>
+        <Section title={`Deficiencies · ${deficiencies.length}`}>
           {pending ??
-            (initiatives.length ? (
-              initiatives.map((r) => (
-                <LinkCard
-                  key={r.id}
-                  href={`/roadmap?search=${encodeURIComponent(String(r.values.title))}`}
-                  badge="IN"
-                  title={String(r.values.title)}
-                  status={STATUS[String(r.values.status)]}
-                  meta={
-                    date(r.values.endDate)
-                      ? `Due ${date(r.values.endDate)}`
-                      : "No end date"
-                  }
-                />
-              ))
+            (deficiencies.length ? (
+              deficiencies.map((r) => {
+                const v = r.values;
+                return (
+                  <div
+                    key={r.id}
+                    className="mb-1.5 rounded-lg border bg-card px-3 py-2.5"
+                  >
+                    <p className="text-dense font-medium">{String(v.title)}</p>
+                  </div>
+                );
+              })
             ) : (
               <p className="text-dense text-muted-foreground">
-                No initiatives linked.
+                No open deficiencies.
               </p>
             ))}
         </Section>
@@ -251,43 +248,26 @@ export function DomainDetail({
               </p>
             ))}
         </Section>
-        <Section title={`Deficiencies · ${deficiencies.length}`}>
+        <Section title={`Initiatives · ${initiatives.length}`}>
           {pending ??
-            (deficiencies.length ? (
-              deficiencies.map((r) => {
-                const v = r.values;
-                return (
-                  <div
-                    key={r.id}
-                    className="mb-1.5 rounded-lg border bg-card px-3 py-2.5"
-                  >
-                    <p className="mb-1.5 text-dense font-medium">
-                      {String(v.title)}
-                    </p>
-                    {canEdit ? (
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onEdit("deficiencies")}
-                          className="rounded-md border bg-card px-2 py-0.5 text-meta font-medium hover:bg-muted"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onEdit("deficiencies")}
-                          className="rounded-md bg-primary px-2 py-0.5 text-meta font-medium text-primary-foreground hover:bg-primary/90"
-                        >
-                          Create initiative
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })
+            (initiatives.length ? (
+              initiatives.map((r) => (
+                <LinkCard
+                  key={r.id}
+                  href={`/roadmap?search=${encodeURIComponent(String(r.values.title))}`}
+                  badge="IN"
+                  title={String(r.values.title)}
+                  status={STATUS[String(r.values.status)]}
+                  meta={
+                    date(r.values.endDate)
+                      ? `Due ${date(r.values.endDate)}`
+                      : "No end date"
+                  }
+                />
+              ))
             ) : (
               <p className="text-dense text-muted-foreground">
-                No open deficiencies.
+                No initiatives linked.
               </p>
             ))}
         </Section>
