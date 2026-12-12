@@ -1,6 +1,6 @@
 "use client";
 import { Fragment, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { riskOptions } from "@/lib/domain/capability-assessment";
 import { cn } from "@/lib/utils";
 import { byGroup, gap, type CapabilityView } from "@/lib/domain/capabilities";
@@ -281,7 +281,14 @@ export function AssessmentView({
                         !item.applicable && "text-muted-foreground",
                       )}
                     >
-                      <td className={cn(cell, "pl-4")}>
+                      <td
+                        className={cn(
+                          cell,
+                          "pl-3",
+                          expanded &&
+                            "border-b-transparent shadow-[inset_3px_0_0_var(--primary)]",
+                        )}
+                      >
                         <button
                           type="button"
                           onClick={() => onToggle(item.id)}
@@ -290,6 +297,13 @@ export function AssessmentView({
                           title={item.name}
                           className="flex w-full min-w-0 items-center gap-2 rounded-sm text-left"
                         >
+                          <ChevronRight
+                            aria-hidden="true"
+                            className={cn(
+                              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-150",
+                              expanded && "rotate-90 text-primary",
+                            )}
+                          />
                           <span className="truncate font-medium text-foreground group-hover/row:underline group-hover/row:decoration-border group-hover/row:underline-offset-2">
                             {item.name}
                           </span>
@@ -363,12 +377,16 @@ export function AssessmentView({
                     </tr>
                     {expanded ? (
                       <tr>
-                        <td colSpan={5} className="border-b border-border">
+                        <td
+                          colSpan={5}
+                          className="border-b border-border bg-selected px-3 pb-3.5 shadow-[inset_3px_0_0_var(--primary)]"
+                        >
                           <DomainDetail
                             item={item}
                             links={links}
                             canEdit={canEdit}
                             onEdit={(tab) => onEdit(item.id, tab)}
+                            onClose={() => onToggle(item.id)}
                           />
                         </td>
                       </tr>

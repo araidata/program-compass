@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, ChevronUp } from "lucide-react";
+import { groupName } from "@/lib/domain/catalogue";
 import { cn } from "@/lib/utils";
 import type { CapabilityView } from "@/lib/domain/capabilities";
 import { useMethods } from "@/components/planning/method-provider";
@@ -96,11 +97,13 @@ export function DomainDetail({
   links,
   canEdit,
   onEdit,
+  onClose,
 }: {
   item: CapabilityView;
   links: DomainLinks;
   canEdit: boolean;
   onEdit: (tab: PanelTab) => void;
+  onClose?: () => void;
 }) {
   const { levels } = useMethods();
   const current = item.currentLevel;
@@ -118,161 +121,182 @@ export function DomainDetail({
   ) : null;
 
   return (
-    <div className="grid grid-cols-[240px_minmax(0,1.2fr)_minmax(0,1fr)] gap-6 px-4 pt-3 pb-5 pl-6">
-      <Section title="Maturity path">
-        <ol className="flex flex-col-reverse gap-0.5">
-          {levels.map((level) => {
-            const isCurrent = level.level === current;
-            const isTarget = level.level === target;
-            const done = current != null && level.level < current;
-            const path =
-              current != null &&
-              target != null &&
-              level.level > current &&
-              level.level < target;
-            return (
-              <li
-                key={level.level}
-                className={cn(
-                  "grid grid-cols-[22px_1fr] items-start gap-2 rounded-md px-2 py-1 text-meta",
-                  isCurrent && "bg-selected",
-                )}
-              >
-                <span
-                  className={cn(
-                    "grid size-[22px] place-items-center rounded-[5px] font-semibold tabular",
-                    isCurrent
-                      ? "bg-primary text-primary-foreground"
-                      : isTarget
-                        ? "bg-card text-foreground ring-2 ring-target ring-inset"
-                        : done
-                          ? "bg-primary/30 text-foreground"
-                          : path
-                            ? "bg-caution-subtle text-caution"
-                            : "bg-muted text-subtle-foreground",
-                  )}
-                >
-                  {level.level}
-                </span>
-                <span>
-                  <span
-                    className={cn(
-                      "font-medium",
-                      isCurrent || isTarget
-                        ? "text-foreground"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {level.name}
-                  </span>
-                  {isCurrent || isTarget ? (
-                    <span className="ml-1.5 text-[10.5px] font-bold tracking-wide text-link uppercase">
-                      {isCurrent && isTarget
-                        ? "Current · target"
-                        : isCurrent
-                          ? "Current"
-                          : "Target"}
-                    </span>
-                  ) : null}
-                  {isCurrent || isTarget ? (
-                    <span className="mt-0.5 block text-muted-foreground">
-                      {level.definition}
-                    </span>
-                  ) : null}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      </Section>
-
-      <div className="space-y-4">
-        <Section title={`Deficiencies · ${deficiencies.length}`}>
-          {pending ??
-            (deficiencies.length ? (
-              deficiencies.map((r) => {
-                const v = r.values;
-                return (
-                  <div
-                    key={r.id}
-                    className="mb-1.5 rounded-lg border bg-card px-3 py-2.5"
-                  >
-                    <p className="text-dense font-medium">{String(v.title)}</p>
-                  </div>
-                );
-              })
-            ) : (
-              <p className="text-dense text-muted-foreground">
-                No open deficiencies.
-              </p>
-            ))}
-        </Section>
-        <Section title="What the target looks like">
-          <p className="mb-3 text-dense leading-relaxed">
-            {item.targetState || (
-              <span className="text-muted-foreground">Not described yet.</span>
-            )}
-          </p>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-dense">
-            <dt className="text-subtle-foreground">Exposure</dt>
-            <dd>{exposure === "Not Assessed" ? "Not rated" : exposure}</dd>
-            <dt className="text-subtle-foreground">Priority</dt>
-            <dd>{item.planningPriority || "—"}</dd>
-            <dt className="text-subtle-foreground">Last reviewed</dt>
-            <dd>{date(item.lastReviewed) ?? <Missing>Never</Missing>}</dd>
-          </dl>
+    <div className="rounded-lg border border-primary/35 bg-card shadow-[0_6px_18px_rgb(0_0_0/0.14)] dark:shadow-[0_6px_18px_rgb(0_0_0/0.4)]">
+      <div className="flex items-center justify-between border-b border-hairline px-5 py-1.5">
+        <span className="text-meta text-muted-foreground">
+          {groupName(item.groupCode)} · {item.code}
+        </span>
+        {onClose && (
           <button
             type="button"
-            onClick={() => onEdit("assessment")}
-            className="mt-3 rounded-md border bg-card px-2.5 py-1 text-meta font-medium hover:bg-muted"
+            onClick={onClose}
+            aria-label={`Collapse ${item.name}`}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-meta font-medium text-link hover:bg-muted"
           >
-            {canEdit ? "Edit details" : "Open details"}
+            Collapse <ChevronUp className="size-3.5" />
           </button>
-        </Section>
+        )}
       </div>
+      <div className="grid grid-cols-[240px_minmax(0,1.2fr)_minmax(0,1fr)] gap-6 px-5 pt-3 pb-5">
+        <Section title="Maturity path">
+          <ol className="flex flex-col-reverse gap-0.5">
+            {levels.map((level) => {
+              const isCurrent = level.level === current;
+              const isTarget = level.level === target;
+              const done = current != null && level.level < current;
+              const path =
+                current != null &&
+                target != null &&
+                level.level > current &&
+                level.level < target;
+              return (
+                <li
+                  key={level.level}
+                  className={cn(
+                    "grid grid-cols-[22px_1fr] items-start gap-2 rounded-md px-2 py-1 text-meta",
+                    isCurrent && "bg-selected",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "grid size-[22px] place-items-center rounded-[5px] font-semibold tabular",
+                      isCurrent
+                        ? "bg-primary text-primary-foreground"
+                        : isTarget
+                          ? "bg-card text-foreground ring-2 ring-target ring-inset"
+                          : done
+                            ? "bg-primary/30 text-foreground"
+                            : path
+                              ? "bg-caution-subtle text-caution"
+                              : "bg-muted text-subtle-foreground",
+                    )}
+                  >
+                    {level.level}
+                  </span>
+                  <span>
+                    <span
+                      className={cn(
+                        "font-medium",
+                        isCurrent || isTarget
+                          ? "text-foreground"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {level.name}
+                    </span>
+                    {isCurrent || isTarget ? (
+                      <span className="ml-1.5 text-[10.5px] font-bold tracking-wide text-link uppercase">
+                        {isCurrent && isTarget
+                          ? "Current · target"
+                          : isCurrent
+                            ? "Current"
+                            : "Target"}
+                      </span>
+                    ) : null}
+                    {isCurrent || isTarget ? (
+                      <span className="mt-0.5 block text-muted-foreground">
+                        {level.definition}
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </Section>
 
-      <div className="space-y-4">
-        <Section title={`Objectives · ${objectives.length}`}>
-          {pending ??
-            (objectives.length ? (
-              objectives.map((o) => (
-                <LinkCard
-                  key={o.id}
-                  href={`/objectives?view=objectives&search=${encodeURIComponent(o.title)}`}
-                  badge="OB"
-                  title={o.title}
-                  meta="Strategic objective"
-                />
-              ))
-            ) : (
-              <p className="text-dense text-muted-foreground">
-                Not linked to an objective.
-              </p>
-            ))}
-        </Section>
-        <Section title={`Initiatives · ${initiatives.length}`}>
-          {pending ??
-            (initiatives.length ? (
-              initiatives.map((r) => (
-                <LinkCard
-                  key={r.id}
-                  href={`/roadmap?search=${encodeURIComponent(String(r.values.title))}`}
-                  badge="IN"
-                  title={String(r.values.title)}
-                  status={STATUS[String(r.values.status)]}
-                  meta={
-                    date(r.values.endDate)
-                      ? `Due ${date(r.values.endDate)}`
-                      : "No end date"
-                  }
-                />
-              ))
-            ) : (
-              <p className="text-dense text-muted-foreground">
-                No initiatives linked.
-              </p>
-            ))}
-        </Section>
+        <div className="space-y-4">
+          <Section title={`Deficiencies · ${deficiencies.length}`}>
+            {pending ??
+              (deficiencies.length ? (
+                deficiencies.map((r) => {
+                  const v = r.values;
+                  return (
+                    <div
+                      key={r.id}
+                      className="mb-1.5 rounded-lg border bg-card px-3 py-2.5"
+                    >
+                      <p className="text-dense font-medium">
+                        {String(v.title)}
+                      </p>
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="text-dense text-muted-foreground">
+                  No open deficiencies.
+                </p>
+              ))}
+          </Section>
+          <Section title="What the target looks like">
+            <p className="mb-3 text-dense leading-relaxed">
+              {item.targetState || (
+                <span className="text-muted-foreground">
+                  Not described yet.
+                </span>
+              )}
+            </p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-dense">
+              <dt className="text-subtle-foreground">Exposure</dt>
+              <dd>{exposure === "Not Assessed" ? "Not rated" : exposure}</dd>
+              <dt className="text-subtle-foreground">Priority</dt>
+              <dd>{item.planningPriority || "—"}</dd>
+              <dt className="text-subtle-foreground">Last reviewed</dt>
+              <dd>{date(item.lastReviewed) ?? <Missing>Never</Missing>}</dd>
+            </dl>
+            <button
+              type="button"
+              onClick={() => onEdit("assessment")}
+              className="mt-3 rounded-md border bg-card px-2.5 py-1 text-meta font-medium hover:bg-muted"
+            >
+              {canEdit ? "Edit details" : "Open details"}
+            </button>
+          </Section>
+        </div>
+
+        <div className="space-y-4">
+          <Section title={`Objectives · ${objectives.length}`}>
+            {pending ??
+              (objectives.length ? (
+                objectives.map((o) => (
+                  <LinkCard
+                    key={o.id}
+                    href={`/objectives?view=objectives&search=${encodeURIComponent(o.title)}`}
+                    badge="OB"
+                    title={o.title}
+                    meta="Strategic objective"
+                  />
+                ))
+              ) : (
+                <p className="text-dense text-muted-foreground">
+                  Not linked to an objective.
+                </p>
+              ))}
+          </Section>
+          <Section title={`Initiatives · ${initiatives.length}`}>
+            {pending ??
+              (initiatives.length ? (
+                initiatives.map((r) => (
+                  <LinkCard
+                    key={r.id}
+                    href={`/roadmap?search=${encodeURIComponent(String(r.values.title))}`}
+                    badge="IN"
+                    title={String(r.values.title)}
+                    status={STATUS[String(r.values.status)]}
+                    meta={
+                      date(r.values.endDate)
+                        ? `Due ${date(r.values.endDate)}`
+                        : "No end date"
+                    }
+                  />
+                ))
+              ) : (
+                <p className="text-dense text-muted-foreground">
+                  No initiatives linked.
+                </p>
+              ))}
+          </Section>
+        </div>
       </div>
     </div>
   );
