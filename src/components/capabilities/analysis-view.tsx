@@ -274,6 +274,28 @@ export function AnalysisView({
           <p className="text-dense text-muted-foreground">
             Objectives unavailable. Reload to retry.
           </p>
+        ) : objectives.length === 0 &&
+          links.objectiveDomains.length > 0 &&
+          links.objectiveDomains.every((o) => o.capabilityIds.length === 0) ? (
+          <div className="rounded-lg border border-dashed px-4 py-3.5 text-dense">
+            <p className="font-medium">
+              Objectives can’t be matched to gaps yet.
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              An objective reaches a domain through its initiatives.{" "}
+              {links.objectiveDomains.length} objective
+              {links.objectiveDomains.length === 1 ? "" : "s"} and{" "}
+              {links.objectiveInitiatives.total} initiative
+              {links.objectiveInitiatives.total === 1 ? "" : "s"} are recorded,
+              but no initiative names the domain it improves.
+            </p>
+            <Link
+              href="/roadmap"
+              className="mt-2 inline-block font-medium text-link hover:underline"
+            >
+              Add domains to initiatives in the Roadmap
+            </Link>
+          </div>
         ) : objectives.length === 0 ? (
           <p className="text-dense text-muted-foreground">
             No active objective is linked to a high-exposure domain below

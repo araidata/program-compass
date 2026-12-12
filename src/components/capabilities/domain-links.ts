@@ -12,6 +12,8 @@ export type DomainLinks = {
   deficiencies: (capabilityId: string) => PlanningRow[];
   objectives: (capabilityId: string) => { id: string; title: string }[];
   positionName: (id: unknown) => string | null;
+  /** Active initiatives serving an objective, and how many of them name a domain. */
+  objectiveInitiatives: { total: number; withDomains: number };
   /** Active objectives with the domains each relies on. */
   objectiveDomains: { id: string; title: string; capabilityIds: string[] }[];
 };
@@ -85,6 +87,20 @@ export function useDomainLinks(): DomainLinks {
       objectives: (id) =>
         objectiveDomains.filter((o) => o.capabilityIds.includes(id)),
       objectiveDomains,
+      objectiveInitiatives: (() => {
+        const serving = rows.filter(
+          (r) =>
+            r.kind === "initiative" &&
+            !["cancelled", "deferred"].includes(String(r.values.status)) &&
+            ids(r.values.objectiveIds).length > 0,
+        );
+        return {
+          total: serving.length,
+          withDomains: serving.filter(
+            (r) => ids(r.values.capabilityIds).length > 0,
+          ).length,
+        };
+      })(),
       positionName: (id) =>
         planning?.options.positions.find((p) => p.id === id)?.label ?? null,
     };

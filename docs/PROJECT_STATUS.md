@@ -32,7 +32,7 @@ Production GET-only verification (Dec8): actual 28 objectives/92 initiatives/31,
 
 ## Domains redesign built locally (2026-12-11)
 
-Branch `claude/domains-v4`, uncommitted. Command removed (`/` → `/capabilities`); Domains rebuilt to approved demo v4. Credential-free `npm run verify` passed all six checks. Tests updated: navigation, capabilities, executive-reporting, premium-experience, helpers, unit navigation. Desktop runs and browser check: see CONTINUATION.
+Branch `claude/domains-v4` (PR #19), pushed to main at Aaron's request. Command removed (`/` → `/capabilities`); Domains rebuilt to approved demo v4. Credential-free `npm run verify` passed all six checks. Isolated desktop (loopback PGlite, port 3106): navigation, capabilities, premium-experience, executive-reporting, methods, security — 16 passed, 6 skipped by design. Browser checked at 1440px with sample ratings. Executive-reporting no longer renders and parses a PDF. Objectives for Critical Gaps shows an explanation and Roadmap link because Development initiatives carry no domain links.
 
 ## Production load regression corrected locally (2026-12-08)
 
