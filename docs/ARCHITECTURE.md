@@ -242,7 +242,7 @@ Enterprise strategic maturity is independent of funding feasibility. `plannedMat
 
 `workspaces` (src/lib/navigation.ts) groups existing `navigation` items; `findWorkspace` resolves the active workspace from a pathname. app-shell.tsx renders the rail and top-bar section tabs from it, keeping pillar scope and cycle via `withScope`/`withCycle`. `src/app/(protected)/page.tsx` redirects to `/capabilities`, keeping the query string; `findNavItem("/")` resolves to Domains.
 
-Domains (capability-workspace.tsx) reads `useDomainLinks` (domain-links.ts) once: `/api/planning` and `/api/context` live, or the captured cycle's dataset. It supplies initiatives, open deficiencies and objectives per domain to the inline row detail (domain-detail.tsx) and Analysis. URL params: `view`, `filter`, `exposure`, `group`, `q`, `sort` (default A–Z), `open` (expanded row), `topic`/`panel` (edit panel and its tab).
+Domains (capability-workspace.tsx) reads `useDomainLinks` (domain-links.ts) once: `/api/planning` and `/api/context` live, or the captured cycle's dataset. It supplies initiatives, open deficiencies, linked technologies and objectives per domain to the inline row detail (domain-detail.tsx, whose Technology track is technology-track.tsx: lifecycles folded into four stages) and Analysis. URL params: `view`, `filter`, `exposure`, `group`, `q`, `sort` (default A–Z), `open` (expanded row), `topic`/`panel` (edit panel and its tab).
 
 ## Workforce organizational hierarchy (2026-12-06)
 
