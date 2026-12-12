@@ -309,3 +309,7 @@ Aaron approved the demo in outputs/technology-mockup ("Build it"). Technology tr
 ## 2026-12-12 — Objective and Domain links are edited through Initiatives
 
 Aaron approved demo outputs/effort-links-mockup ("Use By deadline, then build it"). Objectives and Domains stay linked only through Initiatives (associated) and deficiencies the objective addresses (supported); either editor adds or removes those links, so both pages always agree and no direct link is stored. Removing a domain from an initiative that serves several objectives removes it for all of them, with a warning first. Effort Estimates filters by scenario without scenario-specific hours, orders objectives by deadline (target period) or A–Z, and lets any team take hours; a whole-initiative estimate moves to the owning team when another team is added.
+
+## 2026-12-12 — Reports opens on a leadership presentation
+
+Aaron approved demo prototypes/reports-redesign.html ("Ok build this"). /reports opens a presentation that compares up to three funding scenarios, follows the scenario marked recommended, and lets the user choose an audience preset and sections. The existing report packs stay available as "Detailed tables". No projected maturity: maturity remains manual (decision of 2026-12-07); the report shows assessed vs target and whether each gap's linked work finishes. Edited wording lasts for the browser session only until Aaron decides whether it should be saved for everyone.
