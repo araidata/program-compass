@@ -67,29 +67,30 @@ function view(kind: FinanceKind, raw: Raw): FinanceRow {
 export async function loadFinance(
   tx: Prisma.TransactionClient = db(),
 ): Promise<FinanceData> {
-  const rows: FinanceRow[] = [];
-  for (const kind of financeKinds)
-    rows.push(
-      ...(
-        await store(tx, models[kind]).findMany({
-          orderBy: [{ title: "asc" }, { id: "asc" }],
-        })
-      ).map((r) => view(kind, r)),
-    );
-  const methods = (
-    await tx.planningMethodVersion.findMany({
+  // Independent reads run together; kinds keep their order.
+  const [rowsByKind, versions, renewals, annualBudgets] = await Promise.all([
+    Promise.all(
+      financeKinds.map(async (kind) =>
+        (
+          await store(tx, models[kind]).findMany({
+            orderBy: [{ title: "asc" }, { id: "asc" }],
+          })
+        ).map((r) => view(kind, r)),
+      ),
+    ),
+    tx.planningMethodVersion.findMany({
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    })
-  ).map((m) => ({
+    }),
+    loadRenewals(tx),
+    loadBudgets(tx),
+  ]);
+  const rows: FinanceRow[] = rowsByKind.flat();
+  const methods = versions.map((m) => ({
     ...m,
     values: methodValuesSchema.parse(m.values),
     effectiveDate: m.effectiveDate.toISOString().slice(0, 10),
     createdAt: m.createdAt.toISOString(),
   }));
-  const [renewals, annualBudgets] = await Promise.all([
-    loadRenewals(tx),
-    loadBudgets(tx),
-  ]);
   return { rows, methods, renewals, annualBudgets };
 }
 export async function saveFinance(

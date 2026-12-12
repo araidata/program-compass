@@ -34,19 +34,23 @@ export async function PlanningModule({
 }) {
   const user = await requirePage();
   const cycle = await readPageCycle((await searchParams).cycle);
-  const data = cycle ? (cycle.dataset?.planning ?? null) : await loadPlanning();
-  const methods = cycle?.methods ?? (await loadMethods());
-  const workforce = kinds.includes("initiative")
-    ? cycle
-      ? (cycle.dataset?.workforce ?? null)
-      : await loadWorkforce()
-    : null;
-  const [finance, capabilities] = kinds.includes("initiative")
-    ? await Promise.all([
-        cycle ? (cycle.dataset?.finance ?? null) : loadFinance(),
-        cycle ? cycle.capabilities : loadCapabilities(),
-      ])
-    : [null, []];
+  const initiatives = kinds.includes("initiative");
+  // Independent read-only loads run together (they were sequential).
+  const [data, methods, workforce, finance, capabilities] = await Promise.all([
+    cycle ? (cycle.dataset?.planning ?? null) : loadPlanning(),
+    cycle?.methods ?? loadMethods(),
+    !initiatives
+      ? null
+      : cycle
+        ? (cycle.dataset?.workforce ?? null)
+        : loadWorkforce(),
+    !initiatives
+      ? null
+      : cycle
+        ? (cycle.dataset?.finance ?? null)
+        : loadFinance(),
+    !initiatives ? [] : cycle ? cycle.capabilities : loadCapabilities(),
+  ]);
   const content = (
     <div>
       <PageHeader title={title} description={description} actions={actions} />
