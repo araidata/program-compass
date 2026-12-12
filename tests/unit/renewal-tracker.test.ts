@@ -9,6 +9,7 @@ import {
 } from "../../src/lib/domain/renewals";
 import {
   amountPatch,
+  assignedRenewalYear,
   datePatch,
   enteredAmount,
   isAdjustment,
@@ -17,6 +18,7 @@ import {
   parsePastedRenewals,
   readMoney,
   renewalProgress,
+  renewalPeriodPatch,
   renewalStage,
   renewalValues,
   type RenewalEntry,
@@ -114,18 +116,42 @@ test("the amount entered is always the amount calculated", () => {
   assert.equal(enteredAmount(dropped, asOf), "950.00");
 });
 
-test("moving a date moves its service and its fiscal year", () => {
+test("date edits retain the assigned fiscal year until explicitly sent", () => {
   const moved = cycleInput.parse({
     ...renewalValues(cycle),
     ...datePatch(cycle, "2028-03-15"),
   });
   assert.equal(moved.serviceEnd, "2028-03-15");
   assert.equal(moved.serviceStart, "2027-04-01");
-  assert.equal(moved.periodStart, "2028-10-01");
+  assert.equal(moved.periodStart, "2027-10-01");
+  assert.equal(assignedRenewalYear(moved), "FY2028");
   const independent = { ...cycle, serviceEnd: "2027-12-31" };
   assert.deepEqual(datePatch(independent, "2027-11-20"), {
     renewalDate: "2027-11-20",
   });
+});
+
+test("out-of-year entries remain assigned to the selected year across saves", () => {
+  const added = cycleInput.parse(newRenewal(entry, 10, 2027));
+  assert.equal(assignedRenewalYear(added), "FY2027");
+  assert.equal(added.renewalDate, "2027-11-12");
+  const sent = cycleInput.parse({
+    ...added,
+    ...renewalPeriodPatch(added.renewalDate, 10),
+  });
+  assert.equal(assignedRenewalYear(sent), "FY2028");
+  assert.equal(sent.renewalDate, added.renewalDate);
+  assert.equal(sent.serviceStart, added.serviceStart);
+  assert.equal(sent.serviceEnd, added.serviceEnd);
+  assert.equal(assignedRenewalYear(newRenewal(entry, 1, 2026)), "FY2026");
+  assert.equal(
+    assignedRenewalYear(renewalPeriodPatch("2027-09-30", 10)),
+    "FY2027",
+  );
+  assert.equal(
+    assignedRenewalYear(renewalPeriodPatch("2027-10-01", 10)),
+    "FY2028",
+  );
 });
 
 test("money and pasted Excel rows are read exactly or not at all", () => {

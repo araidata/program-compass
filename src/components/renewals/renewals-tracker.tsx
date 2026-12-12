@@ -12,6 +12,7 @@ import {
 } from "@/lib/domain/renewals";
 import {
   amountPatch,
+  assignedRenewalYear,
   datePatch,
   daysUntil,
   doneStage,
@@ -21,6 +22,7 @@ import {
   nextRenewal,
   readMoney,
   renewalProgress,
+  renewalPeriodPatch,
   renewalStage,
   renewalStages,
   renewalValues,
@@ -108,7 +110,7 @@ export function RenewalsTracker({
 }) {
   const fiscalStartMonth = useMethods().values.fiscalStartMonth;
   const fy = (date: string) => fiscalLabel(date, fiscalStartMonth);
-  const yearOf = (c: RenewalCycle) => fy(c.renewalDate);
+  const yearOf = assignedRenewalYear;
   const linked = useSearchParams().get("renewal");
   const [data, setData] = useState(initial);
   const { asOf } = data;
@@ -219,10 +221,12 @@ export function RenewalsTracker({
     });
   }
   async function addEntry(entry: RenewalEntry) {
-    const problem = await create(newRenewal(entry, fiscalStartMonth));
+    const assigned = year === "All" ? fy(entry.date) : year;
+    const problem = await create(
+      newRenewal(entry, fiscalStartMonth, Number(assigned.slice(2))),
+    );
     if (problem) return problem;
-    showYear(fy(entry.date));
-    setNotice({ text: `${entry.vendor} added to ${fy(entry.date)}.` });
+    setNotice({ text: `${entry.vendor} added to ${assigned}.` });
     return null;
   }
   async function startNext(id: string) {
@@ -317,8 +321,10 @@ export function RenewalsTracker({
   }
   function changeDate(c: RenewalCycle, date: string) {
     save(c.id, datePatch(c, date));
-    if (year !== "All" && fy(date) !== year) showYear(fy(date));
     setFresh(c.id);
+  }
+  function sendToYear(c: RenewalCycle) {
+    save(c.id, renewalPeriodPatch(c.renewalDate, fiscalStartMonth));
   }
   function changeCoOp(c: RenewalCycle, agreement: string) {
     const same = agreement
@@ -403,6 +409,7 @@ export function RenewalsTracker({
     save,
     changeStatus,
     changeDate,
+    sendToYear,
     changeCoOp,
     remove,
     startNext: (id) => void startNext(id),
@@ -415,6 +422,7 @@ export function RenewalsTracker({
     hasNext: hasNext.has(c.id),
     canEdit,
     fresh: fresh === c.id,
+    destination: fy(c.renewalDate) !== yearOf(c) ? fy(c.renewalDate) : null,
     earlier: data.comments.filter((x) => x.cycleId === c.id),
     edit: editors,
   });
@@ -715,7 +723,7 @@ function DeleteYearDialog({
       >
         <h2 id="delete-year">Delete {year} renewals?</h2>
         <p>
-          This removes all {count} renewal{count === 1 ? "" : "s"} dated in{" "}
+          This removes all {count} renewal{count === 1 ? "" : "s"} assigned to{" "}
           {year}
           {comments
             ? `, with their ${comments} comment${comments === 1 ? "" : "s"}`
@@ -769,8 +777,7 @@ function Overview({
   onAdjustments: () => void;
 }) {
   const fiscalStartMonth = useMethods().values.fiscalStartMonth;
-  const yearOf = (c: RenewalCycle) =>
-    fiscalLabel(c.renewalDate, fiscalStartMonth);
+  const yearOf = assignedRenewalYear;
   const sum = (l: RenewalCycle[]) => l.reduce((t, c) => t + amountOf(c), 0);
   const total = sum(list);
   // Compare only contracts with both figures, so a missing cost is not a saving.
@@ -936,6 +943,7 @@ type Editors = {
   save: (id: string, patch: Partial<RenewalValues>) => void;
   changeStatus: (c: RenewalCycle, status: RenewalStatus) => void;
   changeDate: (c: RenewalCycle, date: string) => void;
+  sendToYear: (c: RenewalCycle) => void;
   changeCoOp: (c: RenewalCycle, agreement: string) => void;
   remove: (id: string) => void;
   startNext: (id: string) => void;
@@ -948,6 +956,7 @@ type RowProps = {
   hasNext: boolean;
   canEdit: boolean;
   fresh: boolean;
+  destination: string | null;
   earlier: RenewalsData["comments"];
   edit: Editors;
 };
@@ -1102,6 +1111,24 @@ function fields({ c, asOf, currency, locked, edit }: RowProps) {
   };
 }
 
+function FiscalYearAction({ c, destination, locked, edit }: RowProps) {
+  if (!destination) return null;
+  return (
+    <div className="year-move">
+      <span>Renewal date is in {destination}</span>
+      {!locked && (
+        <button
+          type="button"
+          className="next"
+          onClick={() => edit.sendToYear(c)}
+        >
+          Send to {destination}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Row(props: RowProps) {
   const { c, asOf, currency, locked, hasNext, canEdit, earlier, edit } = props;
   const fiscalStartMonth = useMethods().values.fiscalStartMonth;
@@ -1117,7 +1144,7 @@ function Row(props: RowProps) {
   return (
     <div
       data-renewal={c.id}
-      className={`row${stage >= doneStage ? " off" : ""}${props.fresh ? " fresh" : ""}`}
+      className={`row${stage >= doneStage ? " off" : ""}${props.fresh ? " fresh" : ""}${props.destination ? " year-mismatch" : ""}`}
     >
       <div>
         <EditableCell {...f.vendor} className="e v" />
@@ -1126,6 +1153,7 @@ function Row(props: RowProps) {
       <div>
         <EditableCell {...f.date} className="e" />
         <span className={`dl ${tone}`}>{due}</span>
+        <FiscalYearAction {...props} />
       </div>
       <div>
         <StatusSelect {...props} />
@@ -1305,10 +1333,15 @@ function Spreadsheet({
             const [tone, due] = dueText(props.c, props.asOf);
             const open = renewalStage(props.c.renewalStatus) < doneStage;
             return (
-              <tr key={props.c.id} data-renewal={props.c.id}>
+              <tr
+                key={props.c.id}
+                data-renewal={props.c.id}
+                className={props.destination ? "year-mismatch" : undefined}
+              >
                 {[f.vendor, f.product, f.date].map((field) => (
                   <td key={field.name}>
                     <EditableCell {...field} />
+                    {field.name === "date" && <FiscalYearAction {...props} />}
                   </td>
                 ))}
                 <td className="ro">

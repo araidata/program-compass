@@ -371,6 +371,26 @@
   .row.fresh {
     animation: rn-fresh 2.2s;
   }
+  .row.year-mismatch,
+  .row.year-mismatch:hover,
+  .sheet tr.year-mismatch td {
+    background: var(--caution-subtle);
+    animation: none;
+  }
+  .row.year-mismatch,
+  .sheet tr.year-mismatch td:first-child {
+    box-shadow: inset 3px 0 var(--caution);
+  }
+  .year-move {
+    color: var(--caution);
+    padding: 4px 8px;
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .year-move span,
+  .year-move button {
+    display: block;
+  }
   @media (prefers-reduced-motion: reduce) {
     .row.fresh {
       animation: none;

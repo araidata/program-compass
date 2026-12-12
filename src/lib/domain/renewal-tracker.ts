@@ -122,22 +122,21 @@ export function amountPatch(
       : { estimatedCost: amount };
 }
 
-/** Moving the renewal date moves the service it pays for and, across years, its fiscal year. */
+/** Date edits update service dates; moving the saved fiscal period is explicit. */
 export function datePatch(
   c: RenewalCycle,
   renewalDate: string,
 ): Partial<RenewalValues> {
-  const years = parts(renewalDate)[0] - parts(c.renewalDate)[0];
   return {
     renewalDate,
     ...(c.serviceEnd === c.renewalDate ? serviceWindow(renewalDate) : {}),
-    ...(years ? shiftPeriod(c, years) : {}),
   };
 }
 
 export function newRenewal(
   e: RenewalEntry,
   fiscalStartMonth: number,
+  assignedYear?: number,
 ): RenewalValues {
   const [y, m] = parts(e.date);
   return {
@@ -146,7 +145,14 @@ export function newRenewal(
     reseller: e.reseller,
     ownerId: null,
     departmentId: null,
-    ...fiscalPeriod(m < fiscalStartMonth ? y - 1 : y, fiscalStartMonth),
+    ...fiscalPeriod(
+      assignedYear === undefined
+        ? m < fiscalStartMonth
+          ? y - 1
+          : y
+        : assignedYear - (fiscalStartMonth === 1 ? 0 : 1),
+      fiscalStartMonth,
+    ),
     ...serviceWindow(e.date),
     renewalDate: e.date,
     noticeDate: null,
@@ -163,6 +169,19 @@ export function newRenewal(
     coOpAgreementExpirationDate: e.expires,
     notes: e.comments,
   };
+}
+
+/** The list year is the saved fiscal period, independent of the renewal date. */
+export const assignedRenewalYear = (c: Pick<RenewalCycle, "periodEnd">) =>
+  `FY${c.periodEnd.slice(0, 4)}`;
+
+/** Send the existing entry to the fiscal period containing its renewal date. */
+export function renewalPeriodPatch(
+  renewalDate: string,
+  fiscalStartMonth: number,
+) {
+  const [y, m] = parts(renewalDate);
+  return fiscalPeriod(m < fiscalStartMonth ? y - 1 : y, fiscalStartMonth);
 }
 
 /** The editable values of a saved renewal, as the API expects them. */

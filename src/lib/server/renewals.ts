@@ -7,8 +7,6 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import { HttpError } from "./errors";
-import { defaultMethodValues, methodValuesSchema } from "@/lib/domain/methods";
-import { fiscalYearStartIso } from "@/lib/domain/improvements";
 import {
   renewalWrite,
   renewalAmount,
@@ -379,7 +377,7 @@ export async function removeRenewal(
   });
 }
 /**
- * Removes every renewal dated in one fiscal year, with its products and comments.
+ * Removes every renewal assigned to one fiscal year, with its products and comments.
  * A later renewal started from one of them keeps its own record and loses only that
  * history link. Contracts left with no renewal and no budget line are removed too.
  * The full record goes to the change history.
@@ -390,16 +388,10 @@ export async function removeRenewalYear(
 ) {
   return db().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
-    const method = await tx.planningMethodVersion.findFirst({
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    });
-    const { fiscalStartMonth } = method
-      ? methodValuesSchema.parse(method.values)
-      : defaultMethodValues;
-    const start = new Date(fiscalYearStartIso(fiscalYear, fiscalStartMonth));
-    const next = new Date(fiscalYearStartIso(fiscalYear + 1, fiscalStartMonth));
+    const start = new Date(Date.UTC(fiscalYear, 0, 1));
+    const next = new Date(Date.UTC(fiscalYear + 1, 0, 1));
     const cycles = await tx.renewalCycle.findMany({
-      where: { renewalDate: { gte: start, lt: next } },
+      where: { periodEnd: { gte: start, lt: next } },
       include: { products: true, comments: true },
     });
     if (!cycles.length)

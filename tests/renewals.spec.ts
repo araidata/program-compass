@@ -51,6 +51,11 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
       page.getByRole("button", { name: "Spreadsheet", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Track", exact: true }).click();
+    // This general lifecycle test adds dates across years; assignment tests select a year.
+    await page
+      .getByRole("group", { name: "Year", exact: true })
+      .getByRole("button", { name: "All", exact: true })
+      .click();
 
     // Add: the form only opens when asked for and fills the purchasing details.
     await page
@@ -85,6 +90,10 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
     await form.getByRole("button", { name: "Add 1", exact: true }).click();
     await expect(row).toHaveCount(3);
     await expect(form).toHaveCount(0);
+    await page
+      .getByRole("group", { name: "Year", exact: true })
+      .getByRole("button", { name: `FY${year + 1}`, exact: true })
+      .click();
     expect((await mine())[2]).toMatchObject({
       renewalStatus: "PLANNING",
       estimatedCost: "350.00",
@@ -297,7 +306,7 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
     const far = await browser.newContext({
       timezoneId: "Pacific/Kiritimati",
       viewport: { width: 1280, height: 900 },
-      baseURL: "http://127.0.0.1:3100",
+      baseURL: testInfo.project.use.baseURL,
     });
     try {
       const remote = await far.newPage();
@@ -308,7 +317,11 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
       });
       for (const theme of ["light", "dark"]) {
         await far.addCookies([
-          { name: "pc-theme", value: theme, url: "http://127.0.0.1:3100" },
+          {
+            name: "pc-theme",
+            value: theme,
+            url: testInfo.project.use.baseURL!,
+          },
         ]);
         await remote.goto(`/renewals?renewal=${prior.id}`);
         await remote.waitForLoadState("networkidle");
