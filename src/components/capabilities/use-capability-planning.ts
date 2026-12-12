@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { announcePlanningChange } from "./domain-links";
 import { useHistorical } from "@/components/planning/historical-provider";
 import type {
   FieldValue,
@@ -83,7 +84,10 @@ export function useCapabilityPlanning() {
     (op: Op, edits: PlanningEdit[] = []) =>
       store.enqueue(op, edits).then(async (result) => {
         await refreshPlan();
-        if (store.state !== "error") router.refresh();
+        if (store.state !== "error") {
+          router.refresh();
+          announcePlanningChange();
+        }
         return result;
       }),
     [store, refreshPlan, router],

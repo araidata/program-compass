@@ -31,8 +31,21 @@ async function load<T>(url: string, signal: AbortSignal): Promise<T> {
  * nothing here changes or projects maturity. A captured cycle reads its own
  * dataset instead of live records.
  */
+const changed = "program-compass:planning-changed";
+/** Tells Domains views that planning or link records were saved elsewhere on the page. */
+export function announcePlanningChange() {
+  window.dispatchEvent(new Event(changed));
+}
+
 export function useDomainLinks(): DomainLinks {
   const historical = useHistorical();
+  // Reload after the edit panel saves, so the row detail never shows stale values.
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const reload = () => setVersion((v) => v + 1);
+    window.addEventListener(changed, reload);
+    return () => window.removeEventListener(changed, reload);
+  }, []);
   const [live, setLive] = useState<{
     planning: PlanningData | null;
     context: ContextData | null;
@@ -53,7 +66,7 @@ export function useDomainLinks(): DomainLinks {
           setLive({ planning: null, context: null, error: true });
       });
     return () => controller.abort();
-  }, [historical]);
+  }, [historical, version]);
 
   return useMemo(() => {
     const planning = historical

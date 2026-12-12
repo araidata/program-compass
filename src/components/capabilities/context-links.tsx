@@ -12,6 +12,7 @@ import {
 } from "@/components/strategy/link-editor";
 import { Button } from "@/components/ui/button";
 import { withScope, withCycle } from "@/lib/pillars";
+import { announcePlanningChange } from "./domain-links";
 
 const ids = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 const titles = (rows: PlanningRow[]) =>
@@ -112,6 +113,7 @@ export function ContextLinks({
         setConfirming(null);
         setVersion((v) => v + 1);
         await onChanged?.();
+        announcePlanningChange();
         setMessage(done);
       } catch (e) {
         setMessage(e instanceof Error ? e.message : "Save failed");
