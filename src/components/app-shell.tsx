@@ -2,7 +2,7 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Search } from "lucide-react";
+import { ArrowUpRight, Search } from "lucide-react";
 import { Suspense } from "react";
 import {
   findNavItem,
@@ -229,10 +229,12 @@ function SearchTrigger() {
 export function AppShell({
   children,
   canWrite = false,
+  canAccessRock = false,
   scopeOptions,
 }: {
   children: React.ReactNode;
   canWrite?: boolean;
+  canAccessRock?: boolean;
   scopeOptions: readonly Pillar[];
 }) {
   const { cycle, navigation, failed } = useCycleNavigation();
@@ -266,6 +268,15 @@ export function AppShell({
                 <Suspense fallback={<Rail pillar={null} ready={false} />}>
                   <ScopedRail />
                 </Suspense>
+                {canAccessRock && (
+                  <a
+                    href="https://www.vrocks.org/workspace?rock=1"
+                    className="rail-link mb-3 flex w-[60px] shrink-0 flex-col items-center gap-1 rounded-[10px] py-2 text-center text-[10.5px] leading-tight font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <ArrowUpRight className="size-[19px]" aria-hidden="true" />
+                    <span>Rock Compass</span>
+                  </a>
+                )}
               </aside>
               <div className="app-content pl-[72px]">
                 <header className="app-topbar sticky top-0 z-20 flex h-[52px] items-center gap-4 border-b bg-card px-8">

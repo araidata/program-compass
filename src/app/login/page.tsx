@@ -25,6 +25,12 @@ export default async function LoginPage({
         </p>
       )}
       <LoginForm />
+      {reason === "denied" && (
+        <p role="alert">
+          Sign-in could not be completed. Ask your administrator to verify your
+          Compass application access.
+        </p>
+      )}
     </main>
   );
 }

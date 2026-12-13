@@ -38,6 +38,11 @@ export async function createUser(
   actorId: string | null,
   data: z.infer<typeof createUserSchema>,
 ) {
+  if (!authenticationDisabled)
+    throw new HttpError(
+      409,
+      "Authorize and map Compass identities centrally before assigning local permissions.",
+    );
   const password = await hashPassword(data.password);
   return administrativeTransaction(actorId, async (tx) => {
     if (await tx.user.findUnique({ where: { email: data.email } }))

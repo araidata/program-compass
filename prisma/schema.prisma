@@ -42,8 +42,19 @@ model Session {
   userAgent String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ssoSubject String?
+  ssoSid String?
+  ssoAccessToken String?
+  ssoIdToken String?
 
   @@index([userId])
+  @@index([expiresAt])
+  @@index([ssoSid])
+}
+
+model SsoLogoutReceipt {
+  id String @id
+  expiresAt DateTime
   @@index([expiresAt])
 }
 
