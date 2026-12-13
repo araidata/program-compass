@@ -19,6 +19,23 @@ export const metadata: Metadata = {
     template: "%s | Program Compass",
   },
   robots: { index: false, follow: false },
+  icons: {
+    icon: [
+      {
+        url: "/branding/program-compass-favicon-light-v1.png",
+        type: "image/png",
+        sizes: "32x32",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/branding/program-compass-favicon-dark-v1.png",
+        type: "image/png",
+        sizes: "32x32",
+        media: "(prefers-color-scheme: dark)",
+      },
+    ],
+    apple: "/branding/program-compass-apple-v1.png",
+  },
 };
 
 export default async function RootLayout({

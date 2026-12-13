@@ -244,6 +244,8 @@ Enterprise strategic maturity is independent of funding feasibility. `plannedMat
 
 ## Workspace shell (2026-12-05; Command retired 2026-12-11)
 
+Program Compass branding uses versioned PNG assets under `public/branding`: the home mark follows the existing app theme through the `dark` variant; root metadata selects 32px light/dark favicons through browser color-scheme media and supplies a 180px Apple icon. The previous file-based `app/icon.svg` is retired so it cannot override the new metadata.
+
 The Rock Compass link is in the top bar immediately before the theme menu, using the existing `https://www.vrocks.org/workspace?rock=1` destination and server-provided `canAccessRock` visibility. It is absent from the rail. The header exposes local Sign out only; the coordinated logout endpoint and its security checks remain available.
 
 `workspaces` (src/lib/navigation.ts) groups existing `navigation` items; `findWorkspace` resolves the active workspace from a pathname. app-shell.tsx renders the rail and top-bar section tabs from it, keeping pillar scope and cycle via `withScope`/`withCycle`. `src/app/(protected)/page.tsx` redirects to `/capabilities`, keeping the query string; `findNavItem("/")` resolves to Domains.

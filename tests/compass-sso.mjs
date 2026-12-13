@@ -387,6 +387,47 @@ try {
       await expect(page).toHaveURL(pcOrigin + "/capabilities", {
         timeout: 30000,
       });
+      await mkdir("outputs/sso", { recursive: true });
+      await page.setViewportSize({ width: 1280, height: 1000 });
+      await expect(
+        page.getByRole("heading", { name: "Domains", exact: true }),
+      ).toBeVisible();
+      for (const theme of ["light", "dark"]) {
+        await page.getByRole("button", { name: "Theme", exact: true }).click();
+        const themeOption = page.getByRole("menuitemradio", {
+          name: theme === "dark" ? "Dark" : "Light",
+          exact: true,
+        });
+        await themeOption.focus();
+        await themeOption.press("Enter");
+        await page.keyboard.press("Escape");
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const logo = page
+          .getByRole("link", { name: "Program Compass home" })
+          .locator("img:visible");
+        await expect(logo).toHaveAttribute(
+          "src",
+          new RegExp(`program-compass-${theme}-v1`),
+        );
+        await expect
+          .poll(() =>
+            logo.evaluate((img) => img.complete && img.naturalWidth > 0),
+          )
+          .toBe(true);
+        await expect(
+          page.locator(
+            `link[rel="icon"][media="(prefers-color-scheme: ${theme})"]`,
+          ),
+        ).toHaveAttribute(
+          "href",
+          `/branding/program-compass-favicon-${theme}-v1.png`,
+        );
+        await page.screenshot({
+          path: `outputs/sso/program-branding-${theme}-1280.png`,
+          fullPage: true,
+        });
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 });
       for (const item of navigation) {
         await page.goto(pcOrigin + item.href);
         await expect(page.locator("main h1").first()).toBeVisible();
