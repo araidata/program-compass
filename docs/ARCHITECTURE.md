@@ -244,6 +244,8 @@ Enterprise strategic maturity is independent of funding feasibility. `plannedMat
 
 ## Workspace shell (2026-12-05; Command retired 2026-12-11)
 
+The Rock Compass link is in the top bar immediately before the theme menu, using the existing `https://www.vrocks.org/workspace?rock=1` destination and server-provided `canAccessRock` visibility. It is absent from the rail. The header exposes local Sign out only; the coordinated logout endpoint and its security checks remain available.
+
 `workspaces` (src/lib/navigation.ts) groups existing `navigation` items; `findWorkspace` resolves the active workspace from a pathname. app-shell.tsx renders the rail and top-bar section tabs from it, keeping pillar scope and cycle via `withScope`/`withCycle`. `src/app/(protected)/page.tsx` redirects to `/capabilities`, keeping the query string; `findNavItem("/")` resolves to Domains.
 
 Domains (capability-workspace.tsx) reads `useDomainLinks` (domain-links.ts) once: `/api/planning` and `/api/context` live, or the captured cycle's dataset. It supplies initiatives, open deficiencies, linked technologies and objectives per domain to the inline row detail (domain-detail.tsx, whose Technology track is technology-track.tsx: lifecycles folded into four stages) and Analysis. URL params: `view`, `filter`, `exposure`, `group`, `q`, `sort` (default A–Z), `open` (expanded row), `topic`/`panel` (edit panel and its tab).

@@ -2,7 +2,7 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { ArrowUpRight, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { Suspense } from "react";
 import {
   findNavItem,
@@ -14,6 +14,7 @@ import {
 import { withScope, withCycle, type Pillar } from "@/lib/pillars";
 import { cn } from "@/lib/utils";
 import { Kbd } from "@/components/ui/kbd";
+import { buttonVariants } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ToastRegion } from "@/components/ui/toast";
 import { ScopedLink } from "@/components/scoped-link";
@@ -268,15 +269,6 @@ export function AppShell({
                 <Suspense fallback={<Rail pillar={null} ready={false} />}>
                   <ScopedRail />
                 </Suspense>
-                {canAccessRock && (
-                  <a
-                    href="https://www.vrocks.org/workspace?rock=1"
-                    className="rail-link mb-3 flex w-[60px] shrink-0 flex-col items-center gap-1 rounded-[10px] py-2 text-center text-[10.5px] leading-tight font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    <ArrowUpRight className="size-[19px]" aria-hidden="true" />
-                    <span>Rock Compass</span>
-                  </a>
-                )}
               </aside>
               <div className="app-content pl-[72px]">
                 <header className="app-topbar sticky top-0 z-20 flex h-[52px] items-center gap-4 border-b bg-card px-8">
@@ -297,6 +289,17 @@ export function AppShell({
                       <TopbarCycle canWrite={canWrite} />
                     </Suspense>
                     <span aria-hidden="true" className="h-5 w-px bg-border" />
+                    {canAccessRock && (
+                      <a
+                        href="https://www.vrocks.org/workspace?rock=1"
+                        className={buttonVariants({
+                          variant: "ghost",
+                          size: "sm",
+                        })}
+                      >
+                        Rock Compass
+                      </a>
+                    )}
                     <ThemeMenu />
                     {!authenticationDisabled && <LogoutButton />}
                   </div>

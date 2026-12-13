@@ -7,22 +7,15 @@ export function LogoutButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function logout(coordinated = false) {
+  async function logout() {
     setBusy(true);
     try {
-      const response = await fetch(
-        coordinated ? "/api/sso/logout" : "/api/auth/sign-out",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-        },
-      );
+      const response = await fetch("/api/auth/sign-out", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
       if (!response.ok) throw new Error();
-      if (coordinated) {
-        window.location.assign((await response.json()).url);
-        return;
-      }
       router.replace("/login");
       router.refresh();
     } catch {
@@ -39,14 +32,6 @@ export function LogoutButton() {
         onClick={() => logout()}
       >
         Sign out
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        disabled={busy}
-        onClick={() => logout(true)}
-      >
-        Sign out of all Compass apps
       </Button>
       {error && (
         <span role="alert" className="text-xs">

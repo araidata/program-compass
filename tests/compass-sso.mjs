@@ -407,9 +407,32 @@ try {
       await page.setViewportSize({ width: 1280, height: 1000 });
       for (const item of navigation) {
         await page.goto(pcOrigin + item.href);
+        const rockLink = page
+          .locator("header")
+          .getByRole("link", { name: "Rock Compass", exact: true });
+        await expect(rockLink).toHaveAttribute(
+          "href",
+          "https://www.vrocks.org/workspace?rock=1",
+        );
         await expect(
-          page.getByRole("link", { name: "Rock Compass", exact: true }),
-        ).toBeVisible();
+          page
+            .locator("aside")
+            .getByRole("link", { name: "Rock Compass", exact: true }),
+        ).toHaveCount(0);
+        const rockBounds = await rockLink.boundingBox();
+        const themeBounds = await page
+          .getByRole("button", { name: "Theme", exact: true })
+          .boundingBox();
+        assert.ok(
+          rockBounds &&
+            themeBounds &&
+            rockBounds.x + rockBounds.width <= themeBounds.x,
+        );
+        await rockLink.focus();
+        await page.keyboard.press("Tab");
+        await expect(
+          page.getByRole("button", { name: "Theme", exact: true }),
+        ).toBeFocused();
         assert.equal(
           await page.evaluate(
             () => document.documentElement.scrollWidth <= innerWidth,
@@ -436,6 +459,9 @@ try {
       await page.goto(pcOrigin + "/settings");
       await expect(
         page.getByRole("button", { name: "Sign out of all Compass apps" }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Sign out", exact: true }),
       ).toBeVisible();
       await page.screenshot({
         path: "outputs/sso/sso-settings-1280.png",
