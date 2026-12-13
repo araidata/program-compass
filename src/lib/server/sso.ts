@@ -51,7 +51,7 @@ function keys() {
   }));
 }
 
-export async function introspect(token: string, subject: string) {
+export async function centralAccess(token: string, subject: string) {
   const { issuer, clientId, clientSecret } = ssoConfig();
   const response = await fetch(`${issuer}/token/introspection`, {
     method: "POST",
@@ -66,13 +66,17 @@ export async function introspect(token: string, subject: string) {
   });
   if (!response.ok) throw new Error("Central session validation unavailable");
   const result = await response.json();
-  return (
+  const active =
     result.active === true &&
     result.sub === subject &&
     result.client_id === clientId &&
     typeof result.exp === "number" &&
-    result.exp > Date.now() / 1000
-  );
+    result.exp > Date.now() / 1000;
+  return { active, rockAccess: active && result.rock_access === true };
+}
+
+export async function introspect(token: string, subject: string) {
+  return (await centralAccess(token, subject)).active;
 }
 
 // Called only after Better Auth has verified the code-flow ID token AND nonce.

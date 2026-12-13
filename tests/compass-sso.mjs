@@ -311,6 +311,41 @@ try {
     sessionCount,
   );
   assert.equal((await request(owner, pcOrigin + "/api/users")).status, 200);
+  const rockLink = 'href="https://www.vrocks.org/workspace?rock=1"';
+  assert.ok(
+    (await (await request(owner, pcOrigin + "/settings")).text()).includes(
+      rockLink,
+    ),
+  );
+  await rcDb.query('UPDATE "User" SET "rockAccess"=false WHERE id=$1', [
+    "owner",
+  ]);
+  const programOnlyPage = await request(owner, pcOrigin + "/settings");
+  assert.equal(
+    programOnlyPage.status,
+    200,
+    "Program access remains independent of Rock access",
+  );
+  assert.ok(
+    !(await programOnlyPage.text()).includes(rockLink),
+    "Rock link follows live central access",
+  );
+  await rcDb.query('UPDATE "User" SET "rockAccess"=true WHERE id=$1', [
+    "owner",
+  ]);
+  assert.ok(
+    (await (await request(owner, rcOrigin + "/settings")).text()).includes(
+      'href="https://pc.vrocks.org"',
+    ),
+  );
+  const rockOnly = jars();
+  await rockLogin(rockOnly, "employee@example.invalid");
+  assert.ok(
+    !(await (await request(rockOnly, rcOrigin + "/settings")).text()).includes(
+      'href="https://pc.vrocks.org"',
+    ),
+    "Rock-only employee cannot see the Program link",
+  );
   assert.equal(
     (
       await pcDb.query(
@@ -370,6 +405,34 @@ try {
         fullPage: true,
       });
       await page.setViewportSize({ width: 1280, height: 1000 });
+      for (const item of navigation) {
+        await page.goto(pcOrigin + item.href);
+        await expect(
+          page.getByRole("link", { name: "Rock Compass", exact: true }),
+        ).toBeVisible();
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          true,
+          item.href,
+        );
+      }
+      await page
+        .getByRole("link", { name: "Rock Compass", exact: true })
+        .click();
+      await expect(page).toHaveURL(
+        new RegExp(`^${rcOrigin.replaceAll(".", "\\.")}/`),
+      );
+      await expect(
+        page.getByRole("link", { name: "Program Compass", exact: true }),
+      ).toBeVisible();
+      await page
+        .getByRole("link", { name: "Program Compass", exact: true })
+        .click();
+      await expect(page).toHaveURL(
+        new RegExp(`^${pcOrigin.replaceAll(".", "\\.")}/`),
+      );
       await page.goto(pcOrigin + "/settings");
       await expect(
         page.getByRole("button", { name: "Sign out of all Compass apps" }),

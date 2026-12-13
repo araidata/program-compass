@@ -26,6 +26,7 @@ export default async function ProtectedLayout({
       <AppShell
         scopeOptions={configuredPillars(pillars)}
         canWrite={permits(user.role, "write")}
+        canAccessRock={user.rockAccess}
       >
         {children}
       </AppShell>

@@ -8,7 +8,7 @@ import { permits, type Permission } from "@/lib/permissions";
 
 import { HttpError } from "./errors";
 import { cache } from "react";
-import { decryptSsoToken, introspect } from "./sso";
+import { decryptSsoToken, centralAccess } from "./sso";
 export { HttpError } from "./errors";
 
 export const currentUser = cache(async function currentUser(
@@ -21,6 +21,7 @@ export const currentUser = cache(async function currentUser(
       email: "",
       role: "admin" as const,
       active: true,
+      rockAccess: false,
     };
   const session = await auth().api.getSession({
     headers: requestHeaders,
@@ -33,12 +34,11 @@ export const currentUser = cache(async function currentUser(
   });
   if (!binding?.ssoSubject || !binding.ssoAccessToken || !binding.ssoSid)
     return null;
-  if (
-    !(await introspect(
-      await decryptSsoToken(binding.ssoAccessToken),
-      binding.ssoSubject,
-    ))
-  ) {
+  const access = await centralAccess(
+    await decryptSsoToken(binding.ssoAccessToken),
+    binding.ssoSubject,
+  );
+  if (!access.active) {
     await db().$transaction(async (tx) => {
       const removed = await tx.session.deleteMany({
         where: { id: binding.id },
@@ -67,7 +67,7 @@ export const currentUser = cache(async function currentUser(
       active: true,
     },
   });
-  return user?.active ? user : null;
+  return user?.active ? { ...user, rockAccess: access.rockAccess } : null;
 });
 
 export async function requireUser(
