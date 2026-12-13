@@ -1,75 +1,50 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 
 export function LoginForm() {
-  const router = useRouter();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setMessage("");
-    const form = new FormData(event.currentTarget);
     try {
-      const response = await fetch("/api/auth/sign-in/email", {
+      const candidate = new URLSearchParams(window.location.search).get(
+        "returnTo",
+      );
+      const returnTo =
+        candidate?.startsWith("/") &&
+        !candidate.startsWith("//") &&
+        !candidate.includes("\\")
+          ? candidate
+          : "/";
+      const response = await fetch("/api/auth/sign-in/social", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: String(form.get("email")).trim().toLowerCase(),
-          password: form.get("password"),
-          rememberMe: false,
+          provider: "rock",
+          callbackURL: returnTo,
+          errorCallbackURL: "/login?reason=denied",
         }),
       });
-      if (!response.ok) {
-        setMessage(
-          response.status === 429
-            ? "Too many attempts. Wait a minute and try again."
-            : response.status === 503
-              ? "Sign-in is temporarily unavailable."
-              : "Invalid email or password.",
-        );
-        return;
-      }
-      router.replace("/");
-      router.refresh();
+      const result = await response.json();
+      if (!response.ok || typeof result.url !== "string") throw new Error();
+      window.location.assign(result.url);
     } catch {
-      setMessage("Sign-in is temporarily unavailable.");
-    } finally {
+      setMessage("Sign-in is temporarily unavailable. Please try again.");
       setBusy(false);
     }
   }
   return (
     <form onSubmit={submit} className="space-y-4">
-      <label className="block space-y-1">
-        Email
-        <input
-          className="form-input"
-          name="email"
-          type="email"
-          autoComplete="username"
-          maxLength={254}
-          required
-        />
-      </label>
-      <label className="block space-y-1">
-        Password
-        <input
-          className="form-input"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          maxLength={128}
-          required
-        />
-      </label>
       {message && <p role="alert">{message}</p>}
       <Button type="submit" disabled={busy}>
-        {busy ? "Signing in…" : "Sign in"}
+        {busy ? "Connecting…" : "Continue with Rock Compass"}
       </Button>
       <p className="text-xs text-muted-foreground">
-        Accounts are created by your administrator.
+        Use your Rock Compass account. Application access is managed by your
+        administrator.
       </p>
     </form>
   );

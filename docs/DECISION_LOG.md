@@ -1,3 +1,5 @@
+2026-12-12 — Owner-approved Compass integration preserves Rock authentication and Program identities/data; independent permissions/sessions, explicit default-deny application grants and immutable mappings. Local and coordinated logout are separate. Production migration/deployment/SSO activation require approval. No additional production infrastructure. See SSO_RELEASE.md.
+
 2026-12-11 — At Aaron’s request, keep Maintenance & Renewals in the selected fiscal year while adding or editing. Use the existing saved period as the assignment; mark dates belonging to another year amber and require an explicit Send to FY action to move the existing entry. This supports reviewing the recurring baseline before deciding its year; financial service coverage remains dated independently.
 
 2026-12-10 — Offer waiting for one unit's teams as an optional Roadmap start rule, at Aaron's request. The 2026-12-08 decision not to impose common start dates remains the default; this view-only choice answers when that unit can actually begin work. No saved setting or new engine.

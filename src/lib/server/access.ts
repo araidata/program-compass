@@ -7,9 +7,13 @@ import { db } from "./db";
 import { permits, type Permission } from "@/lib/permissions";
 
 import { HttpError } from "./errors";
+import { cache } from "react";
+import { decryptSsoToken, introspect } from "./sso";
 export { HttpError } from "./errors";
 
-export async function currentUser(requestHeaders: Headers) {
+export const currentUser = cache(async function currentUser(
+  requestHeaders: Headers,
+) {
   if (authenticationDisabled)
     return {
       id: null,
@@ -24,6 +28,34 @@ export async function currentUser(requestHeaders: Headers) {
   });
   if (!session || new Date(session.session.expiresAt) <= new Date())
     return null;
+  const binding = await db().session.findUnique({
+    where: { id: session.session.id },
+  });
+  if (!binding?.ssoSubject || !binding.ssoAccessToken || !binding.ssoSid)
+    return null;
+  if (
+    !(await introspect(
+      await decryptSsoToken(binding.ssoAccessToken),
+      binding.ssoSubject,
+    ))
+  ) {
+    await db().$transaction(async (tx) => {
+      const removed = await tx.session.deleteMany({
+        where: { id: binding.id },
+      });
+      if (removed.count)
+        await tx.changeEvent.create({
+          data: {
+            actorId: binding.userId,
+            action: "sso.session.revoked",
+            entityType: "Session",
+            entityId: binding.id,
+            details: {},
+          },
+        });
+    });
+    return null;
+  }
   // Always read the account: no stale role/activation claims from cookie caches.
   const user = await db().user.findUnique({
     where: { id: session.user.id },
@@ -36,7 +68,7 @@ export async function currentUser(requestHeaders: Headers) {
     },
   });
   return user?.active ? user : null;
-}
+});
 
 export async function requireUser(
   requestHeaders: Headers,
