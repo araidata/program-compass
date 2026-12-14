@@ -928,3 +928,30 @@
   width: 100%;
   max-width: 145px;
 }
+
+.rn .terms-note {
+  margin: 0;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--bd);
+  color: var(--mut);
+  font-size: 12px;
+}
+.rn .agreement-terms-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 0 8px;
+}
+.rn .agreement-terms-inline label,
+.rn .agreement-terms-inline label:last-child {
+  display: flex;
+  flex: 0 0 auto;
+}
+.rn .agreement-terms-inline input {
+  height: 28px;
+}
+.rn .agreement-terms-inline label:last-child input {
+  width: 132px;
+  max-width: 132px;
+}

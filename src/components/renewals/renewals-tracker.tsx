@@ -579,6 +579,10 @@ export function RenewalsTracker({
             onChange={setView}
           />
         </div>
+        <p className="terms-note">
+          Agreement terms: contract years · contract renewal date. Payments
+          remain annual.
+        </p>
         {view === "Spreadsheet" ? (
           <Spreadsheet
             rows={shown.map(rowState)}
@@ -1386,7 +1390,7 @@ function Spreadsheet({
                   </Fragment>
                 ))}
                 <td>
-                  <AgreementTerms {...props} />
+                  <AgreementTerms {...props} compact />
                 </td>
                 <td className="ro">{props.c.completedOn ?? "—"}</td>
                 <td>
@@ -1411,12 +1415,19 @@ function Spreadsheet({
 }
 
 /** Optional contract details remain in the row; annual billing stays the default. */
-function AgreementTerms({ c, locked, edit }: RowProps) {
+function AgreementTerms({
+  c,
+  locked,
+  edit,
+  compact = false,
+}: RowProps & { compact?: boolean }) {
   const save = (patch: Partial<RenewalValues>) => edit.save(c.id, patch);
   return (
-    <div className="agreement-terms">
-      <label>
-        Contract years{" "}
+    <div
+      className={`agreement-terms${compact ? " agreement-terms-inline" : ""}`}
+    >
+      <label title="Contract years">
+        {!compact && "Contract years"}
         <input
           aria-label={`Contract years for ${label(c)}`}
           type="number"
@@ -1443,9 +1454,9 @@ function AgreementTerms({ c, locked, edit }: RowProps) {
           }}
         />
       </label>
-      <span>Annual commitment and payment</span>
-      <label>
-        Contract renewal{" "}
+      {compact && <span aria-hidden="true">yr</span>}
+      <label title="Contract renewal date">
+        {!compact && "Contract renewal"}
         <EditableCell
           name="contract-renewal"
           label={`Contract renewal for ${label(c)}`}

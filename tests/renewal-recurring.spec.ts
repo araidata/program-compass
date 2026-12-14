@@ -169,6 +169,21 @@ test("completion retains FY history, generates one annual payment, and retiremen
       await page.reload();
       for (const view of ["Spreadsheet", "Track"]) {
         await page.getByRole("button", { name: view, exact: true }).click();
+        if (view === "Spreadsheet") {
+          const heights = await page
+            .locator(".sheet tbody tr")
+            .evaluateAll((rows) =>
+              rows.map((row) => row.getBoundingClientRect().height),
+            );
+          expect(heights.length).toBeGreaterThan(0);
+          expect(Math.max(...heights)).toBeLessThanOrEqual(40);
+          await page
+            .getByLabel(`Contract renewal for ${vendor}`)
+            .scrollIntoViewIfNeeded();
+          await page.screenshot({
+            path: testInfo.outputPath(`compact-sheet-${theme}.png`),
+          });
+        }
         expect(
           await page.evaluate(
             () => document.documentElement.scrollWidth <= innerWidth,
