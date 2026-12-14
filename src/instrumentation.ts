@@ -27,13 +27,14 @@ export async function register() {
       throw new Error("Only exact HTTPS Vercel preview origins are permitted");
     allowed.add(value);
   }
+  const { getVercelOidcTokenSync } = await import("@vercel/oidc");
   const original = globalThis.fetch;
   globalThis.fetch = (input, init) => {
     const u = new URL(
       typeof input === "string" || input instanceof URL ? input : input.url,
     );
     if (!allowed.has(u.origin)) return original(input, init);
-    const token = process.env.VERCEL_OIDC_TOKEN;
+    const token = getVercelOidcTokenSync();
     if (!token) throw new Error("Preview workload identity unavailable");
     const headers = new Headers(
       input instanceof Request ? input.headers : undefined,
