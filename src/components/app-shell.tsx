@@ -299,7 +299,7 @@ export function AppShell({
                     <span aria-hidden="true" className="h-5 w-px bg-border" />
                     {canAccessRock && (
                       <a
-                        href="https://www.vrocks.org/workspace?rock=1"
+                        href={`${process.env.NEXT_PUBLIC_COMPASS_PREVIEW_HOME_ORIGIN || "https://www.vrocks.org"}/workspace?rock=1`}
                         className={buttonVariants({
                           variant: "ghost",
                           size: "sm",
