@@ -22,6 +22,8 @@ export type RenewalEntry = {
   contract: string;
   expires: string | null;
   comments: string;
+  contractTermYears?: number;
+  contractRenewalDate?: string | null;
 };
 
 export const renewalStages = [
@@ -91,11 +93,6 @@ const fiscalPeriod = (startYear: number, startMonth: number) => {
     periodLabel: `FY${periodEnd.slice(0, 4)}`,
   };
 };
-const shiftPeriod = (c: Pick<RenewalCycle, "periodStart">, years: number) => {
-  const [y, m] = parts(c.periodStart);
-  return fiscalPeriod(y + years, m);
-};
-
 /** The amount entered for this renewal, ignoring a decision not to renew; null means "same as current". */
 export function enteredAmount(c: RenewalCycle, asOf: string) {
   const a = renewalAmount({ ...c, renewalStatus: "NOT_STARTED" }, asOf);
@@ -154,10 +151,13 @@ export function newRenewal(
       fiscalStartMonth,
     ),
     ...serviceWindow(e.date),
+    contractTermYears: e.contractTermYears ?? 1,
+    contractRenewalDate: e.contractRenewalDate ?? e.date,
     renewalDate: e.date,
     noticeDate: null,
     currentAnnualCost: e.current,
     estimatedCost: e.amount,
+    completedOn: null,
     quotedCost: null,
     confirmedCost: null,
     quoteReference: "",
@@ -195,7 +195,7 @@ export function renewalValues(c: RenewalCycle): RenewalValues {
   return values;
 }
 
-/** Next year's renewal: everything carries over, this year's amount becomes the current cost. */
+/** Next payment renewal: everything carries over, this year's amount becomes the current cost. */
 export function nextRenewal(c: RenewalCycle, asOf: string): RenewalValues {
   const renewalDate = shiftYears(c.renewalDate, 1);
   const service =
@@ -213,11 +213,13 @@ export function nextRenewal(c: RenewalCycle, asOf: string): RenewalValues {
   return {
     ...renewalValues(c),
     ...service,
-    ...shiftPeriod(c, 1),
+    ...renewalPeriodPatch(renewalDate, Number(c.periodStart.slice(5, 7))),
     renewalDate,
     noticeDate: c.noticeDate ? shiftYears(c.noticeDate, 1) : null,
     currentAnnualCost: renewalAmount(c, asOf).amount,
-    estimatedCost: null,
+    estimatedCost: renewalAmount(c, asOf).amount,
+    completedOn: null,
+    contractRenewalDate: nextContractDate(c, renewalDate),
     quotedCost: null,
     confirmedCost: null,
     confirmedOn: null,
@@ -272,10 +274,34 @@ export function parsePastedRenewals(text: string): RenewalEntry[] {
           amount: readMoney(c[6] ?? "") ?? null,
           reseller: c[7] ?? "",
           coOp: c[8] ?? "",
-          contract: c[9] ?? "",
-          expires: pastedDate(c[10] ?? ""),
-          comments: c[11] ?? "",
+          contract: c.length >= 12 ? (c[9] ?? "") : "",
+          expires: pastedDate(c[c.length >= 12 ? 10 : 9] ?? ""),
+          comments: c[c.length >= 12 ? 11 : 10] ?? "",
         },
       ];
     });
+}
+
+function nextContractDate(c: RenewalCycle, nextDate: string) {
+  let date = c.contractRenewalDate ?? c.renewalDate;
+  while (date < nextDate) date = shiftYears(date, c.contractTermYears ?? 1);
+  return date;
+}
+export const isRenewalComplete = (status: string) =>
+  ["COMPLETE", "RENEWED"].includes(status);
+export const stopsRenewals = (status: string) =>
+  ["RETIRED", "DECOMMISSION", "NON_RENEWAL_PLANNED", "REPLACE"].includes(
+    status,
+  );
+/** Freeze the observation before creating a separate future estimate. */
+export function completionPatch(
+  c: RenewalCycle,
+  asOf: string,
+): Partial<RenewalValues> {
+  if (!isRenewalComplete(c.renewalStatus)) return {};
+  return {
+    completedOn: c.completedOn ?? asOf,
+    confirmedCost: renewalAmount(c, asOf).amount,
+    confirmedOn: c.confirmedOn ?? asOf,
+  };
 }

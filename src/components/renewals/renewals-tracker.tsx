@@ -12,6 +12,8 @@ import {
 } from "@/lib/domain/renewals";
 import {
   amountPatch,
+  isRenewalComplete,
+  stopsRenewals,
   assignedRenewalYear,
   datePatch,
   daysUntil,
@@ -190,6 +192,20 @@ export function RenewalsTracker({
           values: renewalValues(c),
         });
         replaceCycle(id, { revision: saved.revision });
+        if (
+          patch.renewalStatus &&
+          (isRenewalComplete(patch.renewalStatus) ||
+            stopsRenewals(patch.renewalStatus))
+        ) {
+          await reload();
+          setNotice({
+            text: isRenewalComplete(patch.renewalStatus)
+              ? `${c.vendor || c.productOrService} completed. History retained; the next payment is ready in ${followingLabel(c, fiscalStartMonth)}.`
+              : patch.renewalStatus === "RETIRED"
+                ? `${c.vendor || c.productOrService} retired. History retained; no further renewals will be generated.`
+                : `${c.vendor || c.productOrService} marked not renewing. You can still change the decision.`,
+          });
+        }
       } catch (error) {
         await failed(error);
       }
@@ -310,14 +326,6 @@ export function RenewalsTracker({
   function changeStatus(c: RenewalCycle, status: RenewalStatus) {
     save(c.id, { renewalStatus: status });
     setFresh(c.id);
-    if (renewalStage(status) === doneStage && !hasNext.has(c.id))
-      setNotice({
-        text: `${c.vendor || c.productOrService} is done.`,
-        action: {
-          label: `Start ${followingLabel(c, fiscalStartMonth)} renewal`,
-          run: () => void startNext(c.id),
-        },
-      });
   }
   function changeDate(c: RenewalCycle, date: string) {
     save(c.id, datePatch(c, date));
@@ -367,6 +375,12 @@ export function RenewalsTracker({
     (c) => isAdjustment(c) && (year === "All" || yearOf(c) === year),
   );
   const needle = query.trim().toLowerCase();
+  const preservesHistory = [...inYear, ...adjustments].some(
+    (c) =>
+      isRenewalComplete(c.renewalStatus) ||
+      c.renewalStatus === "RETIRED" ||
+      hasNext.has(c.id),
+  );
   const shown = (adjusting ? adjustments : inYear)
     .filter(
       (c) =>
@@ -418,7 +432,11 @@ export function RenewalsTracker({
     c,
     asOf,
     currency: obligationCurrency(data, c),
-    locked: !canEdit || hasNext.has(c.id),
+    locked:
+      !canEdit ||
+      hasNext.has(c.id) ||
+      isRenewalComplete(c.renewalStatus) ||
+      !!data.obligations.find((o) => o.id === c.obligationId)?.retiredOn,
     hasNext: hasNext.has(c.id),
     canEdit,
     fresh: fresh === c.id,
@@ -444,6 +462,12 @@ export function RenewalsTracker({
             <button
               type="button"
               className="btn danger"
+              disabled={preservesHistory}
+              title={
+                preservesHistory
+                  ? "Completed and retired renewal history is retained"
+                  : undefined
+              }
               onClick={() => setDeleting(true)}
             >
               Delete {year}
@@ -1015,10 +1039,8 @@ function RemoveButton({ c, locked, edit }: RowProps) {
 
 /** The editable fields, shared by both views so they can never disagree. */
 function fields({ c, asOf, currency, locked, edit }: RowProps) {
-  const text =
-    (key: "vendor" | "reseller" | "coOpContractNumber" | "notes") =>
-    (value: string) =>
-      edit.save(c.id, { [key]: value });
+  const text = (key: "vendor" | "reseller" | "notes") => (value: string) =>
+    edit.save(c.id, { [key]: value });
   const common = { disabled: locked };
   return {
     vendor: {
@@ -1083,13 +1105,6 @@ function fields({ c, asOf, currency, locked, edit }: RowProps) {
       value: c.coOpAgreement,
       list: "rn-coop",
       onSave: (v: string) => edit.changeCoOp(c, v),
-    },
-    contract: {
-      ...common,
-      name: "contract",
-      label: "Co-op contract number",
-      value: c.coOpContractNumber,
-      onSave: text("coOpContractNumber"),
     },
     expires: {
       ...common,
@@ -1157,6 +1172,9 @@ function Row(props: RowProps) {
       </div>
       <div>
         <StatusSelect {...props} />
+        {c.completedOn && (
+          <span className="s">Completed {longDate(c.completedOn)}</span>
+        )}
         {stage <= doneStage && (
           <div className="pb">
             <i
@@ -1193,7 +1211,10 @@ function Row(props: RowProps) {
           </div>
         )}
       </div>
-      <Purchasing {...props} />
+      <div>
+        <Purchasing {...props} />
+        <AgreementTerms {...props} />
+      </div>
       <div>
         <EditableCell
           {...f.comments}
@@ -1238,7 +1259,6 @@ function Purchasing(props: RowProps) {
   const coOp = c.coOpAgreement
     ? [
         c.coOpAgreement,
-        c.coOpContractNumber && `#${c.coOpContractNumber}`,
         c.coOpAgreementExpirationDate &&
           `exp. ${longDate(c.coOpAgreementExpirationDate)}`,
       ]
@@ -1274,7 +1294,7 @@ function Purchasing(props: RowProps) {
             trigger.current?.focus();
           }}
         >
-          {[f.reseller, f.coOp, f.contract, f.expires].map((field) => (
+          {[f.reseller, f.coOp, f.expires].map((field) => (
             <label key={field.name} className="f">
               {field.label}
               <EditableCell {...field} />
@@ -1296,9 +1316,10 @@ const sheetColumns = [
   ["Renewal amount", 130],
   ["Reseller", 130],
   ["Co-op agreement", 150],
-  ["Co-op contract no.", 140],
   ["Co-op exp. date", 132],
   ["Comments", 260],
+  ["Agreement terms", 230],
+  ["Completed on", 132],
 ] as const;
 
 function Spreadsheet({
@@ -1357,15 +1378,17 @@ function Spreadsheet({
                     <EditableCell {...field} className="r" />
                   </td>
                 ))}
-                {[f.reseller, f.coOp, f.contract, f.expires, f.comments].map(
-                  (field) => (
-                    <Fragment key={field.name}>
-                      <td>
-                        <EditableCell {...field} />
-                      </td>
-                    </Fragment>
-                  ),
-                )}
+                {[f.reseller, f.coOp, f.expires, f.comments].map((field) => (
+                  <Fragment key={field.name}>
+                    <td>
+                      <EditableCell {...field} />
+                    </td>
+                  </Fragment>
+                ))}
+                <td>
+                  <AgreementTerms {...props} />
+                </td>
+                <td className="ro">{props.c.completedOn ?? "—"}</td>
                 <td>
                   <RemoveButton {...props} />
                 </td>
@@ -1379,10 +1402,60 @@ function Spreadsheet({
             <td colSpan={4} />
             <td className="r">{usd(current, currency)}</td>
             <td className="r">{usd(total, currency)}</td>
-            <td colSpan={6} />
+            <td colSpan={7} />
           </tr>
         </tfoot>
       </table>
+    </div>
+  );
+}
+
+/** Optional contract details remain in the row; annual billing stays the default. */
+function AgreementTerms({ c, locked, edit }: RowProps) {
+  const save = (patch: Partial<RenewalValues>) => edit.save(c.id, patch);
+  return (
+    <div className="agreement-terms">
+      <label>
+        Contract years{" "}
+        <input
+          aria-label={`Contract years for ${label(c)}`}
+          type="number"
+          min={1}
+          max={20}
+          disabled={locked}
+          defaultValue={c.contractTermYears ?? 1}
+          key={`${c.id}:${c.contractTermYears}`}
+          onBlur={(e) => {
+            const n = Number(e.target.value);
+            if (
+              Number.isInteger(n) &&
+              n >= 1 &&
+              n <= 20 &&
+              n !== (c.contractTermYears ?? 1)
+            )
+              save({ contractTermYears: n });
+            else e.target.value = String(c.contractTermYears ?? 1);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape")
+              e.currentTarget.value = String(c.contractTermYears ?? 1);
+            if (["Enter", "Escape"].includes(e.key)) e.currentTarget.blur();
+          }}
+        />
+      </label>
+      <span>Annual commitment and payment</span>
+      <label>
+        Contract renewal{" "}
+        <EditableCell
+          name="contract-renewal"
+          label={`Contract renewal for ${label(c)}`}
+          kind="date"
+          disabled={locked}
+          value={c.contractRenewalDate ?? c.renewalDate}
+          required
+          onSave={(value) => edit.save(c.id, { contractRenewalDate: value })}
+        />
+      </label>
     </div>
   );
 }

@@ -65,6 +65,9 @@ export const cycleInput = z
     quoteValidUntil: z.iso.date().nullable(),
     confirmedOn: z.iso.date().nullable(),
     renewalStatus: z.enum(renewalRegisterStatuses),
+    completedOn: z.iso.date().nullable().optional(),
+    contractTermYears: z.number().int().min(1).max(20).optional(),
+    contractRenewalDate: z.iso.date().nullable().optional(),
     coOpAgreement: text,
     coOpContractNumber: text,
     coOpAgreementExpirationDate: z.iso.date().nullable(),
@@ -104,7 +107,10 @@ export const renewalWrite = z
     values: cycleInput,
   })
   .strict();
-export type Obligation = z.infer<typeof obligationInput> & { id: string };
+export type Obligation = z.infer<typeof obligationInput> & {
+  id: string;
+  retiredOn?: string | null;
+};
 export type RenewalCycle = z.infer<typeof cycleInput> & {
   id: string;
   obligationId: string;

@@ -11,7 +11,7 @@ import { StatusOptions, usd } from "./renewal-parts";
 
 export type KnownRenewal = Pick<
   RenewalEntry,
-  "vendor" | "reseller" | "coOp" | "contract" | "expires"
+  "vendor" | "reseller" | "coOp" | "expires"
 >;
 
 const fieldNames = [
@@ -22,7 +22,6 @@ const fieldNames = [
   "amount",
   "reseller",
   "coOp",
-  "contract",
   "expires",
   "comments",
 ] as const;
@@ -58,7 +57,7 @@ export function RenewalAddForm({
   /** Reuse what an earlier renewal already says, without replacing typed text. */
   function fillFrom(
     source: KnownRenewal | undefined,
-    names: ("reseller" | "coOp" | "contract" | "expires")[],
+    names: ("reseller" | "coOp" | "expires")[],
     next: typeof blank,
     auto: FieldName[],
   ) {
@@ -77,21 +76,11 @@ export function RenewalAddForm({
       value
         ? known
             .filter((k) => k[key] === value)
-            .sort(
-              (a, b) =>
-                Number(!!(b.contract || b.expires)) -
-                Number(!!(a.contract || a.expires)),
-            )[0]
+            .sort((a, b) => Number(!!b.expires) - Number(!!a.expires))[0]
         : undefined;
     if (name === "vendor")
-      fillFrom(
-        best("vendor"),
-        ["reseller", "coOp", "contract", "expires"],
-        next,
-        auto,
-      );
-    if (name === "coOp")
-      fillFrom(best("coOp"), ["contract", "expires"], next, auto);
+      fillFrom(best("vendor"), ["reseller", "coOp", "expires"], next, auto);
+    if (name === "coOp") fillFrom(best("coOp"), ["expires"], next, auto);
     setValues(next);
     setFilled(auto);
   }
@@ -112,7 +101,7 @@ export function RenewalAddForm({
       amount,
       reseller: values.reseller.trim(),
       coOp: values.coOp.trim(),
-      contract: values.contract.trim(),
+      contract: "",
       expires: values.expires || null,
       comments: values.comments.trim(),
     });
@@ -149,7 +138,6 @@ export function RenewalAddForm({
             r.amount ?? "",
             r.reseller,
             r.coOp,
-            r.contract,
             r.expires ?? "",
             r.comments,
           ].join("\t"),
@@ -219,7 +207,7 @@ export function RenewalAddForm({
                 setPasted(e.target.value);
                 setError("");
               }}
-              placeholder="Copy rows in Excel and paste them here, in this column order: Vendor, Product, Renewal date, Days remaining, Status, Current cost, Renewal amount, Reseller, Co-op agreement, Contract no., Exp. date, Comments"
+              placeholder="Copy rows in Excel and paste them here, in this column order: Vendor, Product, Renewal date, Days remaining, Status, Current cost, Renewal amount, Reseller, Co-op agreement, Exp. date, Comments"
             />
             <div className="hint" style={{ margin: "4px 0 12px" }}>
               {rows.length ? (
@@ -278,7 +266,6 @@ export function RenewalAddForm({
           })}
           {field("reseller", "Reseller", 2, { list: "rn-reseller" })}
           {field("coOp", "Co-op agreement", 2, { list: "rn-coop" })}
-          {field("contract", "Co-op contract no.", 2)}
           {field("expires", "Co-op exp. date", 2, { type: "date" })}
           {field("comments", "Comments", 12, { maxLength: 4000 })}
         </div>

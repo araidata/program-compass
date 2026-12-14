@@ -9,6 +9,7 @@ import {
 } from "../../src/lib/domain/renewals";
 import {
   amountPatch,
+  completionPatch,
   assignedRenewalYear,
   datePatch,
   enteredAmount,
@@ -80,7 +81,7 @@ test("next year's renewal carries details over and never overlaps the one before
     );
     assert.equal(values.coOpAgreement, c.coOpAgreement);
     assert.equal(values.currentAnnualCost, renewalAmount(c, asOf).amount);
-    assert.equal(values.estimatedCost, null);
+    assert.equal(values.estimatedCost, renewalAmount(c, asOf).amount);
     assert.equal(values.renewalStatus, "NOT_STARTED");
     validateRenewalCoverage({
       obligations: [
@@ -185,4 +186,53 @@ test("money and pasted Excel rows are read exactly or not at all", () => {
   ]);
   assert.ok(isAdjustment({ vendor: "Adjustment" }));
   assert.ok(!isAdjustment({ vendor: "Adjustment Systems" }));
+});
+
+test("three-year contracts remain annual payments and retain a separate contract date", () => {
+  const original = {
+    ...cycle,
+    contractTermYears: 3,
+    contractRenewalDate: "2030-11-12",
+    renewalDate: "2027-11-12",
+    confirmedCost: "1350.25",
+    confirmedOn: "2027-11-01",
+    renewalStatus: "COMPLETE" as const,
+  };
+  const saved = { ...original, ...completionPatch(original, "2027-11-02") };
+  const next = {
+    ...saved,
+    ...nextRenewal(saved, "2027-11-02"),
+    id: "next",
+    priorCycleId: saved.id,
+  };
+  assert.equal(saved.completedOn, "2027-11-02");
+  assert.equal(saved.confirmedCost, "1350.25");
+  assert.equal(next.renewalDate, "2028-11-12");
+  assert.equal(next.contractRenewalDate, "2030-11-12");
+  assert.equal(next.estimatedCost, "1350.25");
+  assert.equal(next.confirmedCost, null);
+  assert.equal(next.completedOn, null);
+  const edited = { ...next, estimatedCost: "1500.00" };
+  assert.equal(saved.confirmedCost, "1350.25");
+  assert.equal(edited.estimatedCost, "1500.00");
+  assert.equal(
+    nextRenewal({ ...next, renewalDate: "2030-11-12" }, asOf)
+      .contractRenewalDate,
+    "2033-11-12",
+  );
+});
+test("completion freezes quotes and preserves an existing completion date", () => {
+  const c = {
+    ...cycle,
+    renewalStatus: "RENEWED" as const,
+    quotedCost: "1450.00",
+    quoteValidUntil: "2027-12-01",
+  };
+  const saved = { ...c, ...completionPatch(c, "2027-11-01") };
+  assert.equal(renewalAmount(saved, "2030-01-01").amount, "1450.00");
+  assert.deepEqual(completionPatch(saved, "2030-01-01"), {
+    completedOn: "2027-11-01",
+    confirmedCost: "1450.00",
+    confirmedOn: "2027-11-01",
+  });
 });

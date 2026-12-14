@@ -70,7 +70,6 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
     await add("First product", `${year}-11-12`);
     await form.getByLabel("Reseller").fill("Synthetic reseller");
     await form.getByLabel("Co-op agreement").fill(`CO-${run}`);
-    await form.getByLabel("Co-op contract no.").fill("C-77");
     await form.getByLabel("Comments").fill("First comment");
     await form.getByLabel("Comments").press("Enter");
     await expect(row).toHaveCount(1);
@@ -78,7 +77,6 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
     await expect(form.getByLabel("Vendor")).toBeFocused();
     await add("Second product", `${year}-12-01`);
     await expect(form.getByLabel("Reseller")).toHaveValue("Synthetic reseller");
-    await expect(form.getByLabel("Co-op contract no.")).toHaveValue("C-77");
     await form.getByLabel("Current annual cost").press("Enter");
     await expect(row).toHaveCount(2);
     await form.getByRole("button", { name: "Paste from Excel" }).click();
@@ -186,9 +184,10 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
       "Renewal amount",
       "Reseller",
       "Co-op agreement",
-      "Co-op contract no.",
       "Co-op exp. date",
       "Comments",
+      "Agreement terms",
+      "Completed on",
       "Remove",
     ]);
     const cell = page.getByLabel(`Product for ${vendor}`).first();
@@ -204,13 +203,10 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
     await first
       .getByRole("combobox", { name: /^Renewal status/ })
       .selectOption("COMPLETE");
-    const done = row.filter({
-      has: page.getByText(`Start FY${year + 2} renewal`),
-    });
-    await done
-      .getByRole("button", { name: `Start FY${year + 2} renewal` })
+    await expect.poll(async () => (await mine()).length).toBe(4);
+    await page
+      .getByRole("button", { name: `FY${year + 2}`, exact: true })
       .click();
-    await page.getByRole("button", { name: `See FY${year + 2}` }).click();
     await expect(row).toHaveCount(1);
     await expect(row.getByLabel("Renewal date for")).toHaveValue(
       `${year + 1}-11-12`,
@@ -219,9 +215,9 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
     expect(cycles[3]).toMatchObject({
       priorCycleId: cycles[0].id,
       currentAnnualCost: "1500.00",
-      estimatedCost: null,
+      estimatedCost: "1500.00",
       renewalStatus: "NOT_STARTED",
-      coOpContractNumber: "C-77",
+      coOpContractNumber: "",
       notes: "",
     });
     // The finished year is now history.

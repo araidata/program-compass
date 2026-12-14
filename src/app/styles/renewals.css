@@ -894,3 +894,37 @@
     color: #fff;
   }
 }
+
+.rn .agreement-terms {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.rn .agreement-terms label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rn .agreement-terms input,
+.rn .agreement-terms select {
+  max-width: 145px;
+  min-width: 0;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px;
+}
+.rn .agreement-terms input[type="number"] {
+  width: 48px;
+}
+
+.rn .agreement-terms label:last-child {
+  display: grid;
+  gap: 2px;
+}
+.rn .agreement-terms label:last-child input {
+  width: 100%;
+  max-width: 145px;
+}

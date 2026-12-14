@@ -683,9 +683,11 @@ export function scenarioReport(
       const latest = data.renewals.cycles
         .filter((c) => c.obligationId === obligation.id)
         .sort((a, b) => b.serviceEnd.localeCompare(a.serviceEnd))[0];
+      if (obligation.retiredOn || latest?.contractTermYears !== undefined)
+        continue;
       if (
         latest &&
-        ["RETIRED", "DECOMMISSION", "NON_RENEWAL_PLANNED"].includes(
+        ["RETIRED", "DECOMMISSION", "NON_RENEWAL_PLANNED", "REPLACE"].includes(
           latest.renewalStatus,
         )
       )
@@ -1081,13 +1083,19 @@ export function renewalPeriodSummary(
         const entered =
           p === "forecast"
             ? line.amount
-            : p === "current"
-              ? cycle.currentAnnualCost
-              : p === "estimate"
-                ? cycle.estimatedCost
-                : p === "quote"
-                  ? cycle.quotedCost
-                  : cycle.confirmedCost;
+            : line.derived
+              ? p === "estimate"
+                ? line.amount
+                : p === "current"
+                  ? cycle.currentAnnualCost
+                  : null
+              : p === "current"
+                ? cycle.currentAnnualCost
+                : p === "estimate"
+                  ? cycle.estimatedCost
+                  : p === "quote"
+                    ? cycle.quotedCost
+                    : cycle.confirmedCost;
         const annual = annualCost(
           { ...line, amount: entered },
           scenario,

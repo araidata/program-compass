@@ -428,3 +428,32 @@ test("Renewal Products quantities omit trailing zeros without rounding entered p
   ] as const)
     assert.equal(formatRenewalQuantity(input), expected);
 });
+
+test("annual commitments project once, including a three-year contract, without projecting actual payments", () => {
+  const d = data([
+    {
+      ...cycle,
+      contractTermYears: 3,
+      contractRenewalDate: "2030-07-01",
+      confirmedCost: "1500.00",
+      confirmedOn: "2027-07-01",
+    },
+  ]);
+  const r = report(d);
+  assert.deepEqual(
+    r.annual.map((a) => a.total),
+    Array(5).fill("2100.00"),
+  );
+  const future = renewalPeriodSummary(d, "2028-07-01", methods, "USD");
+  assert.equal(future.forecast.amount, "1500.00");
+  assert.equal(future.estimate.amount, "1500.00");
+  assert.equal(future.confirmed.amount, "0.00");
+  assert.equal(future.confirmed.unknown, 1);
+  d.obligations[0].retiredOn = "2028-07-01";
+  const retired = report(d);
+  assert.equal(retired.annual[0].total, "2100.00");
+  assert.deepEqual(
+    retired.annual.slice(1).map((a) => a.total),
+    Array(4).fill("600.00"),
+  );
+});

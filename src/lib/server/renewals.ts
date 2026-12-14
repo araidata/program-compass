@@ -8,6 +8,11 @@ import { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import { HttpError } from "./errors";
 import {
+  completionPatch,
+  isRenewalComplete,
+  nextRenewal,
+} from "@/lib/domain/renewal-tracker";
+import {
   renewalWrite,
   renewalAmount,
   renewalProductInput,
@@ -85,6 +90,7 @@ export async function loadRenewals(
       technologyId: o.technologyId,
       coverage: o.coverage,
       currency: o.currency,
+      retiredOn: o.retiredOn?.toISOString().slice(0, 10) ?? null,
     })) as RenewalsData["obligations"],
     cycles: converted.map(({ updatedAt, ...c }) => ({
       ...c,
@@ -139,6 +145,18 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
           ? current.cycles.find((c) => c.id === body.id)
           : null;
         if (body.id && !before) throw new HttpError(404, "Renewal not found");
+        if (
+          before &&
+          before.revision !== body.revision &&
+          isRenewalComplete(before.renewalStatus) &&
+          body.values.renewalStatus === before.renewalStatus &&
+          Object.entries(body.values).every(
+            ([key, value]) =>
+              ["completedOn", "confirmedOn"].includes(key) ||
+              value === before[key as keyof RenewalCycle],
+          )
+        )
+          return { id: before.id, revision: before.revision };
         if (before && before.revision !== body.revision)
           throw new HttpError(
             409,
@@ -150,6 +168,16 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
             body.priorCycleId !== before.priorCycleId)
         )
           throw new HttpError(400, "Cycle identity cannot change");
+        // Once a successor exists, prior observations are preserved; corrections use native audited history before rollover.
+        if (
+          before &&
+          (isRenewalComplete(before.renewalStatus) ||
+            current.cycles.some((c) => c.priorCycleId === before.id))
+        )
+          throw new HttpError(
+            409,
+            "Historical cycles with a successor are read-only",
+          );
         const obligationId = body.obligationId ?? randomUUID();
         const obligation = current.obligations.find(
           (o) => o.id === obligationId,
@@ -219,6 +247,11 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
           body.values.financialDepartmentId,
           await loadFinancialDepartment(tx),
         );
+        if (obligation?.retiredOn)
+          throw new HttpError(
+            409,
+            "This agreement is retired; no further renewals can be generated",
+          );
         const id = before?.id ?? randomUUID();
         const candidate = {
           id,
@@ -229,23 +262,52 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
           revision: "",
           createdAt: before?.createdAt ?? new Date().toISOString(),
         };
+        Object.assign(candidate, completionPatch(candidate, current.asOf));
+        let successor =
+          isRenewalComplete(candidate.renewalStatus) &&
+          !obligation?.retiredOn &&
+          !current.cycles.some((c) => c.priorCycleId === id)
+            ? {
+                ...nextRenewal(candidate, current.asOf),
+                id: randomUUID(),
+                obligationId,
+                priorCycleId: id,
+                revision: "",
+                createdAt: new Date().toISOString(),
+              }
+            : null;
+        // Reuse a future row already entered for this agreement/year without
+        // replacing its independently edited costs or scope.
+        const existingNext = successor
+          ? current.cycles.find(
+              (c) =>
+                c.obligationId === obligationId &&
+                c.periodStart === successor!.periodStart,
+            )
+          : undefined;
+        if (existingNext) {
+          if (existingNext.priorCycleId && existingNext.priorCycleId !== id)
+            throw new HttpError(
+              409,
+              "The future renewal already belongs to another cycle",
+            );
+          successor = null;
+        }
         try {
           validateRenewalCoverage({
             obligations: [
               ...current.obligations,
               ...(obligation ? [] : [{ id: obligationId, ...body.obligation }]),
             ],
-            cycles: [...current.cycles.filter((c) => c.id !== id), candidate],
+            cycles: [
+              ...current.cycles.filter((c) => c.id !== id),
+              candidate,
+              ...(successor ? [successor] : []),
+            ],
           });
         } catch (error) {
           throw new HttpError(400, (error as Error).message);
         }
-        // Once a successor exists, prior observations are preserved; corrections use native audited history before rollover.
-        if (before && current.cycles.some((c) => c.priorCycleId === before.id))
-          throw new HttpError(
-            409,
-            "Historical cycles with a successor are read-only",
-          );
         if (!obligation)
           await tx.renewalObligation.create({
             data: { id: obligationId, ...body.obligation },
@@ -260,9 +322,14 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
           "confirmedOn",
           "quoteValidUntil",
           "coOpAgreementExpirationDate",
+          "completedOn",
+          "contractRenewalDate",
         ]);
         const values = Object.fromEntries(
-          Object.entries(body.values).map(([k, v]) => [
+          Object.entries({
+            ...body.values,
+            ...completionPatch(candidate, current.asOf),
+          }).map(([k, v]) => [
             k,
             dates.has(k) && typeof v === "string"
               ? new Date(v + "T00:00:00Z")
@@ -298,6 +365,76 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
                 action: "KEEP",
               })),
             });
+        }
+        if (candidate.renewalStatus === "RETIRED")
+          await tx.renewalObligation.update({
+            where: { id: obligationId },
+            data: {
+              retiredOn: obligation?.retiredOn
+                ? new Date(obligation.retiredOn + "T00:00:00Z")
+                : new Date(candidate.serviceStart + "T00:00:00Z"),
+            },
+          });
+        if (existingNext && !existingNext.priorCycleId) {
+          await tx.renewalCycle.update({
+            where: { id: existingNext.id },
+            data: { priorCycleId: id },
+          });
+          await tx.changeEvent.create({
+            data: {
+              actorId,
+              entityType: "renewalCycle",
+              entityId: existingNext.id,
+              action: "renewal.linked",
+              details: { priorCycleId: id },
+            },
+          });
+        }
+        if (successor) {
+          const {
+            id: nextId,
+            revision: _revision,
+            createdAt: _createdAt,
+            ...nextValues
+          } = successor;
+          void _revision;
+          void _createdAt;
+          const nextData = Object.fromEntries(
+            Object.entries(nextValues).map(([k, v]) => [
+              k,
+              dates.has(k) && typeof v === "string"
+                ? new Date(v + "T00:00:00Z")
+                : v,
+            ]),
+          ) as unknown as Prisma.RenewalCycleUncheckedCreateInput;
+          await tx.renewalCycle.create({ data: { ...nextData, id: nextId } });
+          const products = await tx.renewalProduct.findMany({
+            where: { cycleId: id },
+          });
+          if (products.length)
+            await tx.renewalProduct.createMany({
+              data: products.map((p) => ({
+                id: randomUUID(),
+                cycleId: nextId,
+                technologyId: p.technologyId,
+                description: p.description,
+                currentQuantity: p.proposedQuantity ?? p.currentQuantity,
+                proposedQuantity: p.proposedQuantity,
+                action: "KEEP",
+              })),
+            });
+          await tx.changeEvent.create({
+            data: {
+              actorId,
+              entityType: "renewalCycle",
+              entityId: nextId,
+              action: "renewal.generated",
+              details: {
+                before: null,
+                after: successor,
+              } as Prisma.InputJsonObject,
+            },
+          });
         }
         await tx.changeEvent.create({
           data: {
@@ -340,7 +477,11 @@ export async function removeRenewal(
     if (!before) throw new HttpError(404, "Renewal not found");
     if (before.updatedAt.toISOString() !== revision)
       throw new HttpError(409, "Record changed. Reload before removing.");
-    if (await tx.renewalCycle.count({ where: { priorCycleId: id } }))
+    if (
+      isRenewalComplete(before.renewalStatus) ||
+      before.renewalStatus === "RETIRED" ||
+      (await tx.renewalCycle.count({ where: { priorCycleId: id } }))
+    )
       throw new HttpError(
         409,
         "Historical cycles with a successor are read-only",
@@ -396,6 +537,19 @@ export async function removeRenewalYear(
     });
     if (!cycles.length)
       throw new HttpError(404, `No renewals in FY${fiscalYear}`);
+    if (
+      cycles.some(
+        (c) =>
+          isRenewalComplete(c.renewalStatus) || c.renewalStatus === "RETIRED",
+      ) ||
+      (await tx.renewalCycle.count({
+        where: { priorCycleId: { in: cycles.map((c) => c.id) } },
+      }))
+    )
+      throw new HttpError(
+        409,
+        "Completed renewal history cannot be deleted; retire the current agreement instead",
+      );
     const ids = cycles.map((c) => c.id);
     const successors = await tx.renewalCycle.findMany({
       where: { priorCycleId: { in: ids } },
@@ -476,8 +630,13 @@ export async function saveRenewalProduct(
     throw new HttpError(400, "A product line is required for removal");
   return db().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245,7)`;
-    if (!(await tx.renewalCycle.findUnique({ where: { id: values.cycleId } })))
-      throw new HttpError(404, "Renewal not found");
+    const cycle = await tx.renewalCycle.findUnique({
+      where: { id: values.cycleId },
+      include: { obligation: true },
+    });
+    if (!cycle) throw new HttpError(404, "Renewal not found");
+    if (isRenewalComplete(cycle.renewalStatus) || cycle.obligation.retiredOn)
+      throw new HttpError(409, "Historical renewal scope is read-only");
     if (
       await tx.renewalCycle.count({ where: { priorCycleId: values.cycleId } })
     )

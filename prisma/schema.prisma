@@ -998,6 +998,7 @@ model RenewalObligation {
   currency     String         @default("USD")
   createdAt    DateTime       @default(now())
   cycles       RenewalCycle[]
+  retiredOn    DateTime?      @db.Date
 }
 
 model RenewalCycle {
@@ -1032,6 +1033,9 @@ model RenewalCycle {
   quoteReference              String                  @default("")
   quoteValidUntil             DateTime?               @db.Date
   renewalStatus               String                  @default("NOT_STARTED")
+  completedOn                 DateTime?               @db.Date
+  contractTermYears           Int                     @default(1)
+  contractRenewalDate          DateTime?               @db.Date
   coOpAgreement               String                  @default("")
   coOpContractNumber          String                  @default("")
   coOpAgreementExpirationDate DateTime?               @db.Date
