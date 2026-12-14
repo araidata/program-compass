@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useMemo, useState, useSyncExternalStore } from "react";
 import {
   datePatch,
   daysUntil,
@@ -158,6 +158,219 @@ export type SheetActions = {
   problem: (text: string) => void;
 };
 
+type Column = {
+  key: string;
+  /** Default width in px; null shares the remaining space. */
+  width: number | null;
+  min: number;
+  className?: string;
+  head: (year: number) => React.ReactNode;
+  sort?: SheetSort["by"];
+};
+export type SheetSort = { by: "date" | "vendor"; dir: 1 | -1 };
+const sub = (a: string, b: string) => (
+  <>
+    {a}
+    <small>{b}</small>
+  </>
+);
+const columns: Column[] = [
+  { key: "vendor", width: 150, min: 90, sort: "vendor", head: () => "Vendor" },
+  { key: "product", width: null, min: 90, head: () => "Product" },
+  { key: "start", width: 90, min: 70, head: () => sub("Service", "Start") },
+  {
+    key: "date",
+    width: 90,
+    min: 70,
+    sort: "date",
+    head: () => sub("Renewal", "Date"),
+  },
+  { key: "days", width: 104, min: 70, head: () => sub("Days", "Remaining") },
+  {
+    key: "prev",
+    width: 124,
+    min: 80,
+    className: "r",
+    head: (y) => sub(`FY${y - 1}`, "Invoiced"),
+  },
+  {
+    key: "inv",
+    width: 148,
+    min: 90,
+    className: "r",
+    head: (y) => sub(`FY${y}`, "Invoiced"),
+  },
+  { key: "qreq", width: 66, min: 58, head: () => sub("Quote", "Requested") },
+  { key: "qrec", width: 66, min: 58, head: () => sub("Quote", "Received") },
+  { key: "review", width: 66, min: 58, head: () => sub("Finalized", "Review") },
+  { key: "req", width: 66, min: 58, head: () => sub("Req", "Requested") },
+  { key: "comments", width: null, min: 100, head: () => "Comments" },
+  {
+    key: "act",
+    width: 84,
+    min: 70,
+    head: () => <span className="sr-only">Renewal</span>,
+  },
+];
+const FLEX_MIN = 120;
+const widthKey = "renewals.columns";
+const widthEvent = "rn-columns";
+const columnLabel = (c: Column) =>
+  ({
+    prev: "previous year invoiced",
+    inv: "invoiced",
+    qreq: "quote requested",
+    qrec: "quote received",
+    review: "finalized review",
+    req: "req requested",
+    act: "renewal action",
+    start: "service start",
+    date: "renewal date",
+    days: "days remaining",
+  })[c.key] ?? c.key;
+
+/** Column widths chosen by dragging header edges; kept per browser only. */
+function useColumnWidths() {
+  const raw = useSyncExternalStore(
+    (notify) => {
+      window.addEventListener("storage", notify);
+      window.addEventListener(widthEvent, notify);
+      return () => {
+        window.removeEventListener("storage", notify);
+        window.removeEventListener(widthEvent, notify);
+      };
+    },
+    () => localStorage.getItem(widthKey),
+    () => null,
+  );
+  const saved = useMemo(() => {
+    try {
+      const v = JSON.parse(raw ?? "{}");
+      return v && typeof v === "object" ? (v as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  }, [raw]);
+  const save = (next: Record<string, number>) => {
+    localStorage.setItem(widthKey, JSON.stringify(next));
+    window.dispatchEvent(new Event(widthEvent));
+  };
+  return { saved, save };
+}
+
+function SheetTable({
+  year,
+  sort,
+  onSort,
+  children,
+}: {
+  year: number;
+  sort: SheetSort;
+  onSort: (by: SheetSort["by"]) => void;
+  children: React.ReactNode;
+}) {
+  const { saved, save } = useColumnWidths();
+  const [drag, setDrag] = useState<{ key: string; width: number } | null>(null);
+  const width = (c: Column) =>
+    drag?.key === c.key ? drag.width : (saved[c.key] ?? c.width);
+  const minTable = columns.reduce((t, c) => t + (width(c) ?? FLEX_MIN), 0);
+  const set = (c: Column, w: number) => {
+    const next = { ...saved, [c.key]: Math.max(c.min, Math.round(w)) };
+    save(next);
+  };
+  const reset = (c: Column) => {
+    const next = { ...saved };
+    delete next[c.key];
+    save(next);
+  };
+  const start = (c: Column, e: React.PointerEvent<HTMLSpanElement>) => {
+    e.preventDefault();
+    const th = e.currentTarget.parentElement!;
+    const from = e.clientX;
+    const base = th.getBoundingClientRect().width;
+    let last = base;
+    const move = (ev: PointerEvent) => {
+      last = Math.max(c.min, base + ev.clientX - from);
+      setDrag({ key: c.key, width: last });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.classList.remove("rn-resizing");
+      setDrag(null);
+      if (Math.abs(last - base) >= 1) set(c, last);
+    };
+    document.body.classList.add("rn-resizing");
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  return (
+    <table style={{ minWidth: Math.max(1290, minTable) }}>
+      <colgroup>
+        {columns.map((c) => {
+          const w = width(c);
+          return <col key={c.key} style={w ? { width: w } : undefined} />;
+        })}
+      </colgroup>
+      <thead
+        style={{ ["--rn-min" as string]: `${Math.max(1290, minTable)}px` }}
+      >
+        <tr>
+          {columns.map((c) => (
+            <th
+              key={c.key}
+              scope="col"
+              className={c.className}
+              aria-sort={
+                c.sort && sort.by === c.sort
+                  ? sort.dir === 1
+                    ? "ascending"
+                    : "descending"
+                  : undefined
+              }
+            >
+              {c.sort ? (
+                <button
+                  type="button"
+                  className="sort"
+                  onClick={() => onSort(c.sort!)}
+                  title={`Sort by ${columnLabel(c)}`}
+                >
+                  {c.head(year)}
+                  <span className="arrow" aria-hidden="true">
+                    {sort.by === c.sort ? (sort.dir === 1 ? "↑" : "↓") : "↕"}
+                  </span>
+                </button>
+              ) : (
+                c.head(year)
+              )}
+              <span
+                className="rs"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={`Resize ${columnLabel(c)} column`}
+                title="Drag to resize · double-click to reset"
+                tabIndex={0}
+                onPointerDown={(e) => start(c, e)}
+                onDoubleClick={() => reset(c)}
+                onKeyDown={(e) => {
+                  const th = e.currentTarget.parentElement!;
+                  const now = th.getBoundingClientRect().width;
+                  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                    e.preventDefault();
+                    set(c, now + (e.key === "ArrowRight" ? 12 : -12));
+                  } else if (e.key === "Home" || e.key === "Escape") reset(c);
+                }}
+              />
+            </th>
+          ))}
+        </tr>
+      </thead>
+      {children}
+    </table>
+  );
+}
+
 export function RenewalSheet({
   rows,
   year,
@@ -182,18 +395,40 @@ export function RenewalSheet({
   const money = (n: string | null) => (n === null ? "" : usdExact(n, currency));
   const total = (pick: (r: Row) => string | null) =>
     rows.reduce((t, r) => t + Number(pick(r) ?? 0), 0);
-  const groups: { key: string; label: string; rows: Row[] }[] = [];
-  for (const r of rows) {
-    const key = r.c.renewalDate.slice(0, 7);
-    const g = groups.at(-1);
-    if (g?.key === key) g.rows.push(r);
-    else
-      groups.push({
-        key,
-        label: `${months[+key.slice(5) - 1]} ${key.slice(0, 4)}`,
-        rows: [r],
-      });
-  }
+  const [sort, setSort] = useState<SheetSort>({ by: "date", dir: 1 });
+  const ordered =
+    sort.by === "vendor"
+      ? [...rows].sort(
+          (a, b) =>
+            sort.dir *
+            (a.c.vendor.localeCompare(b.c.vendor, undefined, {
+              sensitivity: "base",
+            }) ||
+              a.c.productOrService.localeCompare(b.c.productOrService) ||
+              a.c.renewalDate.localeCompare(b.c.renewalDate)),
+        )
+      : sort.dir === 1
+        ? rows
+        : [...rows].reverse();
+  const onSort = (by: SheetSort["by"]) =>
+    setSort((now) =>
+      now.by === by ? { by, dir: now.dir === 1 ? -1 : 1 } : { by, dir: 1 },
+    );
+  const groups: { key: string; label: string | null; rows: Row[] }[] = [];
+  if (sort.by === "vendor")
+    groups.push({ key: "all", label: null, rows: ordered });
+  else
+    for (const r of ordered) {
+      const key = r.c.renewalDate.slice(0, 7);
+      const g = groups.at(-1);
+      if (g?.key === key) g.rows.push(r);
+      else
+        groups.push({
+          key,
+          label: `${months[+key.slice(5) - 1]} ${key.slice(0, 4)}`,
+          rows: [r],
+        });
+    }
   const cols = 13;
   return (
     <div
@@ -202,83 +437,31 @@ export function RenewalSheet({
       aria-label={`FY${year} renewals`}
       tabIndex={-1}
     >
-      <table>
-        <colgroup>
-          <col style={{ width: 146 }} />
-          <col style={{ width: 156 }} />
-          <col style={{ width: 84 }} />
-          <col style={{ width: 84 }} />
-          <col style={{ width: 102 }} />
-          <col style={{ width: 96 }} />
-          <col style={{ width: 122 }} />
-          <col style={{ width: 64 }} />
-          <col style={{ width: 64 }} />
-          <col style={{ width: 64 }} />
-          <col style={{ width: 64 }} />
-          <col />
-          <col style={{ width: 76 }} />
-        </colgroup>
-        <thead>
-          <tr>
-            <th scope="col">Vendor</th>
-            <th scope="col">Product</th>
-            <th scope="col">
-              Service<small>Start</small>
-            </th>
-            <th scope="col">
-              Renewal<small>Date</small>
-            </th>
-            <th scope="col">
-              Days<small>Remaining</small>
-            </th>
-            <th scope="col" className="r">
-              FY{year - 1}
-              <small>Invoiced</small>
-            </th>
-            <th scope="col" className="r">
-              FY{year}
-              <small>Invoiced</small>
-            </th>
-            <th scope="col">
-              Quote<small>Requested</small>
-            </th>
-            <th scope="col">
-              Quote<small>Received</small>
-            </th>
-            <th scope="col">
-              Finalized<small>Review</small>
-            </th>
-            <th scope="col">
-              Req<small>Requested</small>
-            </th>
-            <th scope="col">Comments</th>
-            <th scope="col">
-              <span className="sr-only">Renewal</span>
-            </th>
-          </tr>
-        </thead>
+      <SheetTable year={year} sort={sort} onSort={onSort}>
         <tbody>
           {draft}
           {groups.map((g) => {
             const done = g.rows.filter((r) => r.state === "renewed").length;
             return (
               <Fragment key={g.key}>
-                <tr className="group">
-                  <td colSpan={cols}>
-                    <b>{g.label}</b>
-                    {g.rows.length} renewal{g.rows.length > 1 ? "s" : ""}
-                    {done ? ` · ${done} renewed` : ""}
-                    <span className="gt">
-                      {usd(
-                        g.rows.reduce(
-                          (t, r) => t + Number(r.projected ?? 0),
-                          0,
-                        ),
-                        currency,
-                      )}
-                    </span>
-                  </td>
-                </tr>
+                {g.label && (
+                  <tr className="group">
+                    <td colSpan={cols}>
+                      <b>{g.label}</b>
+                      {g.rows.length} renewal{g.rows.length > 1 ? "s" : ""}
+                      {done ? ` · ${done} renewed` : ""}
+                      <span className="gt">
+                        {usd(
+                          g.rows.reduce(
+                            (t, r) => t + Number(r.projected ?? 0),
+                            0,
+                          ),
+                          currency,
+                        )}
+                      </span>
+                    </td>
+                  </tr>
+                )}
                 {g.rows.map((r) => (
                   <SheetRow
                     key={r.c.id}
@@ -326,7 +509,7 @@ export function RenewalSheet({
             <td colSpan={6} />
           </tr>
         </tfoot>
-      </table>
+      </SheetTable>
     </div>
   );
 }

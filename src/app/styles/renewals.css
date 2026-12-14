@@ -613,7 +613,7 @@
   }
   table {
     width: 100%;
-    min-width: 1300px;
+    min-width: 1290px;
     border-collapse: separate;
     border-spacing: 0;
     table-layout: fixed;
@@ -632,6 +632,68 @@
     white-space: nowrap;
     vertical-align: bottom;
     line-height: 1.25;
+  }
+  thead th .rs {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 4;
+    width: 8px;
+    height: 100%;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  thead th .rs::after {
+    content: "";
+    position: absolute;
+    top: 25%;
+    bottom: 25%;
+    right: 0;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--border);
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  thead tr:hover .rs::after {
+    opacity: 1;
+  }
+  thead th .rs:hover::after,
+  thead th .rs:focus-visible::after {
+    background: var(--ring);
+    opacity: 1;
+  }
+  thead th .rs:focus-visible {
+    outline: 0;
+  }
+  thead th:last-child .rs {
+    display: none;
+  }
+  thead th .sort {
+    position: relative;
+    display: inline-block;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+  }
+  thead th .sort .arrow {
+    position: absolute;
+    left: calc(100% + 3px);
+    bottom: 0;
+    font-size: 10px;
+    color: var(--subtle-foreground);
+    opacity: 0;
+  }
+  thead th .sort:hover .arrow,
+  thead th .sort:focus-visible .arrow,
+  thead th[aria-sort] .sort .arrow {
+    opacity: 1;
+  }
+  thead th[aria-sort] .sort .arrow {
+    color: var(--link);
   }
   thead th small {
     display: block;
@@ -1525,4 +1587,9 @@
 [data-theme="dark"] .rn {
   --rn-shadow: 0 1px 2px rgb(0 0 0 / 30%);
   --rn-pop: 0 16px 48px rgb(0 0 0 / 55%);
+}
+body.rn-resizing,
+body.rn-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
 }
