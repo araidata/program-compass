@@ -141,6 +141,59 @@ test("the annual renewal spreadsheet edits in place, renews into next year once,
     ])
       await expect(page.locator(".rn")).not.toContainText(gone);
 
+    // Columns resize by dragging a header edge, persist per browser, and reset on double-click.
+    const productHead = page.getByRole("columnheader", { name: "Product" });
+    const grip = page.getByRole("separator", { name: "Resize product column" });
+    const before = (await productHead.boundingBox())!.width;
+    const box = (await grip.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 80, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => Math.round((await productHead.boundingBox())!.width))
+      .toBeGreaterThan(before + 40);
+    await page.goto(`/renewals?renewal=${current.id}`);
+    await page.waitForLoadState("networkidle");
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect
+      .poll(async () => Math.round((await productHead.boundingBox())!.width))
+      .toBeGreaterThan(before + 40);
+    await grip.dblclick();
+    await expect
+      .poll(async () => Math.round((await productHead.boundingBox())!.width))
+      .toBeLessThan(before + 5);
+    await grip.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(async () => Math.round((await productHead.boundingBox())!.width))
+      .toBeGreaterThan(before + 5);
+    await page.keyboard.press("Home");
+
+    // Vendor sorts A–Z then Z–A; Renewal date restores month groups.
+    const vendorHead = page.getByRole("columnheader", { name: /^Vendor/ });
+    await vendorHead.getByRole("button").click();
+    await expect(vendorHead).toHaveAttribute("aria-sort", "ascending");
+    await expect(page.locator("tr.group")).toHaveCount(0);
+    const names = async () =>
+      page
+        .locator("tr.row .vendor input.cell")
+        .evaluateAll((els) =>
+          els.map((e) => (e as HTMLInputElement).value.toLowerCase()),
+        );
+    const asc = await names();
+    expect(asc.length).toBeGreaterThan(0);
+    expect(asc).toEqual([...asc].sort());
+    await vendorHead.getByRole("button").click();
+    await expect(vendorHead).toHaveAttribute("aria-sort", "descending");
+    expect(await names()).toEqual([...asc].sort().reverse());
+    await page
+      .getByRole("columnheader", { name: /^Renewal ?Date/ })
+      .getByRole("button")
+      .click();
+    await expect(page.locator("tr.group").first()).toBeVisible();
+
     const row = page.locator("tr.row", {
       has: page.getByLabel(`Product for ${vendor}`),
     });
