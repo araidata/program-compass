@@ -11,6 +11,7 @@ test("protected preview transport restricts workload credentials to exact previe
     "DATABASE_ENVIRONMENT",
     "COMPASS_PREVIEW_ORIGINS",
     "VERCEL_OIDC_TOKEN",
+    "COMPASS_PREVIEW_VALIDATION_SECRET",
   ];
   const before = Object.fromEntries(
     names.map((name) => [name, process.env[name]]),
@@ -37,6 +38,8 @@ test("protected preview transport restricts workload credentials to exact previe
       "https://ai-stage.vercel.app",
     ]);
     process.env.VERCEL_OIDC_TOKEN = "synthetic-workload-token";
+    process.env.COMPASS_PREVIEW_VALIDATION_SECRET =
+      "synthetic-validation-secret";
     await register();
     await fetch("https://rock-stage.vercel.app/api/oidc/jwks", {
       headers: { "x-test": "retained" },

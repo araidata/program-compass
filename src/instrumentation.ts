@@ -40,6 +40,10 @@ export async function register() {
     );
     new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
     headers.set("x-vercel-trusted-oidc-idp-token", token);
+    const validation = process.env.COMPASS_PREVIEW_VALIDATION_SECRET;
+    if (!validation)
+      throw new Error("Staging validation credential unavailable");
+    headers.set("x-compass-staging-validation", validation);
     return original(input, { ...init, headers, redirect: "error" });
   };
 }
