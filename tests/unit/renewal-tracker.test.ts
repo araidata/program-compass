@@ -236,3 +236,15 @@ test("completion freezes quotes and preserves an existing completion date", () =
     confirmedOn: "2027-11-01",
   });
 });
+
+test("entered service starts persist independently of renewal date corrections", () => {
+  const values = newRenewal({ ...entry, serviceStart: "2027-03-01" }, 10);
+  cycleInput.parse(values);
+  assert.equal(values.serviceStart, "2027-03-01");
+  const saved = { ...cycle, ...values };
+  const changed = { ...saved, ...datePatch(saved, "2028-03-15") };
+  assert.equal(changed.serviceStart, "2027-03-01");
+  assert.equal(changed.serviceEnd, "2028-03-15");
+  assert.equal(changed.periodStart, saved.periodStart);
+  assert.equal(nextRenewal(saved, asOf).serviceStart, "2027-12-01");
+});

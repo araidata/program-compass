@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   parsePastedRenewals,
   readMoney,
+  renewalServiceWindow,
   type RenewalEntry,
   type RenewalStatus,
 } from "@/lib/domain/renewal-tracker";
@@ -18,6 +19,7 @@ const fieldNames = [
   "vendor",
   "product",
   "date",
+  "serviceStart",
   "current",
   "amount",
   "reseller",
@@ -72,6 +74,15 @@ export function RenewalAddForm({
   function change(name: FieldName, value: string) {
     const next = { ...values, [name]: value };
     const auto = filled.filter((n) => n !== name);
+    if (
+      name === "date" &&
+      value >= "2000-01-01" &&
+      value <= "2100-12-31" &&
+      (!values.serviceStart || filled.includes("serviceStart"))
+    ) {
+      next.serviceStart = renewalServiceWindow(value).serviceStart;
+      if (!auto.includes("serviceStart")) auto.push("serviceStart");
+    }
     const best = (key: "vendor" | "coOp") =>
       value
         ? known
@@ -91,11 +102,16 @@ export function RenewalAddForm({
       setError("Enter costs as dollars, such as 12,500.00.");
       return;
     }
+    if (values.serviceStart && values.serviceStart > values.date) {
+      setError("Service start date must be on or before the renewal date.");
+      return;
+    }
     setPending(true);
     const problem = await onAdd({
       vendor: values.vendor.trim(),
       product: values.product.trim(),
       date: values.date,
+      serviceStart: values.serviceStart || undefined,
       status: values.status,
       current,
       amount,
@@ -237,8 +253,12 @@ export function RenewalAddForm({
           </div>
         )}
         <div className="g">
-          {field("vendor", "Vendor", 3, { list: "rn-vendor", required: true })}
-          {field("product", "Product", 4, { required: true, maxLength: 150 })}
+          {field("vendor", "Vendor", 2, { list: "rn-vendor", required: true })}
+          {field("product", "Product", 3, { required: true, maxLength: 150 })}
+          {field("serviceStart", "Service start date", 2, {
+            type: "date",
+            max: values.date || "2100-12-31",
+          })}
           {field("date", "Renewal date", 2, {
             type: "date",
             required: true,

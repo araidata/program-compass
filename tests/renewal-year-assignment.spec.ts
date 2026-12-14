@@ -50,6 +50,25 @@ test("renewals stay in the selected fiscal year until explicitly sent", async ({
     const load = async () =>
       (await (await request.get("/api/renewals")).json()).data as RenewalsData;
     await expect(selected).toHaveAttribute("aria-pressed", "true");
+    const sheetTop = (await page.locator(".sheet").boundingBox())!.y;
+    await page
+      .getByRole("button", { name: "Hide summary", exact: true })
+      .click();
+    await expect(page.locator("#renewal-summary")).toBeHidden();
+    expect((await page.locator(".sheet").boundingBox())!.y).toBeLessThan(
+      sheetTop - 150,
+    );
+    await page.screenshot({
+      path: testInfo.outputPath("collapsed-summary.png"),
+    });
+    await years.getByRole("button", { name: "All", exact: true }).click();
+    await selected.click();
+    await expect(page.locator("#renewal-summary")).toBeHidden();
+    await page
+      .getByRole("button", { name: "Show summary", exact: true })
+      .click();
+    await expect(page.locator("#renewal-summary")).toBeVisible();
+
     await page
       .getByRole("button", { name: "Add renewal", exact: true })
       .click();
@@ -57,6 +76,15 @@ test("renewals stay in the selected fiscal year until explicitly sent", async ({
     await form.getByLabel("Vendor", { exact: true }).fill(vendor);
     await form.getByLabel("Product", { exact: true }).fill("New entry");
     await form.getByLabel("Renewal date", { exact: true }).fill("2081-11-12");
+    await expect(
+      form.getByLabel("Service start date", { exact: true }),
+    ).toHaveValue("2080-12-01");
+    await form
+      .getByLabel("Service start date", { exact: true })
+      .fill("2081-04-01");
+    await page.screenshot({
+      path: testInfo.outputPath("service-start-form.png"),
+    });
     await form
       .getByRole("button", { name: "Add renewal", exact: true })
       .click();
@@ -66,6 +94,14 @@ test("renewals stay in the selected fiscal year until explicitly sent", async ({
           (await load()).cycles.filter((c) => c.vendor === vendor).length,
       )
       .toBe(2);
+    await expect
+      .poll(
+        async () =>
+          (await load()).cycles.find(
+            (c) => c.vendor === vendor && c.productOrService === "New entry",
+          )?.serviceStart,
+      )
+      .toBe("2081-04-01");
     await page.keyboard.press("Escape");
     await expect(selected).toHaveAttribute("aria-pressed", "true");
     const rows = page.locator(".sheet tbody tr");
@@ -75,6 +111,14 @@ test("renewals stay in the selected fiscal year until explicitly sent", async ({
       }),
     ).toHaveClass("year-mismatch");
     await page.reload();
+    const created = (await load()).cycles.find(
+      (c) => c.vendor === vendor && c.productOrService === "New entry",
+    )!;
+    await expect(
+      page
+        .locator(`[data-renewal="${created.id}"]`)
+        .getByLabel(`Service start date for ${vendor}`),
+    ).toHaveValue("2081-04-01");
     await expect(selected).toHaveAttribute("aria-pressed", "true");
     await expect(
       page.getByRole("button", { name: "Send to FY2082", exact: true }),

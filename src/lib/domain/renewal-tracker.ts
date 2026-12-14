@@ -9,11 +9,12 @@ import type { z } from "zod";
 export type RenewalStatus = (typeof renewalRegisterStatuses)[number];
 export type RenewalValues = z.infer<typeof cycleInput>;
 
-/** What the person types; every fiscal and service date is derived from it. */
+/** Entry fields with derived fiscal dates and an optional default service window. */
 export type RenewalEntry = {
   vendor: string;
   product: string;
   date: string;
+  serviceStart?: string;
   status: RenewalStatus;
   current: string | null;
   amount: string | null;
@@ -81,7 +82,7 @@ export function shiftYears(date: string, years: number) {
 }
 
 /** Twelve billing months ending with the renewal month, so consecutive years never overlap. */
-const serviceWindow = (renewalDate: string) => {
+export const renewalServiceWindow = (renewalDate: string) => {
   const [y, m] = parts(renewalDate);
   return { serviceStart: iso(y - 1, m + 1, 1), serviceEnd: renewalDate };
 };
@@ -126,7 +127,15 @@ export function datePatch(
 ): Partial<RenewalValues> {
   return {
     renewalDate,
-    ...(c.serviceEnd === c.renewalDate ? serviceWindow(renewalDate) : {}),
+    ...(c.serviceEnd === c.renewalDate
+      ? {
+          serviceEnd: renewalDate,
+          serviceStart:
+            c.serviceStart === renewalServiceWindow(c.renewalDate).serviceStart
+              ? renewalServiceWindow(renewalDate).serviceStart
+              : c.serviceStart,
+        }
+      : {}),
   };
 }
 
@@ -136,6 +145,7 @@ export function newRenewal(
   assignedYear?: number,
 ): RenewalValues {
   const [y, m] = parts(e.date);
+  const service = renewalServiceWindow(e.date);
   return {
     vendor: e.vendor,
     productOrService: e.product,
@@ -150,7 +160,8 @@ export function newRenewal(
         : assignedYear - (fiscalStartMonth === 1 ? 0 : 1),
       fiscalStartMonth,
     ),
-    ...serviceWindow(e.date),
+    ...service,
+    serviceStart: e.serviceStart ?? service.serviceStart,
     contractTermYears: e.contractTermYears ?? 1,
     contractRenewalDate: e.contractRenewalDate ?? e.date,
     renewalDate: e.date,
@@ -200,7 +211,7 @@ export function nextRenewal(c: RenewalCycle, asOf: string): RenewalValues {
   const renewalDate = shiftYears(c.renewalDate, 1);
   const service =
     c.serviceEnd === c.renewalDate
-      ? serviceWindow(renewalDate)
+      ? renewalServiceWindow(renewalDate)
       : {
           serviceStart: shiftYears(c.serviceStart, 1),
           serviceEnd: shiftYears(c.serviceEnd, 1),

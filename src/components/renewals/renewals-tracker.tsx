@@ -131,7 +131,7 @@ export function RenewalsTracker({
   const [view, setView] = useState<(typeof views)[number]>("Spreadsheet");
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [adjusting, setAdjusting] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(true);
   const [fresh, setFresh] = useState<string | null>(linked);
   const [notice, setNotice] = useState<Notice | null>(null);
   const clearNotice = useCallback(() => setNotice(null), []);
@@ -321,7 +321,6 @@ export function RenewalsTracker({
     setStage(null);
     setMonth(null);
     setQuery("");
-    setAdjusting(false);
   }
   function changeStatus(c: RenewalCycle, status: RenewalStatus) {
     save(c.id, { renewalStatus: status });
@@ -381,7 +380,7 @@ export function RenewalsTracker({
       c.renewalStatus === "RETIRED" ||
       hasNext.has(c.id),
   );
-  const shown = (adjusting ? adjustments : inYear)
+  const shown = inYear
     .filter(
       (c) =>
         (stage === null || renewalStage(c.renewalStatus) === stage) &&
@@ -455,6 +454,15 @@ export function RenewalsTracker({
           options={[...years, "All"]}
           onChange={showYear}
         />
+        <button
+          type="button"
+          className="btn"
+          aria-expanded={summaryOpen}
+          aria-controls="renewal-summary"
+          onClick={() => setSummaryOpen((open) => !open)}
+        >
+          {summaryOpen ? "Hide summary" : "Show summary"}
+        </button>
         <span className="sp" />
         {canEdit &&
           year !== "All" &&
@@ -496,32 +504,27 @@ export function RenewalsTracker({
           onDelete={() => deleteYear(year)}
         />
       )}
-      <Overview
-        year={year}
-        years={years}
-        list={inYear}
-        all={contracts}
-        adjustments={adjustments}
-        asOf={asOf}
-        currency={currency}
-        mixed={currencies.length > 1}
-        stage={stage}
-        month={month}
-        amountOf={amountOf}
-        onStage={(s) => {
-          setAdjusting(false);
-          setStage(s === stage ? null : s);
-        }}
-        onMonth={(m) => {
-          setAdjusting(false);
-          setMonth(m === month ? null : m);
-        }}
-        onYear={showYear}
-        onAdjustments={() => {
-          showYear(year);
-          setAdjusting(true);
-        }}
-      />
+      <div id="renewal-summary" hidden={!summaryOpen}>
+        <Overview
+          year={year}
+          years={years}
+          list={inYear}
+          all={contracts}
+          asOf={asOf}
+          currency={currency}
+          mixed={currencies.length > 1}
+          stage={stage}
+          month={month}
+          amountOf={amountOf}
+          onStage={(s) => {
+            setStage(s === stage ? null : s);
+          }}
+          onMonth={(m) => {
+            setMonth(m === month ? null : m);
+          }}
+          onYear={showYear}
+        />
+      </div>
       <section className="card" aria-label="Renewals">
         <div className="tools">
           <input
@@ -550,15 +553,6 @@ export function RenewalsTracker({
                 {months[month]} ×
               </button>
             )}{" "}
-            {adjusting && (
-              <button
-                type="button"
-                className="chip"
-                onClick={() => setAdjusting(false)}
-              >
-                Amount adjustment ×
-              </button>
-            )}
           </span>
           <span className="sp" />
           {view === "Track" && (
@@ -776,7 +770,6 @@ function Overview({
   years,
   list,
   all,
-  adjustments,
   asOf,
   currency,
   mixed,
@@ -786,13 +779,11 @@ function Overview({
   onStage,
   onMonth,
   onYear,
-  onAdjustments,
 }: {
   year: string;
   years: string[];
   list: RenewalCycle[];
   all: RenewalCycle[];
-  adjustments: RenewalCycle[];
   asOf: string;
   currency: string;
   mixed: boolean;
@@ -802,7 +793,6 @@ function Overview({
   onStage: (stage: number) => void;
   onMonth: (month: number) => void;
   onYear: (year: string) => void;
-  onAdjustments: () => void;
 }) {
   const fiscalStartMonth = useMethods().values.fiscalStartMonth;
   const yearOf = assignedRenewalYear;
@@ -842,7 +832,6 @@ function Overview({
           };
         });
   const tallest = Math.max(1, ...columns.map((c) => sum(c.list)));
-  const extra = sum(adjustments);
   return (
     <section className="card hero" aria-label="Renewal summary">
       <div className="hl">
@@ -897,23 +886,8 @@ function Overview({
             </button>
           ) : null,
         )}
-        {(adjustments.length > 0 || unpriced > 0 || mixed) && (
+        {(unpriced > 0 || mixed) && (
           <div className="adj">
-            {adjustments.length > 0 && (
-              <>
-                Not counted: the {usd(extra, currency)}{" "}
-                <button
-                  type="button"
-                  className="linkish"
-                  onClick={onAdjustments}
-                >
-                  Amount Adjustment
-                </button>{" "}
-                line.
-                <br />
-                With it, the total is {usd(total + extra, currency)}.
-              </>
-            )}
             {unpriced > 0 && (
               <div>
                 {unpriced} renewal{unpriced > 1 ? "s have" : " has"} no amount
@@ -1063,6 +1037,15 @@ function fields({ c, asOf, currency, locked, edit }: RowProps) {
       required: true,
       maxLength: 150,
       onSave: (v: string) => edit.save(c.id, { productOrService: v }),
+    },
+    serviceStart: {
+      ...common,
+      name: "service-start",
+      label: `Service start date for ${label(c)}`,
+      value: c.serviceStart,
+      kind: "date" as const,
+      required: true,
+      onSave: (value: string) => edit.save(c.id, { serviceStart: value }),
     },
     date: {
       ...common,
@@ -1313,6 +1296,7 @@ function Purchasing(props: RowProps) {
 const sheetColumns = [
   ["Vendor", 130],
   ["Product", 340],
+  ["Service start", 132],
   ["Renewal date", 132],
   ["Days remaining", 100],
   ["Renewal status", 228],
@@ -1363,7 +1347,7 @@ function Spreadsheet({
                 data-renewal={props.c.id}
                 className={props.destination ? "year-mismatch" : undefined}
               >
-                {[f.vendor, f.product, f.date].map((field) => (
+                {[f.vendor, f.product, f.serviceStart, f.date].map((field) => (
                   <td key={field.name}>
                     <EditableCell {...field} />
                     {field.name === "date" && <FiscalYearAction {...props} />}
@@ -1403,7 +1387,7 @@ function Spreadsheet({
         <tfoot>
           <tr>
             <td>Total</td>
-            <td colSpan={4} />
+            <td colSpan={5} />
             <td className="r">{usd(current, currency)}</td>
             <td className="r">{usd(total, currency)}</td>
             <td colSpan={7} />

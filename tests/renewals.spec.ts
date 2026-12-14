@@ -177,6 +177,7 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
     await expect(page.getByRole("columnheader")).toHaveText([
       "Vendor",
       "Product",
+      "Service start",
       "Renewal date",
       "Days remaining",
       "Renewal status",
