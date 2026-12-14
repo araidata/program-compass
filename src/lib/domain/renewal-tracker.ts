@@ -112,6 +112,8 @@ export function amountPatch(
       confirmedCost: null,
       confirmedOn: null,
     };
+  if (isRenewalComplete(c.renewalStatus))
+    return { confirmedCost: amount, confirmedOn: c.confirmedOn ?? asOf };
   const { basis } = renewalAmount({ ...c, renewalStatus: "NOT_STARTED" }, asOf);
   return basis === "confirmed"
     ? { confirmedCost: amount }

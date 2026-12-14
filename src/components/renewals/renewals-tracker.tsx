@@ -12,8 +12,6 @@ import {
 } from "@/lib/domain/renewals";
 import {
   amountPatch,
-  isRenewalComplete,
-  stopsRenewals,
   assignedRenewalYear,
   datePatch,
   daysUntil,
@@ -73,7 +71,11 @@ async function call(method: string, body: unknown) {
   const result = await response.json().catch(() => null);
   if (!response.ok)
     throw new Error(result?.error?.message ?? "The change could not be saved");
-  return result.data as { id: string; revision: string };
+  return result.data as {
+    id: string;
+    revision: string;
+    restoreEventId?: string;
+  };
 }
 
 function Choice<T extends string>({
@@ -192,18 +194,10 @@ export function RenewalsTracker({
           values: renewalValues(c),
         });
         replaceCycle(id, { revision: saved.revision });
-        if (
-          patch.renewalStatus &&
-          (isRenewalComplete(patch.renewalStatus) ||
-            stopsRenewals(patch.renewalStatus))
-        ) {
+        if (patch.renewalStatus) {
           await reload();
           setNotice({
-            text: isRenewalComplete(patch.renewalStatus)
-              ? `${c.vendor || c.productOrService} completed. History retained; the next payment is ready in ${followingLabel(c, fiscalStartMonth)}.`
-              : patch.renewalStatus === "RETIRED"
-                ? `${c.vendor || c.productOrService} retired. History retained; no further renewals will be generated.`
-                : `${c.vendor || c.productOrService} marked not renewing. You can still change the decision.`,
+            text: `${c.vendor || c.productOrService}: ${statusLabel(patch.renewalStatus)}.`,
           });
         }
       } catch (error) {
@@ -214,7 +208,11 @@ export function RenewalsTracker({
   /** Adds a renewal, or puts one back; resolves to the problem when it cannot. */
   function create(
     values: RenewalValues,
-    from?: { obligation: Obligation; priorCycleId: string | null },
+    from?: {
+      obligation: Obligation;
+      priorCycleId: string | null;
+      restoreEventId?: string;
+    },
   ) {
     return enqueue(async () => {
       const obligation = from?.obligation;
@@ -223,6 +221,9 @@ export function RenewalsTracker({
           id: null,
           obligationId: obligation?.id ?? null,
           priorCycleId: from?.priorCycleId ?? null,
+          ...(from?.restoreEventId
+            ? { restoreEventId: from.restoreEventId }
+            : {}),
           obligation: obligation
             ? identity(obligation)
             : { technologyId: null, coverage: "additional", currency: "USD" },
@@ -269,8 +270,9 @@ export function RenewalsTracker({
       const c = latest.current.cycles.find((x) => x.id === id);
       if (!c) return;
       try {
-        await call("DELETE", { id, revision: c.revision });
+        const deleted = await call("DELETE", { id, revision: c.revision });
         apply((d) => ({ ...d, cycles: d.cycles.filter((x) => x.id !== id) }));
+        await reload();
         setNotice({
           text: `${c.vendor} removed.`,
           action: {
@@ -279,6 +281,7 @@ export function RenewalsTracker({
               void create(renewalValues(c), {
                 obligation: obligationOf(c),
                 priorCycleId: c.priorCycleId,
+                restoreEventId: deleted.restoreEventId,
               }).then((problem) => {
                 if (problem)
                   setNotice({ text: `Not restored: ${problem}`, error: true });
@@ -327,7 +330,7 @@ export function RenewalsTracker({
     setFresh(c.id);
   }
   function changeDate(c: RenewalCycle, date: string) {
-    save(c.id, datePatch(c, date));
+    save(c.id, hasNext.has(c.id) ? { renewalDate: date } : datePatch(c, date));
     setFresh(c.id);
   }
   function sendToYear(c: RenewalCycle) {
@@ -374,12 +377,6 @@ export function RenewalsTracker({
     (c) => isAdjustment(c) && (year === "All" || yearOf(c) === year),
   );
   const needle = query.trim().toLowerCase();
-  const preservesHistory = [...inYear, ...adjustments].some(
-    (c) =>
-      isRenewalComplete(c.renewalStatus) ||
-      c.renewalStatus === "RETIRED" ||
-      hasNext.has(c.id),
-  );
   const shown = inYear
     .filter(
       (c) =>
@@ -431,11 +428,7 @@ export function RenewalsTracker({
     c,
     asOf,
     currency: obligationCurrency(data, c),
-    locked:
-      !canEdit ||
-      hasNext.has(c.id) ||
-      isRenewalComplete(c.renewalStatus) ||
-      !!data.obligations.find((o) => o.id === c.obligationId)?.retiredOn,
+    locked: !canEdit,
     hasNext: hasNext.has(c.id),
     canEdit,
     fresh: fresh === c.id,
@@ -470,12 +463,6 @@ export function RenewalsTracker({
             <button
               type="button"
               className="btn danger"
-              disabled={preservesHistory}
-              title={
-                preservesHistory
-                  ? "Completed and retired renewal history is retained"
-                  : undefined
-              }
               onClick={() => setDeleting(true)}
             >
               Delete {year}
@@ -1056,6 +1043,15 @@ function fields({ c, asOf, currency, locked, edit }: RowProps) {
       required: true,
       onSave: (v: string) => edit.changeDate(c, v),
     },
+    completed: {
+      ...common,
+      name: "completed-on",
+      label: `Completion date for ${label(c)}`,
+      value: c.completedOn ?? "",
+      kind: "date" as const,
+      onSave: (value: string) =>
+        edit.save(c.id, { completedOn: value || null }),
+    },
     current: {
       ...common,
       name: "current",
@@ -1376,7 +1372,9 @@ function Spreadsheet({
                 <td>
                   <AgreementTerms {...props} compact />
                 </td>
-                <td className="ro">{props.c.completedOn ?? "—"}</td>
+                <td>
+                  <EditableCell {...f.completed} />
+                </td>
                 <td>
                   <RemoveButton {...props} />
                 </td>

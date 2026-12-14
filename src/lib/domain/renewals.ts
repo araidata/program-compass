@@ -103,6 +103,7 @@ export const renewalWrite = z
     revision: z.string().max(100).optional(),
     obligationId: reference,
     priorCycleId: reference,
+    restoreEventId: reference.optional(),
     obligation: obligationInput,
     values: cycleInput,
   })

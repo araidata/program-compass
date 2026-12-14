@@ -117,6 +117,13 @@ test("the amount entered is always the amount calculated", () => {
   assert.equal(enteredAmount(dropped, asOf), "950.00");
 });
 
+test("correcting a completed legacy amount records the actual cost", () => {
+  const done = { ...cycle, renewalStatus: "RENEWED" as const };
+  const patch = amountPatch(done, "1025.25", asOf);
+  assert.deepEqual(patch, { confirmedCost: "1025.25", confirmedOn: asOf });
+  assert.equal(renewalAmount({ ...done, ...patch }, asOf).amount, "1025.25");
+});
+
 test("date edits retain the assigned fiscal year until explicitly sent", () => {
   const moved = cycleInput.parse({
     ...renewalValues(cycle),

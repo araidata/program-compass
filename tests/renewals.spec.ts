@@ -226,7 +226,7 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
       .getByRole("button", { name: `FY${year + 1}`, exact: true })
       .click();
     await page.getByLabel("Search renewals").fill("Renamed product");
-    await expect(row.getByLabel("Renewal amount for")).toBeDisabled();
+    await expect(row.getByLabel("Renewal amount for")).toBeEnabled();
 
     // Server rules that protect financial identity.
     const prior = cycles[0],
@@ -254,7 +254,7 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
       values,
     };
     expect((await request.post("/api/renewals", { data: body })).status()).toBe(
-      409,
+      201,
     );
     expect(
       (
@@ -282,7 +282,7 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
           data: { id: latest.id, revision: latest.revision },
         })
       ).status(),
-    ).toBe(409);
+    ).toBe(200);
     expect(data.resolved![prior.id]).toEqual(renewalAmount(prior, data.asOf));
 
     // A capture opens read-only.

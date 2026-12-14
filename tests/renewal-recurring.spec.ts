@@ -94,23 +94,27 @@ test("completion retains FY history, generates one annual payment, and retiremen
     ]);
     expect(repeated.every((r) => [201, 409].includes(r.status()))).toBe(true);
     expect(await mine()).toHaveLength(2);
-    expect(
-      (
-        await request.post("/api/renewals", {
-          data: body(historical, { renewalDate: "2088-10-01" }),
-        })
-      ).status(),
-    ).toBe(409);
-    expect(
-      (
-        await request.delete("/api/renewals", { data: { fiscalYear: 2087 } })
-      ).status(),
-    ).toBe(409);
+    const correction = await request.post("/api/renewals", {
+      data: body(historical, {
+        confirmedCost: "125.75",
+        completedOn: "2087-09-29",
+        notes: "Corrected historical actual",
+      }),
+    });
+    expect(correction.status(), await correction.text()).toBe(201);
+    const corrected = (await mine())[0];
+    expect(corrected).toMatchObject({
+      confirmedCost: "125.75",
+      completedOn: "2087-09-29",
+      notes: "Corrected historical actual",
+      renewalStatus: "COMPLETE",
+    });
+    expect((await mine())[1]).toEqual(future);
     const edit = await request.post("/api/renewals", {
       data: body(future, { estimatedCost: "130.50" }),
     });
     expect(edit.status(), await edit.text()).toBe(201);
-    expect((await mine())[0]).toEqual(historical);
+    expect((await mine())[0]).toEqual(corrected);
     // A planned non-renewal remains reversible; actual retirement closes the agreement.
     const planning = await request.post("/api/renewals", {
       data: body((await mine())[1], { renewalStatus: "NON_RENEWAL_PLANNED" }),
@@ -135,7 +139,33 @@ test("completion retains FY history, generates one annual payment, and retiremen
       page
         .locator(`[data-renewal="${historical.id}"]`)
         .getByLabel(`Renewal amount for ${vendor}`),
-    ).toBeDisabled();
+    ).toBeEnabled();
+    await page
+      .getByRole("button", { name: "Spreadsheet", exact: true })
+      .click();
+    const historyRow = page.locator(`[data-renewal="${historical.id}"]`);
+    await historyRow
+      .getByLabel(`Completion date for ${vendor}`)
+      .fill("2087-09-28");
+    await historyRow.getByLabel(`Completion date for ${vendor}`).blur();
+    await expect
+      .poll(async () => (await mine())[0].completedOn)
+      .toBe("2087-09-28");
+    await historyRow.getByLabel(`Renewal amount for ${vendor}`).click();
+    await historyRow.getByLabel(`Renewal amount for ${vendor}`).fill("127.50");
+    await historyRow.getByLabel(`Renewal amount for ${vendor}`).blur();
+    await expect
+      .poll(async () => (await mine())[0].confirmedCost)
+      .toBe("127.50");
+    await historyRow
+      .getByLabel(`Renewal date for ${vendor}`)
+      .fill("2087-09-29");
+    await historyRow.getByLabel(`Renewal date for ${vendor}`).blur();
+    await expect
+      .poll(async () => (await mine())[0].renewalDate)
+      .toBe("2087-09-29");
+    expect((await mine())[0].serviceEnd).toBe(historical.serviceEnd);
+    expect((await mine())[1].estimatedCost).toBe("130.50");
     await page.getByRole("button", { name: "FY2088", exact: true }).click();
     await expect(page.locator(`[data-renewal="${future.id}"]`)).toBeVisible();
     await page
@@ -153,10 +183,13 @@ test("completion retains FY history, generates one annual payment, and retiremen
     expect(
       (
         await request.post("/api/renewals", {
-          data: body(retired, { renewalStatus: "COMPLETE" }),
+          data: body(retired, {
+            estimatedCost: "140.00",
+            notes: "Retirement corrected",
+          }),
         })
       ).status(),
-    ).toBe(409);
+    ).toBe(201);
     expect(await mine()).toHaveLength(2);
     for (const theme of ["light", "dark"]) {
       await page.context().addCookies([
@@ -194,6 +227,97 @@ test("completion retains FY history, generates one annual payment, and retiremen
         path: testInfo.outputPath(`recurring-${theme}.png`),
       });
     }
+    // Deleting completed history keeps the next annual payment intact. Undo
+    // restores the same row, children and recurrence link without another year.
+    const comment = await request.patch("/api/renewals", {
+      data: { cycleId: historical.id, body: "Historical receipt" },
+    });
+    expect(comment.status(), await comment.text()).toBe(201);
+    const db = database();
+    try {
+      await db.renewalProduct.create({
+        data: {
+          id: randomUUID(),
+          cycleId: historical.id,
+          description: "Historical scope",
+          currentQuantity: 3,
+          proposedQuantity: 4,
+          action: "KEEP",
+        },
+      });
+    } finally {
+      await db.$disconnect();
+    }
+    const beforeDelete = (await mine())[0];
+    const nextBeforeDelete = (await mine())[1];
+    const removed = await request.delete("/api/renewals", {
+      data: { id: beforeDelete.id, revision: beforeDelete.revision },
+    });
+    expect(removed.status(), await removed.text()).toBe(200);
+    const restoreEventId = (await removed.json()).data.restoreEventId;
+    expect(await mine()).toHaveLength(1);
+    expect((await mine())[0]).toMatchObject({
+      ...nextBeforeDelete,
+      priorCycleId: null,
+      revision: expect.any(String),
+    });
+    const restored = await request.post("/api/renewals", {
+      data: { ...body(beforeDelete), id: null, restoreEventId },
+    });
+    expect(restored.status(), await restored.text()).toBe(201);
+    expect((await mine())[0]).toEqual({
+      ...beforeDelete,
+      revision: expect.any(String),
+    });
+    expect((await mine())[1]).toMatchObject({
+      ...nextBeforeDelete,
+      revision: expect.any(String),
+    });
+    const restoredData = await load();
+    expect(
+      restoredData.comments.some(
+        (c) => c.cycleId === historical.id && c.body === "Historical receipt",
+      ),
+    ).toBe(true);
+    expect(
+      (restoredData.products ?? []).some(
+        (p) =>
+          p.cycleId === historical.id && p.description === "Historical scope",
+      ),
+    ).toBe(true);
+    // Done years can also be deleted as a group; later retirement stays intact.
+    const deletedYear = await request.delete("/api/renewals", {
+      data: { fiscalYear: 2087 },
+    });
+    expect(deletedYear.status(), await deletedYear.text()).toBe(200);
+    expect(await mine()).toHaveLength(1);
+    const last = (await mine())[0];
+    const reopen = await request.post("/api/renewals", {
+      data: body(last, { renewalStatus: "NOT_STARTED" }),
+    });
+    expect(reopen.status(), await reopen.text()).toBe(201);
+    expect(
+      (await load()).obligations.find((o) => o.id === last.obligationId)
+        ?.retiredOn,
+    ).toBeNull();
+    const finish = await request.post("/api/renewals", {
+      data: body((await mine())[0], { renewalStatus: "COMPLETE" }),
+    });
+    expect(finish.status(), await finish.text()).toBe(201);
+    expect(await mine()).toHaveLength(2);
+    const next = (await mine())[1];
+    expect(
+      (
+        await request.delete("/api/renewals", {
+          data: { id: next.id, revision: next.revision },
+        })
+      ).status(),
+    ).toBe(200);
+    const editDone = await request.post("/api/renewals", {
+      data: body((await mine())[0], { notes: "Keep deleted future deleted" }),
+    });
+    expect(editDone.status(), await editDone.text()).toBe(201);
+    expect(await mine()).toHaveLength(1);
     expect(errors).toEqual([]);
   } finally {
     const db = database();
@@ -202,6 +326,12 @@ test("completion retains FY history, generates one annual payment, and retiremen
       await db.renewalCycle.updateMany({
         where: { vendor },
         data: { priorCycleId: null },
+      });
+      await db.renewalComment.deleteMany({
+        where: { cycleId: { in: cycles.map((c) => c.id) } },
+      });
+      await db.renewalProduct.deleteMany({
+        where: { cycleId: { in: cycles.map((c) => c.id) } },
       });
       await db.renewalCycle.deleteMany({ where: { vendor } });
       await db.renewalObligation.deleteMany({
