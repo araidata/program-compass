@@ -319,3 +319,7 @@ Aaron approved demo outputs/effort-links-mockup ("Use By deadline, then build it
 ## 2026-12-12 — Reports opens on a leadership presentation
 
 Aaron approved demo prototypes/reports-redesign.html ("Ok build this"). /reports opens a presentation that compares up to three funding scenarios, follows the scenario marked recommended, and lets the user choose an audience preset and sections. The existing report packs stay available as "Detailed tables". No projected maturity: maturity remains manual (decision of 2026-12-07); the report shows assessed vs target and whether each gap's linked work finishes. Edited wording lasts for the browser session only until Aaron decides whether it should be saved for everyone.
+
+## 2026-12-14 — Renewals are an annual sheet, not contract management
+
+Aaron approved demo prototypes/maintenance-renewals.html ("Build it"). Every renewal is paid yearly regardless of contract length; contract term, contract renewal date, completion date and auto-send are removed from the interface (columns kept, unused, so data and finance markers survive). Marking renewed keeps the record in its fiscal year and asks whether to create next year; nothing is created automatically. Progress is four Yes/No steps with no enforced order. Alerts are in-app only, at 3, 2 and 1 calendar months before the renewal date plus overdue; only the latest milestone shows, and dismiss/snooze is shared and audited.

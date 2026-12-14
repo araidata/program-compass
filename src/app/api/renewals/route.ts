@@ -5,6 +5,7 @@ import {
   loadRenewals,
   saveRenewal,
   addRenewalComment,
+  acknowledgeRenewalAlert,
   removeRenewal,
   removeRenewalYear,
 } from "@/lib/server/renewals";
@@ -20,14 +21,36 @@ export async function PATCH(request: Request) {
   return api(request, "write", async (user) => {
     const body = await input(
       request,
-      z
-        .object({
-          cycleId: z.string().min(1).max(150),
-          body: z.string().trim().min(1).max(4000),
-        })
-        .strict(),
+      z.union([
+        z
+          .object({
+            cycleId: z.string().min(1).max(150),
+            body: z.string().trim().min(1).max(4000),
+          })
+          .strict(),
+        // Dismiss, snooze or restore one alert (months before renewal; 0 = overdue).
+        z
+          .object({
+            cycleId: z.string().min(1).max(150),
+            alert: z.number().int().min(0).max(3),
+            action: z.enum(["dismissed", "snoozed", "cleared"]),
+            until: z.iso.date().nullable(),
+          })
+          .strict(),
+      ]),
     );
-    return json(await addRenewalComment(user.id, body.cycleId, body.body), 201);
+    return json(
+      "alert" in body
+        ? await acknowledgeRenewalAlert(
+            user.id,
+            body.cycleId,
+            body.alert,
+            body.action,
+            body.until,
+          )
+        : await addRenewalComment(user.id, body.cycleId, body.body),
+      201,
+    );
   });
 }
 export async function DELETE(request: Request) {

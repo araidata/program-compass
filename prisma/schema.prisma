@@ -16,6 +16,7 @@ enum Role {
 
 model User {
   renewalComments  RenewalComment[]
+  renewalAlertAcks RenewalAlertAck[]
   id               String                @id @default(uuid())
   name             String
   email            String                @unique
@@ -1040,9 +1041,15 @@ model RenewalCycle {
   coOpContractNumber          String                  @default("")
   coOpAgreementExpirationDate DateTime?               @db.Date
   notes                       String                  @default("")
+  // Annual renewal progress, shown as Yes/No columns on the spreadsheet.
+  quoteRequested              Boolean                 @default(false)
+  quoteReceived               Boolean                 @default(false)
+  reviewFinalized             Boolean                 @default(false)
+  reqRequested                Boolean                 @default(false)
   createdAt                   DateTime                @default(now())
   updatedAt                   DateTime                @updatedAt
   comments                    RenewalComment[]
+  alertAcks                   RenewalAlertAck[]
 
   @@unique([obligationId, periodStart])
   @@index([renewalDate])
@@ -1056,6 +1063,22 @@ model RenewalComment {
   actorId   String?
   actor     User?        @relation(fields: [actorId], references: [id], onDelete: Restrict)
   createdAt DateTime     @default(now())
+}
+
+// One dismissal or snooze per renewal alert (months before the renewal date; 0 = overdue).
+// Kept apart from the cycle so acknowledging an alert never changes the renewal's revision.
+model RenewalAlertAck {
+  id        String       @id @default(uuid())
+  cycleId   String
+  cycle     RenewalCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  milestone Int
+  action    String
+  until     DateTime?    @db.Date
+  actorId   String?
+  actor     User?        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  createdAt DateTime     @default(now())
+
+  @@unique([cycleId, milestone])
 }
 
 // Informational scope lines share the obligation total; they never emit extra expense.

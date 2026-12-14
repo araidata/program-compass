@@ -1,64 +1,81 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useSearchParams } from "next/navigation";
 import { useMethods } from "@/components/planning/method-provider";
-import { fiscalYearOf } from "@/lib/domain/improvements";
-import {
-  renewalAmount,
-  type Obligation,
-  type RenewalCycle,
-  type RenewalsData,
+import type {
+  Obligation,
+  RenewalCycle,
+  RenewalsData,
 } from "@/lib/domain/renewals";
 import {
-  amountPatch,
-  assignedRenewalYear,
-  datePatch,
   daysUntil,
-  doneStage,
-  enteredAmount,
-  isAdjustment,
   newRenewal,
   nextRenewal,
+  parsePastedRenewals,
+  progressFlags,
+  readDate,
   readMoney,
-  renewalProgress,
   renewalPeriodPatch,
-  renewalStage,
-  renewalStages,
   renewalValues,
-  statusLabel,
-  type RenewalEntry,
-  type RenewalStatus,
+  shiftYears,
   type RenewalValues,
 } from "@/lib/domain/renewal-tracker";
-import { RenewalAddForm } from "./renewal-add-form";
+import { NoticeBar, usd, type Notice } from "./renewal-parts";
+import { RenewalSheet, VendorMark } from "./renewal-sheet";
+import { RenewalDrawer, type DrawerTab } from "./renewal-drawer";
 import {
-  EditableCell,
-  NoticeBar,
-  StatusOptions,
-  usd,
-  usdExact,
-  type Notice,
-} from "./renewal-parts";
+  alertLabel,
+  buildRows,
+  describeEvent,
+  yearNumber,
+  type Row,
+} from "./renewal-view";
 
-const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
-const groupings = ["Timing", "Month", "Status"] as const;
-const views = ["Track", "Spreadsheet"] as const;
-const stageColor = (stage: number) => `var(--s${stage})`;
+type Filter = "all" | "alerts" | "due" | "quote" | "req" | "open" | "renewed";
+type Draft = {
+  vendor: string;
+  product: string;
+  serviceStart: string;
+  renewalDate: string;
+  invoiced: string;
+};
+const emptyDraft: Draft = {
+  vendor: "",
+  product: "",
+  serviceStart: "",
+  renewalDate: "",
+  invoiced: "",
+};
+const monthNames = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 const compact = (n: number) =>
   n >= 1e6
     ? `$${(n / 1e6).toFixed(2)}M`
-    : n >= 1e3
+    : n >= 1e4
       ? `$${Math.round(n / 1e3)}K`
       : usd(n);
-const longDate = (d: string) =>
-  `${months[+d.slice(5, 7) - 1]} ${+d.slice(8)}, ${d.slice(0, 4)}`;
-/** Renewals group by fiscal year, named by the year it ends (Oct 2026 is FY2027). */
-const fiscalLabel = (date: string, fiscalStartMonth: number) =>
-  `FY${fiscalYearOf(date, fiscalStartMonth)}`;
-const followingLabel = (c: RenewalCycle, fiscalStartMonth: number) =>
-  `FY${fiscalYearOf(c.renewalDate, fiscalStartMonth) + 1}`;
-const monthOf = (c: RenewalCycle) => +c.renewalDate.slice(5, 7) - 1;
+const BellIcon = ({ size = 15 }: { size?: number }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.2"
+    strokeLinecap="round"
+    aria-hidden
+  >
+    <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+  </svg>
+);
 
 async function call(method: string, body: unknown) {
   const response = await fetch("/api/renewals", {
@@ -77,33 +94,11 @@ async function call(method: string, body: unknown) {
     restoreEventId?: string;
   };
 }
-
-function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly T[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="seg" role="group" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o}
-          type="button"
-          aria-pressed={o === value}
-          onClick={() => onChange(o)}
-        >
-          {o}
-        </button>
-      ))}
-    </div>
-  );
-}
+const identity = ({ technologyId, coverage, currency }: Obligation) => ({
+  technologyId,
+  coverage,
+  currency,
+});
 
 export function RenewalsTracker({
   initial,
@@ -113,32 +108,35 @@ export function RenewalsTracker({
   canEdit: boolean;
 }) {
   const fiscalStartMonth = useMethods().values.fiscalStartMonth;
-  const fy = (date: string) => fiscalLabel(date, fiscalStartMonth);
-  const yearOf = assignedRenewalYear;
+  const fyOfDate = (date: string) =>
+    Number(renewalPeriodPatch(date, fiscalStartMonth).periodLabel.slice(2));
   const linked = useSearchParams().get("renewal");
   const [data, setData] = useState(initial);
   const { asOf } = data;
-  const contracts = data.cycles.filter((c) => !isAdjustment(c));
-  const hasNext = new Set(data.cycles.map((c) => c.priorCycleId));
   const [year, setYear] = useState(() => {
     const target = initial.cycles.find((c) => c.id === linked);
-    // A linked renewal opens its own year; otherwise the current fiscal year.
-    return target ? yearOf(target) : fy(initial.asOf);
+    return target ? yearNumber(target) : fyOfDate(initial.asOf);
   });
-  const [stage, setStage] = useState<number | null>(null);
-  const [month, setMonth] = useState<number | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
-  const [grouping, setGrouping] =
-    useState<(typeof groupings)[number]>("Timing");
-  const [view, setView] = useState<(typeof views)[number]>("Spreadsheet");
-  const [adding, setAdding] = useState(false);
+  const [summaryOpen, setSummaryOpen] = usePreference("renewals.summary");
+  const [alertsOpen, setAlertsOpen] = usePreference("renewals.alerts");
+  const [drawer, setDrawer] = useState<{ id: string; tab: DrawerTab } | null>(
+    linked ? { id: linked, tab: "overview" } : null,
+  );
+  const [renewing, setRenewing] = useState<Row | null>(null);
+  const [pop, setPop] = useState<{ id: string; x: number; y: number } | null>(
+    null,
+  );
+  const [menu, setMenu] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [pasting, setPasting] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [summaryOpen, setSummaryOpen] = useState(true);
   const [fresh, setFresh] = useState<string | null>(linked);
   const [notice, setNotice] = useState<Notice | null>(null);
   const clearNotice = useCallback(() => setNotice(null), []);
 
-  // Saves run one at a time against the newest row, so quick edits never collide.
+  /* ---------- saving: one request at a time against the newest data ---------- */
   const latest = useRef(data);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const enqueue = <T,>(job: () => Promise<T>) => {
@@ -157,11 +155,6 @@ export function RenewalsTracker({
     }));
   const obligationOf = (c: Pick<RenewalCycle, "obligationId">) =>
     latest.current.obligations.find((o) => o.id === c.obligationId)!;
-  const identity = ({ technologyId, coverage, currency }: Obligation) => ({
-    technologyId,
-    coverage,
-    currency,
-  });
   async function reload() {
     try {
       const response = await fetch("/api/renewals");
@@ -176,11 +169,14 @@ export function RenewalsTracker({
     setNotice({ text: `Not saved: ${(error as Error).message}`, error: true });
     await reload();
   }
-
-  function save(id: string, patch: Partial<RenewalValues>) {
+  function save(
+    id: string,
+    patch: Partial<RenewalValues>,
+    options: { createNext?: boolean; message?: Notice } = {},
+  ) {
+    const undo = latest.current.cycles.find((x) => x.id === id);
     replaceCycle(id, patch);
-    void enqueue(async () => {
-      // A reload after an earlier save may have dropped this edit; put it back.
+    return enqueue(async () => {
       replaceCycle(id, patch);
       const c = latest.current.cycles.find((x) => x.id === id);
       if (!c) return;
@@ -192,20 +188,36 @@ export function RenewalsTracker({
           priorCycleId: c.priorCycleId,
           obligation: identity(obligationOf(c)),
           values: renewalValues(c),
+          ...(options.createNext ? { createNext: true } : {}),
         });
         replaceCycle(id, { revision: saved.revision });
-        if (patch.renewalStatus) {
-          await reload();
-          setNotice({
-            text: `${c.vendor || c.productOrService}: ${statusLabel(patch.renewalStatus)}.`,
-          });
-        }
+        // Fresh projections, links and change history after every save.
+        await reload();
+        const before = undo
+          ? (Object.fromEntries(
+              Object.keys(patch).map((k) => [k, undo[k as keyof RenewalCycle]]),
+            ) as Partial<RenewalValues>)
+          : null;
+        setNotice(
+          options.message ?? {
+            text: `${c.vendor || c.productOrService} saved.`,
+            action:
+              before && !options.createNext
+                ? {
+                    label: "Undo",
+                    run: () =>
+                      void save(id, before, {
+                        message: { text: "Change undone." },
+                      }),
+                  }
+                : undefined,
+          },
+        );
       } catch (error) {
         await failed(error);
       }
     });
   }
-  /** Adds a renewal, or puts one back; resolves to the problem when it cannot. */
   function create(
     values: RenewalValues,
     from?: {
@@ -215,17 +227,16 @@ export function RenewalsTracker({
     },
   ) {
     return enqueue(async () => {
-      const obligation = from?.obligation;
       try {
         const saved = await call("POST", {
           id: null,
-          obligationId: obligation?.id ?? null,
+          obligationId: from?.obligation.id ?? null,
           priorCycleId: from?.priorCycleId ?? null,
           ...(from?.restoreEventId
             ? { restoreEventId: from.restoreEventId }
             : {}),
-          obligation: obligation
-            ? identity(obligation)
+          obligation: from
+            ? identity(from.obligation)
             : { technologyId: null, coverage: "additional", currency: "USD" },
           values,
         });
@@ -237,44 +248,19 @@ export function RenewalsTracker({
       }
     });
   }
-  async function addEntry(entry: RenewalEntry) {
-    const assigned = year === "All" ? fy(entry.date) : year;
-    const problem = await create(
-      newRenewal(entry, fiscalStartMonth, Number(assigned.slice(2))),
-    );
-    if (problem) return problem;
-    setNotice({ text: `${entry.vendor} added to ${assigned}.` });
-    return null;
-  }
-  async function startNext(id: string) {
-    await queue.current;
-    const c = latest.current.cycles.find((x) => x.id === id);
-    if (!c) return;
-    const values = nextRenewal(c, asOf),
-      next = fy(values.renewalDate);
-    const problem = await create(values, {
-      obligation: obligationOf(c),
-      priorCycleId: c.id,
-    });
-    setNotice(
-      problem
-        ? { text: `${next} renewal not started: ${problem}`, error: true }
-        : {
-            text: `${c.vendor} added to ${next} with its details carried over.`,
-            action: { label: `See ${next}`, run: () => showYear(next) },
-          },
-    );
-  }
-  function remove(id: string) {
+  function remove(row: Row) {
+    setDrawer(null);
     void enqueue(async () => {
-      const c = latest.current.cycles.find((x) => x.id === id);
+      const c = latest.current.cycles.find((x) => x.id === row.c.id);
       if (!c) return;
       try {
-        const deleted = await call("DELETE", { id, revision: c.revision });
-        apply((d) => ({ ...d, cycles: d.cycles.filter((x) => x.id !== id) }));
+        const deleted = await call("DELETE", {
+          id: c.id,
+          revision: c.revision,
+        });
         await reload();
         setNotice({
-          text: `${c.vendor} removed.`,
+          text: `${c.vendor || c.productOrService} FY${row.year} deleted.`,
           action: {
             label: "Undo",
             run: () =>
@@ -293,14 +279,184 @@ export function RenewalsTracker({
       }
     });
   }
-  function deleteYear(label: string) {
+  function renew(row: Row, createNext: boolean) {
+    setRenewing(null);
+    const name = row.c.vendor || row.c.productOrService;
+    void save(
+      row.c.id,
+      { renewalStatus: "RENEWED" },
+      {
+        createNext,
+        message: {
+          text: createNext
+            ? `${name} renewed. FY${row.year + 1} renewal created.`
+            : `${name} marked renewed.`,
+          action: createNext
+            ? {
+                label: `See FY${row.year + 1}`,
+                run: () => showYear(row.year + 1),
+              }
+            : undefined,
+        },
+      },
+    );
+  }
+  function reopen(row: Row) {
+    const name = row.c.vendor || row.c.productOrService;
+    void save(
+      row.c.id,
+      { renewalStatus: "NOT_STARTED" },
+      {
+        message: {
+          text: `${name} reopened${row.next ? `; FY${row.year + 1} renewal kept` : ""}.`,
+          action: {
+            label: "Undo",
+            run: () =>
+              void save(row.c.id, { renewalStatus: row.c.renewalStatus }),
+          },
+        },
+      },
+    );
+  }
+  async function comment(id: string, body: string) {
+    try {
+      await enqueue(() => call("PATCH", { cycleId: id, body }));
+      await reload();
+      setNotice({ text: "Comment added." });
+      return true;
+    } catch (error) {
+      setNotice({
+        text: `Comment not added: ${(error as Error).message}`,
+        error: true,
+      });
+      return false;
+    }
+  }
+  function acknowledge(
+    row: Row,
+    action: "dismissed" | "snoozed" | "cleared",
+    milestone = row.alert?.milestone,
+  ) {
+    if (milestone === undefined) return;
+    const until = action === "snoozed" ? shiftDays(asOf, 7) : null;
+    const name = row.c.vendor || row.c.productOrService;
+    void enqueue(async () => {
+      try {
+        await call("PATCH", {
+          cycleId: row.c.id,
+          alert: milestone,
+          action,
+          until,
+        });
+        await reload();
+        setNotice(
+          action === "cleared"
+            ? { text: "Alert restored." }
+            : {
+                text: `${name}: ${alertLabel(milestone)} alert ${action === "snoozed" ? "snoozed for a week" : "dismissed"}.`,
+                action: {
+                  label: "Undo",
+                  run: () => acknowledge(row, "cleared", milestone),
+                },
+              },
+        );
+      } catch (error) {
+        await failed(error);
+      }
+    });
+  }
+  async function carryForward(prior: Row) {
+    setMenu(false);
+    const values = nextRenewal(prior.c, asOf);
+    const problem = await create(values, {
+      obligation: obligationOf(prior.c),
+      priorCycleId: prior.c.id,
+    });
+    setNotice(
+      problem
+        ? { text: `Not added: ${problem}`, error: true }
+        : {
+            text: `${prior.c.vendor || prior.c.productOrService} added to ${values.periodLabel}.`,
+          },
+    );
+  }
+  async function saveDraft() {
+    if (!draft) return;
+    const renewalDate = readDate(draft.renewalDate);
+    const serviceStart = draft.serviceStart
+      ? readDate(draft.serviceStart)
+      : undefined;
+    const invoiced = readMoney(draft.invoiced);
+    if (
+      !draft.product.trim() ||
+      !renewalDate ||
+      serviceStart === null ||
+      invoiced === undefined
+    ) {
+      setNotice({
+        text: "Enter a product, a renewal date such as 12/20/26, and dates/amounts in a readable form.",
+        error: true,
+      });
+      return;
+    }
+    const values = newRenewal(
+      {
+        vendor: draft.vendor.trim(),
+        product: draft.product.trim(),
+        date: renewalDate,
+        serviceStart: serviceStart ?? undefined,
+        status: "NOT_STARTED",
+        current: null,
+        amount: null,
+        reseller: "",
+        coOp: "",
+        contract: "",
+        expires: null,
+        comments: "",
+      },
+      fiscalStartMonth,
+      year,
+    );
+    const problem = await create({
+      ...values,
+      confirmedCost: invoiced,
+      confirmedOn: invoiced === null ? null : asOf,
+    });
+    if (problem) setNotice({ text: `Not added: ${problem}`, error: true });
+    else {
+      setDraft(null);
+      setNotice({
+        text: `${draft.vendor || draft.product} added to FY${year}.`,
+      });
+    }
+  }
+  async function addPasted(text: string) {
+    const entries = parsePastedRenewals(text);
+    setPasting(null);
+    let added = 0;
+    const problems: string[] = [];
+    for (const e of entries) {
+      const problem = await create(newRenewal(e, fiscalStartMonth, year));
+      if (problem) problems.push(`${e.product}: ${problem}`);
+      else added++;
+    }
+    setNotice(
+      problems.length
+        ? {
+            text: `${added} added; ${problems.length} not added (${problems[0]})`,
+            error: true,
+          }
+        : { text: `${added} renewals added to FY${year}.` },
+    );
+  }
+  function deleteYear() {
     setDeleting(false);
     void enqueue(async () => {
       try {
         const response = await fetch("/api/renewals", {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fiscalYear: Number(label.slice(2)) }),
+          body: JSON.stringify({ fiscalYear: year }),
         });
         const result = await response.json().catch(() => null);
         if (!response.ok)
@@ -308,92 +464,55 @@ export function RenewalsTracker({
             result?.error?.message ?? "The year could not be deleted",
           );
         await reload();
-        showYear(fy(asOf));
-        setNotice({ text: `${label} renewals deleted.` });
+        setNotice({ text: `FY${year} renewals deleted.` });
       } catch (error) {
-        setNotice({
-          text: `Not deleted: ${(error as Error).message}`,
-          error: true,
-        });
-        await reload();
+        await failed(error);
       }
     });
   }
-  function showYear(next: string) {
+  function showYear(next: number) {
     setYear(next);
-    setStage(null);
-    setMonth(null);
+    setFilter("all");
     setQuery("");
   }
-  function changeStatus(c: RenewalCycle, status: RenewalStatus) {
-    save(c.id, { renewalStatus: status });
-    setFresh(c.id);
-  }
-  function changeDate(c: RenewalCycle, date: string) {
-    save(c.id, hasNext.has(c.id) ? { renewalDate: date } : datePatch(c, date));
-    setFresh(c.id);
-  }
-  function sendToYear(c: RenewalCycle) {
-    save(c.id, renewalPeriodPatch(c.renewalDate, fiscalStartMonth));
-  }
-  function changeCoOp(c: RenewalCycle, agreement: string) {
-    const same = agreement
-      ? data.cycles.find(
-          (x) =>
-            x.id !== c.id &&
-            x.coOpAgreement === agreement &&
-            (x.coOpContractNumber || x.coOpAgreementExpirationDate),
-        )
-      : undefined;
-    save(c.id, {
-      coOpAgreement: agreement,
-      coOpContractNumber:
-        c.coOpContractNumber || (same?.coOpContractNumber ?? ""),
-      coOpAgreementExpirationDate:
-        c.coOpAgreementExpirationDate ??
-        same?.coOpAgreementExpirationDate ??
-        null,
-    });
-  }
 
-  const currencies = [
-    ...new Set(contracts.map((c) => obligationCurrency(data, c))),
-  ];
-  const currency = currencies.includes("USD")
-    ? "USD"
-    : (currencies[0] ?? "USD");
-  const amountOf = (c: RenewalCycle) =>
-    obligationCurrency(data, c) === currency
-      ? Number(renewalAmount(c, asOf).amount ?? 0)
-      : 0;
-  const sum = (list: RenewalCycle[]) =>
-    list.reduce((t, c) => t + amountOf(c), 0);
-
-  const years = [...new Set(contracts.map(yearOf))].sort();
-  if (year !== "All" && !years.includes(year)) years.push(year);
-  years.sort();
-  const inYear = contracts.filter((c) => year === "All" || yearOf(c) === year);
-  const adjustments = data.cycles.filter(
-    (c) => isAdjustment(c) && (year === "All" || yearOf(c) === year),
-  );
+  /* ---------- derived view ---------- */
+  const rows = useMemo(() => buildRows(data), [data]);
+  const currency = "USD";
+  const inYear = rows.filter((r) => r.year === year);
   const needle = query.trim().toLowerCase();
+  const matches = (r: Row) => {
+    const d = daysUntil(r.c.renewalDate, asOf);
+    const open = r.state === "open";
+    switch (filter) {
+      case "alerts":
+        return !!r.alert && !r.alert.acknowledged;
+      case "due":
+        return open && d <= 30;
+      case "quote":
+        return open && !r.c.quoteReceived;
+      case "req":
+        return open && !!r.c.quoteReceived && !r.c.reqRequested;
+      case "open":
+        return open;
+      case "renewed":
+        return r.state === "renewed";
+      default:
+        return true;
+    }
+  };
   const shown = inYear
     .filter(
-      (c) =>
-        (stage === null || renewalStage(c.renewalStatus) === stage) &&
-        (month === null || monthOf(c) === month) &&
+      (r) =>
+        matches(r) &&
         (!needle ||
           [
-            c.vendor,
-            c.productOrService,
-            c.reseller,
-            c.coOpAgreement,
-            c.coOpContractNumber,
-            c.notes,
-            statusLabel(c.renewalStatus),
-            ...data.comments
-              .filter((x) => x.cycleId === c.id)
-              .map((x) => x.body),
+            r.c.vendor,
+            r.c.productOrService,
+            r.c.reseller,
+            r.c.coOpAgreement,
+            r.c.notes,
+            ...r.comments.map((x) => x.body),
           ]
             .join(" ")
             .toLowerCase()
@@ -401,9 +520,31 @@ export function RenewalsTracker({
     )
     .sort(
       (a, b) =>
-        a.renewalDate.localeCompare(b.renewalDate) || a.id.localeCompare(b.id),
+        a.c.renewalDate.localeCompare(b.c.renewalDate) ||
+        a.c.vendor.localeCompare(b.c.vendor),
     );
+  const alerts = inYear
+    .filter((r) => r.alert && !r.alert.acknowledged)
+    .sort(
+      (a, b) =>
+        Number(!a.alert!.missing.length) - Number(!b.alert!.missing.length) ||
+        a.c.renewalDate.localeCompare(b.c.renewalDate),
+    );
+  const attention = alerts.filter((r) => r.alert!.missing.length).length;
+  const quiet = inYear.filter((r) => r.alert?.acknowledged);
+  const years = [...new Set(rows.map((r) => r.year))];
+  const minYear = Math.min(year, fyOfDate(asOf), ...years);
+  const maxYear = Math.max(year, fyOfDate(asOf) + 1, ...years);
+  const missing = rows.filter(
+    (r) =>
+      r.year === year - 1 &&
+      r.state !== "ending" &&
+      !rows.some(
+        (n) => n.c.obligationId === r.c.obligationId && n.year === year,
+      ),
+  );
 
+  const drawerRow = drawer ? rows.find((r) => r.c.id === drawer.id) : undefined;
   useEffect(() => {
     if (!fresh) return;
     document
@@ -412,1043 +553,1123 @@ export function RenewalsTracker({
     const timer = setTimeout(() => setFresh(null), 2300);
     return () => clearTimeout(timer);
   }, [fresh]);
-
-  const distinct = (pick: (c: RenewalCycle) => string) =>
-    [...new Set(contracts.map(pick).filter(Boolean))].sort();
-  const editors: Editors = {
-    save,
-    changeStatus,
-    changeDate,
-    sendToYear,
-    changeCoOp,
-    remove,
-    startNext: (id) => void startNext(id),
+  const openRow = (id: string, tab: DrawerTab = "overview") => {
+    const r = rows.find((x) => x.c.id === id);
+    if (r && r.year !== year) showYear(r.year);
+    setPop(null);
+    setDrawer({ id, tab });
   };
-  const rowState = (c: RenewalCycle) => ({
-    c,
-    asOf,
-    currency: obligationCurrency(data, c),
-    locked: !canEdit,
-    hasNext: hasNext.has(c.id),
-    canEdit,
-    fresh: fresh === c.id,
-    destination: fy(c.renewalDate) !== yearOf(c) ? fy(c.renewalDate) : null,
-    earlier: data.comments.filter((x) => x.cycleId === c.id),
-    edit: editors,
-  });
+
+  const chips: [Filter, string, number, string?][] = [
+    ["all", "All", inYear.length],
+    ["alerts", "Alerts", alerts.length, "var(--caution)"],
+    [
+      "due",
+      "Due ≤ 30 days",
+      inYear.filter(
+        (r) => r.state === "open" && daysUntil(r.c.renewalDate, asOf) <= 30,
+      ).length,
+      "var(--destructive)",
+    ],
+    [
+      "quote",
+      "Awaiting quote",
+      inYear.filter((r) => r.state === "open" && !r.c.quoteReceived).length,
+    ],
+    [
+      "req",
+      "Needs req",
+      inYear.filter(
+        (r) => r.state === "open" && r.c.quoteReceived && !r.c.reqRequested,
+      ).length,
+    ],
+    ["open", "Open", inYear.filter((r) => r.state === "open").length],
+    [
+      "renewed",
+      "Renewed",
+      inYear.filter((r) => r.state === "renewed").length,
+      "var(--positive)",
+    ],
+  ];
+  const popRow = pop ? rows.find((r) => r.c.id === pop.id) : undefined;
+  const dup =
+    draft && draft.product.trim()
+      ? inYear.find(
+          (r) =>
+            r.c.vendor.trim().toLowerCase() ===
+              draft.vendor.trim().toLowerCase() &&
+            r.c.productOrService.trim().toLowerCase() ===
+              draft.product.trim().toLowerCase(),
+        )
+      : undefined;
 
   return (
     <div className="rn">
       <div className="top">
-        <h1>Maintenance & Renewals</h1>
-        <Choice
-          label="Year"
-          value={year}
-          options={[...years, "All"]}
-          onChange={showYear}
-        />
+        <div>
+          <h1>Maintenance &amp; Renewals</h1>
+          <p className="sub">
+            Annual maintenance and renewals, October through September
+          </p>
+        </div>
+        <span className="sp" />
         <button
           type="button"
-          className="btn"
-          aria-expanded={summaryOpen}
-          aria-controls="renewal-summary"
-          onClick={() => setSummaryOpen((open) => !open)}
+          className="iconbtn bell"
+          aria-label={`Renewal alerts: ${attention} need attention`}
+          onClick={() => {
+            setAlertsOpen(true);
+            setFilter("alerts");
+          }}
         >
-          {summaryOpen ? "Hide summary" : "Show summary"}
+          <BellIcon />
+          {attention > 0 && <span className="bd">{attention}</span>}
         </button>
-        <span className="sp" />
-        {canEdit &&
-          year !== "All" &&
-          inYear.length + adjustments.length > 0 && (
-            <button
-              type="button"
-              className="btn danger"
-              onClick={() => setDeleting(true)}
-            >
-              Delete {year}
-            </button>
-          )}
-        {canEdit && (
+        <div className="fy" role="group" aria-label="Fiscal year">
           <button
             type="button"
-            className="btn p"
-            onClick={() => setAdding(true)}
+            aria-label="Previous fiscal year"
+            disabled={year <= minYear - 1}
+            onClick={() => showYear(year - 1)}
           >
-            Add renewal
+            ‹
           </button>
-        )}
+          <div className="lbl" aria-live="polite">
+            <b>FY{year}</b>
+            <span>
+              {monthNames[fiscalStartMonth - 1]}{" "}
+              {year - (fiscalStartMonth === 1 ? 0 : 1)} –{" "}
+              {monthNames[(fiscalStartMonth + 10) % 12]} {year}
+            </span>
+          </div>
+          <button
+            type="button"
+            aria-label="Next fiscal year"
+            disabled={year >= maxYear + 1}
+            onClick={() => showYear(year + 1)}
+          >
+            ›
+          </button>
+        </div>
       </div>
-      {deleting && (
-        <DeleteYearDialog
+
+      {summaryOpen && (
+        <Summary
+          rows={inYear}
+          prior={rows.filter((r) => r.year === year - 1)}
           year={year}
-          count={inYear.length + adjustments.length}
-          comments={
-            data.comments.filter((x) =>
-              [...inYear, ...adjustments].some((c) => c.id === x.cycleId),
-            ).length
-          }
-          onClose={() => setDeleting(false)}
-          onDelete={() => deleteYear(year)}
+          asOf={asOf}
+          fiscalStartMonth={fiscalStartMonth}
+          currency={currency}
         />
       )}
-      <div id="renewal-summary" hidden={!summaryOpen}>
-        <Overview
-          year={year}
-          years={years}
-          list={inYear}
-          all={contracts}
-          asOf={asOf}
-          currency={currency}
-          mixed={currencies.length > 1}
-          stage={stage}
-          month={month}
-          amountOf={amountOf}
-          onStage={(s) => {
-            setStage(s === stage ? null : s);
-          }}
-          onMonth={(m) => {
-            setMonth(m === month ? null : m);
-          }}
-          onYear={showYear}
-        />
-      </div>
-      <section className="card" aria-label="Renewals">
-        <div className="tools">
+
+      {(alerts.length > 0 || quiet.length > 0) && (
+        <section className="alerts" aria-label="Renewal alerts">
+          <div className="ah">
+            <span className="ic">
+              <BellIcon size={13} />
+            </span>
+            <b>Renewal alerts</b>
+            <span className="meta">
+              {attention} need attention
+              {alerts.length - attention
+                ? ` · ${alerts.length - attention} on track`
+                : ""}
+              {quiet.length ? ` · ${quiet.length} dismissed or snoozed` : ""}
+            </span>
+            <span className="rule">
+              · 3, 2 and 1 months before each renewal date
+            </span>
+            <span className="sp" />
+            <button
+              type="button"
+              className="ghost"
+              aria-expanded={alertsOpen}
+              onClick={() => setAlertsOpen(!alertsOpen)}
+            >
+              {alertsOpen ? "Hide" : `Show ${alerts.length}`}
+            </button>
+          </div>
+          {alertsOpen && alerts.length > 0 && (
+            <ul className="alist">
+              {alerts.map((r) => {
+                const a = r.alert!;
+                const isNew = daysUntil(asOf, a.since) <= 7;
+                return (
+                  <li key={r.c.id} className={a.missing.length ? "" : "ok"}>
+                    <button
+                      type="button"
+                      className="al"
+                      onClick={() => openRow(r.c.id)}
+                    >
+                      <span className="t">
+                        <span className={`ms m${a.milestone}`}>
+                          {alertLabel(a.milestone)}
+                        </span>
+                        {isNew && (
+                          <span className="new" title="New this week" />
+                        )}
+                        <span className="vn">
+                          {r.c.vendor || r.c.productOrService}
+                        </span>
+                      </span>
+                      <span className="pd">
+                        {r.c.productOrService} ·{" "}
+                        {a.milestone === 0
+                          ? `${-daysUntil(r.c.renewalDate, asOf)} days overdue`
+                          : `due ${new Date(r.c.renewalDate + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}`}
+                      </span>
+                      <span className={`msg ${a.missing.length ? "" : "ok"}`}>
+                        {a.missing.length ? (
+                          <>
+                            {a.missing.map((k) => (
+                              <span key={k} className="st">
+                                {
+                                  {
+                                    quoteRequested: "Quote request",
+                                    quoteReceived: "Quote",
+                                    reviewFinalized: "Review",
+                                    reqRequested: "Req",
+                                  }[k]
+                                }
+                              </span>
+                            ))}
+                            not done
+                          </>
+                        ) : (
+                          "✓ On track"
+                        )}
+                      </span>
+                    </button>
+                    {canEdit && (
+                      <span className="x">
+                        <button
+                          type="button"
+                          onClick={() => acknowledge(r, "snoozed")}
+                          aria-label={`Snooze ${r.c.vendor} alert for a week`}
+                        >
+                          Snooze 1w
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => acknowledge(r, "dismissed")}
+                          aria-label={`Dismiss ${r.c.vendor} alert`}
+                        >
+                          Dismiss
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <div className="bar">
+        <label className="search">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            aria-hidden
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
           <input
             type="search"
             aria-label="Search renewals"
-            placeholder="Search vendor, product, reseller, comments"
+            placeholder="Search vendor, product, comments"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <span>
-            {stage !== null && (
-              <button
-                type="button"
-                className="chip"
-                onClick={() => setStage(null)}
-              >
-                {renewalStages[stage]} ×
-              </button>
-            )}{" "}
-            {month !== null && (
-              <button
-                type="button"
-                className="chip"
-                onClick={() => setMonth(null)}
-              >
-                {months[month]} ×
-              </button>
-            )}{" "}
-          </span>
-          <span className="sp" />
-          {view === "Track" && (
-            <>
-              <label>Group by</label>
-              <Choice
-                label="Group by"
-                value={grouping}
-                options={groupings}
-                onChange={setGrouping}
-              />
-            </>
-          )}
-          <Choice
-            label="View"
-            value={view}
-            options={views}
-            onChange={setView}
-          />
+        </label>
+        <div className="chips" role="group" aria-label="Filter renewals">
+          {chips.map(([k, label, n, dot]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={filter === k}
+              onClick={() => setFilter(k)}
+            >
+              {dot && <span className="dot" style={{ background: dot }} />}
+              {label}
+              <span className="c">{n}</span>
+            </button>
+          ))}
         </div>
-        <p className="terms-note">
-          Agreement terms: contract years · contract renewal date. Payments
-          remain annual.
-        </p>
-        {view === "Spreadsheet" ? (
-          <Spreadsheet
-            rows={shown.map(rowState)}
-            currency={currency}
-            total={sum(shown)}
-            current={shown.reduce(
-              (t, c) =>
-                t +
-                (obligationCurrency(data, c) === currency
-                  ? Number(c.currentAnnualCost ?? 0)
-                  : 0),
-              0,
-            )}
-          />
-        ) : (
-          <>
-            <div className="ch">
-              <span>Vendor and product</span>
-              <span>Renewal date</span>
-              <span>Status</span>
-              <span className="r">Renewal amount</span>
-              <span>Reseller and co-op</span>
-              <span>Comments</span>
-              <span />
-            </div>
-            {/* One flat, keyed list: a row keeps its focus when it changes group. */}
-            {groupRenewals(shown, grouping, asOf).flatMap((g) => [
-              <div className="ghd" key={`group ${g.name}`}>
-                {g.stage !== undefined && (
-                  <i
-                    className="k"
-                    style={{ background: stageColor(g.stage) }}
-                  />
-                )}
-                {g.name}
-                <span>
-                  {g.list.length} renewal{g.list.length > 1 ? "s" : ""}
-                </span>
-                <span className="am">{usd(sum(g.list), currency)}</span>
-              </div>,
-              ...g.list.map((c) => <Row key={c.id} {...rowState(c)} />),
-            ])}
-            {!shown.length && (
-              <div className="none">
-                {inYear.length || needle ? (
-                  <>
-                    No renewals match.{" "}
+        <span className="sp" />
+        <button
+          type="button"
+          className="ghost"
+          aria-expanded={summaryOpen}
+          onClick={() => setSummaryOpen(!summaryOpen)}
+        >
+          {summaryOpen ? "Hide summary" : "Show summary"}
+        </button>
+        {canEdit && (
+          <div className="split">
+            <button
+              type="button"
+              className="btn pri"
+              onClick={() => setDraft(emptyDraft)}
+            >
+              + Add renewal
+            </button>
+            <button
+              type="button"
+              className="btn pri"
+              aria-label="More ways to add"
+              aria-expanded={menu}
+              onClick={() => setMenu((m) => !m)}
+            >
+              ▾
+            </button>
+            {menu && (
+              <div className="menu" role="menu">
+                <p className="mh">
+                  FY{year - 1} renewals not yet in FY{year}
+                </p>
+                {missing.length ? (
+                  missing.map((r) => (
                     <button
+                      key={r.c.id}
                       type="button"
-                      className="btn"
-                      onClick={() => showYear(year)}
+                      role="menuitem"
+                      onClick={() => void carryForward(r)}
                     >
-                      Clear filters
+                      <VendorMark vendor={r.c.vendor} size={20} />
+                      <span className="mt">
+                        {r.c.vendor} ·{" "}
+                        <span className="muted">{r.c.productOrService}</span>
+                      </span>
+                      <kbd>Carry forward</kbd>
                     </button>
-                  </>
+                  ))
                 ) : (
-                  "No renewals yet. Add your first one to start tracking it."
+                  <p className="muted pad">Everything is carried forward.</p>
+                )}
+                <hr />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(false);
+                    setPasting("");
+                  }}
+                >
+                  Paste rows from Excel…
+                </button>
+                {inYear.length > 0 && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="danger"
+                    onClick={() => {
+                      setMenu(false);
+                      setDeleting(true);
+                    }}
+                  >
+                    Delete all FY{year} renewals…
+                  </button>
                 )}
               </div>
             )}
-          </>
+          </div>
         )}
-        {canEdit && (
-          <button
-            type="button"
-            className="addrow"
-            onClick={() => setAdding(true)}
-          >
-            + Add renewal
-          </button>
-        )}
-      </section>
-      {adding && (
-        <RenewalAddForm
-          known={data.cycles.map((c) => ({
-            vendor: c.vendor,
-            reseller: c.reseller,
-            coOp: c.coOpAgreement,
-            contract: c.coOpContractNumber,
-            expires: c.coOpAgreementExpirationDate,
-          }))}
-          onAdd={addEntry}
-          onClose={() => setAdding(false)}
+      </div>
+
+      <RenewalSheet
+        rows={shown}
+        year={year}
+        asOf={asOf}
+        currency={currency}
+        canEdit={canEdit}
+        fresh={fresh}
+        filtered={filter !== "all" || !!needle}
+        act={{
+          save: (id, patch) => void save(id, patch),
+          open: openRow,
+          comment: (id, el) => {
+            const r = el.getBoundingClientRect();
+            setPop({
+              id,
+              x: Math.min(r.left, window.innerWidth - 400),
+              y: r.bottom + 4,
+            });
+          },
+          renew: setRenewing,
+          reopen,
+          problem: (text) => setNotice({ text, error: true }),
+        }}
+        draft={
+          draft && (
+            <tr className="draft">
+              {(
+                [
+                  ["vendor", "Vendor"],
+                  ["product", "Product"],
+                  ["serviceStart", "Start (optional)"],
+                  ["renewalDate", "e.g. 12/20/26"],
+                ] as const
+              ).map(([k, ph], i) => (
+                <td key={k}>
+                  <input
+                    className="dinp"
+                    aria-label={`New renewal ${k === "serviceStart" ? "service start" : k === "renewalDate" ? "renewal date" : k}`}
+                    placeholder={ph}
+                    autoFocus={i === 0}
+                    value={draft[k]}
+                    onChange={(e) =>
+                      setDraft({ ...draft, [k]: e.target.value })
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void saveDraft();
+                      if (e.key === "Escape") setDraft(null);
+                    }}
+                  />
+                  {k === "vendor" && dup && (
+                    <span className="dup">
+                      Already tracked in FY{year} —{" "}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraft(null);
+                          openRow(dup.c.id);
+                        }}
+                      >
+                        open it
+                      </button>
+                    </span>
+                  )}
+                </td>
+              ))}
+              <td className="muted">auto</td>
+              <td className="muted r">auto</td>
+              <td>
+                <input
+                  className="dinp r"
+                  aria-label="New renewal invoiced amount"
+                  placeholder="$0"
+                  value={draft.invoiced}
+                  onChange={(e) =>
+                    setDraft({ ...draft, invoiced: e.target.value })
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void saveDraft();
+                    if (e.key === "Escape") setDraft(null);
+                  }}
+                />
+              </td>
+              <td colSpan={5} className="muted">
+                Progress and comments after saving
+              </td>
+              <td className="act">
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => setDraft(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn pri sm"
+                  disabled={!!dup}
+                  onClick={() => void saveDraft()}
+                >
+                  Save
+                </button>
+              </td>
+            </tr>
+          )
+        }
+      />
+
+      {popRow && pop && (
+        <CommentPopover
+          row={popRow}
+          x={pop.x}
+          y={pop.y}
+          onClose={() => setPop(null)}
+          onPost={async (body) => {
+            const ok = await comment(popRow.c.id, body);
+            if (ok) setPop(null);
+          }}
+          onAll={() => openRow(popRow.c.id, "comments")}
         />
       )}
+
+      {drawer && drawerRow && (
+        <>
+          <div className="scrim" onClick={() => setDrawer(null)} />
+          <RenewalDrawer
+            row={drawerRow}
+            lineage={rows
+              .filter((r) => r.c.obligationId === drawerRow.c.obligationId)
+              .sort((a, b) => a.year - b.year)}
+            activity={data.history
+              .filter((h) =>
+                rows.some(
+                  (r) =>
+                    r.c.id === h.entityId &&
+                    r.c.obligationId === drawerRow.c.obligationId,
+                ),
+              )
+              .map(describeEvent)}
+            tab={drawer.tab}
+            setTab={(tab) => setDrawer({ ...drawer, tab })}
+            position={{
+              index: shown.findIndex((r) => r.c.id === drawerRow.c.id),
+              count: shown.length,
+            }}
+            asOf={asOf}
+            currency={currency}
+            canEdit={canEdit}
+            fiscalStartMonth={fiscalStartMonth}
+            act={{
+              save: (id, patch) => void save(id, patch),
+              comment,
+              renew: setRenewing,
+              reopen,
+              setStatus: (row, status) =>
+                void save(
+                  row.c.id,
+                  { renewalStatus: status },
+                  {
+                    message: {
+                      text:
+                        status === "RETIRED"
+                          ? `${row.c.vendor || row.c.productOrService} will not be renewed; future projections stop.`
+                          : "Renewal resumed.",
+                    },
+                  },
+                ),
+              remove,
+              alert: (row, action) => acknowledge(row, action),
+              open: openRow,
+              step: (offset) => {
+                const i =
+                  shown.findIndex((r) => r.c.id === drawerRow.c.id) + offset;
+                if (shown[i]) setDrawer({ id: shown[i].c.id, tab: drawer.tab });
+              },
+              close: () => setDrawer(null),
+            }}
+          />
+        </>
+      )}
+
+      {renewing && (
+        <RenewDialog
+          row={renewing}
+          onCancel={() => setRenewing(null)}
+          onRenew={(next) => renew(renewing, next)}
+          onOpenNext={() => {
+            setRenewing(null);
+            if (renewing.next) openRow(renewing.next.id);
+          }}
+        />
+      )}
+      {pasting !== null && (
+        <div
+          className="modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Paste renewals from Excel"
+        >
+          <div className="mbox">
+            <div className="mh">
+              <div>
+                <h2>Paste rows from Excel</h2>
+                <p>
+                  Columns: Vendor, Product, Renewal date, Status, Current
+                  amount, Renewal amount, Reseller, Co-op, Contract #, Co-op
+                  expiration, Comments. Rows go into FY{year}.
+                </p>
+              </div>
+            </div>
+            <textarea
+              className="paste"
+              aria-label="Rows copied from Excel"
+              value={pasting}
+              onChange={(e) => setPasting(e.target.value)}
+              autoFocus
+            />
+            <div className="mf">
+              <span className="muted">
+                {parsePastedRenewals(pasting).length} rows recognized
+              </span>
+              <span className="sp" />
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => setPasting(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn pri"
+                disabled={!parsePastedRenewals(pasting).length}
+                onClick={() => void addPasted(pasting)}
+              >
+                Add rows
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {deleting && (
+        <div
+          className="modal"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label={`Delete FY${year} renewals`}
+        >
+          <div className="mbox">
+            <div className="mh">
+              <div>
+                <h2>Delete all FY{year} renewals?</h2>
+                <p>
+                  This removes {inYear.length} renewals with their comments.
+                  Other years keep their records. The deleted records are kept
+                  in the change log, but there is no one-click Undo.
+                </p>
+              </div>
+            </div>
+            <div className="mf">
+              <span className="sp" />
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => setDeleting(false)}
+              >
+                Cancel
+              </button>
+              <button type="button" className="btn danger" onClick={deleteYear}>
+                Delete FY{year}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <NoticeBar notice={notice} onClose={clearNotice} />
-      {(
-        [
-          ["rn-vendor", distinct((c) => c.vendor)],
-          ["rn-reseller", distinct((c) => c.reseller)],
-          ["rn-coop", distinct((c) => c.coOpAgreement)],
-        ] as const
-      ).map(([id, values]) => (
-        <datalist id={id} key={id}>
-          {values.map((v) => (
-            <option key={v} value={v} />
-          ))}
-        </datalist>
-      ))}
     </div>
   );
 }
 
-const obligationCurrency = (data: RenewalsData, c: RenewalCycle) =>
-  data.obligations.find((o) => o.id === c.obligationId)?.currency ?? "USD";
-
-function groupRenewals(
-  list: RenewalCycle[],
-  by: (typeof groupings)[number],
-  asOf: string,
-): { name: string; list: RenewalCycle[]; stage?: number }[] {
-  const at = (c: RenewalCycle) => renewalStage(c.renewalStatus);
-  let groups: { name: string; list: RenewalCycle[]; stage?: number }[];
-  if (by === "Status")
-    groups = renewalStages.map((name, stage) => ({
-      name,
-      stage,
-      list: list.filter((c) => at(c) === stage),
-    }));
-  else if (by === "Month")
-    groups = [...new Set(list.map((c) => c.renewalDate.slice(0, 7)))].map(
-      (key) => ({
-        name: `${months[+key.slice(5) - 1]} ${key.slice(0, 4)}`,
-        list: list.filter((c) => c.renewalDate.startsWith(key)),
-      }),
-    );
-  else {
-    const open = list.filter((c) => at(c) < doneStage);
-    const due = (low: number, high: number) =>
-      open.filter((c) => {
-        const d = daysUntil(c.renewalDate, asOf);
-        return d > low && d <= high;
-      });
-    groups = [
-      { name: "Due within 30 days", list: due(-Infinity, 30) },
-      { name: "Due in 31 to 90 days", list: due(30, 90) },
-      { name: "Later", list: due(90, Infinity) },
-      { name: "Finished", list: list.filter((c) => at(c) >= doneStage) },
-    ];
-  }
-  return groups.filter((g) => g.list.length);
-}
-
-function DeleteYearDialog({
-  year,
-  count,
-  comments,
-  onClose,
-  onDelete,
-}: {
-  year: string;
-  count: number;
-  comments: number;
-  onClose: () => void;
-  onDelete: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => dialog.current?.showModal(), []);
-  return (
-    <dialog ref={dialog} onClose={onClose} aria-labelledby="delete-year">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onDelete();
-        }}
-      >
-        <h2 id="delete-year">Delete {year} renewals?</h2>
-        <p>
-          This removes all {count} renewal{count === 1 ? "" : "s"} assigned to{" "}
-          {year}
-          {comments
-            ? `, with their ${comments} comment${comments === 1 ? "" : "s"}`
-            : ""}
-          . Renewals in other years stay. It can’t be undone here.
-        </p>
-        <div className="row-end">
-          <button type="button" className="btn" autoFocus onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn danger p">
-            Delete {year}
-          </button>
-        </div>
-      </form>
-    </dialog>
+/** A per-browser show/hide choice; nothing is saved for other people. */
+function usePreference(key: string): [boolean, (open: boolean) => void] {
+  const subscribe = (notify: () => void) => {
+    window.addEventListener("storage", notify);
+    window.addEventListener("rn-preference", notify);
+    return () => {
+      window.removeEventListener("storage", notify);
+      window.removeEventListener("rn-preference", notify);
+    };
+  };
+  const open = useSyncExternalStore(
+    subscribe,
+    () => localStorage.getItem(key) !== "hidden",
+    () => true,
   );
+  return [
+    open,
+    (next) => {
+      localStorage.setItem(key, next ? "shown" : "hidden");
+      window.dispatchEvent(new Event("rn-preference"));
+    },
+  ];
 }
 
-function Overview({
+const shiftDays = (date: string, days: number) =>
+  new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
+
+function Summary({
+  rows,
+  prior,
   year,
-  years,
-  list,
-  all,
   asOf,
+  fiscalStartMonth,
   currency,
-  mixed,
-  stage,
-  month,
-  amountOf,
-  onStage,
-  onMonth,
-  onYear,
 }: {
-  year: string;
-  years: string[];
-  list: RenewalCycle[];
-  all: RenewalCycle[];
+  rows: Row[];
+  prior: Row[];
+  year: number;
   asOf: string;
+  fiscalStartMonth: number;
   currency: string;
-  mixed: boolean;
-  stage: number | null;
-  month: number | null;
-  amountOf: (c: RenewalCycle) => number;
-  onStage: (stage: number) => void;
-  onMonth: (month: number) => void;
-  onYear: (year: string) => void;
 }) {
-  const fiscalStartMonth = useMethods().values.fiscalStartMonth;
-  const yearOf = assignedRenewalYear;
-  const sum = (l: RenewalCycle[]) => l.reduce((t, c) => t + amountOf(c), 0);
-  const total = sum(list);
-  // Compare only contracts with both figures, so a missing cost is not a saving.
-  const priced = list.filter(
-    (c) => amountOf(c) > 0 && c.currentAnnualCost !== null,
+  const amount = (r: Row) => Number(r.projected ?? 0);
+  const total = rows.reduce((t, r) => t + amount(r), 0);
+  const invoiced = rows.reduce((t, r) => t + Number(r.c.confirmedCost ?? 0), 0);
+  const priorTotal = prior.reduce((t, r) => t + amount(r), 0);
+  const change = priorTotal ? ((total - priorTotal) / priorTotal) * 100 : null;
+  const renewed = rows.filter((r) => r.state === "renewed");
+  const open = rows.filter((r) => r.state === "open");
+  const renewedAmount = renewed.reduce((t, r) => t + amount(r), 0);
+  const due = open.filter((r) => daysUntil(r.c.renewalDate, asOf) <= 90);
+  const overdue = open.filter((r) => daysUntil(r.c.renewalDate, asOf) < 0);
+  const pct = (v: number) => (total ? (v / total) * 100 : 0);
+  // Twelve fiscal months, starting with the fiscal start month.
+  const startYear = year - (fiscalStartMonth === 1 ? 0 : 1);
+  const slot = (date: string, offset = 0) =>
+    (Number(date.slice(0, 4)) + offset - startYear) * 12 +
+    Number(date.slice(5, 7)) -
+    fiscalStartMonth;
+  const months = Array.from({ length: 12 }, (_, i) => ({
+    i,
+    prev: 0,
+    open: 0,
+    done: 0,
+  }));
+  for (const r of rows) {
+    const i = slot(r.c.renewalDate);
+    if (i >= 0 && i < 12)
+      months[i][r.state === "renewed" ? "done" : "open"] += amount(r);
+  }
+  for (const r of prior) {
+    const i = slot(r.c.renewalDate, 1);
+    if (i >= 0 && i < 12) months[i].prev += amount(r);
+  }
+  const mx = Math.max(
+    1,
+    ...months.map((m) => Math.max(m.prev, m.open + m.done)),
   );
-  const current = priced.reduce((t, c) => t + Number(c.currentAnnualCost), 0);
-  const change = sum(priced) - current;
-  const unpriced = list.filter(
-    (c) => renewalAmount(c, asOf).amount === null,
-  ).length;
-  const byStage = renewalStages.map((_, i) =>
-    list.filter((c) => renewalStage(c.renewalStatus) === i),
-  );
-  const columns =
-    year === "All"
-      ? years.map((y) => ({
-          name: y,
-          list: all.filter((c) => yearOf(c) === y),
-          select: () => onYear(y),
-          pressed: undefined as boolean | undefined,
-          now: false,
-        }))
-      : months.map((_, n) => {
-          const i = (fiscalStartMonth - 1 + n) % 12;
-          return {
-            name: months[i],
-            list: list.filter((c) => monthOf(c) === i),
-            select: () => onMonth(i),
-            pressed: month === i,
-            now:
-              fiscalLabel(asOf, fiscalStartMonth) === year &&
-              +asOf.slice(5, 7) - 1 === i,
-          };
-        });
-  const tallest = Math.max(1, ...columns.map((c) => sum(c.list)));
+  const W = 640,
+    H = 118,
+    bw = W / 12,
+    ch = H - 18;
+  const today = slot(asOf) + Number(asOf.slice(8)) / 31;
   return (
-    <section className="card hero" aria-label="Renewal summary">
-      <div className="hl">
-        <div className="lab">
-          {year} renewals, {list.length} contract{list.length === 1 ? "" : "s"}
-        </div>
-        <div className="big">{usd(total, currency)}</div>
-        <div className="lab">
-          {Math.abs(change) < 1 ? (
-            "Same as current annual cost"
+    <section className="summary" aria-label={`FY${year} summary`}>
+      <div className="kpi">
+        <p className="k">FY{year} projected spend</p>
+        <p className="v">{compact(total)}</p>
+        <p className="s">
+          {change === null ? (
+            "No prior-year records"
           ) : (
             <>
-              <b style={{ color: change > 0 ? "var(--cau)" : "var(--pos)" }}>
-                {usd(Math.abs(change), currency)}
-                {current > 0 &&
-                  ` (${((Math.abs(change) / current) * 100).toFixed(1)}%)`}{" "}
-                {change > 0 ? "more" : "less"}
-              </b>{" "}
-              than you pay now
+              <span className={`delta ${change >= 0 ? "up" : "dn"}`}>
+                {change >= 0 ? "▲" : "▼"} {Math.abs(change).toFixed(1)}%
+              </span>{" "}
+              vs FY{year - 1} {compact(priorTotal)}
             </>
           )}
-        </div>
-        <div
-          className="bar"
-          role="img"
-          aria-label={`${Math.round((sum(byStage[doneStage]) / (total || 1)) * 100)}% of renewal dollars done`}
-        >
-          {[3, 2, 1, 0]
-            .filter((i) => sum(byStage[i]))
-            .map((i) => (
-              <i
-                key={i}
-                style={{ flex: sum(byStage[i]), background: stageColor(i) }}
-              />
-            ))}
-        </div>
-        {renewalStages.map((name, i) =>
-          byStage[i].length || i < 4 ? (
-            <button
-              key={name}
-              type="button"
-              className="st"
-              aria-pressed={stage === i}
-              onClick={() => onStage(i)}
-            >
-              <i style={{ background: stageColor(i) }} />
-              <span>{name}</span>
-              <span>{byStage[i].length}</span>
-              <span>
-                {byStage[i].length ? usd(sum(byStage[i]), currency) : "—"}
-              </span>
-            </button>
-          ) : null,
-        )}
-        {(unpriced > 0 || mixed) && (
-          <div className="adj">
-            {unpriced > 0 && (
-              <div>
-                {unpriced} renewal{unpriced > 1 ? "s have" : " has"} no amount
-                yet.
-              </div>
-            )}
-            {mixed && <div>Totals count {currency} contracts only.</div>}
-          </div>
-        )}
+        </p>
+        <p className="s">{compact(invoiced)} invoiced so far</p>
       </div>
-      <div className="run">
-        <div className="lab">
-          {year === "All"
-            ? "Renewal amount by year"
-            : "When renewals come due. Select a month to see its contracts."}
+      <div className="kpi">
+        <p className="k">Renewed</p>
+        <p className="v">
+          {renewed.length}
+          <small> / {rows.length}</small>
+        </p>
+        <div className="prog" aria-hidden>
+          <i
+            style={{
+              width: `${pct(renewedAmount)}%`,
+              background: "var(--positive)",
+            }}
+          />
+          <i
+            style={{
+              width: `${pct(total - renewedAmount)}%`,
+              background: "var(--bar-open)",
+            }}
+          />
         </div>
-        <div className="months">
-          {columns.map((col) => (
-            <button
-              key={col.name}
-              type="button"
-              className={col.now ? "mo now" : "mo"}
-              disabled={!col.list.length}
-              aria-pressed={col.pressed}
-              aria-label={`${col.name}: ${col.list.length} renewals, ${usd(sum(col.list), currency)}`}
-              onClick={col.select}
-            >
-              <span className="a">
-                {col.list.length ? compact(sum(col.list)) : ""}
-              </span>
-              <span className="col">
-                {[...col.list]
-                  .sort((a, b) => amountOf(a) - amountOf(b))
-                  .map((c) => (
-                    <i
-                      key={c.id}
-                      title={`${c.vendor}, ${usd(amountOf(c), currency)}, ${statusLabel(c.renewalStatus)}`}
-                      style={{
-                        height: Math.max(4, (amountOf(c) / tallest) * 132),
-                        background: stageColor(renewalStage(c.renewalStatus)),
-                      }}
-                    />
-                  ))}
-              </span>
-              <span className="m">{col.name}</span>
-            </button>
-          ))}
+        <p className="s">{pct(renewedAmount).toFixed(0)}% of dollars renewed</p>
+      </div>
+      <div className="kpi">
+        <p className="k">Due in next 90 days</p>
+        <p className="v">{due.length}</p>
+        <p className="s">
+          {compact(due.reduce((t, r) => t + amount(r), 0))}
+          {overdue.length > 0 && (
+            <span className="bad"> · {overdue.length} overdue</span>
+          )}
+        </p>
+      </div>
+      <div className="kpi">
+        <p className="k">Open renewal progress</p>
+        <div className="funnel">
+          {progressFlags.map((k) => {
+            const n = open.filter((r) => r.c[k]).length;
+            return (
+              <div key={k} className="fr">
+                <span>
+                  {
+                    {
+                      quoteRequested: "Quote requested",
+                      quoteReceived: "Quote received",
+                      reviewFinalized: "Finalized review",
+                      reqRequested: "Req requested",
+                    }[k]
+                  }
+                </span>
+                <span className="t">
+                  <i
+                    style={{
+                      width: `${open.length ? (n / open.length) * 100 : 0}%`,
+                    }}
+                  />
+                </span>
+                <b>
+                  {n}/{open.length}
+                </b>
+              </div>
+            );
+          })}
         </div>
+      </div>
+      <div className="chart">
+        <p className="k">
+          Renewals by month
+          <span className="lg">
+            <i style={{ background: "var(--bar-prev)" }} />
+            FY{year - 1}
+          </span>
+          <span className="lg">
+            <i style={{ background: "var(--bar-done)" }} />
+            Renewed
+          </span>
+          <span className="lg">
+            <i style={{ background: "var(--bar-open)" }} />
+            Open
+          </span>
+        </p>
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={`FY${year} renewal dollars by month compared with FY${year - 1}`}
+        >
+          {months.map((m) => {
+            const x = m.i * bw,
+              hp = (m.prev / mx) * ch,
+              hd = (m.done / mx) * ch,
+              ho = (m.open / mx) * ch;
+            const label = monthNames[(fiscalStartMonth - 1 + m.i) % 12];
+            return (
+              <g key={m.i}>
+                <rect
+                  x={x + bw * 0.18}
+                  y={ch - hp}
+                  width={bw * 0.26}
+                  height={hp}
+                  rx={2}
+                  fill="var(--bar-prev)"
+                >
+                  <title>{`${label} FY${year - 1}: ${usd(m.prev, currency)}`}</title>
+                </rect>
+                <rect
+                  x={x + bw * 0.48}
+                  y={ch - hd - ho}
+                  width={bw * 0.34}
+                  height={ho}
+                  rx={2}
+                  fill="var(--bar-open)"
+                >
+                  <title>{`${label} open: ${usd(m.open, currency)}`}</title>
+                </rect>
+                <rect
+                  x={x + bw * 0.48}
+                  y={ch - hd}
+                  width={bw * 0.34}
+                  height={hd}
+                  rx={2}
+                  fill="var(--bar-done)"
+                >
+                  <title>{`${label} renewed: ${usd(m.done, currency)}`}</title>
+                </rect>
+                <text x={x + bw / 2} y={H - 4} textAnchor="middle">
+                  {label}
+                </text>
+              </g>
+            );
+          })}
+          {today > 0 && today < 12 && (
+            <g>
+              <line
+                x1={today * bw}
+                x2={today * bw}
+                y1={0}
+                y2={ch}
+                stroke="var(--destructive)"
+                strokeDasharray="3 3"
+                strokeWidth={1.2}
+              />
+              <text x={today * bw + 4} y={10} className="today">
+                Today
+              </text>
+            </g>
+          )}
+        </svg>
       </div>
     </section>
   );
 }
 
-type Editors = {
-  save: (id: string, patch: Partial<RenewalValues>) => void;
-  changeStatus: (c: RenewalCycle, status: RenewalStatus) => void;
-  changeDate: (c: RenewalCycle, date: string) => void;
-  sendToYear: (c: RenewalCycle) => void;
-  changeCoOp: (c: RenewalCycle, agreement: string) => void;
-  remove: (id: string) => void;
-  startNext: (id: string) => void;
-};
-type RowProps = {
-  c: RenewalCycle;
-  asOf: string;
-  currency: string;
-  locked: boolean;
-  hasNext: boolean;
-  canEdit: boolean;
-  fresh: boolean;
-  destination: string | null;
-  earlier: RenewalsData["comments"];
-  edit: Editors;
-};
-
-function dueText(c: RenewalCycle, asOf: string): [tone: string, text: string] {
-  const stage = renewalStage(c.renewalStatus),
-    days = daysUntil(c.renewalDate, asOf);
-  if (stage === doneStage) return ["n", "Done"];
-  if (stage > doneStage) return ["n", "Not renewing"];
-  const plural = Math.abs(days) === 1 ? "day" : "days";
-  if (days < 0) return ["c", `${-days} ${plural} overdue`];
-  return [days <= 30 ? "c" : days <= 90 ? "w" : "n", `${days} ${plural} left`];
-}
-function coOpWarning(c: RenewalCycle, asOf: string) {
-  const expires = c.coOpAgreementExpirationDate;
-  if (!expires || renewalStage(c.renewalStatus) >= doneStage) return "";
-  return expires < asOf
-    ? "Co-op agreement expired"
-    : expires < c.renewalDate
-      ? "Co-op expires before renewal"
-      : "";
-}
-const whole = (n: string | null, currency: string) =>
-  n === null ? "" : usd(Number(n), currency);
-const label = (c: RenewalCycle) => c.vendor || c.productOrService;
-
-function StatusSelect({ c, locked, edit }: RowProps) {
-  return (
-    <select
-      className={`sel s${renewalStage(c.renewalStatus)}`}
-      data-field="status"
-      aria-label={`Renewal status for ${label(c)}`}
-      disabled={locked}
-      value={c.renewalStatus}
-      onChange={(e) => edit.changeStatus(c, e.target.value as RenewalStatus)}
-    >
-      <StatusOptions />
-    </select>
-  );
-}
-function RemoveButton({ c, locked, edit }: RowProps) {
-  return locked ? (
-    <span />
-  ) : (
-    <button
-      type="button"
-      className="x"
-      title="Remove"
-      aria-label={`Remove ${label(c)}`}
-      onClick={() => edit.remove(c.id)}
-    >
-      ×
-    </button>
-  );
-}
-
-/** The editable fields, shared by both views so they can never disagree. */
-function fields({ c, asOf, currency, locked, edit }: RowProps) {
-  const text = (key: "vendor" | "reseller" | "notes") => (value: string) =>
-    edit.save(c.id, { [key]: value });
-  const common = { disabled: locked };
-  return {
-    vendor: {
-      ...common,
-      name: "vendor",
-      label: "Vendor",
-      value: c.vendor,
-      list: "rn-vendor",
-      onSave: text("vendor"),
-    },
-    product: {
-      ...common,
-      name: "product",
-      label: `Product for ${label(c)}`,
-      value: c.productOrService,
-      required: true,
-      maxLength: 150,
-      onSave: (v: string) => edit.save(c.id, { productOrService: v }),
-    },
-    serviceStart: {
-      ...common,
-      name: "service-start",
-      label: `Service start date for ${label(c)}`,
-      value: c.serviceStart,
-      kind: "date" as const,
-      required: true,
-      onSave: (value: string) => edit.save(c.id, { serviceStart: value }),
-    },
-    date: {
-      ...common,
-      name: "date",
-      label: `Renewal date for ${label(c)}`,
-      value: c.renewalDate,
-      kind: "date" as const,
-      required: true,
-      onSave: (v: string) => edit.changeDate(c, v),
-    },
-    completed: {
-      ...common,
-      name: "completed-on",
-      label: `Completion date for ${label(c)}`,
-      value: c.completedOn ?? "",
-      kind: "date" as const,
-      onSave: (value: string) =>
-        edit.save(c.id, { completedOn: value || null }),
-    },
-    current: {
-      ...common,
-      name: "current",
-      label: `Current annual cost for ${label(c)}`,
-      value: usdExact(c.currentAnnualCost, currency),
-      resting: whole(c.currentAnnualCost, currency),
-      kind: "money" as const,
-      onSave: (v: string) =>
-        edit.save(c.id, { currentAnnualCost: readMoney(v) ?? null }),
-    },
-    amount: {
-      ...common,
-      name: "amount",
-      label: `Renewal amount for ${label(c)}`,
-      value: usdExact(enteredAmount(c, asOf), currency),
-      resting: whole(enteredAmount(c, asOf), currency),
-      placeholder: whole(c.currentAnnualCost, currency) || "Amount",
-      kind: "money" as const,
-      onSave: (v: string) =>
-        edit.save(c.id, amountPatch(c, readMoney(v) ?? null, asOf)),
-    },
-    reseller: {
-      ...common,
-      name: "reseller",
-      label: "Reseller",
-      value: c.reseller,
-      list: "rn-reseller",
-      onSave: text("reseller"),
-    },
-    coOp: {
-      ...common,
-      name: "coop",
-      label: "Co-op agreement",
-      value: c.coOpAgreement,
-      list: "rn-coop",
-      onSave: (v: string) => edit.changeCoOp(c, v),
-    },
-    expires: {
-      ...common,
-      name: "expires",
-      label: "Co-op agreement exp. date",
-      value: c.coOpAgreementExpirationDate ?? "",
-      kind: "date" as const,
-      onSave: (v: string) =>
-        edit.save(c.id, { coOpAgreementExpirationDate: v || null }),
-    },
-    comments: {
-      ...common,
-      name: "comments",
-      label: `Comments for ${label(c)}`,
-      value: c.notes,
-      maxLength: 4000,
-      onSave: text("notes"),
-    },
-  };
-}
-
-function FiscalYearAction({ c, destination, locked, edit }: RowProps) {
-  if (!destination) return null;
-  return (
-    <div className="year-move">
-      <span>Renewal date is in {destination}</span>
-      {!locked && (
-        <button
-          type="button"
-          className="next"
-          onClick={() => edit.sendToYear(c)}
-        >
-          Send to {destination}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function Row(props: RowProps) {
-  const { c, asOf, currency, locked, hasNext, canEdit, earlier, edit } = props;
-  const fiscalStartMonth = useMethods().values.fiscalStartMonth;
-  const f = fields(props);
-  const stage = renewalStage(c.renewalStatus);
-  const [tone, due] = dueText(c, asOf);
-  const entered = enteredAmount(c, asOf),
-    now = Number(c.currentAnnualCost ?? 0);
-  const percent =
-    entered !== null && now && Number(renewalAmount(c, asOf).amount)
-      ? ((Number(entered) - now) / now) * 100
-      : 0;
-  return (
-    <div
-      data-renewal={c.id}
-      className={`row${stage >= doneStage ? " off" : ""}${props.fresh ? " fresh" : ""}${props.destination ? " year-mismatch" : ""}`}
-    >
-      <div>
-        <EditableCell {...f.vendor} className="e v" />
-        <EditableCell {...f.product} className="e s" multiline />
-      </div>
-      <div>
-        <EditableCell {...f.date} className="e" />
-        <span className={`dl ${tone}`}>{due}</span>
-        <FiscalYearAction {...props} />
-      </div>
-      <div>
-        <StatusSelect {...props} />
-        {c.completedOn && (
-          <span className="s">Completed {longDate(c.completedOn)}</span>
-        )}
-        {stage <= doneStage && (
-          <div className="pb">
-            <i
-              style={{
-                width: `${renewalProgress(c.renewalStatus)}%`,
-                background: stageColor(stage),
-              }}
-            />
-          </div>
-        )}
-        {stage === doneStage && !hasNext && canEdit && (
-          <button
-            type="button"
-            className="next"
-            onClick={() => edit.startNext(c.id)}
-          >
-            Start {followingLabel(c, fiscalStartMonth)} renewal
-          </button>
-        )}
-      </div>
-      <div>
-        <EditableCell {...f.amount} className="e amt" />
-        <div className="was">
-          <span>Current</span>
-          <EditableCell {...f.current} className="e" />
-        </div>
-        {Math.abs(percent) >= 0.05 && (
-          <div
-            className="was"
-            style={{ color: percent > 0 ? "var(--cau)" : "var(--pos)" }}
-            title={`${usd(Number(entered) - now, currency)} change`}
-          >
-            {percent > 0 ? "Up" : "Down"} {Math.abs(percent).toFixed(1)}%
-          </div>
-        )}
-      </div>
-      <div>
-        <Purchasing {...props} />
-        <AgreementTerms {...props} />
-      </div>
-      <div>
-        <EditableCell
-          {...f.comments}
-          className="e s"
-          multiline
-          placeholder={locked ? "" : "Add comment"}
-        />
-        {earlier.map((x) => (
-          <div key={x.id} className="s past">
-            {x.body}
-          </div>
-        ))}
-      </div>
-      <RemoveButton {...props} />
-    </div>
-  );
-}
-
-/** Reseller and co-op: read at a glance, edit in a small panel. */
-function Purchasing(props: RowProps) {
-  const { c, asOf, locked } = props;
-  const f = fields(props);
-  const [open, setOpen] = useState(false);
-  const panel = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    panel.current?.querySelector("input")?.focus();
-    // Click, not pointerdown: the field being edited saves on blur first.
-    const outside = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (
-        !panel.current?.contains(target) &&
-        !trigger.current?.contains(target)
-      )
-        setOpen(false);
-    };
-    document.addEventListener("click", outside);
-    return () => document.removeEventListener("click", outside);
-  }, [open]);
-  const warning = coOpWarning(c, asOf);
-  const coOp = c.coOpAgreement
-    ? [
-        c.coOpAgreement,
-        c.coOpAgreementExpirationDate &&
-          `exp. ${longDate(c.coOpAgreementExpirationDate)}`,
-      ]
-        .filter(Boolean)
-        .join(", ")
-    : locked
-      ? ""
-      : "Add co-op";
-  return (
-    <div className="cell">
-      <button
-        ref={trigger}
-        type="button"
-        className="buy"
-        disabled={locked}
-        aria-expanded={open}
-        aria-label={`Reseller and co-op for ${label(c)}: ${c.reseller || "no reseller"}, ${c.coOpAgreement || "no co-op"}`}
-        onClick={() => setOpen(!open)}
-      >
-        {c.reseller || (locked ? "" : "Add reseller")}
-        <span className="s">{coOp}</span>
-        {warning && <span className="warn">{warning}</span>}
-      </button>
-      {open && (
-        <div
-          ref={panel}
-          className="pop"
-          role="dialog"
-          aria-label="Reseller and co-op"
-          onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            setOpen(false);
-            trigger.current?.focus();
-          }}
-        >
-          {[f.reseller, f.coOp, f.expires].map((field) => (
-            <label key={field.name} className="f">
-              {field.label}
-              <EditableCell {...field} />
-            </label>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-const sheetColumns = [
-  ["Vendor", 130],
-  ["Product", 340],
-  ["Service start", 132],
-  ["Renewal date", 132],
-  ["Days remaining", 100],
-  ["Renewal status", 228],
-  ["Current annual cost", 130],
-  ["Renewal amount", 130],
-  ["Reseller", 130],
-  ["Co-op agreement", 150],
-  ["Co-op exp. date", 132],
-  ["Comments", 260],
-  ["Agreement terms", 230],
-  ["Completed on", 132],
-] as const;
-
-function Spreadsheet({
-  rows,
-  total,
-  current,
-  currency,
+function RenewDialog({
+  row,
+  onCancel,
+  onRenew,
+  onOpenNext,
 }: {
-  rows: RowProps[];
-  total: number;
-  current: number;
-  currency: string;
+  row: Row;
+  onCancel: () => void;
+  onRenew: (createNext: boolean) => void;
+  onOpenNext: () => void;
 }) {
+  const { c } = row;
+  const next = row.year + 1;
+  const short = (d: string) =>
+    new Date(d + "T00:00:00").toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onCancel]);
   return (
-    <div className="sheet">
-      <table>
-        <thead>
-          <tr>
-            {sheetColumns.map(([name, width]) => (
-              <th key={name} scope="col" style={{ minWidth: width }}>
-                {name}
-              </th>
-            ))}
-            <th>
-              <span className="sr-only">Remove</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((props) => {
-            const f = fields(props);
-            const [tone, due] = dueText(props.c, props.asOf);
-            const open = renewalStage(props.c.renewalStatus) < doneStage;
-            return (
-              <tr
-                key={props.c.id}
-                data-renewal={props.c.id}
-                className={props.destination ? "year-mismatch" : undefined}
+    <div
+      className="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="renew-title"
+      onClick={(e) => e.target === e.currentTarget && onCancel()}
+    >
+      <div className="mbox">
+        <div className="mh">
+          <span className="badge" aria-hidden>
+            ✓
+          </span>
+          <div>
+            <h2 id="renew-title">
+              Mark {c.vendor || c.productOrService} renewed
+            </h2>
+            <p>
+              {c.productOrService} stays in FY{row.year}
+              {c.confirmedCost !== null
+                ? ` at ${usd(Number(c.confirmedCost))}`
+                : ""}
+              .
+            </p>
+          </div>
+        </div>
+        {row.next ? (
+          <>
+            <p className="warnline">
+              An FY{next} renewal for this product already exists, so another
+              one won&apos;t be created.
+            </p>
+            <div className="mf">
+              <span className="sp" />
+              <button type="button" className="ghost" onClick={onCancel}>
+                Cancel
+              </button>
+              <button type="button" className="btn" onClick={onOpenNext}>
+                Open FY{next} renewal
+              </button>
+              <button
+                type="button"
+                className="btn pri"
+                autoFocus
+                onClick={() => onRenew(false)}
               >
-                {[f.vendor, f.product, f.serviceStart, f.date].map((field) => (
-                  <td key={field.name}>
-                    <EditableCell {...field} />
-                    {field.name === "date" && <FiscalYearAction {...props} />}
-                  </td>
-                ))}
-                <td className="ro">
-                  <span className={`dl ${tone}`}>
-                    {open ? daysUntil(props.c.renewalDate, props.asOf) : due}
-                  </span>
-                </td>
-                <td>
-                  <StatusSelect {...props} />
-                </td>
-                {[f.current, f.amount].map((field) => (
-                  <td key={field.name}>
-                    <EditableCell {...field} className="r" />
-                  </td>
-                ))}
-                {[f.reseller, f.coOp, f.expires, f.comments].map((field) => (
-                  <Fragment key={field.name}>
-                    <td>
-                      <EditableCell {...field} />
-                    </td>
-                  </Fragment>
-                ))}
-                <td>
-                  <AgreementTerms {...props} compact />
-                </td>
-                <td>
-                  <EditableCell {...f.completed} />
-                </td>
-                <td>
-                  <RemoveButton {...props} />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td>Total</td>
-            <td colSpan={5} />
-            <td className="r">{usd(current, currency)}</td>
-            <td className="r">{usd(total, currency)}</td>
-            <td colSpan={7} />
-          </tr>
-        </tfoot>
-      </table>
+                Mark renewed
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="q">Create the FY{next} renewal now?</p>
+            <div className="carry">
+              <div>
+                <h4>Carried forward</h4>
+                <ul>
+                  <li>
+                    <span>Vendor and product</span>
+                    <span>same</span>
+                  </li>
+                  <li>
+                    <span>Service start</span>
+                    <span>{short(shiftYears(c.serviceStart, 1))}</span>
+                  </li>
+                  <li>
+                    <span>Renewal date</span>
+                    <span>{short(shiftYears(c.renewalDate, 1))}</span>
+                  </li>
+                  <li>
+                    <span>Reseller and co-op</span>
+                    <span>
+                      {[c.reseller, c.coOpAgreement]
+                        .filter(Boolean)
+                        .join(" · ") || "—"}
+                    </span>
+                  </li>
+                  <li>
+                    <span>FY{row.year} invoiced</span>
+                    <span>becomes last year</span>
+                  </li>
+                </ul>
+              </div>
+              <div>
+                <h4>Starts fresh</h4>
+                <ul>
+                  <li>
+                    <span>FY{next} invoiced</span>
+                    <span>blank</span>
+                  </li>
+                  <li>
+                    <span>Quote requested and received</span>
+                    <span>No</span>
+                  </li>
+                  <li>
+                    <span>Finalized review</span>
+                    <span>No</span>
+                  </li>
+                  <li>
+                    <span>Req requested</span>
+                    <span>No</span>
+                  </li>
+                  <li>
+                    <span>Comments</span>
+                    <span>new thread</span>
+                  </li>
+                </ul>
+              </div>
+              <p className="foot">
+                FY{row.year} comments and history stay with FY{row.year} and
+                remain visible from the new record.
+              </p>
+            </div>
+            <div className="mf">
+              <span className="sp" />
+              <button type="button" className="ghost" onClick={onCancel}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onRenew(false)}
+              >
+                Just mark renewed
+              </button>
+              <button
+                type="button"
+                className="btn pri"
+                autoFocus
+                onClick={() => onRenew(true)}
+              >
+                Renew &amp; create FY{next}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }
 
-/** Optional contract details remain in the row; annual billing stays the default. */
-function AgreementTerms({
-  c,
-  locked,
-  edit,
-  compact = false,
-}: RowProps & { compact?: boolean }) {
-  const save = (patch: Partial<RenewalValues>) => edit.save(c.id, patch);
+function CommentPopover({
+  row,
+  x,
+  y,
+  onClose,
+  onPost,
+  onAll,
+}: {
+  row: Row;
+  x: number;
+  y: number;
+  onClose: () => void;
+  onPost: (body: string) => Promise<void>;
+  onAll: () => void;
+}) {
+  const [text, setText] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const away = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    setTimeout(() => document.addEventListener("mousedown", away));
+    window.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      window.removeEventListener("keydown", key);
+    };
+  }, [onClose]);
+  const recent = row.comments.slice(-3);
+  const top = Math.min(y, window.innerHeight - 330);
   return (
     <div
-      className={`agreement-terms${compact ? " agreement-terms-inline" : ""}`}
+      className="cpop"
+      ref={ref}
+      role="dialog"
+      aria-label={`Comments for ${row.c.vendor || row.c.productOrService}`}
+      style={{ left: Math.max(8, x), top }}
     >
-      <label title="Contract years">
-        {!compact && "Contract years"}
-        <input
-          aria-label={`Contract years for ${label(c)}`}
-          type="number"
-          min={1}
-          max={20}
-          disabled={locked}
-          defaultValue={c.contractTermYears ?? 1}
-          key={`${c.id}:${c.contractTermYears}`}
-          onBlur={(e) => {
-            const n = Number(e.target.value);
-            if (
-              Number.isInteger(n) &&
-              n >= 1 &&
-              n <= 20 &&
-              n !== (c.contractTermYears ?? 1)
-            )
-              save({ contractTermYears: n });
-            else e.target.value = String(c.contractTermYears ?? 1);
-          }}
+      <div className="list">
+        {row.c.notes && !recent.length && <p className="body">{row.c.notes}</p>}
+        {recent.length ? (
+          recent.map((x) => (
+            <div key={x.id} className="cmt">
+              <span className="who">{x.author.slice(0, 1)}</span>
+              <div>
+                <p className="meta">
+                  <b>{x.author}</b>{" "}
+                  {new Date(x.createdAt).toLocaleString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
+                </p>
+                <p className="body">{x.body}</p>
+              </div>
+            </div>
+          ))
+        ) : (
+          <p className="muted">No comments yet for FY{row.year}.</p>
+        )}
+      </div>
+      <div className="composer">
+        <textarea
+          autoFocus
+          aria-label="New comment"
+          placeholder="Add a comment… (Enter to post)"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Escape")
-              e.currentTarget.value = String(c.contractTermYears ?? 1);
-            if (["Enter", "Escape"].includes(e.key)) e.currentTarget.blur();
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              if (text.trim()) void onPost(text.trim());
+            }
           }}
         />
-      </label>
-      {compact && <span aria-hidden="true">yr</span>}
-      <label title="Contract renewal date">
-        {!compact && "Contract renewal"}
-        <EditableCell
-          name="contract-renewal"
-          label={`Contract renewal for ${label(c)}`}
-          kind="date"
-          disabled={locked}
-          value={c.contractRenewalDate ?? c.renewalDate}
-          required
-          onSave={(value) => edit.save(c.id, { contractRenewalDate: value })}
-        />
-      </label>
+      </div>
+      <div className="foot">
+        <span>
+          {row.comments.length} comment{row.comments.length === 1 ? "" : "s"}{" "}
+          this year
+        </span>
+        <button type="button" className="link" onClick={onAll}>
+          Full history
+        </button>
+      </div>
     </div>
   );
 }

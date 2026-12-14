@@ -23,8 +23,6 @@ export type RenewalEntry = {
   contract: string;
   expires: string | null;
   comments: string;
-  contractTermYears?: number;
-  contractRenewalDate?: string | null;
 };
 
 export const renewalStages = [
@@ -164,13 +162,10 @@ export function newRenewal(
     ),
     ...service,
     serviceStart: e.serviceStart ?? service.serviceStart,
-    contractTermYears: e.contractTermYears ?? 1,
-    contractRenewalDate: e.contractRenewalDate ?? e.date,
     renewalDate: e.date,
     noticeDate: null,
     currentAnnualCost: e.current,
     estimatedCost: e.amount,
-    completedOn: null,
     quotedCost: null,
     confirmedCost: null,
     quoteReference: "",
@@ -208,7 +203,11 @@ export function renewalValues(c: RenewalCycle): RenewalValues {
   return values;
 }
 
-/** Next payment renewal: everything carries over, this year's amount becomes the current cost. */
+/**
+ * Next fiscal year's independent annual record: identity, dates (+1 year) and procurement
+ * references carry over; progress, amounts and notes start fresh. Last year's amount is
+ * only a projection until the new year is invoiced.
+ */
 export function nextRenewal(c: RenewalCycle, asOf: string): RenewalValues {
   const renewalDate = shiftYears(c.renewalDate, 1);
   const service =
@@ -231,8 +230,9 @@ export function nextRenewal(c: RenewalCycle, asOf: string): RenewalValues {
     noticeDate: c.noticeDate ? shiftYears(c.noticeDate, 1) : null,
     currentAnnualCost: renewalAmount(c, asOf).amount,
     estimatedCost: renewalAmount(c, asOf).amount,
+    // Retired contract-term fields are never carried into a new year.
     completedOn: null,
-    contractRenewalDate: nextContractDate(c, renewalDate),
+    contractRenewalDate: null,
     quotedCost: null,
     confirmedCost: null,
     confirmedOn: null,
@@ -240,6 +240,7 @@ export function nextRenewal(c: RenewalCycle, asOf: string): RenewalValues {
     quoteValidUntil: null,
     renewalStatus: "NOT_STARTED",
     notes: "",
+    ...noProgress,
   };
 }
 
@@ -252,6 +253,11 @@ export function readMoney(text: string): string | null | undefined {
     : undefined;
 }
 
+/** Spreadsheet date: 2026-12-20 → "12/20/26". */
+export const shortDate = (date: string) =>
+  `${+date.slice(5, 7)}/${+date.slice(8, 10)}/${date.slice(2, 4)}`;
+/** "12/20/26", "12/20/2026" or "2026-12-20" → ISO date; anything else → null. */
+export const readDate = (text: string) => pastedDate(text.trim());
 const pastedDate = (text: string) => {
   const us = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(text),
     std = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
@@ -295,26 +301,79 @@ export function parsePastedRenewals(text: string): RenewalEntry[] {
     });
 }
 
-function nextContractDate(c: RenewalCycle, nextDate: string) {
-  let date = c.contractRenewalDate ?? c.renewalDate;
-  while (date < nextDate) date = shiftYears(date, c.contractTermYears ?? 1);
-  return date;
-}
 export const isRenewalComplete = (status: string) =>
   ["COMPLETE", "RENEWED"].includes(status);
 export const stopsRenewals = (status: string) =>
   ["RETIRED", "DECOMMISSION", "NON_RENEWAL_PLANNED", "REPLACE"].includes(
     status,
   );
-/** Freeze the observation before creating a separate future estimate. */
-export function completionPatch(
-  c: RenewalCycle,
+export const progressFlags = [
+  "quoteRequested",
+  "quoteReceived",
+  "reviewFinalized",
+  "reqRequested",
+] as const;
+export type ProgressFlag = (typeof progressFlags)[number];
+const noProgress = Object.fromEntries(
+  progressFlags.map((k) => [k, false]),
+) as Record<ProgressFlag, false>;
+export const progressLabels: Record<ProgressFlag, string> = {
+  quoteRequested: "Quote requested",
+  quoteReceived: "Quote received",
+  reviewFinalized: "Finalized review",
+  reqRequested: "Req requested",
+};
+
+/** Calendar date `months` before (negative) or after a date; month ends are clamped. */
+export function shiftMonths(date: string, months: number) {
+  const [y, m, d] = parts(date);
+  const last = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
+  return iso(y, m + months, Math.min(d, last));
+}
+
+export type RenewalAlert = {
+  /** Months before the renewal date; 0 means the renewal date has passed. */
+  milestone: 0 | 1 | 2 | 3;
+  since: string;
+  /** Steps expected by this point that are not yet Yes. */
+  missing: ProgressFlag[];
+  acknowledged: "dismissed" | "snoozed" | null;
+};
+const expected: Record<RenewalAlert["milestone"], ProgressFlag[]> = {
+  3: ["quoteRequested"],
+  2: ["quoteRequested", "quoteReceived"],
+  1: [...progressFlags],
+  0: [...progressFlags],
+};
+/**
+ * The latest alert an open renewal has reached: 3, 2 and 1 calendar months before
+ * its renewal date, then overdue. Renewed or retiring renewals have none.
+ */
+export function renewalAlert(
+  c: Pick<RenewalCycle, "renewalDate" | "renewalStatus" | ProgressFlag>,
   asOf: string,
-): Partial<RenewalValues> {
-  if (!isRenewalComplete(c.renewalStatus)) return {};
+  acks: { milestone: number; action: string; until: string | null }[] = [],
+): RenewalAlert | null {
+  if (isRenewalComplete(c.renewalStatus) || stopsRenewals(c.renewalStatus))
+    return null;
+  const milestone =
+    asOf > c.renewalDate
+      ? 0
+      : ([1, 2, 3] as const).find(
+          (m) => asOf >= shiftMonths(c.renewalDate, -m),
+        );
+  if (milestone === undefined) return null;
+  const ack = acks.find((a) => a.milestone === milestone);
   return {
-    completedOn: c.completedOn ?? asOf,
-    confirmedCost: renewalAmount(c, asOf).amount,
-    confirmedOn: c.confirmedOn ?? asOf,
+    milestone,
+    since:
+      milestone === 0 ? c.renewalDate : shiftMonths(c.renewalDate, -milestone),
+    missing: expected[milestone].filter((k) => !c[k]),
+    acknowledged:
+      ack?.action === "dismissed"
+        ? "dismissed"
+        : ack?.action === "snoozed" && ack.until && ack.until > asOf
+          ? "snoozed"
+          : null,
   };
 }

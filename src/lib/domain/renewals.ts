@@ -72,6 +72,10 @@ export const cycleInput = z
     coOpContractNumber: text,
     coOpAgreementExpirationDate: z.iso.date().nullable(),
     notes: text,
+    quoteRequested: z.boolean().optional(),
+    quoteReceived: z.boolean().optional(),
+    reviewFinalized: z.boolean().optional(),
+    reqRequested: z.boolean().optional(),
   })
   .strict()
   .refine(
@@ -104,6 +108,8 @@ export const renewalWrite = z
     obligationId: reference,
     priorCycleId: reference,
     restoreEventId: reference.optional(),
+    // Marking a renewal renewed may also start next fiscal year's annual record.
+    createNext: z.boolean().optional(),
     obligation: obligationInput,
     values: cycleInput,
   })
@@ -134,7 +140,16 @@ export type RenewalHistory = {
   details: unknown;
   author: string;
 };
+export type RenewalAlertAck = {
+  cycleId: string;
+  milestone: number;
+  action: "dismissed" | "snoozed";
+  until: string | null;
+  author: string;
+  createdAt: string;
+};
 export type RenewalsData = {
+  alerts?: RenewalAlertAck[];
   financialDepartment?: FinancialDepartment;
   products?: RenewalProduct[];
   obligations: Obligation[];
@@ -160,7 +175,10 @@ export function renewalAmount(c: RenewalCycle, asOf: string) {
     return { amount: "0.00", basis: "non-renewal" };
   if (
     c.quotedCost !== null &&
-    (!c.quoteValidUntil || c.quoteValidUntil >= asOf)
+    // A renewed year keeps the quote it was renewed at, even after the quote lapses.
+    (!c.quoteValidUntil ||
+      c.quoteValidUntil >= asOf ||
+      ["RENEWED", "COMPLETE"].includes(c.renewalStatus))
   )
     return { amount: c.quotedCost, basis: "quote" };
   if (c.estimatedCost !== null)

@@ -49,6 +49,7 @@ export const businessTables = [
   "RenewalCycle",
   "RenewalProduct",
   "RenewalComment",
+  "RenewalAlertAck",
   "AnnualBudgetPlan",
   "AnnualBudgetAccount",
   "AnnualBudgetLine",
