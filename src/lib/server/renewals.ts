@@ -7,11 +7,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import { HttpError } from "./errors";
-import {
-  completionPatch,
-  isRenewalComplete,
-  nextRenewal,
-} from "@/lib/domain/renewal-tracker";
+import { isRenewalComplete, nextRenewal } from "@/lib/domain/renewal-tracker";
 import {
   renewalWrite,
   renewalAmount,
@@ -24,33 +20,38 @@ import {
 export async function loadRenewals(
   tx: Prisma.TransactionClient = db(),
 ): Promise<RenewalsData> {
-  const [obligations, cycles, comments, history, products] = await Promise.all([
-    tx.renewalObligation.findMany({ orderBy: { id: "asc" } }),
-    tx.renewalCycle.findMany({
-      orderBy: [{ renewalDate: "asc" }, { id: "asc" }],
-    }),
-    tx.renewalComment.findMany({
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      include: { actor: { select: { name: true } } },
-    }),
-    tx.changeEvent.findMany({
-      where: {
-        entityType: {
-          in: [
-            "renewalCycle",
-            "renewalObligation",
-            "renewalComment",
-            "renewalProduct",
-          ],
+  const [obligations, cycles, comments, history, products, alerts] =
+    await Promise.all([
+      tx.renewalObligation.findMany({ orderBy: { id: "asc" } }),
+      tx.renewalCycle.findMany({
+        orderBy: [{ renewalDate: "asc" }, { id: "asc" }],
+      }),
+      tx.renewalComment.findMany({
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        include: { actor: { select: { name: true } } },
+      }),
+      tx.changeEvent.findMany({
+        where: {
+          entityType: {
+            in: [
+              "renewalCycle",
+              "renewalObligation",
+              "renewalComment",
+              "renewalProduct",
+            ],
+          },
         },
-      },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      include: { actor: { select: { name: true } } },
-    }),
-    tx.renewalProduct.findMany({
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    }),
-  ]);
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        include: { actor: { select: { name: true } } },
+      }),
+      tx.renewalProduct.findMany({
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      }),
+      tx.renewalAlertAck.findMany({
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        include: { actor: { select: { name: true } } },
+      }),
+    ]);
   const converted = cycles.map((raw) =>
     Object.fromEntries(
       Object.entries(raw).map(([k, v]) => [
@@ -71,6 +72,14 @@ export async function loadRenewals(
     revision: updatedAt,
   })) as RenewalCycle[];
   return {
+    alerts: alerts.map((a) => ({
+      cycleId: a.cycleId,
+      milestone: a.milestone,
+      action: a.action as "dismissed" | "snoozed",
+      until: a.until?.toISOString().slice(0, 10) ?? null,
+      author: a.actor?.name ?? "Unauthenticated visitor",
+      createdAt: a.createdAt.toISOString(),
+    })),
     financialDepartment: await loadFinancialDepartment(tx),
     products: products.map((p) => ({
       id: p.id,
@@ -295,41 +304,60 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
             ? candidate.serviceStart
             : null
           : (obligation?.retiredOn ?? null);
-        const completing =
+        // A manually added renewal may not repeat a product already tracked that year.
+        if (
+          !before &&
           !restoration &&
-          isRenewalComplete(candidate.renewalStatus) &&
-          (!before || !isRenewalComplete(before.renewalStatus));
-        if (completing)
-          Object.assign(candidate, completionPatch(candidate, current.asOf));
-        let successor =
-          completing &&
-          !retiredOn &&
-          !current.cycles.some((c) => c.priorCycleId === id)
-            ? {
-                ...nextRenewal(candidate, current.asOf),
-                id: randomUUID(),
-                obligationId,
-                priorCycleId: id,
-                revision: "",
-                createdAt: new Date().toISOString(),
-              }
-            : null;
-        // Reuse a future row already entered for this agreement/year without
-        // replacing its independently edited costs or scope.
-        const existingNext = successor
-          ? current.cycles.find(
+          current.cycles.some(
+            (c) =>
+              c.periodEnd === candidate.periodEnd &&
+              c.vendor.trim().toLowerCase() ===
+                candidate.vendor.trim().toLowerCase() &&
+              c.productOrService.trim().toLowerCase() ===
+                candidate.productOrService.trim().toLowerCase(),
+          )
+        )
+          throw new HttpError(
+            409,
+            `${candidate.productOrService} is already tracked in ${candidate.periodLabel}`,
+          );
+        // Next year's renewal starts only when asked, and never twice.
+        let successor:
+          | (ReturnType<typeof nextRenewal> & {
+              id: string;
+              obligationId: string;
+              priorCycleId: string;
+              revision: string;
+              createdAt: string;
+            })
+          | null = null;
+        if (body.createNext) {
+          if (!isRenewalComplete(candidate.renewalStatus) || retiredOn)
+            throw new HttpError(
+              400,
+              "Only a renewed renewal can start next year's renewal",
+            );
+          const next = nextRenewal(candidate, current.asOf);
+          if (
+            current.cycles.some(
               (c) =>
-                c.obligationId === obligationId &&
-                c.periodStart === successor!.periodStart,
+                c.priorCycleId === id ||
+                (c.obligationId === obligationId &&
+                  c.periodStart === next.periodStart),
             )
-          : undefined;
-        if (existingNext) {
-          if (existingNext.priorCycleId && existingNext.priorCycleId !== id)
+          )
             throw new HttpError(
               409,
-              "The future renewal already belongs to another cycle",
+              `The ${next.periodLabel} renewal already exists`,
             );
-          successor = null;
+          successor = {
+            ...next,
+            id: randomUUID(),
+            obligationId,
+            priorCycleId: id,
+            revision: "",
+            createdAt: new Date().toISOString(),
+          };
         }
         try {
           validateRenewalCoverage({
@@ -364,10 +392,7 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
           "contractRenewalDate",
         ]);
         const values = Object.fromEntries(
-          Object.entries({
-            ...body.values,
-            ...(completing ? completionPatch(candidate, current.asOf) : {}),
-          }).map(([k, v]) => [
+          Object.entries(body.values).map(([k, v]) => [
             k,
             dates.has(k) && typeof v === "string"
               ? new Date(v + "T00:00:00Z")
@@ -441,21 +466,6 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
                 data: { priorCycleId: id },
               });
           }
-        }
-        if (existingNext && !existingNext.priorCycleId) {
-          await tx.renewalCycle.update({
-            where: { id: existingNext.id },
-            data: { priorCycleId: id },
-          });
-          await tx.changeEvent.create({
-            data: {
-              actorId,
-              entityType: "renewalCycle",
-              entityId: existingNext.id,
-              action: "renewal.linked",
-              details: { priorCycleId: id },
-            },
-          });
         }
         if (successor) {
           const {
@@ -747,5 +757,52 @@ export async function saveRenewalProduct(
       },
     });
     return { id: result.id };
+  });
+}
+
+/** Dismiss or snooze one renewal alert, or put it back. Never changes the renewal itself. */
+export async function acknowledgeRenewalAlert(
+  actorId: string | null,
+  cycleId: string,
+  milestone: number,
+  action: "dismissed" | "snoozed" | "cleared",
+  until: string | null,
+) {
+  return db().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
+    if (!(await tx.renewalCycle.findUnique({ where: { id: cycleId } })))
+      throw new HttpError(404, "Renewal not found");
+    const where = { cycleId_milestone: { cycleId, milestone } };
+    const before = await tx.renewalAlertAck.findUnique({ where });
+    if (action === "cleared") {
+      if (before) await tx.renewalAlertAck.delete({ where });
+    } else {
+      const data = {
+        action,
+        until: until ? new Date(until + "T00:00:00Z") : null,
+        actorId,
+      };
+      await tx.renewalAlertAck.upsert({
+        where,
+        create: { cycleId, milestone, ...data },
+        update: data,
+      });
+    }
+    await tx.changeEvent.create({
+      data: {
+        actorId,
+        entityType: "renewalCycle",
+        entityId: cycleId,
+        action: "renewal.alert",
+        details: {
+          milestone,
+          before: before
+            ? { action: before.action, until: before.until }
+            : null,
+          after: action === "cleared" ? null : { action, until },
+        } as Prisma.InputJsonObject,
+      },
+    });
+    return { id: cycleId };
   });
 }
