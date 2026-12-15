@@ -7,6 +7,7 @@ import {
   renewalRegisterMetrics,
   formatRenewalQuantity,
   validateRenewalCoverage,
+  coverageMonths,
   coOpExpirationState,
   type RenewalsData,
 } from "../../src/lib/domain/renewals";
@@ -148,6 +149,57 @@ test("renewals replace licensing in its service months, retain operating and fal
   assert.equal(partial.annual[0].total, "2400.00"); // 600 fallback + 1200 renewal + 600 operating
   assert.equal(partial.annual[0].year, 2028); // FY2028 = July 2027 – June 2028
   assert.ok(r.lines.find((l) => l.renewalBasis)?.source.includes("quote"));
+});
+test("exact-day service years pay for twelve whole months and never overlap", () => {
+  const m = (serviceStart: string, serviceEnd: string) =>
+    coverageMonths({ serviceStart, serviceEnd });
+  assert.deepEqual(m("2026-12-23", "2027-12-22"), {
+    first: "2026-12",
+    last: "2027-11",
+  });
+  assert.deepEqual(m("2026-12-01", "2027-11-12"), {
+    first: "2026-12",
+    last: "2027-11",
+  });
+  assert.deepEqual(m("2027-01-01", "2027-12-31"), {
+    first: "2027-01",
+    last: "2027-12",
+  });
+  assert.deepEqual(m("2026-01-31", "2026-02-28"), {
+    first: "2026-01",
+    last: "2026-01",
+  });
+  // Back-to-back contracts (12/23–12/22 then 12/23) are consecutive, not overlapping.
+  assert.doesNotThrow(() =>
+    validateRenewalCoverage(
+      data([
+        {
+          ...cycle,
+          id: "a",
+          serviceStart: "2025-12-23",
+          serviceEnd: "2026-12-22",
+        },
+        {
+          ...cycle,
+          id: "b",
+          priorCycleId: "a",
+          periodStart: "2026-07-01",
+          periodEnd: "2027-06-30",
+          periodLabel: "FY2027",
+          serviceStart: "2026-12-23",
+          serviceEnd: "2027-12-22",
+        },
+      ]),
+    ),
+  );
+  // A mid-month year counts the same twelve months as a month-aligned one.
+  const exact = report(
+    data([{ ...cycle, serviceStart: "2027-07-15", serviceEnd: "2028-07-14" }]),
+  );
+  const aligned = report(
+    data([{ ...cycle, serviceStart: "2027-07-01", serviceEnd: "2028-06-30" }]),
+  );
+  assert.equal(exact.annual[0].total, aligned.annual[0].total);
 });
 test("overlapping whole/split coverage and historical cycle forks are rejected", () => {
   const d = data([

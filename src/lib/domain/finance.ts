@@ -11,7 +11,7 @@ import {
 } from "./scenario-assumptions";
 import { withAddedPeople } from "./scenario-people";
 import { reconcileRenewals } from "./renewal-finance";
-import type { RenewalsData } from "./renewals";
+import { afterCoverage, type RenewalsData } from "./renewals";
 import { MAX_LEVEL } from "./maturity";
 import {
   fiscalCalendarYear,
@@ -693,15 +693,7 @@ export function scenarioReport(
       )
         continue;
       const startDate = latest
-        ? new Date(
-            Date.UTC(
-              Number(latest.serviceEnd.slice(0, 4)),
-              Number(latest.serviceEnd.slice(5, 7)),
-              1,
-            ),
-          )
-            .toISOString()
-            .slice(0, 10)
+        ? afterCoverage(latest)
         : fiscalYearStartIso(scenario.startYear, scenario.fiscalStartMonth);
       if (startDate > horizonEnd) continue;
       lines.push({
