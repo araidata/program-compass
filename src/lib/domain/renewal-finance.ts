@@ -13,6 +13,16 @@ export function reconcileRenewals(
 ): ResolvedCostLine[] {
   validateRenewalCoverage(data);
   const result = lines.map((l) => ({ ...l }));
+  // The following year of the same agreement, so a shared boundary month is paid once.
+  const nextOf = (c: RenewalsData["cycles"][number]) =>
+    data.cycles
+      .filter(
+        (n) =>
+          n.obligationId === c.obligationId &&
+          n.id !== c.id &&
+          n.serviceStart > c.serviceStart,
+      )
+      .sort((a, b) => a.serviceStart.localeCompare(b.serviceStart))[0];
   for (const c of data.cycles) {
     const o = data.obligations.find((o) => o.id === c.obligationId)!;
     const resolved = data.resolved?.[c.id] ?? renewalAmount(c, data.asOf);
@@ -31,7 +41,7 @@ export function reconcileRenewals(
       // Partial children cannot replace an aggregate without an explicitly priced residual.
       l.excludedPeriods = [
         ...(l.excludedPeriods ?? []),
-        { start: c.serviceStart, end: coverageEndDate(c) },
+        { start: c.serviceStart, end: coverageEndDate(c, nextOf(c)) },
       ];
     }
     if (
@@ -59,7 +69,7 @@ export function reconcileRenewals(
       amount: resolved.amount,
       currency: o.currency,
       startDate: c.serviceStart,
-      endDate: coverageEndDate(c),
+      endDate: coverageEndDate(c, nextOf(c)),
       escalationPercent: 0,
       baseline: true,
       saving: false,

@@ -254,12 +254,29 @@ export function coverageMonths(c: {
   const last = `${y}-${String(m).padStart(2, "0")}`;
   return { first, last: last < first ? first : last };
 }
-/** The last day of a service period's last paid month, for monthly finance. */
-export function coverageEndDate(c: {
-  serviceStart: string;
-  serviceEnd: string;
-}) {
-  const { last } = coverageMonths(c);
+/**
+ * The last day of a service period's last paid month, for monthly finance. When the
+ * next year of the same agreement starts in a month this one would also count, this one
+ * stops the month before, so no month is paid twice.
+ */
+export function coverageEndDate(
+  c: { serviceStart: string; serviceEnd: string },
+  next?: { serviceStart: string; serviceEnd: string },
+) {
+  let { last } = coverageMonths(c);
+  if (next) {
+    const nextFirst = coverageMonths(next).first;
+    if (nextFirst <= last) {
+      const y = Number(nextFirst.slice(0, 4)),
+        m = Number(nextFirst.slice(5, 7));
+      const before =
+        m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+      last =
+        before < c.serviceStart.slice(0, 7)
+          ? c.serviceStart.slice(0, 7)
+          : before;
+    }
+  }
   return new Date(
     Date.UTC(Number(last.slice(0, 4)), Number(last.slice(5, 7)), 0),
   )
@@ -313,7 +330,7 @@ export function validateRenewalCoverage(
       if (
         !prior ||
         prior.obligationId !== c.obligationId ||
-        coverageMonths(prior).last >= coverageMonths(c).first
+        prior.serviceEnd >= c.serviceStart
       )
         throw new Error(
           "Prior cycle must precede this cycle on the same obligation",
@@ -328,8 +345,9 @@ export function validateRenewalCoverage(
         : other.id < c.id;
       if (
         !pair ||
-        coverageMonths(other).last < coverageMonths(c).first ||
-        coverageMonths(c).last < coverageMonths(other).first
+        // Only real date overlaps block a save; finance counts a shared month once.
+        other.serviceEnd < c.serviceStart ||
+        c.serviceEnd < other.serviceStart
       )
         continue;
       const peer = data.obligations.find((o) => o.id === other.obligationId)!;
