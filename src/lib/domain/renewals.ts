@@ -130,6 +130,7 @@ export type RenewalComment = {
   cycleId: string;
   body: string;
   createdAt: string;
+  editedAt?: string | null;
   author: string;
 };
 export type RenewalHistory = {

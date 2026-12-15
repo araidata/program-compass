@@ -30,7 +30,7 @@ import {
 } from "@/lib/domain/renewal-tracker";
 import { NoticeBar, usd, type Notice } from "./renewal-parts";
 import { RenewalSheet, VendorMark } from "./renewal-sheet";
-import { RenewalDrawer, type DrawerTab } from "./renewal-drawer";
+import { CommentItem, RenewalDrawer, type DrawerTab } from "./renewal-drawer";
 import {
   alertLabel,
   buildRows,
@@ -327,6 +327,20 @@ export function RenewalsTracker({
     } catch (error) {
       setNotice({
         text: `Comment not added: ${(error as Error).message}`,
+        error: true,
+      });
+      return false;
+    }
+  }
+  async function editComment(commentId: string, body: string) {
+    try {
+      await enqueue(() => call("PATCH", { commentId, body }));
+      await reload();
+      setNotice({ text: "Comment updated." });
+      return true;
+    } catch (error) {
+      setNotice({
+        text: `Comment not updated: ${(error as Error).message}`,
         error: true,
       });
       return false;
@@ -1003,6 +1017,8 @@ export function RenewalsTracker({
             if (ok) setPop(null);
           }}
           onAll={() => openRow(popRow.c.id, "comments")}
+          onEdit={editComment}
+          canEdit={canEdit}
         />
       )}
 
@@ -1036,6 +1052,7 @@ export function RenewalsTracker({
             act={{
               save: (id, patch) => void save(id, patch),
               comment,
+              editComment,
               renew: setRenewing,
               reopen,
               setStatus: (row, status) =>
@@ -1590,12 +1607,16 @@ function CommentPopover({
   onClose,
   onPost,
   onAll,
+  onEdit,
+  canEdit,
 }: {
   row: Row;
   x: number;
   y: number;
   onClose: () => void;
   onPost: (body: string) => Promise<void>;
+  onEdit: (commentId: string, body: string) => Promise<boolean>;
+  canEdit: boolean;
   onAll: () => void;
 }) {
   const [text, setText] = useState("");
@@ -1626,21 +1647,20 @@ function CommentPopover({
         {row.c.notes && !recent.length && <p className="body">{row.c.notes}</p>}
         {recent.length ? (
           recent.map((x) => (
-            <div key={x.id} className="cmt">
-              <span className="who">{x.author.slice(0, 1)}</span>
-              <div>
-                <p className="meta">
-                  <b>{x.author}</b>{" "}
-                  {new Date(x.createdAt).toLocaleString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    hour: "numeric",
-                    minute: "2-digit",
-                  })}
-                </p>
-                <p className="body">{x.body}</p>
-              </div>
-            </div>
+            <CommentItem
+              key={x.id}
+              comment={x}
+              canEdit={canEdit}
+              onSave={(body) => onEdit(x.id, body)}
+              stamp={(iso) =>
+                new Date(iso).toLocaleString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })
+              }
+            />
           ))
         ) : (
           <p className="muted">No comments yet for FY{row.year}.</p>

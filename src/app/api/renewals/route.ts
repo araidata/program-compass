@@ -5,6 +5,7 @@ import {
   loadRenewals,
   saveRenewal,
   addRenewalComment,
+  editRenewalComment,
   acknowledgeRenewalAlert,
   removeRenewal,
   removeRenewalYear,
@@ -28,6 +29,12 @@ export async function PATCH(request: Request) {
             body: z.string().trim().min(1).max(4000),
           })
           .strict(),
+        z
+          .object({
+            commentId: z.string().min(1).max(150),
+            body: z.string().trim().min(1).max(4000),
+          })
+          .strict(),
         // Dismiss, snooze or restore one alert (months before renewal; 0 = overdue).
         z
           .object({
@@ -48,8 +55,10 @@ export async function PATCH(request: Request) {
             body.action,
             body.until,
           )
-        : await addRenewalComment(user.id, body.cycleId, body.body),
-      201,
+        : "commentId" in body
+          ? await editRenewalComment(user.id, body.commentId, body.body)
+          : await addRenewalComment(user.id, body.cycleId, body.body),
+      "commentId" in body ? 200 : 201,
     );
   });
 }
