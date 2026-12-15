@@ -363,17 +363,23 @@ export async function saveRenewal(actorId: string | null, input: unknown) {
           };
         }
         try {
-          validateRenewalCoverage({
-            obligations: [
-              ...current.obligations,
-              ...(obligation ? [] : [{ id: obligationId, ...body.obligation }]),
-            ],
-            cycles: [
-              ...current.cycles.filter((c) => c.id !== id),
-              candidate,
-              ...(successor ? [successor] : []),
-            ],
-          });
+          validateRenewalCoverage(
+            {
+              obligations: [
+                ...current.obligations,
+                ...(obligation
+                  ? []
+                  : [{ id: obligationId, ...body.obligation }]),
+              ],
+              cycles: [
+                ...current.cycles.filter((c) => c.id !== id),
+                candidate,
+                ...(successor ? [successor] : []),
+              ],
+            },
+            // Only this save: older, unrelated records never block it.
+            new Set([candidate.id, ...(successor ? [successor.id] : [])]),
+          );
         } catch (error) {
           throw new HttpError(400, (error as Error).message);
         }

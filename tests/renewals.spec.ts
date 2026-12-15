@@ -175,10 +175,8 @@ test("the annual renewal spreadsheet edits in place, renews into next year once,
     const vendorHead = page.getByRole("columnheader", { name: /^Vendor/ });
     await vendorHead.getByRole("button").click();
     await expect(vendorHead).toHaveAttribute("aria-sort", "ascending");
-    await expect(page.locator("tr.group:not(.sorted)")).toHaveCount(0);
-    await expect(page.locator("tr.group.sorted")).toContainText(
-      "Sorted by vendor A–Z",
-    );
+    await expect(page.locator("tr.group")).toHaveCount(0);
+    await expect(page.getByLabel("Sort renewals")).toHaveValue("az");
     const names = async () =>
       page
         .locator("tr.row .vendor input.cell")
@@ -196,12 +194,13 @@ test("the annual renewal spreadsheet edits in place, renews into next year once,
       .getByRole("button")
       .click();
     await expect(page.locator("tr.group").first()).toBeVisible();
-    await vendorHead.getByRole("button").click();
-    await page
-      .getByRole("button", { name: "Back to renewal schedule" })
-      .click();
+    // The toolbar Sort dropdown does the same, including back to the schedule.
+    await page.getByLabel("Sort renewals").selectOption("za");
+    await expect(vendorHead).toHaveAttribute("aria-sort", "descending");
+    await expect(page.locator("tr.group")).toHaveCount(0);
+    await page.getByLabel("Sort renewals").selectOption("date");
     await expect(vendorHead).not.toHaveAttribute("aria-sort", /./);
-    await expect(page.locator("tr.group").first()).not.toContainText("Sorted");
+    await expect(page.locator("tr.group").first()).toBeVisible();
 
     const row = page.locator("tr.row", {
       has: page.getByLabel(`Product for ${vendor}`),

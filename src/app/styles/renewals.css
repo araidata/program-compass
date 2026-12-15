@@ -423,7 +423,7 @@
   .bar {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
     margin-bottom: 10px;
   }
@@ -431,7 +431,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    width: 210px;
+    width: 180px;
     height: 34px;
     padding: 0 10px;
     background: var(--card);
@@ -446,6 +446,31 @@
     background: none;
     width: 100%;
     color: var(--foreground);
+  }
+  .sortby {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 2px 0 9px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    box-shadow: var(--rn-shadow);
+    color: var(--muted-foreground);
+    font-size: 12px;
+  }
+  .sortby select {
+    height: 30px;
+    max-width: 118px;
+    border: 0;
+    background: none;
+    color: var(--foreground);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .sortby select option {
+    background: var(--popover);
   }
   .chips {
     display: flex;
@@ -746,13 +771,6 @@
     color: var(--foreground);
     font-weight: 600;
     margin-right: 8px;
-  }
-  tr.group.sorted td {
-    background: var(--accent);
-    color: var(--accent-foreground);
-  }
-  tr.group.sorted .link {
-    font-size: 11.5px;
   }
   tr.group .gt {
     float: right;
