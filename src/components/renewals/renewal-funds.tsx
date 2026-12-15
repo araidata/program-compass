@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { entryWorksheets } from "@/lib/domain/budgets";
-import { readMoney } from "@/lib/domain/renewal-tracker";
+import { readMoney, stopsRenewals } from "@/lib/domain/renewal-tracker";
 import {
   renewalSavings,
   type SavingsInput,
@@ -112,7 +112,7 @@ export function BudgetHealth({
         <p className="note">
           {savings.sources.length
             ? `From ${savings.sources.length} renewal${savings.sources.length === 1 ? "" : "s"} under budget`
-            : "Renewals that come in under budget add here"}
+            : "Renewals under budget or not renewed add here"}
           {over < 0 && ` · ${cents(-over, currency)} over budget`}
           {assigned > 0 && ` · ${cents(assigned, currency)} assigned`}
         </p>
@@ -366,22 +366,26 @@ export function FundsPanel({
                 </b>
                 <span className="amt">+{cents(s.saved, currency)}</span>
                 <span className="calc">
-                  {usd(Number(s.cycle.budgetedCost), currency)} budgeted −{" "}
-                  {usd(Number(s.cycle.confirmedCost), currency)} invoiced
+                  {stopsRenewals(s.cycle.renewalStatus)
+                    ? `Not renewed · whole ${usd(Number(s.cycle.budgetedCost), currency)} budget`
+                    : `${usd(Number(s.cycle.budgetedCost), currency)} budgeted − ${usd(Number(s.cycle.confirmedCost), currency)} invoiced`}
                 </span>
                 <span className="when">
                   {s.remaining < s.saved
                     ? `${cents(Math.max(0, s.remaining), currency)} left`
-                    : s.cycle.confirmedOn
-                      ? `Renewed ${shortDay(s.cycle.confirmedOn)}`
-                      : "Renewed"}
+                    : stopsRenewals(s.cycle.renewalStatus)
+                      ? "Not renewed"
+                      : s.cycle.confirmedOn
+                        ? `Renewed ${shortDay(s.cycle.confirmedOn)}`
+                        : "Renewed"}
                 </span>
               </button>
             ))
           ) : (
             <p className="empty">
-              No renewals under budget yet. Add a budget in the Budgeted column;
-              when a renewal is marked renewed, what it saves appears here.
+              No savings yet. Add a budget in the Budgeted column; when a
+              renewal comes in under budget or is not renewed, the money it
+              frees appears here.
             </p>
           )}
         </div>

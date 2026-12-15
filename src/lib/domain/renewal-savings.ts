@@ -2,6 +2,7 @@ import { z } from "zod";
 import { entryWorksheets } from "./budgets";
 import { fromCents, toCents, type Category } from "./budget-spending";
 import { renewalAmount, type RenewalCycle } from "./renewals";
+import { stopsRenewals } from "./renewal-tracker";
 
 /**
  * Renewal savings: what a renewed renewal came in under its budget. Each renewal's
@@ -46,11 +47,18 @@ const renewedStatuses = new Set(["RENEWED", "COMPLETE"]);
 /** A renewal's balance in cents, or null without a budget or an expected amount. */
 export function renewalBalance(c: RenewalCycle, asOf: string) {
   if (c.budgetedCost === null || c.budgetedCost === undefined) return null;
+  // Not renewing frees the whole budget.
+  if (stopsRenewals(c.renewalStatus))
+    return { cents: toCents(c.budgetedCost), locked: true, dropped: true };
   const locked =
     renewedStatuses.has(c.renewalStatus) && c.confirmedCost !== null;
   const spend = locked ? c.confirmedCost : renewalAmount(c, asOf).amount;
   if (spend === null) return null;
-  return { cents: toCents(c.budgetedCost) - toCents(spend), locked };
+  return {
+    cents: toCents(c.budgetedCost) - toCents(spend),
+    locked,
+    dropped: false,
+  };
 }
 
 export const fiscalYearOf = (c: Pick<RenewalCycle, "periodEnd">) =>

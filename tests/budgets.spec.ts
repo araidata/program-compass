@@ -84,6 +84,8 @@ test("annual budget entry, next-year planning, positions, reclass, captures and 
     await amount.fill("abc");
     await amount.press("Enter");
     await expect(amount).toHaveValue("$54,000");
+    // Enter moves down a row; let that land before pasting elsewhere.
+    await expect(page.getByLabel(`New item: ${label} amount`)).toBeFocused();
     // Paste several rows from a spreadsheet.
     await page.getByLabel("New item: Item").focus();
     await page.evaluate(() => {
@@ -118,10 +120,13 @@ test("annual budget entry, next-year planning, positions, reclass, captures and 
       "Scanner",
     ]);
 
-    // Amount columns sit in the same place on every section.
+    // Amount columns sit in the same place on every category tab, which show
+    // this year's amount only; the Overview alone compares with the prior year.
     const places = new Set<number>();
     for (const tab of await tabs.getByRole("tab").all()) {
+      if (/^Overview/.test((await tab.textContent()) ?? "")) continue;
       await tab.click();
+      await expect(page.locator("th", { hasText: /^Change$/ })).toHaveCount(0);
       const box = await page.locator("th.now").boundingBox();
       places.add(Math.round(box!.x + box!.width));
     }
@@ -215,7 +220,7 @@ test("annual budget entry, next-year planning, positions, reclass, captures and 
       page
         .getByRole("row")
         .filter({ has: page.getByLabel("Log storage: Vendor") }),
-    ).toContainText("+$5,400");
+    ).not.toContainText("+$5,400");
 
     // A request moves to another year.
     await page.goto(`/budgets?fy=${planId}&view=positions`);

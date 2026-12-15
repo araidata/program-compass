@@ -1189,7 +1189,12 @@ export function RenewalsTracker({
                     message: {
                       text:
                         status === "RETIRED"
-                          ? `${row.c.vendor || row.c.productOrService} will not be renewed; future projections stop.`
+                          ? `${row.c.vendor || row.c.productOrService} will not be renewed; future projections stop.${
+                              row.c.budgetedCost != null &&
+                              Number(row.c.budgetedCost) > 0
+                                ? ` +${usd(Number(row.c.budgetedCost), currency)} added to available funds.`
+                                : ""
+                            }`
                           : "Renewal resumed.",
                     },
                   },

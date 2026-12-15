@@ -41,7 +41,7 @@ test("balance is budgeted minus invoiced, locked only once renewed", () => {
   assert.equal(renewalBalance(make("a", {}), "2026-12-01"), null);
   assert.deepEqual(
     renewalBalance(make("a", { budgetedCost: "1200.00" }), "2026-12-01"),
-    { cents: 20000, locked: false },
+    { cents: 20000, locked: false, dropped: false },
   );
   assert.deepEqual(
     renewalBalance(
@@ -51,6 +51,7 @@ test("balance is budgeted minus invoiced, locked only once renewed", () => {
     {
       cents: 50000,
       locked: true,
+      dropped: false,
     },
   );
 });
@@ -104,4 +105,22 @@ test("a year's savings net over-budget renewals, and assignments draw oldest fir
   });
   assert.equal(totals.categories["Software and SaaS"].savings, 100000);
   assert.equal(totals.categories["Software and SaaS"].available, 100000);
+});
+
+test("a renewal that is not renewed frees its whole budget", () => {
+  const retired = make("Dropped", {
+    vendor: "Dropped",
+    budgetedCost: "3000.00",
+    estimatedCost: "2800.00",
+    renewalStatus: "RETIRED",
+  });
+  assert.deepEqual(renewalBalance(retired, "2026-12-15"), {
+    cents: 300000,
+    locked: true,
+    dropped: true,
+  });
+  const s = renewalSavings([retired], [], 2027, "2026-12-15");
+  assert.equal(s.freed, 300000);
+  assert.equal(s.projected, 0);
+  assert.equal(s.available, 300000);
 });
