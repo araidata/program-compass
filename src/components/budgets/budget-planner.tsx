@@ -22,6 +22,8 @@ import {
   tone,
 } from "./budget-sheet";
 import { StaffingList } from "./budget-staffing";
+import { BudgetSpending } from "./budget-spending";
+import type { SpendingData } from "@/lib/domain/budget-spending";
 import { useBudgetStore } from "./budget-store";
 
 const tabs = ["Overview", ...entryWorksheets] as const;
@@ -42,12 +44,15 @@ export function BudgetPlanner({
   canEdit,
   source,
   suggestions,
+  spending,
 }: {
   initial: BudgetsData;
   canEdit: boolean;
   /** Query for the export of a saved snapshot, when one is being viewed. */
   source: string;
   suggestions: { departments: string[]; grades: string[] };
+  /** Live spending; absent when a saved snapshot is shown, since spending is not frozen with it. */
+  spending: SpendingData | null;
 }) {
   const params = useSearchParams();
   const { store, data, pending, touched, error } = useBudgetStore(initial);
@@ -59,12 +64,16 @@ export function BudgetPlanner({
     plans.find((p) => p.id === params.get("fy"))?.id ??
       currentPlan(plans, today)?.id,
   );
-  const [view, setView] = useState<"budget" | "positions">(
-    params.get("view") === "positions" ? "positions" : "budget",
+  const views = spending
+    ? (["budget", "spending", "positions"] as const)
+    : (["budget", "positions"] as const);
+  const [view, setView] = useState<"budget" | "spending" | "positions">(
+    views.find((v) => v === params.get("view")) ?? "budget",
   );
   const [tab, setTab] = useState<Tab>(
     tabs.find((t) => t === params.get("worksheet")) ?? "Overview",
   );
+  const [spent, setSpent] = useState(spending);
   const [planning, setPlanning] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState<{
@@ -119,14 +128,14 @@ export function BudgetPlanner({
     <div className="top">
       <h1>Annual Budget</h1>
       <div className="seg" role="group" aria-label="View">
-        {(["budget", "positions"] as const).map((v) => (
+        {views.map((v) => (
           <button
             key={v}
             type="button"
             aria-pressed={view === v}
             onClick={() => go({ view: v })}
           >
-            {v === "budget" ? "Budget" : "Positions"}
+            {v[0].toUpperCase() + v.slice(1)}
           </button>
         ))}
       </div>
@@ -161,6 +170,14 @@ export function BudgetPlanner({
           [linesOf(plan).length, "budget item"],
           [store.rows("position", plan.id).length, "new position"],
           [store.rows("reclass", plan.id).length, "reclass", "reclasses"],
+          [
+            (spent?.spends ?? []).filter((s) => s.planId === plan.id).length,
+            "logged expenditure",
+          ],
+          [
+            (spent?.transfers ?? []).filter((t) => t.planId === plan.id).length,
+            "fund move",
+          ],
           [
             (data.releases ?? []).filter((r) => r.planId === plan.id).length,
             "submitted copy",
@@ -238,6 +255,43 @@ export function BudgetPlanner({
       </div>
     );
 
+  if (view === "spending" && spending)
+    return (
+      <div className="ab">
+        {top}
+        {failure}
+        <BudgetSpending
+          plan={plan}
+          plans={plans}
+          onPlan={(id) => go({ plan: id })}
+          lines={data.lines}
+          accounts={data.accounts}
+          data={spent ?? spending}
+          setData={setSpent}
+          canEdit={canEdit}
+          today={today}
+          toast={toast}
+        />
+        {dialog}
+        {removal}
+        {notice && (
+          <div className="toast" role="status">
+            <span>{notice.message}</span>
+            {notice.undo && (
+              <button
+                type="button"
+                onClick={() => {
+                  notice.undo!();
+                  setNotice(null);
+                }}
+              >
+                Undo
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
   const lines = linesOf(plan),
     previous = linesOf(prior);
   const now = sumCents(lines),

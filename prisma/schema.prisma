@@ -1113,6 +1113,8 @@ model AnnualBudgetPlan {
   releases AnnualBudgetRelease[]
   positions AnnualBudgetPosition[]
   reclasses AnnualBudgetReclass[]
+  spends AnnualBudgetSpend[]
+  transfers AnnualBudgetTransfer[]
 }
 
 model AnnualBudgetAccount {
@@ -1164,7 +1166,45 @@ model AnnualBudgetLine {
   sortOrder Int @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  spends AnnualBudgetSpend[]
   @@unique([planId, expenditureId, component])
+}
+
+/// Money spent or committed against a fiscal year's budget. Funding is held by the category (worksheet), not the line.
+model AnnualBudgetSpend {
+  id String @id @default(uuid())
+  planId String
+  plan AnnualBudgetPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  worksheet String
+  /// Optional planned item it was bought against; removing the item keeps the spend as unplanned.
+  lineId String?
+  line AnnualBudgetLine? @relation(fields: [lineId], references: [id], onDelete: SetNull)
+  spentOn DateTime @db.Date
+  description String
+  vendor String @default("")
+  reference String @default("")
+  amount Decimal @db.Decimal(18,2)
+  /// Spent (paid) or Committed (ordered, not yet paid); both reduce what is available.
+  status String @default("Spent")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([planId])
+  @@index([lineId])
+}
+
+/// Funding moved between two categories of one fiscal year; the year's total never changes.
+model AnnualBudgetTransfer {
+  id String @id @default(uuid())
+  planId String
+  plan AnnualBudgetPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  fromWorksheet String
+  toWorksheet String
+  amount Decimal @db.Decimal(18,2)
+  movedOn DateTime @db.Date
+  reason String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([planId])
 }
 
 model AnnualBudgetPosition {

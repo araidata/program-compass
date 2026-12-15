@@ -105,7 +105,7 @@ export async function loadBudgets(
     ),
   };
 }
-async function audit(
+export async function audit(
   tx: Prisma.TransactionClient,
   actorId: string | null,
   entityType: string,
@@ -638,12 +638,16 @@ export async function deleteBudgetPlan(
         positions: true,
         reclasses: true,
         releases: true,
+        spends: true,
+        transfers: true,
       },
     });
     if (!before) throw new HttpError(404, "Budget year not found");
     if (before.updatedAt.toISOString() !== revision)
       throw new HttpError(409, "Budget changed; reload before deleting");
     const where = { planId: id };
+    await tx.annualBudgetSpend.deleteMany({ where });
+    await tx.annualBudgetTransfer.deleteMany({ where });
     await tx.annualBudgetLine.deleteMany({ where });
     await tx.annualBudgetPosition.deleteMany({ where });
     await tx.annualBudgetReclass.deleteMany({ where });
