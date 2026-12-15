@@ -416,7 +416,6 @@ export function BudgetPlanner({
                   key={`${plan.id}:${tab}`}
                   section={tab}
                   plan={plan}
-                  prior={prior}
                   accounts={data.accounts}
                   lines={lines}
                   previous={previous}

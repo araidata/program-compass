@@ -576,9 +576,11 @@ function Balance({
     <span
       className={`bal ${b.cents > 0 ? "pos" : b.cents < 0 ? "neg" : "zero"}`}
       title={
-        b.cents >= 0
-          ? "Locked when renewed: available to spend"
-          : "Locked when renewed: over budget"
+        b.dropped
+          ? "Not renewed: the whole budget is available to spend"
+          : b.cents >= 0
+            ? "Locked when renewed: available to spend"
+            : "Locked when renewed: over budget"
       }
     >
       {text}

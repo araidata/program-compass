@@ -139,6 +139,20 @@ test("renewals under budget free funds that can be assigned to Annual Budget spe
     }
     await page.keyboard.press("Escape");
 
+    // Not renewing Backup frees its whole $2,000 budget.
+    await page.keyboard.press("Escape");
+    await rowOf("Backup")
+      .getByRole("button", { name: /details/ })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Not renewing" }).click();
+    await expect(
+      page.getByText("+$2,000 added to available funds."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Close details" }).click();
+    await expect(rowOf("Backup").locator(".bal.pos")).toHaveText("+$2,000");
+    await expect(health.locator(".big")).toHaveText("$2,200");
+
     // Annual Budget Spending counts it as Training funding, with its source.
     await page.goto(`/budgets?fy=${planId}&view=spending`);
     const savings = page.getByRole("region", { name: /Renewal savings/ });
