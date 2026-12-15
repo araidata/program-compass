@@ -217,6 +217,21 @@ test("next year's renewal is an independent annual record with fresh progress", 
   const next = nextRenewal(original, "2027-11-02");
   assert.equal(next.renewalDate, "2028-11-12");
   assert.equal(next.periodLabel, "FY2029");
+  // A record whose renewal date already falls past its fiscal year still renews into
+  // the very next year, never skipping one.
+  const late = nextRenewal(
+    {
+      ...original,
+      periodStart: "2026-10-01",
+      periodEnd: "2027-09-30",
+      periodLabel: "FY2027",
+      renewalDate: "2027-11-17",
+    },
+    "2027-11-02",
+  );
+  assert.equal(late.periodLabel, "FY2028");
+  assert.equal(late.periodStart, "2027-10-01");
+  assert.equal(late.renewalDate, "2028-11-17");
   // Last year's amount is only a projection until invoiced.
   assert.equal(next.estimatedCost, "1350.25");
   assert.equal(next.confirmedCost, null);
