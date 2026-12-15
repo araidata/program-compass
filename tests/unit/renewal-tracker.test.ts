@@ -232,6 +232,18 @@ test("next year's renewal is an independent annual record with fresh progress", 
   assert.equal(late.periodLabel, "FY2028");
   assert.equal(late.periodStart, "2027-10-01");
   assert.equal(late.renewalDate, "2028-11-17");
+  // Exact-day contracts renew day for day: 12/23/25–12/22/26 → 12/23/26–12/22/27.
+  const exact = nextRenewal(
+    {
+      ...original,
+      serviceStart: "2025-12-23",
+      serviceEnd: "2026-12-22",
+      renewalDate: "2026-12-22",
+    },
+    "2026-12-01",
+  );
+  assert.equal(exact.serviceStart, "2026-12-23");
+  assert.equal(exact.serviceEnd, "2027-12-22");
   // Last year's amount is only a projection until invoiced.
   assert.equal(next.estimatedCost, "1350.25");
   assert.equal(next.confirmedCost, null);

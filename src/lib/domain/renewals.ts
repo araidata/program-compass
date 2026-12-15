@@ -235,6 +235,48 @@ export function coOpExpirationState(input: {
 }
 /** Monthly coverage matches the existing financial proration policy. Never choose a last row. */
 /**
+ * The whole months a service period pays for ("YYYY-MM"). A year runs from its start
+ * month through its end month, or the month before when the end day is earlier than the
+ * start day: 12/23/26–12/22/27 covers Dec 2026–Nov 2027, 12/1/26–11/12/27 Dec–Nov, and
+ * 1/1–12/31 Jan–Dec. Back-to-back exact-day contracts therefore never share a month.
+ */
+export function coverageMonths(c: {
+  serviceStart: string;
+  serviceEnd: string;
+}) {
+  const first = c.serviceStart.slice(0, 7);
+  let y = Number(c.serviceEnd.slice(0, 4)),
+    m = Number(c.serviceEnd.slice(5, 7));
+  if (c.serviceEnd.slice(8) < c.serviceStart.slice(8)) {
+    m -= 1;
+    if (m === 0) [y, m] = [y - 1, 12];
+  }
+  const last = `${y}-${String(m).padStart(2, "0")}`;
+  return { first, last: last < first ? first : last };
+}
+/** The last day of a service period's last paid month, for monthly finance. */
+export function coverageEndDate(c: {
+  serviceStart: string;
+  serviceEnd: string;
+}) {
+  const { last } = coverageMonths(c);
+  return new Date(
+    Date.UTC(Number(last.slice(0, 4)), Number(last.slice(5, 7)), 0),
+  )
+    .toISOString()
+    .slice(0, 10);
+}
+/** The first day of the month after a service period's coverage. */
+export function afterCoverage(c: { serviceStart: string; serviceEnd: string }) {
+  const { last } = coverageMonths(c);
+  return new Date(
+    Date.UTC(Number(last.slice(0, 4)), Number(last.slice(5, 7)), 1),
+  )
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
  * Rejects invalid observations and overlapping coverage. With `only`, checks just those
  * cycles (and every pair involving them), so a save is never blocked by unrelated records.
  */
@@ -271,7 +313,7 @@ export function validateRenewalCoverage(
       if (
         !prior ||
         prior.obligationId !== c.obligationId ||
-        prior.serviceEnd.slice(0, 7) >= c.serviceStart.slice(0, 7)
+        coverageMonths(prior).last >= coverageMonths(c).first
       )
         throw new Error(
           "Prior cycle must precede this cycle on the same obligation",
@@ -286,8 +328,8 @@ export function validateRenewalCoverage(
         : other.id < c.id;
       if (
         !pair ||
-        other.serviceEnd.slice(0, 7) < c.serviceStart.slice(0, 7) ||
-        c.serviceEnd.slice(0, 7) < other.serviceStart.slice(0, 7)
+        coverageMonths(other).last < coverageMonths(c).first ||
+        coverageMonths(c).last < coverageMonths(other).first
       )
         continue;
       const peer = data.obligations.find((o) => o.id === other.obligationId)!;

@@ -1,5 +1,7 @@
 import type { ResolvedCostLine } from "./finance";
 import {
+  afterCoverage,
+  coverageEndDate,
   renewalAmount,
   validateRenewalCoverage,
   type RenewalsData,
@@ -29,7 +31,7 @@ export function reconcileRenewals(
       // Partial children cannot replace an aggregate without an explicitly priced residual.
       l.excludedPeriods = [
         ...(l.excludedPeriods ?? []),
-        { start: c.serviceStart, end: c.serviceEnd },
+        { start: c.serviceStart, end: coverageEndDate(c) },
       ];
     }
     if (
@@ -57,7 +59,7 @@ export function reconcileRenewals(
       amount: resolved.amount,
       currency: o.currency,
       startDate: c.serviceStart,
-      endDate: c.serviceEnd,
+      endDate: coverageEndDate(c),
       escalationPercent: 0,
       baseline: true,
       saving: false,
@@ -90,17 +92,7 @@ export function reconcileRenewals(
         ? latest.serviceStart
         : null);
     if (!retired && latest.contractTermYears === undefined) continue;
-    const start =
-      retired ??
-      new Date(
-        Date.UTC(
-          Number(latest.serviceEnd.slice(0, 4)),
-          Number(latest.serviceEnd.slice(5, 7)),
-          1,
-        ),
-      )
-        .toISOString()
-        .slice(0, 10);
+    const start = retired ?? afterCoverage(latest);
     for (const line of result) {
       if (
         o.technologyId &&

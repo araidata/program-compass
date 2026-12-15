@@ -1,4 +1,6 @@
 import {
+  afterCoverage,
+  coverageMonths,
   cycleInput,
   renewalAmount,
   renewalRegisterStatuses,
@@ -210,18 +212,18 @@ export function renewalValues(c: RenewalCycle): RenewalValues {
  */
 export function nextRenewal(c: RenewalCycle, asOf: string): RenewalValues {
   const renewalDate = shiftYears(c.renewalDate, 1);
+  // Month-aligned years keep their month window; exact-day contracts (12/23–12/22) move
+  // forward a year day for day.
   const service =
-    c.serviceEnd === c.renewalDate
+    c.serviceEnd === c.renewalDate && c.serviceStart.endsWith("-01")
       ? renewalServiceWindow(renewalDate)
       : {
           serviceStart: shiftYears(c.serviceStart, 1),
           serviceEnd: shiftYears(c.serviceEnd, 1),
         };
   // Coverage is monthly, so the next year starts after the last month already covered.
-  if (service.serviceStart.slice(0, 7) <= c.serviceEnd.slice(0, 7)) {
-    const [y, m] = parts(c.serviceEnd);
-    service.serviceStart = iso(y, m + 1, 1);
-  }
+  if (coverageMonths(service).first <= coverageMonths(c).last)
+    service.serviceStart = afterCoverage(c);
   return {
     ...renewalValues(c),
     ...service,
