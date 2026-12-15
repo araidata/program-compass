@@ -201,6 +201,41 @@ test("exact-day service years pay for twelve whole months and never overlap", ()
   );
   assert.equal(exact.annual[0].total, aligned.annual[0].total);
 });
+test("back-to-back years save by date and pay a shared month once", () => {
+  // Varonis: 5/1/25–4/21/26, then 4/22/26–4/21/27. Both would count April 2026.
+  const prior = {
+    ...cycle,
+    id: "a",
+    serviceStart: "2027-05-01",
+    serviceEnd: "2028-04-21",
+  };
+  const next = {
+    ...cycle,
+    id: "b",
+    priorCycleId: "a",
+    periodStart: "2028-07-01",
+    periodEnd: "2029-06-30",
+    periodLabel: "FY2029",
+    serviceStart: "2028-04-22",
+    serviceEnd: "2029-04-21",
+  };
+  assert.doesNotThrow(() => validateRenewalCoverage(data([prior, next])));
+  // A real date overlap is still refused.
+  assert.throws(
+    () =>
+      validateRenewalCoverage(
+        data([prior, { ...next, serviceStart: "2028-04-21" }]),
+      ),
+    /Prior cycle|Overlapping/,
+  );
+  // April 2028 is paid by the next year only: FY2028 (Jul 2027–Jun 2028) gets
+  // May 2027–Mar 2028 from the first year and Apr–Jun 2028 from the second.
+  const both = report(data([prior, next]));
+  const alone = report(
+    data([{ ...cycle, serviceStart: "2027-07-01", serviceEnd: "2028-06-30" }]),
+  );
+  assert.equal(both.annual[0].total, alone.annual[0].total);
+});
 test("overlapping whole/split coverage and historical cycle forks are rejected", () => {
   const d = data([
     { ...cycle, id: "a" },

@@ -1,6 +1,4 @@
 import {
-  afterCoverage,
-  coverageMonths,
   cycleInput,
   renewalAmount,
   renewalRegisterStatuses,
@@ -229,8 +227,11 @@ export function nextRenewal(c: RenewalCycle, asOf: string): RenewalValues {
           serviceEnd: shiftYears(c.serviceEnd, 1),
         };
   // Coverage is monthly, so the next year starts after the last month already covered.
-  if (coverageMonths(service).first <= coverageMonths(c).last)
-    service.serviceStart = afterCoverage(c);
+  // Next year starts after this one ends, never on an overlapping day.
+  if (service.serviceStart <= c.serviceEnd)
+    service.serviceStart = new Date(Date.parse(c.serviceEnd) + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
   return {
     ...renewalValues(c),
     ...service,
