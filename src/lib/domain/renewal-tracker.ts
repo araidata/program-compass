@@ -225,7 +225,12 @@ export function nextRenewal(c: RenewalCycle, asOf: string): RenewalValues {
   return {
     ...renewalValues(c),
     ...service,
-    ...renewalPeriodPatch(renewalDate, Number(c.periodStart.slice(5, 7))),
+    // Always the fiscal year after this one, even when the renewal date sits near the
+    // year boundary (a November date on an FY2027 record must not skip to FY2029).
+    ...fiscalPeriod(
+      Number(c.periodStart.slice(0, 4)) + 1,
+      Number(c.periodStart.slice(5, 7)),
+    ),
     renewalDate,
     noticeDate: c.noticeDate ? shiftYears(c.noticeDate, 1) : null,
     currentAnnualCost: renewalAmount(c, asOf).amount,
