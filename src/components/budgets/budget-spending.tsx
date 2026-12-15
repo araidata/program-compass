@@ -1,5 +1,7 @@
 "use client";
+import type { SavingsAllocation } from "@/lib/domain/renewal-savings";
 import "@/app/styles/budget-spending.css";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readCell } from "@/lib/domain/budget-planner";
 import {
@@ -171,6 +173,7 @@ export function BudgetSpending({
   const elapsed = yearElapsed(plan, today);
   const spends = data.spends.filter((s) => s.planId === plan.id);
   const transfers = data.transfers.filter((t) => t.planId === plan.id);
+  const savings = (data.savings ?? []).filter((a) => a.planId === plan.id);
   const code = (w: Category) =>
     accounts.find((a) => a.worksheet === w && a.active)?.code ?? "";
   const lineName = (id: string | null) => {
@@ -180,7 +183,11 @@ export function BudgetSpending({
 
   async function send(body: unknown, done: (saved: Saved) => void) {
     const saved = await post(body);
-    setData({ spends: saved.spends, transfers: saved.transfers });
+    setData({
+      spends: saved.spends,
+      transfers: saved.transfers,
+      savings: saved.savings ?? data.savings,
+    });
     done(saved);
   }
   /** Undo runs the opposite request; a failure is reported, never silent. */
@@ -456,6 +463,10 @@ export function BudgetSpending({
         />
       </section>
 
+      {savings.length > 0 && (
+        <RenewalSavings savings={savings} currency={currency} />
+      )}
+
       <section className="card" aria-labelledby="spd-cats">
         <div className="ph">
           <h2 id="spd-cats">Funding by category</h2>
@@ -512,7 +523,17 @@ export function BudgetSpending({
                   </td>
                   <td className="mut">{money(v.budget, currency)}</td>
                   <td>
-                    <Moved cents={v.moved} currency={currency} />
+                    {(v.moved !== 0 || !v.savings) && (
+                      <Moved cents={v.moved} currency={currency} />
+                    )}
+                    {v.savings > 0 && (
+                      <span
+                        className="sav"
+                        title="Renewal savings added to this category"
+                      >
+                        ♻ {signed(v.savings, currency)}
+                      </span>
+                    )}
                   </td>
                   <td>{money(v.spent, currency)}</td>
                   <td className="mut">
@@ -537,7 +558,15 @@ export function BudgetSpending({
                 <Bar v={total} elapsed={elapsed} />
               </td>
               <td>{money(total.budget, currency)}</td>
-              <td className="mut">—</td>
+              <td className={total.savings ? "" : "mut"}>
+                {total.savings ? (
+                  <span className="sav">
+                    ♻ {signed(total.savings, currency)}
+                  </span>
+                ) : (
+                  "—"
+                )}
+              </td>
               <td>{money(total.spent, currency)}</td>
               <td>{money(total.committed, currency)}</td>
               <td>
@@ -581,6 +610,7 @@ export function BudgetSpending({
           transfers={transfers.filter(
             (t) => t.fromWorksheet === open || t.toWorksheet === open,
           )}
+          savings={savings.filter((a) => a.toWorksheet === open)}
           currency={currency}
           canEdit={canEdit}
           lineName={lineName}
@@ -641,6 +671,58 @@ function Moved({ cents, currency }: { cents: number; currency: string }) {
     </span>
   ) : (
     <span className="mut">—</span>
+  );
+}
+
+/** Renewal savings added to this year: what each assignment is for and which renewals paid for it. */
+function RenewalSavings({
+  savings,
+  currency,
+}: {
+  savings: SavingsAllocation[];
+  currency: string;
+}) {
+  const total = savings.reduce((t, a) => t + toCents(a.amount), 0);
+  const vendors = [
+    ...new Set(savings.flatMap((a) => a.sources.map((s) => s.vendor))),
+  ];
+  return (
+    <section className="card savings" aria-labelledby="spd-sav">
+      <div className="ph">
+        <h2 id="spd-sav">
+          <span aria-hidden>♻</span> Renewal savings
+          <b>+{money(total, currency)}</b>
+        </h2>
+        <span className="mut">
+          Budget that renewals didn&apos;t need, from {vendors.join(", ")}.{" "}
+          <Link href="/renewals">Manage in Maintenance &amp; Renewals</Link>
+        </span>
+      </div>
+      <ul>
+        {savings.map((a) => (
+          <li key={a.id}>
+            <div>
+              <b>{a.reason}</b>
+              <span className="mut">
+                {a.toWorksheet} · {longDate(a.movedOn)}
+              </span>
+            </div>
+            <div className="from">
+              {a.sources.map((s) => (
+                <span
+                  key={s.cycleId}
+                  className="src"
+                  title={`${s.vendor} · ${s.product}`}
+                >
+                  {s.vendor || s.product} {money(toCents(s.amount), currency)}
+                </span>
+              ))}
+            </div>
+            <b className="sav">{signed(toCents(a.amount), currency)}</b>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -1082,6 +1164,7 @@ function CategoryPanel({
   lines,
   spends,
   transfers,
+  savings,
   currency,
   canEdit,
   lineName,
@@ -1096,6 +1179,7 @@ function CategoryPanel({
   lines: BudgetLine[];
   spends: BudgetSpend[];
   transfers: BudgetTransfer[];
+  savings: SavingsAllocation[];
   currency: string;
   canEdit: boolean;
   lineName: (id: string | null) => string | null;
@@ -1272,6 +1356,34 @@ function CategoryPanel({
                   </li>
                 );
               })}
+            </ul>
+          </>
+        )}
+        {savings.length > 0 && (
+          <>
+            <h4>
+              <span>Renewal savings</span>
+              <span className="sav">♻ {signed(v.savings, currency)}</span>
+            </h4>
+            <ul className="items">
+              {savings.map((a) => (
+                <li key={a.id}>
+                  <b>{a.reason}</b>
+                  <span className="amt sav">
+                    {signed(toCents(a.amount), currency)}
+                  </span>
+                  <span className="mut">
+                    From{" "}
+                    {a.sources
+                      .map(
+                        (s) =>
+                          `${s.vendor || s.product} ${money(toCents(s.amount), currency)}`,
+                      )
+                      .join(", ")}
+                  </span>
+                  <span className="var mut">{longDate(a.movedOn)}</span>
+                </li>
+              ))}
             </ul>
           </>
         )}

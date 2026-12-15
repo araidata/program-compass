@@ -14,6 +14,7 @@ import {
 } from "@/lib/domain/renewal-tracker";
 import { usd, usdExact } from "./renewal-parts";
 import { alertLabel, alertMessage, type Row } from "./renewal-view";
+import { renewalBalance } from "@/lib/domain/renewal-savings";
 
 const months =
   "January February March April May June July August September October November December".split(
@@ -194,11 +195,25 @@ const columns: Column[] = [
     head: (y) => sub(`FY${y - 1}`, "Invoiced"),
   },
   {
+    key: "bud",
+    width: 124,
+    min: 84,
+    className: "r",
+    head: (y) => sub(`FY${y}`, "Budgeted"),
+  },
+  {
     key: "inv",
     width: 148,
     min: 90,
     className: "r",
     head: (y) => sub(`FY${y}`, "Invoiced"),
+  },
+  {
+    key: "bal",
+    width: 132,
+    min: 90,
+    className: "r",
+    head: () => sub("Balance", "Budget − invoiced"),
   },
   { key: "qreq", width: 66, min: 58, head: () => sub("Quote", "Requested") },
   { key: "qrec", width: 66, min: 58, head: () => sub("Quote", "Received") },
@@ -219,6 +234,8 @@ const columnLabel = (c: Column) =>
   ({
     prev: "previous year invoiced",
     inv: "invoiced",
+    bud: "budgeted",
+    bal: "balance",
     qreq: "quote requested",
     qrec: "quote received",
     review: "finalized review",
@@ -305,7 +322,7 @@ function SheetTable({
     window.addEventListener("pointerup", up);
   };
   return (
-    <table style={{ minWidth: Math.max(1290, minTable) }}>
+    <table style={{ minWidth: Math.max(1546, minTable) }}>
       <colgroup>
         {columns.map((c) => {
           const w = width(c);
@@ -313,7 +330,7 @@ function SheetTable({
         })}
       </colgroup>
       <thead
-        style={{ ["--rn-min" as string]: `${Math.max(1290, minTable)}px` }}
+        style={{ ["--rn-min" as string]: `${Math.max(1546, minTable)}px` }}
       >
         <tr>
           {columns.map((c) => (
@@ -504,16 +521,75 @@ export function RenewalSheet({
             </td>
             <td className="r">
               {usd(
+                total((r) => r.c.budgetedCost ?? null),
+                currency,
+              )}
+            </td>
+            <td className="r">
+              {usd(
                 total((r) => r.projected),
                 currency,
               )}
               <small> projected</small>
+            </td>
+            <td className="r">
+              <b className="bal-total">
+                {usd(
+                  rows.reduce((t, r) => {
+                    const b = renewalBalance(r.c, asOf);
+                    return t + (b?.locked ? b.cents / 100 : 0);
+                  }, 0),
+                  currency,
+                )}
+              </b>
+              <small> freed</small>
             </td>
             <td colSpan={6} />
           </tr>
         </tfoot>
       </SheetTable>
     </div>
+  );
+}
+
+/** Budget − invoiced: solid and locked once renewed, a dashed projection before. */
+function Balance({
+  cycle,
+  asOf,
+  money,
+}: {
+  cycle: Row["c"];
+  asOf: string;
+  money: (n: string | null) => string;
+}) {
+  const b = renewalBalance(cycle, asOf);
+  if (!b)
+    return (
+      <span className="bal none">
+        {cycle.budgetedCost == null ? "Set a budget" : "—"}
+      </span>
+    );
+  const text = `${b.cents > 0 ? "+" : b.cents < 0 ? "−" : ""}${money(
+    (Math.abs(b.cents) / 100).toFixed(2),
+  )}`;
+  return b.locked ? (
+    <span
+      className={`bal ${b.cents > 0 ? "pos" : b.cents < 0 ? "neg" : "zero"}`}
+      title={
+        b.cents >= 0
+          ? "Locked when renewed: available to spend"
+          : "Locked when renewed: over budget"
+      }
+    >
+      {text}
+    </span>
+  ) : (
+    <span
+      className={`bal proj ${b.cents < 0 ? "neg" : ""}`}
+      title="Projected from the expected amount until renewed"
+    >
+      {text}
+    </span>
   );
 }
 
@@ -669,6 +745,24 @@ function SheetRow({
         )}
       </td>
       <td className="r">
+        <Cell
+          field="budgeted"
+          label={`FY${year} budgeted for ${name}`}
+          value={money(c.budgetedCost ?? null)}
+          disabled={!canEdit}
+          className="r"
+          placeholder={canEdit ? "Add budget" : "—"}
+          onSave={(v) => {
+            const amount = readMoney(v);
+            if (amount === undefined) {
+              act.problem("Enter an amount such as 12,500.");
+              return false;
+            }
+            save({ budgetedCost: amount });
+          }}
+        />
+      </td>
+      <td className="r">
         <div className="inv">
           <Cell
             field="invoiced"
@@ -696,6 +790,9 @@ function SheetRow({
             </span>
           )}
         </div>
+      </td>
+      <td className="r">
+        <Balance cycle={c} asOf={asOf} money={money} />
       </td>
       {progressFlags.map((k: ProgressFlag) => (
         <td key={k}>

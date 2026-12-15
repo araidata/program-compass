@@ -57,6 +57,7 @@ export const businessTables = [
   "AnnualBudgetReclass",
   "AnnualBudgetSpend",
   "AnnualBudgetTransfer",
+  "RenewalSavingsAllocation",
   "AnnualBudgetRelease",
   "PlanningCycle",
   "CapabilitySnapshot",

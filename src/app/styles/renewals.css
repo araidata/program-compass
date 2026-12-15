@@ -1696,6 +1696,414 @@
   .ev .hrm .danger {
     color: var(--destructive);
   }
+
+  /* Budgeted and Balance columns */
+  .bal {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 7px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .bal.pos {
+    color: var(--positive);
+    background: var(--positive-subtle);
+  }
+  .bal.neg {
+    color: var(--destructive);
+    background: var(--bad-subtle);
+  }
+  .bal.zero,
+  .bal.none {
+    color: var(--subtle-foreground);
+    font-weight: 500;
+  }
+  .bal.proj {
+    color: var(--positive);
+    background: none;
+    font-weight: 550;
+    opacity: 0.7;
+    outline: 1px dashed color-mix(in oklch, currentColor 55%, transparent);
+    outline-offset: -1px;
+  }
+  .bal.proj.neg {
+    color: var(--destructive);
+  }
+  .bal-total {
+    color: var(--positive);
+  }
+
+  /* Budget meter and Available to spend */
+  .health {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .health .meter,
+  .health .avail {
+    padding: 14px 18px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--rn-shadow);
+  }
+  .health h3 {
+    display: flex;
+    justify-content: space-between;
+    margin: 0 0 10px;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .health h3 span {
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
+  }
+  .health .figs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 28px;
+    margin-bottom: 12px;
+  }
+  .health .fig small {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--muted-foreground);
+  }
+  .health .fig b {
+    font-size: 19px;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .health .fig b.ok {
+    color: var(--positive);
+  }
+  .health .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 3px;
+  }
+  .health .dot.inv,
+  .health .track .inv {
+    background: var(--bar-prev);
+  }
+  .health .dot.free,
+  .health .track .free {
+    background: var(--positive);
+  }
+  .health .dot.pend,
+  .health .track .pend {
+    background: repeating-linear-gradient(
+      135deg,
+      color-mix(in oklch, var(--positive) 45%, transparent) 0 5px,
+      transparent 5px 9px
+    );
+  }
+  .health .track {
+    display: flex;
+    height: 12px;
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--muted);
+  }
+  .health .track i {
+    height: 100%;
+    transition: width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .health .track .pend {
+    border-left: 1px solid var(--card);
+  }
+  .health .scale {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--subtle-foreground);
+  }
+  .health .avail {
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(
+      135deg,
+      var(--positive-subtle),
+      var(--card) 72%
+    );
+  }
+  .health .big {
+    margin: 0;
+    font-size: 30px;
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: var(--positive);
+    font-variant-numeric: tabular-nums;
+  }
+  .health .big.neg {
+    color: var(--destructive);
+  }
+  .health .note {
+    margin: 3px 0 12px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .health .row {
+    display: flex;
+    gap: 8px;
+    margin-top: auto;
+  }
+  .health .pulse {
+    animation: rn-pulse 0.9s ease;
+  }
+  @keyframes rn-pulse {
+    35% {
+      transform: scale(1.035);
+      box-shadow:
+        0 0 0 6px var(--positive-subtle),
+        var(--rn-shadow);
+    }
+  }
+  .btn {
+    height: 32px;
+    padding: 0 13px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--card);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .btn.pri {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Renewal savings panel */
+  .funds {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    bottom: 10px;
+    z-index: 40;
+    width: 460px;
+    max-width: calc(100vw - 20px);
+    display: flex;
+    flex-direction: column;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--rn-pop);
+    overflow: hidden;
+    animation: rn-slide 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes rn-slide {
+    from {
+      transform: translateX(24px);
+      opacity: 0;
+    }
+  }
+  .funds header {
+    padding: 16px 18px 14px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .funds .fh {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .funds h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .funds .fh button {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--muted-foreground);
+  }
+  .funds .fh button:hover {
+    background: var(--hover);
+  }
+  .funds .muted {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .funds .kpis {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .funds .kpis div {
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--muted);
+  }
+  .funds .kpis small {
+    font-size: 11px;
+    color: var(--muted-foreground);
+  }
+  .funds .kpis b {
+    display: block;
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .funds .kpis .ok b {
+    color: var(--positive);
+  }
+  .funds .fb {
+    flex: 1;
+    overflow: auto;
+    padding: 4px 18px 18px;
+  }
+  .funds h4 {
+    display: flex;
+    justify-content: space-between;
+    margin: 18px 0 8px;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .funds .assign {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px dashed var(--border);
+    border-radius: 12px;
+  }
+  .funds .assign .two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .funds .assign label {
+    display: grid;
+    gap: 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+  }
+  .funds .assign input,
+  .funds .assign select {
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--foreground);
+    font: inherit;
+  }
+  .funds .assign input:focus,
+  .funds .assign select:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--ring);
+  }
+  .funds .assign input[aria-invalid="true"] {
+    border-color: var(--destructive);
+  }
+  .funds .hint {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--muted-foreground);
+  }
+  .funds .hint.bad {
+    color: var(--destructive);
+  }
+  .funds .empty {
+    margin: 0;
+    font-size: 12px;
+    color: var(--subtle-foreground);
+  }
+  .funds .use {
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+  }
+  .funds .use .ut {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .funds .use .muted {
+    display: flex;
+    gap: 10px;
+    margin: 2px 0 0;
+  }
+  .funds .use .link {
+    margin-left: auto;
+    border: 0;
+    background: none;
+    color: var(--link);
+    font-size: 12px;
+  }
+  .funds .from {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 7px;
+  }
+  .funds .chip {
+    padding: 2px 9px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--positive-subtle);
+    color: var(--positive);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .funds .src {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 10px;
+    width: 100%;
+    padding: 10px 6px;
+    border: 0;
+    border-bottom: 1px solid var(--hairline);
+    border-radius: 0;
+    background: none;
+    text-align: left;
+  }
+  .funds .src:hover {
+    background: var(--hover);
+  }
+  .funds .src b small {
+    display: block;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    font-size: 11.5px;
+  }
+  .funds .src .amt {
+    color: var(--positive);
+    font-weight: 700;
+    text-align: right;
+  }
+  .funds .src .calc,
+  .funds .src .when {
+    font-size: 11.5px;
+    color: var(--muted-foreground);
+  }
+  .funds .src .when {
+    text-align: right;
+    color: var(--subtle-foreground);
+  }
 }
 [data-theme="dark"] .rn {
   --rn-shadow: 0 1px 2px rgb(0 0 0 / 30%);

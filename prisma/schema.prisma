@@ -1030,6 +1030,8 @@ model RenewalCycle {
   estimatedCost               Decimal?                @db.Decimal(16, 2)
   quotedCost                  Decimal?                @db.Decimal(16, 2)
   confirmedCost               Decimal?                @db.Decimal(16, 2)
+  // Amount budgeted for this year's renewal; balance = budgeted − invoiced (confirmedCost).
+  budgetedCost                Decimal?                @db.Decimal(16, 2)
   confirmedOn                 DateTime?               @db.Date
   quoteReference              String                  @default("")
   quoteValidUntil             DateTime?               @db.Date
@@ -1113,6 +1115,7 @@ model AnnualBudgetPlan {
   releases AnnualBudgetRelease[]
   positions AnnualBudgetPosition[]
   reclasses AnnualBudgetReclass[]
+  savingsAllocations RenewalSavingsAllocation[]
   spends AnnualBudgetSpend[]
   transfers AnnualBudgetTransfer[]
 }
@@ -1346,4 +1349,21 @@ model AssistantReference {
   sourceName String?
   mediaType  String?
   createdAt  DateTime @default(now())
+}
+
+// Renewal savings (budgeted − invoiced on renewed renewals) assigned to an Annual Budget
+// spending category. sources lists each renewal cycle and the amount drawn from it.
+model RenewalSavingsAllocation {
+  id          String           @id @default(uuid())
+  planId      String
+  plan        AnnualBudgetPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  toWorksheet String
+  amount      Decimal          @db.Decimal(18, 2)
+  movedOn     DateTime         @db.Date
+  reason      String
+  sources     Json
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([planId])
 }
