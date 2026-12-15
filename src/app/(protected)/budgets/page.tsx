@@ -7,6 +7,7 @@ import {
   loadBudgets,
   loadStaffingSuggestions,
 } from "@/lib/server/budgets";
+import { loadSpending } from "@/lib/server/budget-spending";
 import { HistoricalUnavailable } from "@/components/planning/historical-notice";
 import { BudgetPlanner } from "@/components/budgets/budget-planner";
 export const metadata = { title: "Annual Budget" };
@@ -18,7 +19,8 @@ export default async function Page({
   const query = await searchParams;
   const user = await requirePage(),
     cycle = await readPageCycle(query.cycle);
-  const [data, suggestions] = await Promise.all([
+  const live = !cycle && !query.release;
+  const [data, suggestions, spending] = await Promise.all([
     cycle
       ? cycle.dataset?.finance?.annualBudgets
       : query.release
@@ -27,6 +29,8 @@ export default async function Page({
     cycle || query.release
       ? { departments: [], grades: [] }
       : loadStaffingSuggestions(),
+    // Spending is live record-keeping: snapshots of the plan do not freeze it.
+    live ? loadSpending() : null,
   ]);
   return data ? (
     <Suspense>
@@ -42,6 +46,7 @@ export default async function Page({
               : ""
         }
         suggestions={suggestions}
+        spending={spending}
       />
     </Suspense>
   ) : (

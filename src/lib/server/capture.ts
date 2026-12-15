@@ -134,6 +134,8 @@ export async function captureDataset(
                   "annualBudgetLine",
                   "annualBudgetPosition",
                   "annualBudgetReclass",
+                  "annualBudgetSpend",
+                  "annualBudgetTransfer",
                   "renewalCycle",
                   "renewalObligation",
                   "renewalComment",

@@ -2,6 +2,7 @@ import { readCycle } from "@/lib/server/snapshots";
 import { api } from "@/lib/server/api";
 import { loadBudgets, loadBudgetRelease } from "@/lib/server/budgets";
 import { budgetWorkbook } from "@/lib/domain/budget-export";
+import { loadSpending } from "@/lib/server/budget-spending";
 import { HttpError } from "@/lib/server/errors";
 export async function GET(request: Request) {
   return api(request, "read", async () => {
@@ -18,7 +19,13 @@ export async function GET(request: Request) {
       id = new URL(request.url).searchParams.get("plan"),
       plan = data.plans.find((p) => p.id === id);
     if (!plan) throw new HttpError(404, "Annual budget not found");
-    return new Response(new Uint8Array(await budgetWorkbook(data, plan.id)), {
+    const live = !captured && !release;
+    const book = await budgetWorkbook(
+      data,
+      plan.id,
+      live ? await loadSpending() : undefined,
+    );
+    return new Response(new Uint8Array(book), {
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
