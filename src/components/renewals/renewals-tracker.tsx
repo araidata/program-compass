@@ -29,7 +29,7 @@ import {
   type RenewalValues,
 } from "@/lib/domain/renewal-tracker";
 import { NoticeBar, usd, type Notice } from "./renewal-parts";
-import { RenewalSheet, VendorMark } from "./renewal-sheet";
+import { RenewalSheet, VendorMark, type SheetSort } from "./renewal-sheet";
 import { CommentItem, RenewalDrawer, type DrawerTab } from "./renewal-drawer";
 import {
   alertLabel,
@@ -119,6 +119,7 @@ export function RenewalsTracker({
   });
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<SheetSort>({ by: "date", dir: 1 });
   const [summaryOpen, setSummaryOpen] = usePreference("renewals.summary");
   const [alertsOpen, setAlertsOpen] = usePreference("renewals.alerts");
   const [drawer, setDrawer] = useState<{ id: string; tab: DrawerTab } | null>(
@@ -818,6 +819,24 @@ export function RenewalsTracker({
             </button>
           ))}
         </div>
+        <label className="sortby">
+          Sort
+          <select
+            aria-label="Sort renewals"
+            value={sort.by === "date" ? "date" : sort.dir === 1 ? "az" : "za"}
+            onChange={(e) =>
+              setSort(
+                e.target.value === "date"
+                  ? { by: "date", dir: 1 }
+                  : { by: "vendor", dir: e.target.value === "az" ? 1 : -1 },
+              )
+            }
+          >
+            <option value="date">Renewal date</option>
+            <option value="az">Vendor A–Z</option>
+            <option value="za">Vendor Z–A</option>
+          </select>
+        </label>
         <span className="sp" />
         <button
           type="button"
@@ -907,6 +926,8 @@ export function RenewalsTracker({
         canEdit={canEdit}
         fresh={fresh}
         filtered={filter !== "all" || !!needle}
+        sort={sort}
+        setSort={setSort}
         act={{
           save: (id, patch) => void save(id, patch),
           open: openRow,

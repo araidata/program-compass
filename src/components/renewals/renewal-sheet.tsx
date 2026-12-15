@@ -381,6 +381,8 @@ export function RenewalSheet({
   filtered,
   draft,
   act,
+  sort,
+  setSort,
 }: {
   rows: Row[];
   year: number;
@@ -391,11 +393,12 @@ export function RenewalSheet({
   filtered: boolean;
   draft: React.ReactNode;
   act: SheetActions;
+  sort: SheetSort;
+  setSort: (sort: SheetSort) => void;
 }) {
   const money = (n: string | null) => (n === null ? "" : usdExact(n, currency));
   const total = (pick: (r: Row) => string | null) =>
     rows.reduce((t, r) => t + Number(pick(r) ?? 0), 0);
-  const [sort, setSort] = useState<SheetSort>({ by: "date", dir: 1 });
   const ordered =
     sort.by === "vendor"
       ? [...rows].sort(
@@ -411,8 +414,8 @@ export function RenewalSheet({
         ? rows
         : [...rows].reverse();
   const onSort = (by: SheetSort["by"]) =>
-    setSort((now) =>
-      now.by === by ? { by, dir: now.dir === 1 ? -1 : 1 } : { by, dir: 1 },
+    setSort(
+      sort.by === by ? { by, dir: sort.dir === 1 ? -1 : 1 } : { by, dir: 1 },
     );
   const groups: { key: string; label: string | null; rows: Row[] }[] = [];
   if (sort.by === "vendor")
@@ -439,20 +442,6 @@ export function RenewalSheet({
     >
       <SheetTable year={year} sort={sort} onSort={onSort}>
         <tbody>
-          {sort.by === "vendor" && (
-            <tr className="group sorted">
-              <td colSpan={cols}>
-                <b>Sorted by vendor {sort.dir === 1 ? "A–Z" : "Z–A"}</b>
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => setSort({ by: "date", dir: 1 })}
-                >
-                  Back to renewal schedule
-                </button>
-              </td>
-            </tr>
-          )}
           {draft}
           {groups.map((g) => {
             const done = g.rows.filter((r) => r.state === "renewed").length;

@@ -234,24 +234,31 @@ export function coOpExpirationState(input: {
   return "CURRENT";
 }
 /** Monthly coverage matches the existing financial proration policy. Never choose a last row. */
+/**
+ * Rejects invalid observations and overlapping coverage. With `only`, checks just those
+ * cycles (and every pair involving them), so a save is never blocked by unrelated records.
+ */
 export function validateRenewalCoverage(
   data: Pick<RenewalsData, "obligations" | "cycles">,
+  only?: ReadonlySet<string>,
 ) {
   for (const c of data.cycles) {
-    cycleInput.parse(
-      Object.fromEntries(
-        Object.entries(c).filter(
-          ([k]) =>
-            ![
-              "id",
-              "obligationId",
-              "priorCycleId",
-              "revision",
-              "createdAt",
-            ].includes(k),
+    const checked = !only || only.has(c.id);
+    if (checked)
+      cycleInput.parse(
+        Object.fromEntries(
+          Object.entries(c).filter(
+            ([k]) =>
+              ![
+                "id",
+                "obligationId",
+                "priorCycleId",
+                "revision",
+                "createdAt",
+              ].includes(k),
+          ),
         ),
-      ),
-    );
+      );
     const o = data.obligations.find((o) => o.id === c.obligationId);
     if (!o) throw new Error("Renewal obligation missing");
     obligationInput.parse({
@@ -259,7 +266,7 @@ export function validateRenewalCoverage(
       coverage: o.coverage,
       currency: o.currency,
     });
-    if (c.priorCycleId) {
+    if (checked && c.priorCycleId) {
       const prior = data.cycles.find((p) => p.id === c.priorCycleId);
       if (
         !prior ||
@@ -271,8 +278,14 @@ export function validateRenewalCoverage(
         );
     }
     for (const other of data.cycles) {
+      // Each pair once; with `only`, just the pairs that involve a checked cycle.
+      const pair = only
+        ? only.has(c.id)
+          ? other.id !== c.id && !(only.has(other.id) && other.id > c.id)
+          : only.has(other.id)
+        : other.id < c.id;
       if (
-        other.id >= c.id ||
+        !pair ||
         other.serviceEnd.slice(0, 7) < c.serviceStart.slice(0, 7) ||
         c.serviceEnd.slice(0, 7) < other.serviceStart.slice(0, 7)
       )

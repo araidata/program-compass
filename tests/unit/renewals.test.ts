@@ -169,6 +169,34 @@ test("overlapping whole/split coverage and historical cycle forks are rejected",
     /Prior cycle|Overlapping/,
   );
 });
+test("a save checks only its own record, so unrelated older overlaps never block it", () => {
+  const d = data([
+    { ...cycle, id: "a" },
+    { ...cycle, id: "b" }, // an older overlapping pair on the same obligation
+    { ...cycle, id: "x", obligationId: "o9" },
+  ]);
+  d.obligations.push({
+    id: "o9",
+    technologyId: null,
+    coverage: "additional",
+    currency: "USD",
+  });
+  assert.throws(() => validateRenewalCoverage(d), /Overlapping/);
+  assert.doesNotThrow(() => validateRenewalCoverage(d, new Set(["x"])));
+  // The saved record itself is still checked against every other record.
+  assert.throws(
+    () => validateRenewalCoverage(d, new Set(["a"])),
+    /Overlapping/,
+  );
+  const clash = data([
+    { ...cycle, id: "a" },
+    { ...cycle, id: "z" },
+  ]);
+  assert.throws(
+    () => validateRenewalCoverage(clash, new Set(["z"])),
+    /Overlapping/,
+  );
+});
 test("distinct licensing, maintenance and standalone service obligations remain independently counted", () => {
   const d = data([
     cycle,
