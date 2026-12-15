@@ -119,6 +119,7 @@ test("categories hold funding; spending and moves adjust what is available", () 
   assert.deepEqual(sw, {
     budget: 140005,
     moved: -2500,
+    savings: 0,
     funding: 137505,
     spent: 120000,
     committed: 15000,
@@ -127,6 +128,7 @@ test("categories hold funding; spending and moves adjust what is available", () 
   assert.deepEqual(categories.Training, {
     budget: 30000,
     moved: 2500,
+    savings: 0,
     funding: 32500,
     spent: 5000,
     committed: 0,

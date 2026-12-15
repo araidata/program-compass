@@ -9,6 +9,13 @@ import { db } from "./db";
 import { HttpError } from "./errors";
 import { isRenewalComplete, nextRenewal } from "@/lib/domain/renewal-tracker";
 import {
+  drawSavings,
+  renewalSavings,
+  savingsInput,
+} from "@/lib/domain/renewal-savings";
+import { toCents } from "@/lib/domain/budget-spending";
+import { loadSavings } from "./budget-spending";
+import {
   renewalWrite,
   renewalAmount,
   renewalProductInput,
@@ -72,11 +79,17 @@ export async function loadRenewals(
     ),
   );
   const asOf = new Date().toISOString().slice(0, 10);
+  const [savings, plans] = await Promise.all([
+    loadSavings(tx),
+    tx.annualBudgetPlan.findMany({ select: { periodEnd: true } }),
+  ]);
   const cycleViews = converted.map(({ updatedAt, ...c }) => ({
     ...c,
     revision: updatedAt,
   })) as RenewalCycle[];
   return {
+    savings,
+    budgetYears: plans.map((p) => p.periodEnd.getUTCFullYear()).sort(),
     alerts: alerts.map((a) => ({
       cycleId: a.cycleId,
       milestone: a.milestone,
@@ -800,6 +813,89 @@ export async function removeRenewalHistory(
       },
     });
     return { id: eventId };
+  });
+}
+
+/**
+ * Assigns renewal savings to an Annual Budget spending category, drawing on the
+ * year's oldest savings first. Checked against settled totals under the shared lock.
+ */
+const day = (d: Date) => d.toISOString().slice(0, 10);
+export async function assignRenewalSavings(
+  actorId: string | null,
+  input: unknown,
+) {
+  const values = savingsInput.parse(input);
+  return db().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
+    const plan = (await tx.annualBudgetPlan.findMany()).find(
+      (p) => p.periodEnd.getUTCFullYear() === values.fiscalYear,
+    );
+    if (!plan)
+      throw new HttpError(
+        422,
+        `Create the FY${values.fiscalYear} Annual Budget first, then assign savings to it`,
+      );
+    const data = await loadRenewals(tx);
+    const savings = renewalSavings(
+      data.cycles,
+      (data.savings ?? []).filter((a) => a.fiscalYear === values.fiscalYear),
+      values.fiscalYear,
+      data.asOf,
+    );
+    let sources;
+    try {
+      sources = drawSavings(savings, toCents(values.amount));
+    } catch (error) {
+      throw new HttpError(422, (error as Error).message);
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const created = await tx.renewalSavingsAllocation.create({
+      data: {
+        planId: plan.id,
+        toWorksheet: values.toWorksheet,
+        amount: new Prisma.Decimal(values.amount),
+        movedOn: new Date(
+          `${today > day(plan.periodEnd) ? day(plan.periodEnd) : today < day(plan.periodStart) ? day(plan.periodStart) : today}T00:00:00Z`,
+        ),
+        reason: values.reason,
+        sources,
+      },
+    });
+    await tx.changeEvent.create({
+      data: {
+        actorId,
+        entityType: "renewalSavingsAllocation",
+        entityId: created.id,
+        action: "renewal.savingsAssigned",
+        details: { ...values, planId: plan.id, sources },
+      },
+    });
+    return { id: created.id };
+  });
+}
+
+/** Returns assigned savings to the renewals they came from. */
+export async function removeRenewalSavings(actorId: string | null, id: string) {
+  return db().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
+    const before = await tx.renewalSavingsAllocation.findUnique({
+      where: { id },
+    });
+    if (!before) throw new HttpError(404, "Savings assignment not found");
+    await tx.renewalSavingsAllocation.delete({ where: { id } });
+    await tx.changeEvent.create({
+      data: {
+        actorId,
+        entityType: "renewalSavingsAllocation",
+        entityId: id,
+        action: "renewal.savingsReturned",
+        details: {
+          before: { ...before, amount: before.amount.toFixed(2) },
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
+    return { id };
   });
 }
 

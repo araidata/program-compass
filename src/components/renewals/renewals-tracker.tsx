@@ -32,6 +32,8 @@ import {
 import { NoticeBar, usd, type Notice } from "./renewal-parts";
 import { RenewalSheet, VendorMark, type SheetSort } from "./renewal-sheet";
 import { CommentItem, RenewalDrawer, type DrawerTab } from "./renewal-drawer";
+import { BudgetHealth, FundsPanel, yearSavings } from "./renewal-funds";
+import type { SavingsInput } from "@/lib/domain/renewal-savings";
 import {
   alertLabel,
   buildRows,
@@ -121,6 +123,7 @@ export function RenewalsTracker({
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SheetSort>({ by: "date", dir: 1 });
+  const [funds, setFunds] = useState<{ assign: boolean } | null>(null);
   const [summaryOpen, setSummaryOpen] = usePreference("renewals.summary");
   const [alertsOpen, setAlertsOpen] = usePreference("renewals.alerts");
   const [drawer, setDrawer] = useState<{ id: string; tab: DrawerTab } | null>(
@@ -284,15 +287,28 @@ export function RenewalsTracker({
   function renew(row: Row, createNext: boolean) {
     setRenewing(null);
     const name = row.c.vendor || row.c.productOrService;
+    // Renewing freezes the expected amount as invoiced, so the balance is known now.
+    const spend = row.c.confirmedCost ?? row.projected;
+    const balance =
+      row.c.budgetedCost != null && spend != null
+        ? Number(row.c.budgetedCost) - Number(spend)
+        : null;
+    const freed =
+      balance === null || Math.abs(balance) < 0.005
+        ? ""
+        : balance > 0
+          ? ` +${usd(balance, currency)} added to available funds.`
+          : ` ${usd(-balance, currency)} over budget.`;
     void save(
       row.c.id,
       { renewalStatus: "RENEWED" },
       {
         createNext,
         message: {
-          text: createNext
-            ? `${name} renewed. FY${row.year + 1} renewal created.`
-            : `${name} marked renewed.`,
+          text:
+            (createNext
+              ? `${name} renewed. FY${row.year + 1} renewal created.`
+              : `${name} marked renewed.`) + freed,
           action: createNext
             ? {
                 label: `See FY${row.year + 1}`,
@@ -332,6 +348,46 @@ export function RenewalsTracker({
         error: true,
       });
       return false;
+    }
+  }
+  async function savingsCall(method: "POST" | "DELETE", body: unknown) {
+    const response = await fetch("/api/renewals/savings", {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok)
+      throw new Error(
+        result?.error?.message ?? "The change could not be saved",
+      );
+  }
+  async function assignSavings(values: SavingsInput) {
+    try {
+      await enqueue(() => savingsCall("POST", values));
+      await reload();
+      setNotice({
+        text: `${usd(Number(values.amount), currency)} assigned to ${values.toWorksheet}. It shows in Annual Budget → Spending.`,
+      });
+      return true;
+    } catch (error) {
+      setNotice({
+        text: `Not assigned: ${(error as Error).message}`,
+        error: true,
+      });
+      return false;
+    }
+  }
+  async function returnSavings(id: string) {
+    try {
+      await enqueue(() => savingsCall("DELETE", { id }));
+      await reload();
+      setNotice({ text: "Savings returned to available funds." });
+    } catch (error) {
+      setNotice({
+        text: `Not returned: ${(error as Error).message}`,
+        error: true,
+      });
     }
   }
   async function removeHistory(historyId: string) {
@@ -510,6 +566,10 @@ export function RenewalsTracker({
   const rows = useMemo(() => buildRows(data), [data]);
   const currency = "USD";
   const inYear = rows.filter((r) => r.year === year);
+  const savings = useMemo(
+    () => yearSavings(data, year, asOf),
+    [data, year, asOf],
+  );
   const needle = query.trim().toLowerCase();
   const matches = (r: Row) => {
     const d = daysUntil(r.c.renewalDate, asOf);
@@ -691,6 +751,31 @@ export function RenewalsTracker({
           asOf={asOf}
           fiscalStartMonth={fiscalStartMonth}
           currency={currency}
+        />
+      )}
+
+      <BudgetHealth
+        savings={savings}
+        year={year}
+        currency={currency}
+        pulse={savings.freed}
+        onOpen={(assign) => setFunds({ assign })}
+      />
+      {funds && (
+        <FundsPanel
+          data={data}
+          savings={savings}
+          year={year}
+          currency={currency}
+          canEdit={canEdit}
+          focusAssign={funds.assign}
+          onAssign={assignSavings}
+          onReturn={(id) => void returnSavings(id)}
+          onOpenRenewal={(id) => {
+            setFunds(null);
+            openRow(id);
+          }}
+          onClose={() => setFunds(null)}
         />
       )}
 

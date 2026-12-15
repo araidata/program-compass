@@ -1,3 +1,4 @@
+import type { SavingsAllocation } from "./renewal-savings";
 import { type FinancialDepartment } from "./financial-department";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
@@ -61,6 +62,8 @@ export const cycleInput = z
     estimatedCost: money,
     quotedCost: money,
     confirmedCost: money,
+    // This year's budget for the renewal; optional so older captures stay readable.
+    budgetedCost: money.optional(),
     quoteReference: text,
     quoteValidUntil: z.iso.date().nullable(),
     confirmedOn: z.iso.date().nullable(),
@@ -158,6 +161,10 @@ export type RenewalsData = {
   comments: RenewalComment[];
   history: RenewalHistory[];
   resolved?: Record<string, { amount: string | null; basis: string }>;
+  /** Renewal savings assigned to Annual Budget spending, with each plan's fiscal year. */
+  savings?: (SavingsAllocation & { fiscalYear: number })[];
+  /** Fiscal years that have an Annual Budget to assign savings to. */
+  budgetYears?: number[];
   policy: "renewals-v1-monthly";
   asOf: string;
 };

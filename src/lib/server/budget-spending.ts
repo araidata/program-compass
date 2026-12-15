@@ -15,22 +15,49 @@ import {
   type SpendStatus,
   type TransferInput,
 } from "@/lib/domain/budget-spending";
+import type { SavingsAllocation } from "@/lib/domain/renewal-savings";
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const date = (s: string) => new Date(`${s}T00:00:00Z`);
 
+/** Renewal savings assigned to Annual Budget categories, with each plan's fiscal year. */
+export async function loadSavings(
+  tx: Prisma.TransactionClient = db(),
+): Promise<(SavingsAllocation & { fiscalYear: number })[]> {
+  const rows = await tx.renewalSavingsAllocation.findMany({
+    orderBy: [{ movedOn: "desc" }, { createdAt: "desc" }],
+    include: { plan: { select: { periodEnd: true } } },
+  });
+  return rows.map(
+    ({ createdAt, updatedAt, movedOn, amount, plan, sources, ...a }) => {
+      void createdAt;
+      return {
+        ...a,
+        toWorksheet: a.toWorksheet as Category,
+        amount: amount.toFixed(2),
+        movedOn: day(movedOn),
+        sources: sources as SavingsAllocation["sources"],
+        revision: updatedAt.toISOString(),
+        fiscalYear: plan.periodEnd.getUTCFullYear(),
+      };
+    },
+  );
+}
+
 export async function loadSpending(
   tx: Prisma.TransactionClient = db(),
 ): Promise<SpendingData> {
-  const [spends, transfers] = await Promise.all([
+  const [spends, transfers, savings] = await Promise.all([
     tx.annualBudgetSpend.findMany({
       orderBy: [{ spentOn: "desc" }, { createdAt: "desc" }],
     }),
     tx.annualBudgetTransfer.findMany({
       orderBy: [{ movedOn: "desc" }, { createdAt: "desc" }],
     }),
+    loadSavings(tx),
   ]);
   return {
+    savings,
     spends: spends.map(
       ({ createdAt, updatedAt, spentOn, amount, ...s }): BudgetSpend => {
         void createdAt;

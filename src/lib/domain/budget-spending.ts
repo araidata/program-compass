@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { entryWorksheets, type BudgetLine, type BudgetPlan } from "./budgets";
+import type { SavingsAllocation } from "./renewal-savings";
 
 /**
  * Spending against an Annual Budget year. A category (worksheet) holds the
@@ -37,6 +38,8 @@ export type BudgetTransfer = {
 export type SpendingData = {
   spends: BudgetSpend[];
   transfers: BudgetTransfer[];
+  /** Renewal savings assigned to categories; absent in older captures. */
+  savings?: SavingsAllocation[];
 };
 
 const positiveMoney = z
@@ -97,6 +100,8 @@ export const lineFunding = (
 export type CategoryTotals = {
   budget: number;
   moved: number;
+  /** Renewal savings added to this category. */
+  savings: number;
   funding: number;
   spent: number;
   committed: number;
@@ -105,6 +110,7 @@ export type CategoryTotals = {
 const zero = (): CategoryTotals => ({
   budget: 0,
   moved: 0,
+  savings: 0,
   funding: 0,
   spent: 0,
   committed: 0,
@@ -127,13 +133,16 @@ export function spendingTotals(
     categories[t.fromWorksheet].moved -= toCents(t.amount);
     categories[t.toWorksheet].moved += toCents(t.amount);
   }
+  for (const a of data.savings ?? [])
+    if (a.planId === planId && categories[a.toWorksheet])
+      categories[a.toWorksheet].savings += toCents(a.amount);
   for (const s of data.spends)
     if (s.planId === planId)
       categories[s.worksheet][s.status === "Spent" ? "spent" : "committed"] +=
         toCents(s.amount);
   const total = zero();
   for (const c of Object.values(categories)) {
-    c.funding = c.budget + c.moved;
+    c.funding = c.budget + c.moved + c.savings;
     c.available = c.funding - c.spent - c.committed;
     for (const k of Object.keys(total) as (keyof CategoryTotals)[])
       total[k] += c[k];

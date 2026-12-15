@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Demo · Budgeted, Balance and renewal savings</title>
+<link rel="preconnect" href="https://rsms.me/"><link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+<style>
+:root{
+  --bg:#e8ecf2;--fg:#0a1322;--card:#fff;--muted:#eef1f6;--mfg:#5b6678;--sfg:#8590a2;
+  --border:#d3dae4;--hair:#e3e8ef;--hover:#f4f6fa;--primary:#0a7c8c;--pfg:#fff;--accent:#e1f1f3;
+  --ok:#14804a;--okbg:#e3f4ea;--warn:#b25e00;--warnbg:#fdf0dc;--bad:#c4243f;--badbg:#fbe5e9;
+  --shadow:0 1px 2px rgba(10,19,34,.06),0 4px 16px rgba(10,19,34,.06);
+  --pop:0 12px 40px rgba(10,19,34,.18),0 2px 6px rgba(10,19,34,.08);
+  --inv:#9fb0c6;--free:#14804a;--pend:#8fd1a9;
+}
+[data-theme=dark]{
+  --bg:#0b111b;--fg:#e6ebf2;--card:#121a27;--muted:#18212f;--mfg:#9aa6b8;--sfg:#6f7b8e;
+  --border:#263142;--hair:#1d2735;--hover:#172131;--primary:#2bb3c3;--pfg:#04131a;--accent:#10303a;
+  --ok:#4cc483;--okbg:#10301f;--warn:#f0a443;--warnbg:#33240f;--bad:#f2687f;--badbg:#3a1520;
+  --shadow:0 1px 2px rgba(0,0,0,.3);--pop:0 16px 48px rgba(0,0,0,.55);
+  --inv:#3a4a60;--free:#4cc483;--pend:#245c3d;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 Inter,system-ui,sans-serif;font-feature-settings:"tnum" 1,"cv11" 1;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+.demo{position:fixed;bottom:14px;left:14px;display:flex;gap:6px;z-index:50}
+.demo button{border:1px solid var(--border);background:var(--card);border-radius:8px;padding:5px 10px;font-size:12px;box-shadow:var(--shadow)}
+.demo button[aria-pressed=true]{background:var(--fg);color:var(--card)}
+main{max-width:1380px;margin:0 auto;padding:22px 28px 60px}
+h1{margin:0;font-size:22px;letter-spacing:-.02em}
+.sub{color:var(--mfg);margin-top:2px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
+.fy{border:1px solid var(--border);background:var(--card);border-radius:10px;padding:6px 14px;text-align:center;box-shadow:var(--shadow)}
+.fy b{display:block;font-size:15px}.fy span{font-size:11px;color:var(--mfg)}
+
+/* Budget health */
+.health{display:grid;grid-template-columns:1.5fr 1fr;gap:14px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow)}
+.meter{padding:16px 18px}
+.meter h3,.avail h3{margin:0 0 10px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mfg);display:flex;justify-content:space-between}
+.figs{display:flex;gap:28px;margin-bottom:12px}
+.fig small{display:flex;align-items:center;gap:6px;color:var(--mfg);font-size:11.5px}
+.fig b{font-size:20px;letter-spacing:-.02em}
+.dot{width:8px;height:8px;border-radius:3px;display:inline-block}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--muted)}
+.bar i{display:block;height:100%;transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.bar .inv{background:var(--inv)}.bar .free{background:var(--free)}
+.bar .pend{background:repeating-linear-gradient(135deg,var(--pend) 0 5px,transparent 5px 9px);border-left:1px solid var(--card)}
+.scale{display:flex;justify-content:space-between;color:var(--sfg);font-size:11px;margin-top:6px}
+.avail{padding:16px 18px;display:flex;flex-direction:column;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,var(--okbg),var(--card) 70%)}
+.avail .big{font-size:32px;font-weight:700;letter-spacing:-.03em;color:var(--ok);line-height:1.1}
+.avail .note{color:var(--mfg);font-size:12px;margin:2px 0 12px}
+.avail .row{display:flex;gap:8px;margin-top:auto}
+.btn{border:1px solid var(--border);background:var(--card);border-radius:9px;padding:7px 12px;font-weight:600;font-size:12.5px}
+.btn.pri{background:var(--primary);border-color:var(--primary);color:var(--pfg)}
+.btn:hover{filter:brightness(.97)}
+.pulse{animation:pulse .9s ease}
+@keyframes pulse{0%{transform:scale(1)}35%{transform:scale(1.06)}100%{transform:scale(1)}}
+
+/* Sheet */
+.sheet{overflow:auto;padding:0}
+table{width:100%;border-collapse:separate;border-spacing:0;min-width:1180px}
+th{position:sticky;top:0;background:var(--card);text-align:left;font-size:11.5px;font-weight:600;color:var(--fg);padding:10px 10px 8px;border-bottom:1px solid var(--border);vertical-align:bottom;white-space:nowrap}
+th small{display:block;font-weight:500;color:var(--sfg);font-size:10.5px}
+th.n,td.n{text-align:right}
+th.grp{border-left:1px solid var(--hair)}
+th.money{background:linear-gradient(var(--card),var(--card)) padding-box}
+td{padding:9px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}
+tr:hover td{background:var(--hover)}
+.v{display:flex;align-items:center;gap:9px;font-weight:600}
+.av{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;color:#fff;font-size:10px;font-weight:700}
+.p{color:var(--mfg);max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.prev{color:var(--mfg)}
+.bud{position:relative}
+.bud input{width:112px;text-align:right;border:1px solid transparent;background:transparent;border-radius:7px;padding:4px 7px;font:inherit;color:var(--fg);font-weight:600}
+.bud input:hover{border-color:var(--border);background:var(--card)}
+.bud input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--accent);background:var(--card)}
+.bud input::placeholder{color:var(--sfg);font-weight:500}
+.inv.proj{color:var(--sfg);font-style:italic}
+.bal{display:inline-flex;align-items:center;gap:6px;font-weight:700;border-radius:7px;padding:3px 8px}
+.bal.pos{color:var(--ok);background:var(--okbg)}
+.bal.neg{color:var(--bad);background:var(--badbg)}
+.bal.zero{color:var(--mfg)}
+.bal.proj{background:none;color:var(--ok);opacity:.55;font-weight:600;border:1px dashed currentColor}
+.bal.proj.neg{color:var(--bad)}
+.bal.none{color:var(--sfg);font-weight:500}
+.bal .lk{font-size:10px;opacity:.8}
+.state{font-size:12px;font-weight:600;border-radius:7px;padding:3px 8px}
+.state.done{color:var(--ok);background:var(--okbg)}
+.state.open{color:var(--warn);background:var(--warnbg)}
+.renew{border:1px solid var(--border);background:var(--card);border-radius:8px;padding:4px 10px;font-size:12px;font-weight:600}
+tfoot td{font-weight:700;border-bottom:0;background:var(--muted);position:sticky;bottom:0}
+tfoot .lbl{color:var(--mfg);font-weight:600}
+.flash td{animation:flash 1.4s ease}
+@keyframes flash{0%{background:var(--okbg)}100%{background:transparent}}
+
+/* Funds panel */
+.scrim{position:fixed;inset:0;background:rgba(10,19,34,.28);opacity:0;pointer-events:none;transition:.2s}
+.scrim.on{opacity:1;pointer-events:auto}
+aside{position:fixed;top:0;right:0;bottom:0;width:460px;background:var(--card);border-left:1px solid var(--border);box-shadow:var(--pop);transform:translateX(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;z-index:40}
+aside.on{transform:none}
+aside header{padding:18px 20px 14px;border-bottom:1px solid var(--hair)}
+aside h2{margin:0;font-size:17px}
+aside .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+aside .kpi{background:var(--muted);border-radius:10px;padding:8px 10px}
+aside .kpi small{color:var(--mfg);font-size:11px}aside .kpi b{display:block;font-size:16px}
+aside .kpi.ok b{color:var(--ok)}
+.body{overflow:auto;padding:14px 20px;flex:1}
+.body h4{margin:16px 0 8px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mfg);display:flex;justify-content:space-between}
+.src{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--hair)}
+.src b{font-size:13px}.src .amt{color:var(--ok);font-weight:700;text-align:right}
+.src .calc{color:var(--mfg);font-size:11.5px}
+.src .when{color:var(--sfg);font-size:11.5px;text-align:right}
+.use{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;margin-bottom:8px}
+.use .amt{font-weight:700;text-align:right}
+.use .from{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.chip{font-size:11px;background:var(--okbg);color:var(--ok);border-radius:999px;padding:2px 8px;font-weight:600}
+.form{border:1px dashed var(--border);border-radius:12px;padding:12px;display:grid;gap:8px}
+.form label{display:grid;gap:4px;font-size:11.5px;color:var(--mfg);font-weight:600}
+.form input,.form select{border:1px solid var(--border);border-radius:8px;padding:7px 9px;font:inherit;background:var(--card);color:var(--fg)}
+.form .hint{font-size:11.5px;color:var(--mfg)}
+.empty{color:var(--sfg);font-size:12px;padding:6px 0}
+
+/* Budget view */
+.bview{display:none}
+.bgrid{display:grid;grid-template-columns:330px 1fr;gap:14px}
+.fund{padding:16px 18px}
+.fund h3{margin:0 0 12px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mfg)}
+.fsrc{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--hair)}
+.fsrc.hl{background:linear-gradient(90deg,var(--okbg),transparent);margin:0 -18px;padding:9px 18px;border-bottom:0;border-radius:0}
+.fsrc .t{display:block;font-weight:600}
+.fsrc small{display:block;color:var(--mfg);font-weight:500;font-size:11.5px}
+.lines td{padding:11px 12px}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;border-radius:999px;padding:2px 9px;background:var(--okbg);color:var(--ok);cursor:help;position:relative}
+.tag:hover .tip{display:block}
+.tip{display:none;position:absolute;left:0;top:calc(100% + 6px);background:var(--card);color:var(--fg);border:1px solid var(--border);box-shadow:var(--pop);border-radius:10px;padding:10px 12px;width:280px;z-index:5;font-weight:500;white-space:normal}
+.tip div{display:flex;justify-content:space-between;padding:2px 0;font-size:12px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,120%);background:var(--fg);color:var(--card);border-radius:12px;padding:10px 16px;font-weight:600;box-shadow:var(--pop);transition:.3s;z-index:60}
+.toast.on{transform:translate(-50%,0)}
+.toast em{font-style:normal;color:#7fe0a8}
+</style>
+</head>
+<body>
+<div class="demo">
+  <button data-view="sheet" aria-pressed="true">Renewals sheet</button>
+  <button data-view="budget" aria-pressed="false">Annual Budget</button>
+  <button id="theme">Dark mode</button>
+</div>
+<main>
+  <div class="top">
+    <div><h1 id="title">Maintenance &amp; Renewals</h1><div class="sub" id="subtitle">Annual maintenance and renewals, October through September</div></div>
+    <div class="fy"><b>FY2027</b><span>Oct 2026 – Sep 2027</span></div>
+  </div>
+
+  <section id="sheetView">
+    <div class="health">
+      <div class="card meter">
+        <h3>FY2027 renewal budget <span id="pct"></span></h3>
+        <div class="figs">
+          <div class="fig"><small>Budgeted</small><b id="kBud"></b></div>
+          <div class="fig"><small><i class="dot" style="background:var(--inv)"></i>Invoiced</small><b id="kInv"></b></div>
+          <div class="fig"><small><i class="dot" style="background:var(--free)"></i>Freed by renewals</small><b id="kFree" style="color:var(--ok)"></b></div>
+          <div class="fig"><small><i class="dot" style="background:var(--pend)"></i>Projected, still open</small><b id="kPend"></b></div>
+        </div>
+        <div class="bar"><i class="inv" id="bInv"></i><i class="free" id="bFree"></i><i class="pend" id="bPend"></i></div>
+        <div class="scale"><span>$0</span><span id="scaleEnd"></span></div>
+      </div>
+      <div class="card avail" id="availCard">
+        <h3>Available to spend</h3>
+        <div class="big" id="kAvail"></div>
+        <div class="note" id="kAvailNote"></div>
+        <div class="row"><button class="btn pri" id="openFunds">Use funds</button><button class="btn" id="openFunds2">See where it came from</button></div>
+      </div>
+    </div>
+    <div class="card sheet"><table>
+      <thead><tr>
+        <th>Vendor</th><th>Product</th><th>Renewal<small>Date</small></th><th>Status</th>
+        <th class="n grp">FY2026<small>Invoiced</small></th>
+        <th class="n">FY2027<small>Budgeted</small></th>
+        <th class="n">FY2027<small>Invoiced</small></th>
+        <th class="n">Balance<small>Budget − invoiced</small></th>
+        <th></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+      <tfoot><tr id="foot"></tr></tfoot>
+    </table></div>
+  </section>
+
+  <section class="bview" id="budgetView">
+    <div class="bgrid">
+      <div class="card fund">
+        <h3>FY2027 funding</h3>
+        <div class="fsrc"><span class="t">Approved budget<small>Annual Budget, submitted</small></span><b>$694,145</b></div>
+        <div class="fsrc hl"><span class="t">♻ Renewal savings<small id="bvSrc"></small></span><b style="color:var(--ok)" id="bvFree"></b></div>
+        <div class="fsrc"><span class="t">Assigned to spending<small>From renewal savings</small></span><b id="bvUsed"></b></div>
+        <div class="fsrc" style="border:0"><span class="t">Still available<small>Renewal savings</small></span><b style="color:var(--ok)" id="bvLeft"></b></div>
+      </div>
+      <div class="card" style="overflow:visible"><table class="lines">
+        <thead><tr><th>Line</th><th>Worksheet</th><th>Funding</th><th class="n">Amount</th></tr></thead>
+        <tbody id="bvLines"></tbody>
+      </table></div>
+    </div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim"></div>
+<aside id="funds" aria-label="Renewal savings">
+  <header>
+    <h2>Renewal savings · FY2027</h2>
+    <div class="sub">Money budgeted for renewals that wasn't needed. Assign it to spending; every dollar keeps its source.</div>
+    <div class="kpis">
+      <div class="kpi ok"><small>Freed</small><b id="pFree"></b></div>
+      <div class="kpi"><small>Assigned</small><b id="pUsed"></b></div>
+      <div class="kpi ok"><small>Available</small><b id="pLeft"></b></div>
+    </div>
+  </header>
+  <div class="body">
+    <h4>Assign to spending</h4>
+    <div class="form">
+      <label>What it's for<input id="fWhat" value="Splunk ingest expansion"></label>
+      <label>Worksheet<select id="fSheet"><option>Software and SaaS</option><option>Professional Services</option><option>Training</option><option>Hardware</option></select></label>
+      <label>Amount<input id="fAmt" inputmode="decimal"></label>
+      <div class="hint" id="fHint"></div>
+      <button class="btn pri" id="fGo">Assign to spending</button>
+    </div>
+    <h4>Spending from savings <span id="usedN"></span></h4>
+    <div id="uses"></div>
+    <h4>Where it came from <span id="srcN"></span></h4>
+    <div id="srcs"></div>
+  </div>
+</aside>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const usd=n=>(n<0?"−":"")+"$"+Math.abs(Math.round(n)).toLocaleString("en-US");
+const colors=["#0a7c8c","#7a4cc2","#c2562a","#1f6fd1","#b8336a","#3c8a3a","#8a6a1f","#2a5c8a"];
+const rows=[
+  {v:"Security Metrics",p:"PCI External Vulnerability Scanning",d:"12/14/26",prev:10039.99,bud:12000,inv:11500,done:true,on:"Dec 2"},
+  {v:"Planet Technologies",p:"O365 and Azure Managed Services",d:"12/22/26",prev:null,bud:65000,inv:60000,done:true,on:"Dec 10"},
+  {v:"SentinelOne",p:"Singularity Enterprise, Vigilance MDR + DFIR",d:"12/25/26",prev:413034,bud:460000,inv:null,proj:457000,done:false},
+  {v:"Birch Cline",p:"Cybersecurity Maintenance",d:"12/30/26",prev:124530,bud:135000,inv:130756,done:true,on:"Dec 12"},
+  {v:"Varonis",p:"Hybrid Complete +MDDR SaaS Subscription",d:"4/21/27",prev:649999.75,bud:675000,inv:null,proj:649999.75,done:false},
+  {v:"KnowBe4",p:"Cybersecurity Training and Awareness",d:"7/16/27",prev:178591,bud:180000,inv:null,proj:153900,done:false},
+  {v:"KnowBe4",p:"PhishER Plus Subscription",d:"7/16/27",prev:92625,bud:95000,inv:null,proj:92625,done:false},
+  {v:"Rapid7",p:"Insight VM Additional Assets",d:"8/25/27",prev:17740.8,bud:null,inv:null,proj:17740.8,done:false},
+];
+let uses=[{what:"CrowdStrike Falcon for Linux servers",sheet:"Software and SaaS",amt:4000,from:{"Planet Technologies":4000}}];
+const bal=r=>r.bud==null?null:r.bud-(r.done?r.inv:r.proj);
+const freed=()=>rows.filter(r=>r.done&&r.bud!=null&&bal(r)>0);
+const totFree=()=>freed().reduce((t,r)=>t+bal(r),0);
+const totUsed=()=>uses.reduce((t,u)=>t+u.amt,0);
+const avail=()=>rows.filter(r=>r.done&&r.bud!=null).reduce((t,r)=>t+bal(r),0)-totUsed();
+
+function render(flash){
+  $("#rows").innerHTML=rows.map((r,i)=>{
+    const b=bal(r);
+    const balCell=b==null?`<span class="bal none">Set a budget</span>`
+      :r.done?`<span class="bal ${b>0?"pos":b<0?"neg":"zero"}" title="Locked when renewed">${b>0?"+":""}${usd(b)} <span class="lk">🔒</span></span>`
+      :`<span class="bal proj ${b<0?"neg":""}" title="Projected from last year's amount">${b>0?"+":""}${usd(b)}</span>`;
+    return `<tr class="${flash===i?"flash":""}">
+      <td><div class="v"><span class="av" style="background:${colors[i%colors.length]}">${r.v.split(" ").map(w=>w[0]).join("").slice(0,2)}</span>${r.v}</div></td>
+      <td class="p">${r.p}</td><td>${r.d}</td>
+      <td>${r.done?`<span class="state done">✓ Renewed</span>`:`<span class="state open">Open</span>`}</td>
+      <td class="n prev grp">${r.prev==null?"—":usd(r.prev)}</td>
+      <td class="n bud"><input aria-label="FY2027 budgeted for ${r.v}" data-i="${i}" value="${r.bud==null?"":usd(r.bud)}" placeholder="Add budget"></td>
+      <td class="n inv ${r.done?"":"proj"}">${r.done?usd(r.inv):usd(r.proj)}</td>
+      <td class="n">${balCell}</td>
+      <td class="n">${r.done?"":`<button class="renew" data-renew="${i}">Renew</button>`}</td></tr>`;}).join("");
+  const B=rows.reduce((t,r)=>t+(r.bud||0),0), I=rows.filter(r=>r.done).reduce((t,r)=>t+r.inv,0);
+  const P=rows.filter(r=>!r.done&&r.bud!=null).reduce((t,r)=>t+bal(r),0), F=totFree();
+  $("#foot").innerHTML=`<td class="lbl" colspan="4">${rows.length} renewals</td><td class="n">${usd(rows.reduce((t,r)=>t+(r.prev||0),0))}</td><td class="n">${usd(B)}</td><td class="n">${usd(I)}</td><td class="n" style="color:var(--ok)">${usd(rows.filter(r=>r.done&&r.bud!=null).reduce((t,r)=>t+bal(r),0))}</td><td></td>`;
+  $("#kBud").textContent=usd(B);$("#kInv").textContent=usd(I);$("#kFree").textContent=usd(F);$("#kPend").textContent=usd(P);
+  $("#pct").textContent=`${Math.round(I/B*100)}% invoiced`;$("#scaleEnd").textContent=usd(B);
+  $("#bInv").style.width=I/B*100+"%";$("#bFree").style.width=F/B*100+"%";$("#bPend").style.width=Math.max(0,P)/B*100+"%";
+  $("#kAvail").textContent=usd(avail());
+  $("#kAvailNote").textContent=`From ${freed().length} renewals that came in under budget · ${usd(totUsed())} already assigned`;
+  // panel
+  $("#pFree").textContent=usd(F);$("#pUsed").textContent=usd(totUsed());$("#pLeft").textContent=usd(avail());
+  $("#srcN").textContent=freed().length+" renewals";$("#usedN").textContent=uses.length;
+  $("#srcs").innerHTML=freed().map(r=>`<div class="src"><b>${r.v} · ${r.p.split(" ").slice(0,3).join(" ")}</b><span class="amt">+${usd(bal(r))}</span>
+    <span class="calc">${usd(r.bud)} budgeted − ${usd(r.inv)} invoiced</span><span class="when">Renewed ${r.on}</span></div>`).join("")
+    +rows.filter(r=>r.done&&bal(r)<0).map(r=>`<div class="src"><b>${r.v} · over budget</b><span class="amt" style="color:var(--bad)">${usd(bal(r))}</span><span class="calc">${usd(r.bud)} budgeted − ${usd(r.inv)} invoiced</span><span class="when">Reduces available</span></div>`).join("");
+  $("#uses").innerHTML=uses.length?uses.map(u=>`<div class="use"><b>${u.what}</b><span class="amt">${usd(u.amt)}</span><span class="calc" style="color:var(--mfg);font-size:11.5px">${u.sheet} · Annual Budget FY2027</span><span></span>
+    <div class="from">${Object.entries(u.from).map(([k,v])=>`<span class="chip">♻ ${k} ${usd(v)}</span>`).join("")}</div></div>`).join(""):`<div class="empty">Nothing assigned yet.</div>`;
+  $("#fAmt").placeholder=usd(avail())+" available";
+  $("#fHint").textContent=`Drawn from savings oldest first, so each dollar keeps its source.`;
+  // budget view
+  $("#bvFree").textContent="+"+usd(F);$("#bvUsed").textContent=usd(totUsed());$("#bvLeft").textContent=usd(avail());
+  $("#bvSrc").textContent=freed().map(r=>r.v).join(", ");
+  const base=[["Splunk Enterprise Security","Software and SaaS",null,182000],["Tabletop exercise facilitation","Professional Services",null,24000],["SANS SEC504 (2 seats)","Training",null,17400]];
+  $("#bvLines").innerHTML=[...uses.map(u=>[u.what,u.sheet,u,u.amt]),...base].map(([t,s,u,a])=>`<tr><td><b>${t}</b></td><td style="color:var(--mfg)">${s}</td>
+    <td>${u?`<span class="tag">♻ Renewal savings<span class="tip"><b>Funded from FY2027 renewal savings</b>${Object.entries(u.from).map(([k,v])=>`<div><span>${k}</span><b style="color:var(--ok)">${usd(v)}</b></div>`).join("")}</span></span>`:`<span style="color:var(--mfg)">Approved budget</span>`}</td>
+    <td class="n"><b>${usd(a)}</b></td></tr>`).join("");
+}
+function toast(html){const t=$("#toast");t.innerHTML=html;t.classList.add("on");clearTimeout(t._);t._=setTimeout(()=>t.classList.remove("on"),2600)}
+document.addEventListener("click",e=>{
+  const i=e.target.dataset.renew;
+  if(i!==undefined){const r=rows[i];r.done=true;r.inv=Math.round(r.proj*(.93+Math.random()*.05));r.on="today";render(+i);
+    const b=bal(r);toast(b>0?`${r.v} renewed · <em>+${usd(b)}</em> added to available funds`:`${r.v} renewed · ${usd(b)} over budget`);
+    $("#availCard").classList.remove("pulse");void $("#availCard").offsetWidth;$("#availCard").classList.add("pulse");}
+  if(e.target.id==="openFunds"||e.target.id==="openFunds2"){$("#funds").classList.add("on");$("#scrim").classList.add("on");if(e.target.id==="openFunds")setTimeout(()=>$("#fAmt").focus(),250)}
+  if(e.target.id==="scrim"){$("#funds").classList.remove("on");$("#scrim").classList.remove("on")}
+  if(e.target.id==="fGo"){let amt=Number($("#fAmt").value.replace(/[^\d.]/g,""));if(!amt||amt>avail())return toast("Enter an amount up to "+usd(avail()));
+    const from={};let need=amt;const spent={};uses.forEach(u=>Object.entries(u.from).forEach(([k,v])=>spent[k]=(spent[k]||0)+v));
+    for(const r of freed()){const left=bal(r)-(spent[r.v]||0);if(left<=0||need<=0)continue;const take=Math.min(left,need);from[r.v]=take;need-=take}
+    uses.unshift({what:$("#fWhat").value||"Unnamed",sheet:$("#fSheet").value,amt,from});$("#fAmt").value="";render();toast(`<em>${usd(amt)}</em> assigned to ${$("#fSheet").value} · shows in Annual Budget`)}
+  const v=e.target.dataset.view;if(v){document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b===e.target));
+    $("#sheetView").style.display=v==="sheet"?"":"none";$("#budgetView").style.display=v==="budget"?"block":"none";
+    $("#title").textContent=v==="sheet"?"Maintenance & Renewals":"Annual Budget";$("#subtitle").textContent=v==="sheet"?"Annual maintenance and renewals, October through September":"FY2027 spending plan, with renewal savings as a funding source"}
+  if(e.target.id==="theme"){const d=document.documentElement.dataset.theme==="dark";document.documentElement.dataset.theme=d?"":"dark";e.target.textContent=d?"Dark mode":"Light mode"}
+});
+document.addEventListener("change",e=>{const i=e.target.dataset.i;if(i===undefined)return;const n=Number(e.target.value.replace(/[^\d.]/g,""));rows[i].bud=e.target.value.trim()?n:null;render()});
+render();
+</script>
+</body>
+</html>

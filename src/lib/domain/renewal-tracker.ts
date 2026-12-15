@@ -250,6 +250,8 @@ export function nextRenewal(c: RenewalCycle, asOf: string): RenewalValues {
     contractRenewalDate: null,
     quotedCost: null,
     confirmedCost: null,
+    // Each year is budgeted on its own.
+    budgetedCost: null,
     confirmedOn: null,
     quoteReference: "",
     quoteValidUntil: null,

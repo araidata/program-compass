@@ -325,3 +325,7 @@ Aaron approved demo prototypes/reports-redesign.html ("Ok build this"). /reports
 ## 2026-12-14 — Renewals are an annual sheet, not contract management
 
 Aaron approved demo prototypes/maintenance-renewals.html ("Build it"). Every renewal is paid yearly regardless of contract length; contract term, contract renewal date, completion date and auto-send are removed from the interface (columns kept, unused, so data and finance markers survive). Marking renewed keeps the record in its fiscal year and asks whether to create next year; nothing is created automatically. Progress is four Yes/No steps with no enforced order. Alerts are in-app only, at 3, 2 and 1 calendar months before the renewal date plus overdue; only the latest milestone shows, and dismiss/snooze is shared and audited.
+
+## 2026-12-14 — Renewal budgets free money into Annual Budget spending
+
+Annual Budget lines are not linked to renewals in Production, so each renewal gets its own Budgeted amount. Budget minus invoiced is the renewal's balance; it counts toward money available to spend only once the renewal is renewed, and over-budget renewals reduce it. Savings move into Annual Budget Spending as added category funding, and each assignment records the renewals it came from (oldest first) so the source is never lost. Returning an assignment or deleting the budget year makes the money available again.
