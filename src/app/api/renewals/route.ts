@@ -9,6 +9,7 @@ import {
   acknowledgeRenewalAlert,
   removeRenewal,
   removeRenewalYear,
+  removeRenewalHistory,
 } from "@/lib/server/renewals";
 export async function GET(request: Request) {
   return api(request, "read", async () => json(await loadRenewals()));
@@ -75,12 +76,16 @@ export async function DELETE(request: Request) {
           .strict(),
         // A whole fiscal year, named by the year it ends.
         z.object({ fiscalYear: z.number().int().min(2000).max(2199) }).strict(),
+        // One entry from a renewal's change history (kept in the audit log).
+        z.object({ historyId: z.string().min(1).max(150) }).strict(),
       ]),
     );
     return json(
-      "fiscalYear" in body
-        ? await removeRenewalYear(user.id, body.fiscalYear)
-        : await removeRenewal(user.id, body.id, body.revision),
+      "historyId" in body
+        ? await removeRenewalHistory(user.id, body.historyId)
+        : "fiscalYear" in body
+          ? await removeRenewalYear(user.id, body.fiscalYear)
+          : await removeRenewal(user.id, body.id, body.revision),
     );
   });
 }

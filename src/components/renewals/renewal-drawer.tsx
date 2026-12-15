@@ -24,6 +24,8 @@ export type DrawerActions = {
   save: (id: string, patch: Partial<RenewalValues>) => void;
   comment: (id: string, body: string) => Promise<boolean>;
   editComment: (commentId: string, body: string) => Promise<boolean>;
+  removeHistory: (historyId: string) => Promise<boolean>;
+  move: (row: Row, toYear: number) => void;
   renew: (row: Row) => void;
   reopen: (row: Row) => void;
   setStatus: (row: Row, status: "NOT_STARTED" | "RETIRED") => void;
@@ -524,6 +526,12 @@ export function RenewalDrawer({
                   <div className="ev">
                     <p className="meta">
                       <b>{a.author}</b> · {when(a.at)}
+                      {canEdit && (
+                        <HistoryRemove
+                          key={a.id}
+                          onRemove={() => act.removeHistory(a.id)}
+                        />
+                      )}
                     </p>
                     <p>{a.title}</p>
                     {a.changes.map((ch) => (
@@ -567,6 +575,23 @@ export function RenewalDrawer({
               Not renewing
             </button>
           ) : null}
+          <label className="moveto">
+            Move to
+            <select
+              aria-label="Move to fiscal year"
+              value=""
+              onChange={(e) =>
+                e.target.value && act.move(row, Number(e.target.value))
+              }
+            >
+              <option value="">Year…</option>
+              {[-3, -2, -1, 1, 2, 3].map((d) => (
+                <option key={d} value={row.year + d}>
+                  FY{row.year + d}
+                </option>
+              ))}
+            </select>
+          </label>
           <span className="spacer" />
           {row.state === "renewed" ? (
             <button
@@ -588,6 +613,36 @@ export function RenewalDrawer({
         </footer>
       )}
     </aside>
+  );
+}
+
+/** Removes one entry from the history shown here, after a second click to confirm. */
+function HistoryRemove({ onRemove }: { onRemove: () => Promise<boolean> }) {
+  const [asking, setAsking] = useState(false);
+  return asking ? (
+    <span className="hrm">
+      Remove from history?
+      <button
+        type="button"
+        className="link danger"
+        onClick={() => void onRemove()}
+      >
+        Remove
+      </button>
+      <button type="button" className="link" onClick={() => setAsking(false)}>
+        Keep
+      </button>
+    </span>
+  ) : (
+    <button
+      type="button"
+      className="hdel"
+      aria-label="Remove this entry from history"
+      title="Remove from history"
+      onClick={() => setAsking(true)}
+    >
+      ✕
+    </button>
   );
 }
 

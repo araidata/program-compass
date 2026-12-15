@@ -19,6 +19,7 @@ import {
   daysUntil,
   newRenewal,
   nextRenewal,
+  fiscalYearPatch,
   parsePastedRenewals,
   progressFlags,
   readDate,
@@ -173,7 +174,7 @@ export function RenewalsTracker({
   function save(
     id: string,
     patch: Partial<RenewalValues>,
-    options: { createNext?: boolean; message?: Notice } = {},
+    options: { createNext?: boolean; message?: Notice; text?: string } = {},
   ) {
     const undo = latest.current.cycles.find((x) => x.id === id);
     replaceCycle(id, patch);
@@ -201,7 +202,7 @@ export function RenewalsTracker({
           : null;
         setNotice(
           options.message ?? {
-            text: `${c.vendor || c.productOrService} saved.`,
+            text: options.text ?? `${c.vendor || c.productOrService} saved.`,
             action:
               before && !options.createNext
                 ? {
@@ -328,6 +329,20 @@ export function RenewalsTracker({
     } catch (error) {
       setNotice({
         text: `Comment not added: ${(error as Error).message}`,
+        error: true,
+      });
+      return false;
+    }
+  }
+  async function removeHistory(historyId: string) {
+    try {
+      await enqueue(() => call("DELETE", { historyId }));
+      await reload();
+      setNotice({ text: "Removed from change history." });
+      return true;
+    } catch (error) {
+      setNotice({
+        text: `Not removed: ${(error as Error).message}`,
         error: true,
       });
       return false;
@@ -1074,6 +1089,11 @@ export function RenewalsTracker({
               save: (id, patch) => void save(id, patch),
               comment,
               editComment,
+              removeHistory,
+              move: (row, toYear) =>
+                void save(row.c.id, fiscalYearPatch(toYear, fiscalStartMonth), {
+                  text: `${row.c.vendor || row.c.productOrService} moved to FY${toYear}.`,
+                }),
               renew: setRenewing,
               reopen,
               setStatus: (row, status) =>

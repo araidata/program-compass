@@ -15,6 +15,7 @@ import {
   isAdjustment,
   newRenewal,
   nextRenewal,
+  fiscalYearPatch,
   parsePastedRenewals,
   readDate,
   readMoney,
@@ -345,4 +346,17 @@ test("entered service starts persist independently of renewal date corrections",
   assert.equal(changed.serviceEnd, "2028-03-15");
   assert.equal(changed.periodStart, saved.periodStart);
   assert.equal(nextRenewal(saved, asOf).serviceStart, "2027-12-01");
+});
+
+test("a fiscal year label maps to its saved period", () => {
+  assert.deepEqual(fiscalYearPatch(2028, 10), {
+    periodStart: "2027-10-01",
+    periodEnd: "2028-09-30",
+    periodLabel: "FY2028",
+  });
+  assert.deepEqual(fiscalYearPatch(2028, 1), {
+    periodStart: "2028-01-01",
+    periodEnd: "2028-12-31",
+    periodLabel: "FY2028",
+  });
 });

@@ -52,6 +52,11 @@ export async function loadRenewals(
         include: { actor: { select: { name: true } } },
       }),
     ]);
+  const removedHistory = new Set(
+    history
+      .filter((h) => h.action === "renewal.historyRemoved")
+      .map((h) => (h.details as { eventId?: string }).eventId),
+  );
   const converted = cycles.map((raw) =>
     Object.fromEntries(
       Object.entries(raw).map(([k, v]) => [
@@ -129,19 +134,26 @@ export async function loadRenewals(
           );
         })(),
     })),
-    history: history.map((h) => ({
-      id: h.id,
-      entityId: h.entityId,
-      createdAt: h.createdAt.toISOString(),
-      action: h.action,
-      details: h.details,
-      author:
-        h.actor?.name ??
-        (typeof (h.details as { exportedActorName?: unknown })
-          .exportedActorName === "string"
-          ? (h.details as { exportedActorName: string }).exportedActorName
-          : "Unauthenticated visitor"),
-    })),
+    // Entries someone removed from a renewal's history stay in the audit log, marked by
+    // a renewal.historyRemoved event; neither is shown.
+    history: history
+      .filter(
+        (h) =>
+          h.action !== "renewal.historyRemoved" && !removedHistory.has(h.id),
+      )
+      .map((h) => ({
+        id: h.id,
+        entityId: h.entityId,
+        createdAt: h.createdAt.toISOString(),
+        action: h.action,
+        details: h.details,
+        author:
+          h.actor?.name ??
+          (typeof (h.details as { exportedActorName?: unknown })
+            .exportedActorName === "string"
+            ? (h.details as { exportedActorName: string }).exportedActorName
+            : "Unauthenticated visitor"),
+      })),
     policy: "renewals-v1-monthly",
     asOf: new Date().toISOString().slice(0, 10),
   };
@@ -737,6 +749,57 @@ export async function editRenewalComment(
       },
     });
     return { id: comment.id };
+  });
+}
+
+const renewalEntityTypes = [
+  "renewalCycle",
+  "renewalObligation",
+  "renewalComment",
+  "renewalProduct",
+];
+/**
+ * Removes one entry from a renewal's change history. The audit record itself is kept
+ * (project rule: preserve audit history); a renewal.historyRemoved event records who
+ * removed it, and the renewal no longer shows either.
+ */
+export async function removeRenewalHistory(
+  actorId: string | null,
+  eventId: string,
+) {
+  return db().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
+    const event = await tx.changeEvent.findUnique({ where: { id: eventId } });
+    if (
+      !event ||
+      !renewalEntityTypes.includes(event.entityType) ||
+      event.action === "renewal.historyRemoved"
+    )
+      throw new HttpError(404, "History entry not found");
+    const already = await tx.changeEvent.findFirst({
+      where: {
+        action: "renewal.historyRemoved",
+        details: { path: ["eventId"], equals: eventId },
+      },
+    });
+    if (already) return { id: eventId };
+    await tx.changeEvent.create({
+      data: {
+        actorId,
+        entityType: event.entityType,
+        entityId: event.entityId,
+        action: "renewal.historyRemoved",
+        details: {
+          eventId,
+          removed: {
+            action: event.action,
+            createdAt: event.createdAt.toISOString(),
+            actorId: event.actorId,
+          },
+        },
+      },
+    });
+    return { id: eventId };
   });
 }
 
