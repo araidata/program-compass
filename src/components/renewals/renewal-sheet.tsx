@@ -439,6 +439,20 @@ export function RenewalSheet({
     >
       <SheetTable year={year} sort={sort} onSort={onSort}>
         <tbody>
+          {sort.by === "vendor" && (
+            <tr className="group sorted">
+              <td colSpan={cols}>
+                <b>Sorted by vendor {sort.dir === 1 ? "A–Z" : "Z–A"}</b>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setSort({ by: "date", dir: 1 })}
+                >
+                  Back to renewal schedule
+                </button>
+              </td>
+            </tr>
+          )}
           {draft}
           {groups.map((g) => {
             const done = g.rows.filter((r) => r.state === "renewed").length;

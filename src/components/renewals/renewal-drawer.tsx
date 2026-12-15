@@ -23,6 +23,7 @@ export type DrawerTab = "overview" | "comments" | "history";
 export type DrawerActions = {
   save: (id: string, patch: Partial<RenewalValues>) => void;
   comment: (id: string, body: string) => Promise<boolean>;
+  editComment: (commentId: string, body: string) => Promise<boolean>;
   renew: (row: Row) => void;
   reopen: (row: Row) => void;
   setStatus: (row: Row, status: "NOT_STARTED" | "RETIRED") => void;
@@ -126,6 +127,7 @@ export function RenewalDrawer({
               author: "Note",
               body: l.c.notes,
               createdAt: l.c.createdAt,
+              editedAt: null,
             },
           ]
         : []),
@@ -492,15 +494,17 @@ export function RenewalDrawer({
                   {(i === 0 || allComments[i - 1].year !== x.year) && (
                     <h4 className="grp">FY{x.year}</h4>
                   )}
-                  <div className="cmt">
-                    <span className="who">{x.author.slice(0, 1)}</span>
-                    <div>
-                      <p className="meta">
-                        <b>{x.author}</b> {when(x.createdAt)}
-                      </p>
-                      <p className="body">{x.body}</p>
-                    </div>
-                  </div>
+                  <CommentItem
+                    comment={x}
+                    stamp={when}
+                    canEdit={canEdit}
+                    onSave={(body) => {
+                      if (!x.id.startsWith("note:"))
+                        return act.editComment(x.id, body);
+                      act.save(x.id.slice(5), { notes: body });
+                      return Promise.resolve(true);
+                    }}
+                  />
                 </div>
               ))
             ) : (
@@ -624,6 +628,97 @@ function Composer({
       >
         Post
       </button>
+    </div>
+  );
+}
+
+/** One comment; anyone who can edit renewals can correct it, and the edit is kept in history. */
+export function CommentItem({
+  comment: x,
+  stamp,
+  canEdit,
+  onSave,
+}: {
+  comment: {
+    id: string;
+    author: string;
+    body: string;
+    createdAt: string;
+    editedAt?: string | null;
+  };
+  stamp: (iso: string) => string;
+  canEdit: boolean;
+  onSave: (body: string) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const commit = async () => {
+    const body = draft?.trim() ?? "";
+    if (!body || busy) return;
+    if (body === x.body) return setDraft(null);
+    setBusy(true);
+    if (await onSave(body)) setDraft(null);
+    setBusy(false);
+  };
+  return (
+    <div className="cmt">
+      <span className="who">{x.author.slice(0, 1)}</span>
+      <div className="cbody">
+        <p className="meta">
+          <b>{x.author}</b> {stamp(x.createdAt)}
+          {x.editedAt && (
+            <span title={`Edited ${stamp(x.editedAt)}`}> · edited</span>
+          )}
+          {canEdit && draft === null && (
+            <button
+              type="button"
+              className="cedit"
+              aria-label={`Edit comment from ${x.author}`}
+              onClick={() => setDraft(x.body)}
+            >
+              Edit
+            </button>
+          )}
+        </p>
+        {draft === null ? (
+          <p className="body">{x.body}</p>
+        ) : (
+          <div className="cform">
+            <textarea
+              autoFocus
+              aria-label="Edit comment"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void commit();
+                } else if (e.key === "Escape") {
+                  e.stopPropagation();
+                  setDraft(null);
+                }
+              }}
+            />
+            <div>
+              <button
+                type="button"
+                className="btn sm pri"
+                disabled={!draft.trim() || busy}
+                onClick={commit}
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                className="ghost sm"
+                onClick={() => setDraft(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

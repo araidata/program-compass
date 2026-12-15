@@ -1063,6 +1063,7 @@ model RenewalComment {
   actorId   String?
   actor     User?        @relation(fields: [actorId], references: [id], onDelete: Restrict)
   createdAt DateTime     @default(now())
+  editedAt  DateTime?
 }
 
 // One dismissal or snooze per renewal alert (months before the renewal date; 0 = overdue).

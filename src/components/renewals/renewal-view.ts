@@ -172,6 +172,18 @@ export function describeEvent(h: RenewalsData["history"][number]): Activity {
       return { ...base, title: "Deleted" };
     case "renewal.commentAdded":
       return { ...base, title: "Comment added" };
+    case "renewal.commentEdited":
+      return {
+        ...base,
+        title: "Comment edited",
+        changes: [
+          {
+            field: "Comment",
+            from: String(d.before ?? ""),
+            to: String(d.after ?? ""),
+          },
+        ],
+      };
     case "renewal.linked":
       return { ...base, title: "Linked to last year's renewal" };
     case "renewal.alert": {

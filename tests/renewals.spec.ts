@@ -175,7 +175,10 @@ test("the annual renewal spreadsheet edits in place, renews into next year once,
     const vendorHead = page.getByRole("columnheader", { name: /^Vendor/ });
     await vendorHead.getByRole("button").click();
     await expect(vendorHead).toHaveAttribute("aria-sort", "ascending");
-    await expect(page.locator("tr.group")).toHaveCount(0);
+    await expect(page.locator("tr.group:not(.sorted)")).toHaveCount(0);
+    await expect(page.locator("tr.group.sorted")).toContainText(
+      "Sorted by vendor A–Z",
+    );
     const names = async () =>
       page
         .locator("tr.row .vendor input.cell")
@@ -193,6 +196,12 @@ test("the annual renewal spreadsheet edits in place, renews into next year once,
       .getByRole("button")
       .click();
     await expect(page.locator("tr.group").first()).toBeVisible();
+    await vendorHead.getByRole("button").click();
+    await page
+      .getByRole("button", { name: "Back to renewal schedule" })
+      .click();
+    await expect(vendorHead).not.toHaveAttribute("aria-sort", /./);
+    await expect(page.locator("tr.group").first()).not.toContainText("Sorted");
 
     const row = page.locator("tr.row", {
       has: page.getByLabel(`Product for ${vendor}`),
@@ -236,9 +245,20 @@ test("the annual renewal spreadsheet edits in place, renews into next year once,
     await expect.poll(async () => (await mine())[1].reseller).toBe("SHI");
     await drawer.getByRole("tab", { name: /Comments/ }).click();
     await expect(drawer).toContainText("Quote in, 10% uplift.");
+    // Comments can be corrected; the edit is marked and kept in history.
+    await drawer
+      .getByRole("button", { name: /^Edit comment from/ })
+      .first()
+      .click();
+    await drawer.getByLabel("Edit comment").fill("Quote in, 12% uplift.");
+    await drawer.getByLabel("Edit comment").press("Enter");
+    await expect(drawer).toContainText("Quote in, 12% uplift.");
+    await expect(drawer).toContainText("edited");
+    await expect(drawer).not.toContainText("Quote in, 10% uplift.");
     await drawer.getByRole("tab", { name: /Change history/ }).click();
     await expect(drawer).toContainText("Quote received: No → Yes");
     await expect(drawer).toContainText("Reseller: Carahsoft → SHI");
+    await expect(drawer).toContainText("Comment edited");
     await page.keyboard.press("Escape");
 
     // Mark renewed and create next year: carried forward, progress reset.

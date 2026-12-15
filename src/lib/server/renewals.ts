@@ -110,11 +110,14 @@ export async function loadRenewals(
       cycleId: c.cycleId,
       body: c.body,
       createdAt: c.createdAt.toISOString(),
+      editedAt: c.editedAt?.toISOString() ?? null,
       author:
         c.actor?.name ??
         (() => {
           const event = history.find(
-            (h) => (h.details as { commentId?: string }).commentId === c.id,
+            (h) =>
+              h.action === "renewal.commentAdded" &&
+              (h.details as { commentId?: string }).commentId === c.id,
           );
           const details = event?.details as
             { exportedActorName?: unknown } | undefined;
@@ -696,6 +699,35 @@ export async function addRenewalComment(
         entityId: cycleId,
         action: "renewal.commentAdded",
         details: { commentId: comment.id, body },
+      },
+    });
+    return { id: comment.id };
+  });
+}
+
+export async function editRenewalComment(
+  actorId: string | null,
+  commentId: string,
+  body: string,
+) {
+  return db().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731245, 7)`;
+    const comment = await tx.renewalComment.findUnique({
+      where: { id: commentId },
+    });
+    if (!comment) throw new HttpError(404, "Comment not found");
+    if (comment.body === body) return { id: comment.id };
+    await tx.renewalComment.update({
+      where: { id: commentId },
+      data: { body, editedAt: new Date() },
+    });
+    await tx.changeEvent.create({
+      data: {
+        actorId,
+        entityType: "renewalComment",
+        entityId: comment.cycleId,
+        action: "renewal.commentEdited",
+        details: { commentId, before: comment.body, after: body },
       },
     });
     return { id: comment.id };
