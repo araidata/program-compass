@@ -186,6 +186,13 @@ export const assignedRenewalYear = (c: Pick<RenewalCycle, "periodEnd">) =>
   `FY${c.periodEnd.slice(0, 4)}`;
 
 /** Send the existing entry to the fiscal period containing its renewal date. */
+/** The saved fiscal period for a year labelled by its ending year (FY2028). */
+export function fiscalYearPatch(year: number, fiscalStartMonth: number) {
+  return fiscalPeriod(
+    fiscalStartMonth === 1 ? year : year - 1,
+    fiscalStartMonth,
+  );
+}
 export function renewalPeriodPatch(
   renewalDate: string,
   fiscalStartMonth: number,

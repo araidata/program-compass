@@ -1646,6 +1646,56 @@
     background: color-mix(in oklch, var(--card) 18%, transparent);
     color: inherit;
   }
+  .dfoot .moveto {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+  }
+  .dfoot .moveto select {
+    height: 30px;
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--foreground);
+    font-size: 12px;
+  }
+  .ev .meta {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .ev .hdel {
+    margin-left: auto;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted-foreground);
+    font-size: 11px;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .ev:hover .hdel,
+  .ev .hdel:focus-visible {
+    opacity: 1;
+  }
+  .ev .hdel:hover {
+    background: var(--muted);
+    color: var(--destructive);
+  }
+  .ev .hrm {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .ev .hrm .danger {
+    color: var(--destructive);
+  }
 }
 [data-theme="dark"] .rn {
   --rn-shadow: 0 1px 2px rgb(0 0 0 / 30%);

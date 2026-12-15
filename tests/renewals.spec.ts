@@ -258,6 +258,36 @@ test("the annual renewal spreadsheet edits in place, renews into next year once,
     await expect(drawer).toContainText("Quote received: No → Yes");
     await expect(drawer).toContainText("Reseller: Carahsoft → SHI");
     await expect(drawer).toContainText("Comment edited");
+    // An entry can be removed from the history shown (the audit record is kept).
+    const resellerEvent = drawer.locator(".ev", {
+      hasText: "Reseller: Carahsoft → SHI",
+    });
+    await resellerEvent.hover();
+    await resellerEvent
+      .getByRole("button", { name: "Remove this entry from history" })
+      .click();
+    await resellerEvent.getByRole("button", { name: "Remove" }).click();
+    await expect(drawer).not.toContainText("Reseller: Carahsoft → SHI");
+    await expect(drawer).toContainText("Comment edited");
+    const kept = await db.changeEvent.count({
+      where: { action: "renewal.historyRemoved" },
+    });
+    expect(kept).toBeGreaterThan(0);
+
+    // Move to another fiscal year, and back; dates and selection stay put.
+    await drawer.getByRole("tab", { name: "Overview" }).click();
+    await drawer
+      .getByLabel("Move to fiscal year")
+      .selectOption(String(year + 2));
+    await expect
+      .poll(async () => (await mine())[1].periodLabel)
+      .toBe(`FY${year + 2}`);
+    await expect(page.getByText(`moved to FY${year + 2}`)).toBeVisible();
+    expect((await mine())[1].renewalDate).toBe(`${year}-01-20`);
+    await drawer.getByLabel("Move to fiscal year").selectOption(String(year));
+    await expect
+      .poll(async () => (await mine())[1].periodLabel)
+      .toBe(`FY${year}`);
     await page.keyboard.press("Escape");
 
     // Mark renewed and create next year: carried forward, progress reset.
