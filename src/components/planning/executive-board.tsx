@@ -1,4 +1,5 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
 
 import type { ReactNode } from "react";
 import type { ReportPresentation } from "@/lib/domain/report-presentation";
@@ -259,9 +260,12 @@ export function ExecutiveBoard({
               {model.priorities.slice(0, 5).map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <ScopedLink href={p.href}>
+                    <InitiativeLink
+                      id={p.id}
+                      scenarioId={model.scenarioId ?? ""}
+                    >
                       {excerpt(p.title, 95)}
-                    </ScopedLink>
+                    </InitiativeLink>
                   </td>
                   <td>{excerpt(p.owner, 50)}</td>
                   <td>
@@ -376,7 +380,11 @@ export function ExecutiveBoard({
           <tbody>
             {model.priorities.slice(0, 5).map((p) => (
               <tr key={p.id}>
-                <td>{p.title}</td>
+                <td>
+                  <InitiativeLink id={p.id} scenarioId={model.scenarioId ?? ""}>
+                    {p.title}
+                  </InitiativeLink>
+                </td>
                 <td>
                   {p.timingBasis}: {readableDate(p.start)} /{" "}
                   {readableDate(p.end)}

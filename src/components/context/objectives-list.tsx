@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -467,17 +469,12 @@ function ObjectiveDetails({
           const e = work.effort([r]);
           return (
             <div className="ini" key={r.id}>
-              <Link
-                className="hover:underline"
-                href={href(
-                  `/roadmap?search=${encodeURIComponent(String(r.values.title))}`,
-                )}
-              >
+              <InitiativeLink id={r.id} className="text-left hover:underline">
                 <b>{String(r.values.title)}</b>
                 {inactive(r) && (
                   <span className="lbl"> {String(r.values.status)}</span>
                 )}
-              </Link>
+              </InitiativeLink>
               <WorkBar hours={e.hours} columns={columns} />
               <span className="r">{hoursText(e.total)} h</span>
             </div>
@@ -610,7 +607,9 @@ function MoreDetail({
       </p>
       <ul>
         {d.indirect.map((r) => (
-          <li key={r.id}>{String(r.values.title)}</li>
+          <li key={r.id}>
+            <InitiativeLink id={r.id}>{String(r.values.title)}</InitiativeLink>
+          </li>
         ))}
       </ul>
       {!d.indirect.length && <p>None recorded.</p>}

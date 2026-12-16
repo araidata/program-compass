@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { downloadCsv } from "@/lib/domain/csv";
@@ -761,13 +763,15 @@ function PortfolioTable({
                             .map((i) => names.ini.get(i))
                             .join("\n")}
                         >
-                          {names.ini.get(t.initiativeIds[0])}
+                          {t.initiativeIds.map((id, n) => (
+                            <span key={id}>
+                              {n > 0 && ", "}
+                              <InitiativeLink id={id}>
+                                {names.ini.get(id) ?? "Initiative"}
+                              </InitiativeLink>
+                            </span>
+                          ))}
                         </div>
-                        {t.initiativeIds.length > 1 && (
-                          <div className="vendor">
-                            + {t.initiativeIds.length - 1} more
-                          </div>
-                        )}
                       </>
                     ) : (
                       <span className="faint">None linked</span>

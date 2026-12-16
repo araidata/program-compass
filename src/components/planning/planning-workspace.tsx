@@ -43,6 +43,7 @@ import {
 } from "./roadmap-model";
 import { RecordHistory } from "./record-history";
 import { ImprovementFocus, type InitiativeSection } from "./improvement-focus";
+import { announcePlanningChange } from "@/components/capabilities/domain-links";
 import { InitiativePanel } from "./initiative-panel";
 import {
   TechnologyCoverage,
@@ -135,7 +136,9 @@ export function PlanningWorkspace({
   now,
   schedulingMode,
   initialSchedule: initialScheduleProp = null,
+  detail,
 }: {
+  detail?: { id: string; scenarioId?: string; onClose: () => void };
   initial: PlanningData;
   finance?: FinanceData | null;
   capabilities?: CapabilityView[];
@@ -170,7 +173,13 @@ export function PlanningWorkspace({
   const workforce = useStableValue(workforceProp);
   const [renderedAt] = useState(now);
   const [loads] = useState(createLatestGate);
-  const [overview, setOverview] = useState<PlanningRow | null>(null);
+  const [overview, setOverview] = useState<PlanningRow | null>(() =>
+    detail
+      ? (initial.rows.find(
+          (r) => r.id === detail.id && r.kind === "initiative",
+        ) ?? null)
+      : null,
+  );
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const [editSection, setEditSection] = useState<InitiativeSection>();
   const [status, setStatus] = useState("");
@@ -178,7 +187,20 @@ export function PlanningWorkspace({
   const methodRecord = useStableValue(useMethodRecord());
   const historical = useHistorical();
   const scope = useScope();
-  const { params, setFilters } = useUrlFilters();
+  const { params: pageParams, setFilters } = useUrlFilters();
+  const params = {
+    get: (key: string) => {
+      if (detail && key === "view") return "initiative";
+      if (
+        detail &&
+        ["search", "state", "capability", "owner", "flag", "mode"].includes(key)
+      )
+        return null;
+      if (detail && key === "scenario" && detail.scenarioId !== undefined)
+        return detail.scenarioId || null;
+      return pageParams.get(key);
+    },
+  };
   const router = useRouter();
   const hydrated = useHydrated();
   const kind = viewKind(kinds, params);
@@ -256,9 +278,11 @@ export function PlanningWorkspace({
     // still refresh as before.
     if (!isRecentRender(renderedAt, Date.now())) reload();
     window.addEventListener("focus", reload);
+    window.addEventListener("program-compass:planning-changed", reload);
     return () => {
       active = false;
       window.removeEventListener("focus", reload);
+      window.removeEventListener("program-compass:planning-changed", reload);
     };
   }, [historical, renderedAt, loads]);
   async function refresh(message = "Saved") {
@@ -271,7 +295,8 @@ export function PlanningWorkspace({
       if (!r.ok) throw new Error();
       if (loads.isLatest(ticket))
         setDataState(keepUnchanged<PlanningData>(result.data));
-      router.refresh();
+      announcePlanningChange();
+      if (!detail) router.refresh();
     } catch {
       setStatus(`${message}. Reload to refresh the workspace.`);
     }
@@ -317,8 +342,9 @@ export function PlanningWorkspace({
   function flagList(r: PlanningRow) {
     return planningRecordFlags(r, data, today);
   }
+  const selectedScenarioId = detail?.scenarioId ?? pageParams.get("scenario");
   const selectedScenario = finance?.rows.find(
-    (r) => r.kind === "scenario" && r.id === params.get("scenario"),
+    (r) => r.kind === "scenario" && r.id === selectedScenarioId,
   );
   const capacityPage = schedulingMode === "capacity";
   const scenarioView =
@@ -460,12 +486,17 @@ export function PlanningWorkspace({
       (capacityPage && !liveSchedule) ||
       (scenarioView && !selectedSchedule));
   const allItems = historical
-    ? rows.flatMap((row) => {
+    ? (detail ? data.rows : rows).flatMap((row) => {
         const item = capturedRoadmap?.items[row.id];
         return item ? [{ ...item, row }] : [];
       })
     : kind === "initiative" && improvementPlan
-      ? buildRoadmapItems(rows, improvementPlan, data, flagList)
+      ? buildRoadmapItems(
+          detail ? data.rows : rows,
+          improvementPlan,
+          data,
+          flagList,
+        )
       : [];
   const enterpriseItems =
     scopeKey === null
@@ -814,6 +845,34 @@ export function PlanningWorkspace({
         )}
       </Toolbar>
     ) : null;
+  const initiativePanel = (
+    <InitiativePanel
+      row={
+        overview && (data.rows.find((r) => r.id === overview.id) ?? overview)
+      }
+      draft={draft?.kind === "initiative" ? draft : null}
+      section={editSection}
+      data={data}
+      items={roadmapItems}
+      link={link}
+      canEdit={canEdit}
+      onOpen={setOverview}
+      onEdit={edit}
+      onCancelEdit={() => setDraft(null)}
+      onClose={() => {
+        setDraft(null);
+        setOverview(null);
+        detail?.onClose();
+      }}
+      onSaved={() => void refresh()}
+      onDeleted={() => {
+        setOverview(null);
+        void refresh("Deleted");
+        detail?.onClose();
+      }}
+    />
+  );
+  if (detail) return initiativePanel;
   if (capacityPage && kind === "initiative") {
     const base = historical ? liveSchedule : baseLive;
     return (
@@ -1426,29 +1485,7 @@ export function PlanningWorkspace({
           )}
         </RecordEditor>
       )}
-      <InitiativePanel
-        row={
-          overview && (data.rows.find((r) => r.id === overview.id) ?? overview)
-        }
-        draft={draft?.kind === "initiative" ? draft : null}
-        section={editSection}
-        data={data}
-        items={roadmapItems}
-        link={link}
-        canEdit={canEdit}
-        onOpen={setOverview}
-        onEdit={edit}
-        onCancelEdit={() => setDraft(null)}
-        onClose={() => {
-          setDraft(null);
-          setOverview(null);
-        }}
-        onSaved={() => void refresh()}
-        onDeleted={() => {
-          setOverview(null);
-          void refresh("Deleted");
-        }}
-      />
+      {initiativePanel}
     </fieldset>
   );
 }

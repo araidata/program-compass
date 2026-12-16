@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { objectiveCapabilities, type ContextData } from "@/lib/domain/context";
@@ -241,16 +243,29 @@ export function ContextLinks({
                       {o.title}
                     </Link>
                   }
-                  via={[
-                    via.initiatives.length
-                      ? `Through ${titles(via.initiatives)}`
-                      : "",
-                    via.deficiencies.length
-                      ? `Addresses ${titles(via.deficiencies)}`
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  via={
+                    <>
+                      {via.initiatives.length > 0 && (
+                        <>
+                          Through{" "}
+                          {via.initiatives.map((r, n) => (
+                            <span key={r.id}>
+                              {n > 0 && ", "}
+                              <InitiativeLink id={r.id}>
+                                {String(r.values.title)}
+                              </InitiativeLink>
+                            </span>
+                          ))}
+                        </>
+                      )}
+                      {via.deficiencies.length > 0 && (
+                        <>
+                          {via.initiatives.length > 0 && " · "}Addresses{" "}
+                          {titles(via.deficiencies)}
+                        </>
+                      )}
+                    </>
+                  }
                   aside={o.targetPeriod}
                   removeLabel={`Remove ${o.title}`}
                   onRemove={() => setConfirming(o.id)}

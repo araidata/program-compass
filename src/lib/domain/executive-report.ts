@@ -34,7 +34,13 @@ export type ExecutiveOptions = {
   showCompensation?: boolean;
 };
 const ids = (v: unknown): string[] => (Array.isArray(v) ? v : []);
-const recordLink = (title: string, route: string): ReportCell => ({
+const recordLink = (
+  title: string,
+  route: string,
+  initiativeId?: string,
+  scenarioId?: string,
+): ReportCell => ({
+  ...(initiativeId ? { initiativeId, scenarioId } : {}),
   label: title,
   href: `${route}?search=${encodeURIComponent(title.split("\n")[0])}`,
 });
@@ -372,6 +378,8 @@ export function executiveReport(
           recordLink(
             `${r.values.title}\n${r.values.justification || "No business rationale supplied"}\n${r.values.outcomes || "No desired outcome supplied"}`,
             "/roadmap",
+            r.id,
+            options.scenarioId ?? undefined,
           ),
           `${r.values.status}; ${r.values.startDate ?? "Undated"}–${r.values.endDate ?? "Undated"}`,
           scheduled
@@ -511,7 +519,12 @@ export function executiveReport(
           ),
         );
         return [
-          recordLink(i.title, "/roadmap"),
+          recordLink(
+            i.title,
+            "/roadmap",
+            i.id,
+            options.scenarioId ?? undefined,
+          ),
           initiativeLaborInScope(row, data.planning, options.scope).totalHours,
           [...new Set([...positions, ...teams])].join("; ") ||
             data.workforce?.teams?.find((t) => t.id === row.values.teamId)
@@ -544,7 +557,12 @@ export function executiveReport(
         const row = rows.find((r) => r.id === i.id)!;
         const demand = scheduledDemand(i);
         return [
-          recordLink(i.title, "/roadmap"),
+          recordLink(
+            i.title,
+            "/roadmap",
+            i.id,
+            options.scenarioId ?? undefined,
+          ),
           `${!i.end && i.internalEnd ? "Internal work " : ""}${i.start ?? i.internalStart ?? "Unavailable"}–${i.end ?? i.internalEnd ?? "Unavailable"}${!i.end && i.internalEnd ? "; completion unconfirmed" : ""}; ${demand.unmet == null ? "Unknown" : round(demand.unmet)} unmet hours`,
           i.constraints.map((c) => `${c.type}: ${c.message}`).join("\n") ||
             "Beyond selected horizon; consider timing or priority",
@@ -618,7 +636,7 @@ export function executiveReport(
     "These source initiatives are outside the selected portfolio. Their entered effort is not counted as allocated or unmet hours inside the allocator; it remains visible for leadership scope and deferral decisions. Unknown effort stays unknown.",
     ["Initiative", "Known entered effort hours", "Decision context"],
     model.excludedImprovements.map((i) => [
-      recordLink(i.title, "/roadmap"),
+      recordLink(i.title, "/roadmap", i.id, options.scenarioId ?? undefined),
       i.hours,
       "Excluded from this scenario",
     ]),

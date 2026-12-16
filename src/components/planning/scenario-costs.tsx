@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { useMemo, useState } from "react";
 import { Prisma } from "@/generated/prisma/browser";
 import { CompensationToggle } from "@/components/compensation-visibility";
@@ -125,7 +127,18 @@ export function ScenarioCosts({
                           {a.details.map((d) => (
                             <Tr key={d.identity}>
                               <RowHeader>
-                                {d.title}
+                                {(() => {
+                                  const id = report.lines.find(
+                                    (line) => line.identity === d.identity,
+                                  )?.initiativeId;
+                                  return typeof id === "string" && id ? (
+                                    <InitiativeLink id={id} scenarioId={row.id}>
+                                      {d.title}
+                                    </InitiativeLink>
+                                  ) : (
+                                    d.title
+                                  );
+                                })()}
                                 <p className="mini">{d.source}</p>
                               </RowHeader>
                               <Td>

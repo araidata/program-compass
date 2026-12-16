@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { useState } from "react";
 import {
   accountOf,
@@ -322,7 +324,27 @@ export function SectionSheet({
             return (
               <tr key={line.id} className={isNew ? "new" : undefined}>
                 {specs.map((c) => (
-                  <td key={c.key}>{cell(line, c)}</td>
+                  <td key={c.key}>
+                    {cell(line, c)}
+                    {c === specs[0] &&
+                      !isNew &&
+                      [
+                        ...new Set([
+                          ...(line.initiativeId ? [line.initiativeId] : []),
+                          ...line.improvementIds,
+                        ]),
+                      ].map((id, n) => (
+                        <InitiativeLink
+                          key={id}
+                          id={id}
+                          className="block px-2 text-left text-meta text-link hover:underline"
+                        >
+                          {line.initiativeId === id
+                            ? "Initiative details"
+                            : `Supporting initiative ${n + 1}`}
+                        </InitiativeLink>
+                      ))}
+                  </td>
                 ))}
                 {priced ? (
                   <td className="now">{cell(line, amount)}</td>

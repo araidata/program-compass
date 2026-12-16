@@ -239,7 +239,7 @@ export function LinkRow({
   onUndo,
 }: {
   name: React.ReactNode;
-  via: string;
+  via: React.ReactNode;
   aside?: React.ReactNode;
   state?: "new" | "removing";
   warning?: string;

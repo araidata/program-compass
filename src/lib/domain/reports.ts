@@ -29,7 +29,10 @@ import {
 import { capacityReport, constraintStatus, type Constraint } from "./capacity";
 import { scenarioReport } from "./finance";
 export type ReportCell =
-  string | number | null | { label: string; href: string };
+  | string
+  | number
+  | null
+  | { label: string; href: string; initiativeId?: string; scenarioId?: string };
 export type ReportSection = {
   id: string;
   title: string;
@@ -695,7 +698,12 @@ export function buildReport(
             (f.reasons.length ? "; " + f.reasons.join("; ") : "")
           : "Unavailable";
         return [
-          link(imp.title, "/roadmap?search=" + encodeURIComponent(imp.title)),
+          {
+            label: imp.title,
+            href: "/roadmap?search=" + encodeURIComponent(imp.title),
+            initiativeId: r.id,
+            scenarioId: options.scenarioId ?? undefined,
+          },
           [
             planning.options.teams?.find((t) => t.id === r.values.teamId)
               ?.label,

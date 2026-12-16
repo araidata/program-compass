@@ -1,9 +1,9 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
 import { fiscalCalendarYear } from "@/lib/domain/improvements";
 import { MAX_LEVEL, maturityTicks } from "@/lib/domain/maturity";
 
 import { useId } from "react";
-import { ScopedLink } from "@/components/scoped-link";
 import type {
   InvestmentYear,
   ReportPresentation,
@@ -436,7 +436,9 @@ export function InitiativeTimeline({
       {model.priorities.slice(0, 5).map((p) => (
         <div className="timeline-row" key={p.id}>
           <div>
-            <ScopedLink href={p.href}>{p.title}</ScopedLink>
+            <InitiativeLink id={p.id} scenarioId={model.scenarioId ?? ""}>
+              {p.title}
+            </InitiativeLink>
             <small>{p.owner}</small>
           </div>
           <div className="timeline-track">

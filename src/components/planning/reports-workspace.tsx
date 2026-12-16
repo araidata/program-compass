@@ -1,4 +1,5 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
 import { useState } from "react";
 import { CompensationToggle } from "@/components/compensation-visibility";
 import { useScope } from "@/components/use-scope";
@@ -51,12 +52,21 @@ function ReportTable({ section }: { section: ReportSection }) {
                   key={k}
                 >
                   {typeof cell === "object" && cell !== null ? (
-                    <ScopedLink
-                      className="text-primary hover:underline"
-                      href={cell.href}
-                    >
-                      {cell.label}
-                    </ScopedLink>
+                    cell.initiativeId ? (
+                      <InitiativeLink
+                        id={cell.initiativeId}
+                        scenarioId={cell.scenarioId}
+                      >
+                        {cell.label}
+                      </InitiativeLink>
+                    ) : (
+                      <ScopedLink
+                        className="text-primary hover:underline"
+                        href={cell.href}
+                      >
+                        {cell.label}
+                      </ScopedLink>
+                    )
                   ) : (
                     cellText(cell)
                   )}

@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { Kbd } from "@/components/ui/kbd";
 import { buttonVariants } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { InitiativeDetailHost } from "@/components/planning/initiative-detail-host";
 import { ToastRegion } from "@/components/ui/toast";
 import { ScopedLink } from "@/components/scoped-link";
 import { ScopeSwitcher } from "@/components/scope-switcher";
@@ -328,6 +329,9 @@ export function AppShell({
                   className="px-8 pt-5 pb-12 outline-none"
                 >
                   {children}
+                  <InitiativeDetailHost
+                    key={`${pathname}:${cycle ?? "current"}`}
+                  />
                 </main>
               </div>
             </div>

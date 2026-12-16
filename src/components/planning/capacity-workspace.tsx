@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { capturedCapacityResult } from "@/lib/domain/captured-capacity";
 import { resourceInScope, capacityDataInScope } from "@/lib/domain/context";
 import { CompensationToggle } from "@/components/compensation-visibility";
@@ -66,6 +68,11 @@ export function CapacityWorkspace({
 }) {
   const [showCompensation, setShowCompensation] = useState(false);
   const [data, setData] = useState(initial);
+  const [previousInitial, setPreviousInitial] = useState(initial);
+  if (initial !== previousInitial) {
+    setPreviousInitial(initial);
+    setData(initial);
+  }
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const [status, setStatus] = useState("");
   const router = useRouter();
@@ -696,14 +703,9 @@ export function CapacityWorkspace({
                     ))}
                     {initiatives.map((i) => (
                       <p key={i.id} className="mt-1">
-                        <Link
-                          className="text-primary hover:underline"
-                          href={href(
-                            `/roadmap?search=${encodeURIComponent(String(i.values.title))}`,
-                          )}
-                        >
+                        <InitiativeLink id={i.id}>
                           {String(i.values.title)}
-                        </Link>{" "}
+                        </InitiativeLink>{" "}
                         · Deferral: {String(i.values.deferral)}
                       </p>
                     ))}

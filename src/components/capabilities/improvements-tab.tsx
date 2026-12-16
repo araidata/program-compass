@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { ProductOptionsEditor } from "@/components/planning/product-options-editor";
 import { Fragment, useMemo, useState } from "react";
 import { ChevronRight, Plus, X } from "lucide-react";
@@ -246,7 +248,7 @@ export function ImprovementsTab({
       ) : (
         <p className="mb-2 text-meta text-muted-foreground">
           {rows.length
-            ? "Edit cells directly. Expand a row for labor, technology, costs and schedule."
+            ? "Edit cells directly. Open an initiative for delivery teams, technology, costs and schedule."
             : null}
         </p>
       )}
@@ -336,7 +338,7 @@ export function ImprovementsTab({
                   <td>
                     <button
                       type="button"
-                      aria-expanded={isOpen}
+                      aria-haspopup="dialog"
                       aria-label={`Details for ${imp.title}`}
                       onClick={() => setExpanded(isOpen ? null : row.id)}
                       className="grid size-7 place-items-center rounded text-muted-foreground hover:bg-muted"
@@ -350,17 +352,12 @@ export function ImprovementsTab({
                     </button>
                   </td>
                   <td>
-                    <CellInput
-                      label={`Name of ${imp.title}`}
-                      value={imp.title}
-                      disabled={!editable}
-                      onCommit={(t) =>
-                        t &&
-                        planning.update("initiative", row.id, {
-                          title: t.slice(0, 150),
-                        })
-                      }
-                    />
+                    <InitiativeLink
+                      id={row.id}
+                      className="w-full px-1.5 text-left hover:underline"
+                    >
+                      {imp.title}
+                    </InitiativeLink>
                   </td>
                   <td>
                     {labor.basis === "breakdown" ? (
@@ -1245,7 +1242,7 @@ const decisionOptions = [
   { value: "optimization", label: "Optimization" },
 ];
 
-function TechnologyEditor({
+export function TechnologyEditor({
   row,
   planning,
   editable,

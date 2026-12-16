@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { useEffect, useMemo, useState } from "react";
 import {
   LinkGroup,
@@ -180,7 +182,23 @@ export function ObjectiveDomains({
               <LinkRow
                 key={key}
                 name={name(capabilityId)}
-                via={`${kind === "assoc" ? "Through" : "Addresses"} ${titles(via)}`}
+                via={
+                  <>
+                    {kind === "assoc" ? "Through " : "Addresses "}
+                    {via.map((r, n) => (
+                      <span key={r.id}>
+                        {n > 0 && ", "}
+                        {r.kind === "initiative" ? (
+                          <InitiativeLink id={r.id}>
+                            {String(r.values.title)}
+                          </InitiativeLink>
+                        ) : (
+                          String(r.values.title)
+                        )}
+                      </span>
+                    ))}
+                  </>
+                }
                 aside={level(capabilityId)}
                 state={isNew ? "new" : removing ? "removing" : undefined}
                 warning={

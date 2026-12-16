@@ -305,9 +305,14 @@ export function useScenarioStore(initial: FinanceData, live: boolean) {
     const hide = () => {
       if (document.hidden && store.unsaved()) void store.flush();
     };
+    const changed = () => {
+      void store.reload().catch(() => undefined);
+    };
+    window.addEventListener("program-compass:planning-changed", changed);
     window.addEventListener("beforeunload", leave);
     document.addEventListener("visibilitychange", hide);
     return () => {
+      window.removeEventListener("program-compass:planning-changed", changed);
       window.removeEventListener("beforeunload", leave);
       document.removeEventListener("visibilitychange", hide);
       if (store.unsaved()) void store.flush();

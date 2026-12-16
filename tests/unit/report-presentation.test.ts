@@ -1158,3 +1158,38 @@ test("historical brief uses recorded completion instead of desired timing", () =
   const report = buildPresentation(d, { ...options, scenarioId: null });
   assert.equal(report.priorities[0].end, "2028-12-31");
 });
+
+test("initiative report references retain native IDs even when names match", () => {
+  const data = fixture();
+  const original = data.planning!.rows[0];
+  data.planning!.rows.push({
+    ...original,
+    id: "i2",
+    values: { ...original.values },
+  });
+  const source = buildReport(data, { ...options, scenarioId: null });
+  const references = source.sections
+    .find((s) => s.id === "initiatives")!
+    .rows.map((row) => row[0])
+    .filter((cell) => typeof cell === "object" && cell !== null);
+  assert.deepEqual(references.map((cell) => cell.initiativeId).sort(), [
+    "i1",
+    "i2",
+  ]);
+  assert.equal(references[0].label, references[1].label);
+  const selected = executiveReport(data, { ...options, horizon: 3 });
+  const scenarioReferences = selected.sections
+    .flatMap((s) => s.rows.flat())
+    .filter(
+      (cell) =>
+        typeof cell === "object" && cell !== null && cell.initiativeId === "i1",
+    );
+  assert.ok(scenarioReferences.length > 0);
+  assert.ok(
+    scenarioReferences.every(
+      (cell) =>
+        typeof cell === "object" && cell !== null && cell.scenarioId === "s1",
+    ),
+  );
+  assert.equal(buildPresentation(data, options).scenarioId, "s1");
+});

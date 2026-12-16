@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { Fragment, useMemo, useState } from "react";
 import type { FinanceData } from "@/lib/domain/finance";
 import type { PlanningData } from "@/lib/domain/planning";
@@ -500,7 +502,13 @@ function ChooseObjectives({ view, objectives, editable, edit }: EditorProps) {
                               )
                             }
                           />
-                          <span>{i.title}</span>
+                          <InitiativeLink
+                            id={i.id}
+                            scenarioId={view.id}
+                            className="text-left hover:underline"
+                          >
+                            {i.title}
+                          </InitiativeLink>
                           <span>{whole(i.hours)} hours</span>
                         </label>
                       ))}
@@ -713,8 +721,12 @@ function GoodToKnow({
       <ul className="note">
         {pulledIn.map((p) => (
           <li key={p.id}>
-            <b>{p.title}</b> is added too. {listOf(p.neededBy)} can&apos;t start
-            without it.
+            <b>
+              <InitiativeLink id={p.id} scenarioId={view.id}>
+                {p.title}
+              </InitiativeLink>
+            </b>{" "}
+            is added too. {listOf(p.neededBy)} can&apos;t start without it.
           </li>
         ))}
         {unpriced > 0 && (
@@ -823,7 +835,13 @@ function InitiativeDates({
                           <span aria-hidden="true">›</span>
                         </button>
                         <div>
-                          <span>{i.title}</span>
+                          <InitiativeLink
+                            id={i.id}
+                            scenarioId={view.id}
+                            className="text-left hover:underline"
+                          >
+                            {i.title}
+                          </InitiativeLink>
                           {(item?.startDate ||
                             item?.endDate ||
                             priority !== null) && (

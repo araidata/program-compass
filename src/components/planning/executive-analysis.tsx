@@ -1,4 +1,5 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
 import { scenarioHorizon } from "@/lib/domain/scenario-assumptions";
 import { useMemo, useState } from "react";
 import type { SnapshotDataset } from "@/lib/server/snapshots";
@@ -45,12 +46,21 @@ export function StrategicTable({ section }: { section: ReportSection }) {
                   className="whitespace-pre-wrap [overflow-wrap:anywhere]"
                 >
                   {typeof c === "object" && c !== null ? (
-                    <ScopedLink
-                      className="text-link hover:underline"
-                      href={c.href}
-                    >
-                      {c.label}
-                    </ScopedLink>
+                    c.initiativeId ? (
+                      <InitiativeLink
+                        id={c.initiativeId}
+                        scenarioId={c.scenarioId}
+                      >
+                        {c.label}
+                      </InitiativeLink>
+                    ) : (
+                      <ScopedLink
+                        className="text-link hover:underline"
+                        href={c.href}
+                      >
+                        {c.label}
+                      </ScopedLink>
+                    )
                   ) : (
                     cellText(c)
                   )}

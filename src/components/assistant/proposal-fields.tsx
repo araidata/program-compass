@@ -1,3 +1,4 @@
+import { InitiativeLink } from "@/components/planning/initiative-link";
 import Link from "next/link";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -529,6 +530,8 @@ export function NativeRecordLink({
 }) {
   const scope = useScope();
   const href = recordHref(kind, id, title);
+  if (kind === "initiative" && !id.startsWith("draft:"))
+    return <InitiativeLink id={id}>{children}</InitiativeLink>;
   return href ? (
     <Link
       className="text-link underline-offset-4 hover:underline"

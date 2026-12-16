@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import type { CSSProperties, ReactNode } from "react";
 import {
   storyNeeds,
@@ -420,7 +422,9 @@ function Item({
     <li>
       <i style={{ background: team(i.team) }} />
       <span>
-        {i.title}
+        <InitiativeLink id={i.id} scenarioId={ctx.f.s.id}>
+          {i.title}
+        </InitiativeLink>
         <small>
           {i.state === "blocked" || i.state === "excluded"
             ? i.reason
@@ -655,11 +659,16 @@ function DomainRow({
           <div key={v.s.id} className={`story-dc ${v === f ? "fx" : ""}`}>
             <div className="story-dbar" style={css({ "--c": v.color })}>
               {work.map((i) => (
-                <i
+                <InitiativeLink
                   key={i.id}
-                  className={i.state}
+                  id={i.id}
+                  scenarioId={v.s.id}
+                  className="flex min-w-0 flex-1"
+                  aria-label={i.title}
                   title={`${i.title}: ${i.state === "done" ? "finishes" : i.state === "after" ? "under way at plan end" : i.reason}`}
-                />
+                >
+                  <i className={i.state} />
+                </InitiativeLink>
               ))}
             </div>
             <span>
@@ -748,7 +757,9 @@ export function Timing({ views, f, fsm }: StoryCtx) {
             <div className="story-trow" key={i.id}>
               <span>
                 <i style={{ background: team(i.team) }} />
-                {i.title}
+                <InitiativeLink id={i.id} scenarioId={f.s.id}>
+                  {i.title}
+                </InitiativeLink>
               </span>
               <div className="tl">
                 <div className="after" style={{ left: pct(s.end) }} />
@@ -763,8 +774,11 @@ export function Timing({ views, f, fsm }: StoryCtx) {
                 )}
                 {ends.map(({ v, item }) =>
                   item?.end ? (
-                    <b
+                    <InitiativeLink
+                      id={i.id}
+                      scenarioId={v.s.id}
                       key={v.s.id}
+                      aria-label={`${i.title} in ${v.s.title}`}
                       className={`dot ${v === f ? "f" : ""}`}
                       style={css({ left: pct(item.end), "--c": v.color })}
                       title={`${v.s.title}: ${quarterLabel(item.end, fsm)}`}
@@ -1132,7 +1146,9 @@ export function Roadmap({ f }: StoryCtx) {
               {l.placed.map(({ i, r }) => {
                 const from = i.start ?? i.end!;
                 return (
-                  <div
+                  <InitiativeLink
+                    id={i.id}
+                    scenarioId={f.s.id}
                     key={i.id}
                     className={`story-gb ${i.state === "after" ? "after" : ""}`}
                     style={css({
@@ -1144,7 +1160,7 @@ export function Roadmap({ f }: StoryCtx) {
                     title={`${i.title}: ${from} to ${i.end}`}
                   >
                     {i.title}
-                  </div>
+                  </InitiativeLink>
                 );
               })}
             </div>

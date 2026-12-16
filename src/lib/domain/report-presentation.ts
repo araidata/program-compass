@@ -177,6 +177,7 @@ export function buildPresentation(
       : null;
   const capabilitySummary = summarize(capabilities, new Date(data.capturedAt));
   return {
+    scenarioId: options.scenarioId,
     report,
     maturityLabel: "Domain assessment",
     excludedImprovements: finance

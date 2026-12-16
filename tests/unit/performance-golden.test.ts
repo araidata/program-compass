@@ -106,6 +106,19 @@ function canonical(value: unknown): string {
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(
           Object.keys(v)
+            // Navigation-only identities are covered by report-presentation tests.
+            // Retain every existing financial, scheduling and report value/hash.
+            .filter(
+              (k) =>
+                !(
+                  (typeof v.label === "string" &&
+                    typeof v.href === "string" &&
+                    ["initiativeId", "scenarioId"].includes(k)) ||
+                  (typeof v.maturityLabel === "string" &&
+                    v.report &&
+                    k === "scenarioId")
+                ),
+            )
             .sort()
             .map((k) => [k, v[k]]),
         )
