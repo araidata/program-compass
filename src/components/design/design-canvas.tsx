@@ -1,5 +1,14 @@
 "use client";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Background,
   BaseEdge,
@@ -10,9 +19,10 @@ import {
   NodeResizer,
   Position,
   ReactFlow,
-  getBezierPath,
   useInternalNode,
   useReactFlow,
+  useViewport,
+  type InternalNode,
   type Edge,
   type EdgeProps,
   type Node,
@@ -20,21 +30,57 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { AlertTriangle, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  AlignHorizontalJustifyCenter,
+  AlignHorizontalSpaceAround,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalSpaceAround,
+  ArrowLeftRight,
+  ArrowRight,
+  CornerDownRight,
+  Ellipsis,
+  Minus,
+  RotateCcw,
+  Slash,
+  Sparkles,
+  Spline,
+  X,
+} from "lucide-react";
 import {
   componentSchema,
   effectiveOption,
+  flowSchema,
+  flowTones,
   inLayer,
   selectedOption,
   type CanvasContent,
   type CombinationResult,
   type ComponentKind,
   type DesignComponent,
+  type DesignFlow,
   type DesignZone,
+  type FlowTone,
+  type LineShape,
+  type Side,
   type EffectiveOption,
   type TechRef,
 } from "@/lib/domain/solution-design";
 import { kindMeta, newId, vendorHue, zoneColors } from "./model";
+import {
+  arrange,
+  lineEnds,
+  lineGeometry,
+  nearestAt,
+  nearestSide,
+  pointAt,
+  sidePoint,
+  type Arrange,
+  type Box,
+  type Ends,
+  type Pt,
+} from "./design-lines";
 
 export type Selection = {
   type: "component" | "flow" | "zone";
@@ -54,10 +100,12 @@ type ComponentData = {
 };
 type ZoneData = { z: DesignZone; color: string; editable: boolean };
 type FlowData = {
-  label: string;
-  secondary: boolean;
+  flow: DesignFlow;
+  ends: Ends;
+  shape: LineShape;
   ghost: boolean;
   critical: boolean;
+  dim: boolean;
 };
 
 export function Avatar({ name, size = 20 }: { name: string; size?: number }) {
@@ -184,7 +232,37 @@ function sideOf(
     : { pos: Position.Top, x: a.x + a.w / 2, y: a.y };
 }
 
-/** Floating edge: attaches to whichever sides face each other. */
+type LineCtx = {
+  editable: boolean;
+  boxes: ReadonlyMap<string, Box>;
+  toFlow: (x: number, y: number) => Pt;
+  preview: (id: string, patch: Partial<DesignFlow> | null) => void;
+  commit: (id: string, patch: Partial<DesignFlow>) => void;
+  select: (id: string) => void;
+};
+const LineContext = createContext<LineCtx | null>(null);
+
+const TONE_LABEL: Record<FlowTone, string> = {
+  default: "Default",
+  data: "Logs / data",
+  control: "Control",
+  identity: "Identity",
+  alert: "Alerts",
+};
+
+const boxOf = (n: InternalNode): Box => ({
+  x: n.internals.positionAbsolute.x,
+  y: n.internals.positionAbsolute.y,
+  w: n.measured.width ?? NODE_W,
+  h: n.measured.height ?? 80,
+});
+
+/** Keeps handles and toolbars the same on-screen size at any zoom. */
+const pinned = (p: Pt, zoom: number, extra = "") => ({
+  transform: `translate(${p.x}px, ${p.y}px) scale(${1 / zoom}) ${extra}`,
+});
+
+/** A connection: sides, path, label position and style are all adjustable. */
 function FlowEdge({
   id,
   source,
@@ -192,55 +270,298 @@ function FlowEdge({
   data,
   selected,
 }: EdgeProps<Edge<FlowData>>) {
+  const ctx = useContext(LineContext)!;
+  const { zoom } = useViewport();
+  const [endDrag, setEndDrag] = useState<{
+    p: Pt;
+    hit: { id: string; side: Side } | null;
+  } | null>(null);
   const s = useInternalNode(source);
   const t = useInternalNode(target);
-  if (!s || !t) return null;
-  const box = (n: typeof s) => ({
-    x: n.internals.positionAbsolute.x,
-    y: n.internals.positionAbsolute.y,
-    w: n.measured.width ?? 180,
-    h: n.measured.height ?? 80,
-  });
-  const a = sideOf(box(s), box(t));
-  const b = sideOf(box(t), box(s));
-  const [path, lx, ly] = getBezierPath({
-    sourceX: a.x,
-    sourceY: a.y,
-    sourcePosition: a.pos,
-    targetX: b.x,
-    targetY: b.y,
-    targetPosition: b.pos,
-  });
+  if (!s || !t || !data) return null;
+  const f = data.flow;
+  const g = lineGeometry(
+    boxOf(s),
+    boxOf(t),
+    data.ends,
+    data.shape,
+    f.bendX,
+    f.bendY,
+  );
+  const labelPt = pointAt(g.samples, f.labelAt);
+  const edit = ctx.editable && !data.ghost;
+
+  const drag =
+    (onMove: (p: Pt) => void, onUp: (p: Pt) => void) =>
+    (e: React.PointerEvent<HTMLElement>) => {
+      if (!edit || e.button !== 0) return;
+      e.stopPropagation();
+      e.preventDefault();
+      ctx.select(id);
+      const el = e.currentTarget;
+      el.setPointerCapture(e.pointerId);
+      const move = (ev: PointerEvent) =>
+        onMove(ctx.toFlow(ev.clientX, ev.clientY));
+      const up = (ev: PointerEvent) => {
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+        onUp(ctx.toFlow(ev.clientX, ev.clientY));
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+    };
+
+  const labelDrag = drag(
+    (p) => ctx.preview(id, { labelAt: nearestAt(g.samples, p) }),
+    (p) => ctx.commit(id, { labelAt: nearestAt(g.samples, p) }),
+  );
+  const bendDrag = (() => {
+    const bend = g.bend;
+    if (!bend) return undefined;
+    let start: Pt | null = null;
+    const patch = (p: Pt) => {
+      start ??= p;
+      return {
+        bendX: Math.round(f.bendX + (bend.axis !== "y" ? p.x - start.x : 0)),
+        bendY: Math.round(f.bendY + (bend.axis !== "x" ? p.y - start.y : 0)),
+      };
+    };
+    return (e: React.PointerEvent<HTMLElement>) => {
+      start = ctx.toFlow(e.clientX, e.clientY);
+      drag(
+        (p) => ctx.preview(id, patch(p)),
+        (p) => ctx.commit(id, patch(p)),
+      )(e);
+    };
+  })();
+  const endHandle = (end: "from" | "to") =>
+    drag(
+      (p) =>
+        setEndDrag({
+          p,
+          hit: ctx.boxes.size ? nearestSide(ctx.boxes, p) : null,
+        }),
+      (p) => {
+        setEndDrag(null);
+        const hit = nearestSide(ctx.boxes, p);
+        const other = end === "from" ? f.to : f.from;
+        if (!hit || hit.id === other) return;
+        ctx.commit(
+          id,
+          end === "from"
+            ? { from: hit.id, fromSide: hit.side }
+            : { to: hit.id, toSide: hit.side },
+        );
+      },
+    );
+
+  const marker = `url(#sd-arrow-${data.ghost ? "default" : f.tone})`;
   const cls = [
     "sd-edge",
-    data?.secondary ? "is-secondary" : "",
-    data?.ghost ? "is-ghost" : "",
-    data?.critical ? "is-critical" : "",
-    selected ? "is-selected" : "",
-  ].join(" ");
+    `tone-${f.tone}`,
+    f.secondary && "is-secondary",
+    data.ghost && "is-ghost",
+    data.critical && "is-critical",
+    selected && "is-selected",
+    data.dim && "is-dim",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <>
       <BaseEdge
         id={id}
-        path={path}
+        path={g.path}
         className={cls}
-        markerEnd="url(#sd-arrow)"
-        interactionWidth={16}
+        markerEnd={f.arrow !== "none" ? marker : undefined}
+        markerStart={f.arrow === "both" ? marker : undefined}
+        interactionWidth={18}
       />
-      {data?.label ? (
-        <EdgeLabelRenderer>
+      <EdgeLabelRenderer>
+        {f.label ? (
           <span
             className="sd-edge-label nodrag nopan"
             data-ghost={data.ghost || undefined}
+            data-edit={edit || undefined}
+            data-dim={data.dim || undefined}
+            data-selected={selected || undefined}
+            title={edit ? "Drag along the line to move the label" : undefined}
             style={{
-              transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)`,
+              transform: `translate(-50%, -50%) translate(${labelPt.x}px, ${labelPt.y}px)`,
             }}
+            onPointerDown={labelDrag}
           >
-            {data.label}
+            {f.label}
           </span>
-        </EdgeLabelRenderer>
-      ) : null}
+        ) : null}
+        {selected && edit ? (
+          <>
+            {(["from", "to"] as const).map((end) => (
+              <span
+                key={end}
+                className="sd-line-end nodrag nopan"
+                title="Drag onto any side of a box"
+                style={pinned(
+                  end === "from" ? g.a : g.b,
+                  zoom,
+                  "translate(-50%, -50%)",
+                )}
+                onPointerDown={endHandle(end)}
+              />
+            ))}
+            {g.bend && bendDrag ? (
+              <span
+                className="sd-line-bend nodrag nopan"
+                data-axis={g.bend.axis}
+                title="Drag to move the line"
+                style={pinned(g.bend, zoom, "translate(-50%, -50%)")}
+                onPointerDown={bendDrag}
+              />
+            ) : null}
+            {!endDrag ? (
+              <LineToolbar
+                flow={f}
+                shape={data.shape}
+                style={pinned(
+                  pointAt(g.samples, 0.5),
+                  zoom,
+                  "translate(-50%, calc(-100% - 22px))",
+                )}
+                onPatch={(patch) => ctx.commit(id, patch)}
+              />
+            ) : null}
+          </>
+        ) : null}
+        {endDrag
+          ? [...ctx.boxes].flatMap(([bid, b]) =>
+              (["top", "right", "bottom", "left"] as const).map((side) => (
+                <span
+                  key={bid + side}
+                  className="sd-line-target"
+                  data-hot={
+                    (endDrag.hit?.id === bid && endDrag.hit.side === side) ||
+                    undefined
+                  }
+                  style={pinned(
+                    sidePoint(b, side),
+                    zoom,
+                    "translate(-50%, -50%)",
+                  )}
+                />
+              )),
+            )
+          : null}
+      </EdgeLabelRenderer>
     </>
+  );
+}
+
+function LineToolbar({
+  flow: f,
+  shape,
+  style,
+  onPatch,
+}: {
+  flow: DesignFlow;
+  shape: LineShape;
+  style: React.CSSProperties;
+  onPatch: (patch: Partial<DesignFlow>) => void;
+}) {
+  const seg = <T extends string | null>(
+    value: T,
+    current: T,
+    label: string,
+    icon: React.ReactNode,
+    patch: Partial<DesignFlow>,
+  ) => (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={value === current}
+      onClick={() => onPatch(patch)}
+    >
+      {icon}
+    </button>
+  );
+  return (
+    <div
+      className="sd-line-bar nodrag nopan"
+      role="toolbar"
+      aria-label="Line style"
+      style={style}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <span className="sd-line-seg">
+        {seg(null, f.shape, `Diagram default (${shape})`, "Auto", {
+          shape: null,
+          bendX: 0,
+          bendY: 0,
+        })}
+        {seg("curved", f.shape, "Curved", <Spline />, {
+          shape: "curved",
+          bendX: 0,
+          bendY: 0,
+        })}
+        {seg("elbow", f.shape, "Elbow", <CornerDownRight />, {
+          shape: "elbow",
+          bendX: 0,
+          bendY: 0,
+        })}
+        {seg("straight", f.shape, "Straight", <Slash />, {
+          shape: "straight",
+          bendX: 0,
+          bendY: 0,
+        })}
+      </span>
+      <span className="sd-line-seg">
+        {seg("end", f.arrow, "Arrow at the end", <ArrowRight />, {
+          arrow: "end",
+        })}
+        {seg("both", f.arrow, "Arrows both ways", <ArrowLeftRight />, {
+          arrow: "both",
+        })}
+        {seg("none", f.arrow, "No arrow", <Minus />, { arrow: "none" })}
+      </span>
+      <span className="sd-line-seg">
+        {seg(
+          "on",
+          f.secondary ? "on" : "off",
+          "Dashed (secondary flow, not a delivery dependency)",
+          <Ellipsis />,
+          { secondary: !f.secondary },
+        )}
+      </span>
+      <span className="sd-line-tones">
+        {flowTones.map((t) => (
+          <button
+            key={t}
+            type="button"
+            data-tone={t}
+            title={TONE_LABEL[t]}
+            aria-label={`Colour: ${TONE_LABEL[t]}`}
+            aria-pressed={f.tone === t}
+            onClick={() => onPatch({ tone: t })}
+          />
+        ))}
+      </span>
+      <button
+        type="button"
+        className="sd-line-reset"
+        title="Back to automatic sides, path and label position"
+        onClick={() =>
+          onPatch({
+            fromSide: null,
+            toSide: null,
+            bendX: 0,
+            bendY: 0,
+            labelAt: 0.5,
+          })
+        }
+      >
+        <RotateCcw /> Auto
+      </button>
+    </div>
   );
 }
 
@@ -299,6 +620,14 @@ export function DesignCanvas({
     [result],
   );
   const critical = useMemo(() => new Set(result.criticalPath), [result]);
+  // A line being dragged shows live before it is saved.
+  const [draft, setDraft] = useState<{
+    id: string;
+    patch: Partial<DesignFlow>;
+  } | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  // Shift/Ctrl-click selection for Arrange; empty means single selection.
+  const [multi, setMulti] = useState<ReadonlySet<string>>(new Set());
 
   const built = useMemo((): Node[] => {
     const zones: Node[] = shown.zones
@@ -346,7 +675,9 @@ export function DesignCanvas({
           type: "component",
           position: { x: c.x, y: c.y },
           draggable: canEdit && !ghostIds.has(c.id),
-          selected: selection?.type === "component" && selection.id === c.id,
+          selected: multi.size
+            ? multi.has(c.id)
+            : selection?.type === "component" && selection.id === c.id,
           data: {
             c,
             view,
@@ -370,6 +701,7 @@ export function DesignCanvas({
     critical,
     selection,
     canEdit,
+    multi,
   ]);
 
   // Live node state keeps React Flow's measurements while the doc stays canonical.
@@ -381,26 +713,69 @@ export function DesignCanvas({
     setNodes(built.map((n) => ({ ...n, measured: measured.get(n.id) })));
   }
 
-  const edges = useMemo(
-    (): Edge<FlowData>[] =>
+  const flows = useMemo(
+    () =>
       shown.flows
         .filter((f) => inLayer(f.layer, view))
-        .map((f) => ({
+        .map((f) => (draft?.id === f.id ? { ...f, ...draft.patch } : f)),
+    [shown, view, draft],
+  );
+  const boxes = useMemo(() => {
+    const m = new Map<string, Box>();
+    for (const n of nodes)
+      if (n.type === "component")
+        m.set(n.id, {
+          x: n.position.x,
+          y: n.position.y,
+          w: n.measured?.width ?? NODE_W,
+          h: n.measured?.height ?? 80,
+        });
+    return m;
+  }, [nodes]);
+  const edges = useMemo((): Edge<FlowData>[] => {
+    const ends = lineEnds(flows, boxes);
+    return flows.flatMap((f) => {
+      const e = ends.get(f.id);
+      if (!e) return [];
+      return [
+        {
           id: f.id,
           source: f.from,
           target: f.to,
           type: "flow",
           selected: selection?.type === "flow" && selection.id === f.id,
           data: {
-            label: f.label,
-            secondary: f.secondary,
+            flow: f,
+            ends: e,
+            shape: f.shape ?? shown.lineShape,
             ghost: ghostIds.has(f.id),
             critical:
               view === "target" && critical.has(f.from) && critical.has(f.to),
+            dim: !!hover && f.from !== hover && f.to !== hover,
           },
-        })),
-    [shown, view, selection, ghostIds, critical],
-  );
+        },
+      ];
+    });
+  }, [
+    flows,
+    boxes,
+    shown.lineShape,
+    selection,
+    ghostIds,
+    critical,
+    view,
+    hover,
+  ]);
+  const focusIds = useMemo(() => {
+    if (!hover) return null;
+    const on = new Set([hover]);
+    for (const f of flows)
+      if (f.from === hover || f.to === hover) {
+        on.add(f.from);
+        on.add(f.to);
+      }
+    return on;
+  }, [hover, flows]);
 
   const dragOrigin = useRef<{
     zone: string;
@@ -460,6 +835,42 @@ export function DesignCanvas({
   );
 
   const { fitView, screenToFlowPosition } = useReactFlow();
+  const lineCtx = useMemo(
+    (): LineCtx => ({
+      editable: canEdit && !preview,
+      boxes,
+      toFlow: (x, y) => screenToFlowPosition({ x, y }),
+      preview: (id, patch) => setDraft(patch ? { id, patch } : null),
+      commit: (id, patch) => {
+        setDraft(null);
+        onChange({
+          ...doc,
+          flows: doc.flows.map((f) => (f.id === id ? { ...f, ...patch } : f)),
+        });
+      },
+      select: (id) => {
+        setMulti(new Set());
+        onSelect({ type: "flow", id });
+      },
+    }),
+    [canEdit, preview, boxes, screenToFlowPosition, doc, onChange, onSelect],
+  );
+  const arrangeBy = (how: Arrange) => {
+    const pos = arrange(
+      [...multi].flatMap((id) => {
+        const box = boxes.get(id);
+        return box ? [{ id, box }] : [];
+      }),
+      how,
+    );
+    onChange({
+      ...doc,
+      components: doc.components.map((c) => {
+        const p = pos.get(c.id);
+        return p ? { ...c, x: Math.round(p.x), y: Math.round(p.y) } : c;
+      }),
+    });
+  };
   useEffect(() => {
     if (fitSignal) void fitView({ ...FIT, duration: 300 });
   }, [fitSignal, fitView]);
@@ -504,114 +915,185 @@ export function DesignCanvas({
         style={{ position: "absolute" }}
       >
         <defs>
-          <marker
-            id="sd-arrow"
-            viewBox="0 0 10 10"
-            refX="9"
-            refY="5"
-            markerWidth="7"
-            markerHeight="7"
-            orient="auto-start-reverse"
-          >
-            <path d="M0 1L9 5 0 9z" fill="var(--subtle-foreground)" />
-          </marker>
+          {flowTones.map((t) => (
+            <marker
+              key={t}
+              id={`sd-arrow-${t}`}
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M0 1L9 5 0 9z" fill={`var(--sd-line-${t})`} />
+            </marker>
+          ))}
         </defs>
       </svg>
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onNodesChange={onNodesChange}
-        connectionMode={ConnectionMode.Loose}
-        nodesConnectable={canEdit && !preview}
-        nodesDraggable={canEdit && !preview}
-        elementsSelectable
-        deleteKeyCode={null}
-        minZoom={0.2}
-        maxZoom={2}
-        snapToGrid
-        snapGrid={[4, 4]}
-        fitView
-        fitViewOptions={FIT}
-        elevateNodesOnSelect={false}
-        proOptions={{ hideAttribution: true }}
-        defaultEdgeOptions={{ markerEnd: { type: MarkerType.ArrowClosed } }}
-        onNodeClick={(_, n) =>
-          onSelect(
-            n.type === "zone"
-              ? { type: "zone", id: n.id.slice(5) }
-              : { type: "component", id: n.id },
-          )
-        }
-        onEdgeClick={(_, e) => onSelect({ type: "flow", id: e.id })}
-        onPaneClick={() => onSelect(null)}
-        onConnect={({ source, target }) => {
-          if (
-            !source ||
-            !target ||
-            source === target ||
-            source.startsWith("zone:") ||
-            target.startsWith("zone:")
-          )
-            return;
-          const id = newId();
-          onChange({
-            ...doc,
-            flows: [
-              ...doc.flows,
-              {
-                id,
-                from: source,
-                to: target,
-                label: "",
-                layer: view === "current" ? "current" : "target",
-                secondary: false,
-              },
-            ],
-          });
-          onSelect({ type: "flow", id });
-        }}
-        onNodeDragStart={(_, n) => {
-          if (n.type !== "zone") return;
-          const zid = n.id.slice(5);
-          dragOrigin.current = {
-            zone: n.id,
-            x: n.position.x,
-            y: n.position.y,
-            kids: new Map(
-              doc.components
-                .filter((c) => c.zoneId === zid && inLayer(c.layer, view))
-                .map((c) => [c.id, { x: c.x, y: c.y }]),
-            ),
-          };
-        }}
-        onNodeDrag={(_, n) => {
-          const o = dragOrigin.current;
-          if (!o || o.zone !== n.id) return;
-          const dx = n.position.x - o.x;
-          const dy = n.position.y - o.y;
-          setNodes((ns) =>
-            ns.map((x) => {
-              const k = o.kids.get(x.id);
-              return k ? { ...x, position: { x: k.x + dx, y: k.y + dy } } : x;
-            }),
-          );
-        }}
-        onNodeDragStop={(_, n, dragged) => {
-          const o = dragOrigin.current;
-          const moved = [...dragged];
-          if (o && o.zone === n.id)
-            for (const id of o.kids.keys()) {
-              const live = nodes.find((x) => x.id === id);
-              if (live) moved.push(live);
+      {focusIds ? (
+        <style>{`.sd-flow .react-flow__node-component:not(${[...focusIds]
+          .map((i) => `[data-id="${i}"]`)
+          .join(",")}){opacity:.4}`}</style>
+      ) : null}
+      <LineContext.Provider value={lineCtx}>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          onNodesChange={onNodesChange}
+          connectionMode={ConnectionMode.Loose}
+          nodesConnectable={canEdit && !preview}
+          nodesDraggable={canEdit && !preview}
+          elementsSelectable
+          deleteKeyCode={null}
+          minZoom={0.2}
+          maxZoom={2}
+          snapToGrid
+          snapGrid={[4, 4]}
+          fitView
+          fitViewOptions={FIT}
+          elevateNodesOnSelect={false}
+          proOptions={{ hideAttribution: true }}
+          defaultEdgeOptions={{ markerEnd: { type: MarkerType.ArrowClosed } }}
+          multiSelectionKeyCode={null}
+          onNodeClick={(e, n) => {
+            if (
+              n.type !== "zone" &&
+              canEdit &&
+              (e.shiftKey || e.ctrlKey || e.metaKey)
+            ) {
+              setMulti((m) => {
+                const next = new Set(m);
+                if (!next.size && selection?.type === "component")
+                  next.add(selection.id);
+                if (next.has(n.id)) next.delete(n.id);
+                else next.add(n.id);
+                return next;
+              });
+              return;
             }
-          commitPositions(moved);
-          dragOrigin.current = null;
-        }}
-      >
-        <Background gap={22} size={1.2} color="var(--sd-dot)" />
-      </ReactFlow>
+            setMulti(new Set());
+            onSelect(
+              n.type === "zone"
+                ? { type: "zone", id: n.id.slice(5) }
+                : { type: "component", id: n.id },
+            );
+          }}
+          onNodeMouseEnter={(_, n) => n.type === "component" && setHover(n.id)}
+          onNodeMouseLeave={() => setHover(null)}
+          onEdgeClick={(_, e) => {
+            setMulti(new Set());
+            onSelect({ type: "flow", id: e.id });
+          }}
+          onPaneClick={() => {
+            setMulti(new Set());
+            onSelect(null);
+          }}
+          onConnect={({ source, target }) => {
+            if (
+              !source ||
+              !target ||
+              source === target ||
+              source.startsWith("zone:") ||
+              target.startsWith("zone:")
+            )
+              return;
+            const id = newId();
+            onChange({
+              ...doc,
+              flows: [
+                ...doc.flows,
+                flowSchema.parse({
+                  id,
+                  from: source,
+                  to: target,
+                  layer: view === "current" ? "current" : "target",
+                }),
+              ],
+            });
+            onSelect({ type: "flow", id });
+          }}
+          onNodeDragStart={(_, n) => {
+            setHover(null);
+            if (n.type !== "zone") return;
+            const zid = n.id.slice(5);
+            dragOrigin.current = {
+              zone: n.id,
+              x: n.position.x,
+              y: n.position.y,
+              kids: new Map(
+                doc.components
+                  .filter((c) => c.zoneId === zid && inLayer(c.layer, view))
+                  .map((c) => [c.id, { x: c.x, y: c.y }]),
+              ),
+            };
+          }}
+          onNodeDrag={(_, n) => {
+            const o = dragOrigin.current;
+            if (!o || o.zone !== n.id) return;
+            const dx = n.position.x - o.x;
+            const dy = n.position.y - o.y;
+            setNodes((ns) =>
+              ns.map((x) => {
+                const k = o.kids.get(x.id);
+                return k ? { ...x, position: { x: k.x + dx, y: k.y + dy } } : x;
+              }),
+            );
+          }}
+          onNodeDragStop={(_, n, dragged) => {
+            const o = dragOrigin.current;
+            const moved = [...dragged];
+            if (o && o.zone === n.id)
+              for (const id of o.kids.keys()) {
+                const live = nodes.find((x) => x.id === id);
+                if (live) moved.push(live);
+              }
+            commitPositions(moved);
+            dragOrigin.current = null;
+          }}
+        >
+          <Background gap={22} size={1.2} color="var(--sd-dot)" />
+        </ReactFlow>
+      </LineContext.Provider>
+      {multi.size > 1 ? (
+        <div
+          className="sd-float sd-arrange"
+          role="toolbar"
+          aria-label="Arrange"
+        >
+          <span>{multi.size} selected</span>
+          {(
+            [
+              ["left", "Align left edges", AlignStartVertical],
+              ["top", "Align tops", AlignStartHorizontal],
+              ["middle", "Align middles", AlignHorizontalJustifyCenter],
+              ["across", "Space evenly across", AlignHorizontalSpaceAround],
+              ["down", "Space evenly down", AlignVerticalSpaceAround],
+            ] as const
+          ).map(([how, label, Icon]) => (
+            <button
+              key={how}
+              type="button"
+              title={label}
+              aria-label={label}
+              disabled={(how === "across" || how === "down") && multi.size < 3}
+              onClick={() => arrangeBy(how)}
+            >
+              <Icon />
+            </button>
+          ))}
+          <button
+            type="button"
+            title="Clear selection"
+            aria-label="Clear selection"
+            onClick={() => setMulti(new Set())}
+          >
+            <X />
+          </button>
+        </div>
+      ) : null}
       <ZoneResizeSync doc={doc} nodes={nodes} onChange={onChange} />
       {preview ? (
         <div className="sd-preview-banner" role="status">

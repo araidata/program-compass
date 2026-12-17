@@ -23,6 +23,7 @@ export const componentKinds = [
   "automation",
   "intel",
   "identity",
+  "network",
   "business",
   "code",
   "other",
@@ -126,6 +127,20 @@ export const zoneSchema = z
   .strict();
 export type DesignZone = z.infer<typeof zoneSchema>;
 
+export const lineShapes = ["curved", "elbow", "straight"] as const;
+export type LineShape = (typeof lineShapes)[number];
+export const sides = ["top", "right", "bottom", "left"] as const;
+export type Side = (typeof sides)[number];
+export const flowTones = [
+  "default",
+  "data",
+  "control",
+  "identity",
+  "alert",
+] as const;
+export type FlowTone = (typeof flowTones)[number];
+const bend = z.number().finite().min(-5000).max(5000).default(0);
+
 export const flowSchema = z
   .object({
     id,
@@ -135,6 +150,17 @@ export const flowSchema = z
     layer: z.enum(layers).default("both"),
     /** Secondary flows are drawn dashed and stay off the delivery critical path. */
     secondary: z.boolean().default(false),
+    /** Null follows the diagram's line shape. */
+    shape: z.enum(lineShapes).nullable().default(null),
+    /** Pinned attachment sides; null picks the sides that face each other. */
+    fromSide: z.enum(sides).nullable().default(null),
+    toSide: z.enum(sides).nullable().default(null),
+    bendX: bend,
+    bendY: bend,
+    /** Label position along the line, 0 at the start and 1 at the end. */
+    labelAt: z.number().finite().min(0).max(1).default(0.5),
+    arrow: z.enum(["end", "both", "none"]).default("end"),
+    tone: z.enum(flowTones).default("default"),
   })
   .strict();
 export type DesignFlow = z.infer<typeof flowSchema>;
@@ -158,6 +184,7 @@ export const canvasSchema = z
     flows: z.array(flowSchema).max(600).default([]),
     combinations: z.array(combinationSchema).max(12).default([]),
     activeCombination: id.nullable().default(null),
+    lineShape: z.enum(lineShapes).default("curved"),
     decisions: z
       .array(
         z
@@ -560,14 +587,16 @@ export function applyProposal(
     const from = ref(f.from);
     const to = ref(f.to);
     if (!has(from) || !has(to) || from === to) continue;
-    next.flows.push({
-      id: makeId(),
-      from,
-      to,
-      label: f.label,
-      secondary: f.secondary,
-      layer: "target",
-    });
+    next.flows.push(
+      flowSchema.parse({
+        id: makeId(),
+        from,
+        to,
+        label: f.label,
+        secondary: f.secondary,
+        layer: "target",
+      }),
+    );
   }
   for (const o of p.addOptions) {
     const c = next.components.find((x) => x.id === ref(o.componentId));

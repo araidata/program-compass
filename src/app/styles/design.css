@@ -5,6 +5,11 @@
   --sd-canvas: color-mix(in srgb, var(--background) 55%, var(--card));
   --sd-dot: color-mix(in srgb, var(--border) 85%, transparent);
   --sd-ai: var(--pillar-secops);
+  --sd-line-default: var(--subtle-foreground);
+  --sd-line-data: var(--primary);
+  --sd-line-control: var(--caution);
+  --sd-line-identity: var(--pillar-secops);
+  --sd-line-alert: var(--critical);
   --sd-ai-subtle: color-mix(in srgb, var(--pillar-secops) 12%, var(--card));
   display: grid;
   grid-template-columns: var(--sd-nav) minmax(0, 1fr) var(--sd-panel);
@@ -778,9 +783,28 @@
 }
 .sd-edge {
   fill: none;
-  stroke: var(--subtle-foreground) !important;
+  stroke: var(--sd-line-default) !important;
   stroke-width: 1.6;
   opacity: 0.6;
+  transition: opacity 0.15s;
+}
+.sd-edge:not(.tone-default) {
+  opacity: 0.9;
+}
+.sd-edge.tone-data {
+  stroke: var(--sd-line-data) !important;
+}
+.sd-edge.tone-control {
+  stroke: var(--sd-line-control) !important;
+}
+.sd-edge.tone-identity {
+  stroke: var(--sd-line-identity) !important;
+}
+.sd-edge.tone-alert {
+  stroke: var(--sd-line-alert) !important;
+}
+.sd-edge.is-dim {
+  opacity: 0.1 !important;
 }
 .sd-edge.is-critical {
   stroke: var(--primary) !important;
@@ -798,9 +822,14 @@
   animation: sd-flow 1s linear infinite;
 }
 .sd-edge.is-selected {
-  stroke: var(--primary) !important;
-  stroke-width: 2.4;
+  stroke-width: 2.6;
   opacity: 1;
+  filter: drop-shadow(
+    0 0 3px color-mix(in srgb, var(--primary) 60%, transparent)
+  );
+}
+.sd-edge.is-selected.tone-default {
+  stroke: var(--primary) !important;
 }
 @keyframes sd-flow {
   to {
@@ -833,6 +862,19 @@
   color: var(--muted-foreground);
   white-space: nowrap;
   pointer-events: none;
+  transition: opacity 0.15s;
+}
+.sd-edge-label[data-edit] {
+  pointer-events: all;
+  cursor: grab;
+}
+.sd-edge-label[data-edit]:hover,
+.sd-edge-label[data-selected] {
+  border-color: var(--primary);
+  color: var(--foreground);
+}
+.sd-edge-label[data-dim] {
+  opacity: 0.15;
 }
 .sd-edge-label[data-ghost] {
   color: var(--sd-ai);
@@ -1717,4 +1759,180 @@ a.sd-chip:hover {
   grid-template-columns: 1fr 96px;
   gap: 6px;
   margin-top: 6px;
+}
+/* ---- line editing ---- */
+.sd-line-end,
+.sd-line-bend,
+.sd-line-target {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  border-radius: 50%;
+  pointer-events: all;
+}
+.sd-line-end {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--primary);
+  background: var(--sd-canvas);
+  cursor: grab;
+}
+.sd-line-bend {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--sd-canvas);
+  background: var(--primary);
+  cursor: move;
+}
+.sd-line-bend[data-axis="x"] {
+  cursor: ew-resize;
+}
+.sd-line-bend[data-axis="y"] {
+  cursor: ns-resize;
+}
+.sd-line-end:hover,
+.sd-line-bend:hover {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 25%, transparent);
+}
+.sd-line-target {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+  pointer-events: none;
+}
+.sd-line-target[data-hot] {
+  background: var(--primary);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 25%, transparent);
+}
+.sd-line-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--popover);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.28);
+  transform-origin: 0 0;
+  pointer-events: all;
+  white-space: nowrap;
+  z-index: 10;
+}
+.sd-line-seg {
+  display: inline-flex;
+  border: 1px solid var(--hairline);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.sd-line-seg button,
+.sd-line-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 7px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+.sd-line-seg button + button {
+  border-left: 1px solid var(--hairline);
+}
+.sd-line-seg button:hover,
+.sd-line-reset:hover {
+  background: var(--hover);
+  color: var(--foreground);
+}
+.sd-line-seg button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary) 14%, var(--card));
+  color: var(--primary);
+}
+.sd-line-bar svg {
+  width: 14px;
+  height: 14px;
+}
+.sd-line-tones {
+  display: inline-flex;
+  gap: 5px;
+  padding: 0 2px;
+}
+.sd-line-tones button {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--sd-line-default);
+  outline-offset: 2px;
+}
+.sd-line-tones [data-tone="data"] {
+  background: var(--sd-line-data);
+}
+.sd-line-tones [data-tone="control"] {
+  background: var(--sd-line-control);
+}
+.sd-line-tones [data-tone="identity"] {
+  background: var(--sd-line-identity);
+}
+.sd-line-tones [data-tone="alert"] {
+  background: var(--sd-line-alert);
+}
+.sd-line-tones button[aria-pressed="true"] {
+  outline: 2px solid var(--foreground);
+}
+.sd-line-reset {
+  border-radius: 7px;
+}
+.sd-arrange {
+  bottom: 108px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 12px;
+  translate: -50% 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.sd-arrange span {
+  margin-right: 6px;
+}
+.sd-arrange button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--muted-foreground);
+}
+.sd-arrange button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--foreground);
+}
+.sd-arrange button:disabled {
+  opacity: 0.35;
+}
+.sd-arrange svg {
+  width: 16px;
+  height: 16px;
+}
+.sd-tools .sd-zoom {
+  height: 24px;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sd-palette hr {
+  margin: 4px 2px;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+}
+.sd-palette button[aria-checked="true"] {
+  color: var(--primary);
+}
+/* Handles, labels and the line toolbar sit above lines and boxes. */
+.sd-flow .react-flow__edgelabel-renderer {
+  z-index: 1001;
 }
