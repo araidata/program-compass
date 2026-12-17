@@ -687,6 +687,8 @@ model Technology {
   startDate                DateTime?               @db.Date
   renewalDate              DateTime?               @db.Date
   annualLicenseCost        Decimal?                @db.Decimal(16, 2)
+  // Whether annualLicenseCost is an estimate or an actual (contracted/invoiced) cost.
+  costBasis                String                  @default("estimate")
   annualOperatingCost      Decimal?                @db.Decimal(16, 2)
   implementationCost       Decimal?                @db.Decimal(16, 2)
   // Candidate products [{name, oneTimeCost, annualCost, notes}]; only the selected one is costed.

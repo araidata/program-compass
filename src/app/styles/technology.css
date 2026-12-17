@@ -1130,3 +1130,17 @@
   width: 82px;
   text-align: right;
 }
+.tech-field > span.tech-cost {
+  display: flex;
+  gap: 6px;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.tech-cost .inp:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.tech-field .tech-cost select.inp {
+  width: auto;
+  flex: none;
+}
