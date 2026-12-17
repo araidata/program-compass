@@ -324,19 +324,23 @@ export function DesignCanvas({
         const pick = raw ? effectiveOption(raw, techs) : null;
         const badge = ghostIds.has(c.id)
           ? { text: "Proposed", tone: "ai" }
-          : view === "current"
-            ? !inLayer(c.layer, "target") && c.current
-              ? { text: "Eliminated", tone: "critical" }
-              : c.current &&
-                  c.options.length &&
-                  !c.options.every((o) => o.keepsCurrent)
-                ? { text: "Under review", tone: "neutral" }
-                : null
-            : c.layer === "target"
-              ? { text: "New", tone: "positive" }
-              : c.current && pick && !pick.keepsCurrent
-                ? { text: `Replaces ${c.current.name}`, tone: "caution" }
-                : null;
+          : c.badge
+            ? c.badge.text
+              ? c.badge
+              : null
+            : view === "current"
+              ? !inLayer(c.layer, "target") && c.current
+                ? { text: "Eliminated", tone: "critical" }
+                : c.current &&
+                    c.options.length &&
+                    !c.options.every((o) => o.keepsCurrent)
+                  ? { text: "Under review", tone: "neutral" }
+                  : null
+              : c.layer === "target"
+                ? { text: "New", tone: "positive" }
+                : c.current && pick && !pick.keepsCurrent
+                  ? { text: `Replaces ${c.current.name}`, tone: "caution" }
+                  : null;
         return {
           id: c.id,
           type: "component",

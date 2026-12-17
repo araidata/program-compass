@@ -1712,3 +1712,9 @@ a.sd-chip:hover {
   width: 24px;
   height: 24px;
 }
+.sd-badge-edit {
+  display: grid;
+  grid-template-columns: 1fr 96px;
+  gap: 6px;
+  margin-top: 6px;
+}
