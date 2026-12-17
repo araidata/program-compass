@@ -69,6 +69,9 @@ export const businessTables = [
   "AssistantProposal",
   "AssistantReceipt",
   "AssistantReference",
+  "DesignNotebook",
+  "DesignSection",
+  "DesignPage",
 ] as const;
 const immutable = new Set([
   "AssistantMessage",

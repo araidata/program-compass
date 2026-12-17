@@ -1,0 +1,162 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  applyProposal,
+  canvasSchema,
+  combinationResult,
+  criticalPath,
+  effectiveOption,
+  emptyCanvas,
+  type TechRef,
+} from "../../src/lib/domain/solution-design";
+import { exampleSocCanvas } from "../../src/lib/domain/solution-design-example";
+
+const none = new Map<string, TechRef>();
+
+test("a combination costs only its selected options and credits displaced incumbents", () => {
+  const r = combinationResult(exampleSocCanvas(), "A", none);
+  assert.equal(r.oneTimeCost, 40_000);
+  assert.equal(r.servicesCost, 300_000);
+  assert.equal(r.annualCost, 935_000);
+  assert.equal(r.yearOne, 1_275_000);
+  // Incumbent SIEM replaced, relays eliminated (current-only component).
+  assert.equal(r.displacedAnnual, 945_000);
+  assert.equal(r.netAnnual, -10_000);
+  assert.equal(r.threeYear, 40_000 + 300_000 + 3 * 935_000 - 2 * 945_000);
+  assert.deepEqual(
+    r.estate
+      .filter((e) => e.status !== "retained")
+      .map((e) => [e.name, e.status]),
+    [
+      ["Syslog relays", "eliminated"],
+      ["Incumbent SIEM", "replaced"],
+    ],
+  );
+  assert.equal(r.currentOpsFte, 3.5);
+  assert.equal(r.opsFte, 5);
+  assert.deepEqual(r.conflicts, []);
+});
+
+test("delivery follows the longest primary flow and ignores secondary loops", () => {
+  const r = combinationResult(exampleSocCanvas(), "A", none);
+  assert.equal(r.weeks, 42);
+  assert.deepEqual(r.criticalPath, ["pipe", "siem", "soar"]);
+  const cyc = criticalPath(
+    [
+      { from: "a", to: "b" },
+      { from: "b", to: "a" },
+    ],
+    new Map([
+      ["a", 3],
+      ["b", 4],
+    ]),
+  );
+  assert.equal(cyc.weeks, 7);
+});
+
+test("an option that depends on another component's choice is flagged", () => {
+  const doc = exampleSocCanvas();
+  doc.combinations[0].picks.siem = "r7";
+  const r = combinationResult(doc, "A", none);
+  assert.equal(r.conflicts.length, 1);
+  assert.match(
+    r.conflicts[0].message,
+    /Sentinel playbooks requires Microsoft Sentinel/,
+  );
+});
+
+test("blank estimates inherit from the linked Technology record; in-use products add no new spend", () => {
+  const tech: TechRef = {
+    id: "t1",
+    title: "Cribl Stream",
+    vendor: "Cribl",
+    lifecycle: "evaluating",
+    lifecycleLabel: "Evaluating",
+    oneTimeCost: 10_000,
+    annualCost: 99_000,
+    opsFte: 0.4,
+    inUse: false,
+  };
+  const doc = exampleSocCanvas();
+  const pipe = doc.components.find((c) => c.id === "pipe")!;
+  Object.assign(pipe.options[0], {
+    technologyId: "t1",
+    annualCost: null,
+    oneTimeCost: null,
+  });
+  const e = effectiveOption(pipe.options[0], new Map([["t1", tech]]));
+  assert.equal(e.annualCost, 99_000);
+  assert.deepEqual(e.inherited, ["oneTimeCost", "annualCost"]);
+  const base = combinationResult(exampleSocCanvas(), "A", none).annualCost;
+  const linked = combinationResult(doc, "A", new Map([["t1", tech]]));
+  assert.equal(linked.annualCost, base - 180_000 + 99_000);
+  const used = combinationResult(
+    doc,
+    "A",
+    new Map([["t1", { ...tech, inUse: true }]]),
+  );
+  assert.equal(used.annualCost, base - 180_000);
+});
+
+test("copilot proposals apply as a validated whole and skip unknown references", () => {
+  const doc = exampleSocCanvas();
+  let i = 0;
+  const next = applyProposal(
+    doc,
+    {
+      summary: "",
+      addComponents: [
+        {
+          id: "dac",
+          label: "Detection engineering",
+          kind: "code",
+          purpose: "",
+          zoneId: "secops",
+          nearComponentId: "soar",
+          options: [
+            { name: "GitHub", vendor: "GitHub", annualCost: null, notes: "" },
+          ],
+        },
+      ],
+      addFlows: [
+        { from: "dac", to: "siem", label: "Rules", secondary: false },
+        { from: "ghost", to: "siem", label: "", secondary: false },
+      ],
+      addOptions: [
+        {
+          componentId: "siem",
+          name: "Google SecOps",
+          vendor: "Google",
+          annualCost: null,
+          notes: "",
+        },
+      ],
+      addRequirements: [],
+      newCombination: {
+        name: "Lean",
+        picks: [{ componentId: "siem", optionName: "google secops" }],
+      },
+    },
+    () => `x${i++}`,
+  );
+  assert.ok(
+    next.components.some((c) => c.id === "dac" && c.layer === "target"),
+  );
+  assert.equal(next.flows.length, doc.flows.length + 1);
+  const combo = next.combinations.at(-1)!;
+  assert.equal(next.activeCombination, combo.id);
+  assert.equal(
+    next.components
+      .find((c) => c.id === "siem")!
+      .options.find((o) => o.id === combo.picks.siem)!.name,
+    "Google SecOps",
+  );
+  assert.doesNotThrow(() => canvasSchema.parse(next));
+});
+
+test("canvas validation rejects dangling flows", () => {
+  const doc = emptyCanvas();
+  assert.throws(() =>
+    canvasSchema.parse({ ...doc, flows: [{ id: "f", from: "a", to: "b" }] }),
+  );
+});
