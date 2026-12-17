@@ -14,6 +14,7 @@ import {
   Wallet,
   Sheet,
   MessageSquare,
+  PenTool,
   type LucideIcon,
 } from "lucide-react";
 
@@ -97,6 +98,20 @@ export const navigationGroups: readonly NavGroup[] = [
           "Choose initiatives, set priority and timing per scenario, and see the funding and staffing each plan needs.",
         phase: 5,
         views: ["Plan", "Timeline and capacity", "Outcomes", "Compare"],
+      },
+    ],
+  },
+  {
+    label: "Solution Design",
+    items: [
+      {
+        title: "Solution Design",
+        href: "/design",
+        icon: PenTool,
+        description:
+          "Sandbox notebooks for architectures, product combinations and cost models; nothing reaches the plan until promoted.",
+        phase: 5,
+        views: ["Notebooks"],
       },
     ],
   },
@@ -272,6 +287,12 @@ export const workspaces: readonly Workspace[] = [
     title: "Strategy",
     icon: Target,
     items: [byHref("/objectives"), byHref("/objectives/effort")],
+  },
+  {
+    id: "design",
+    title: "Design",
+    icon: PenTool,
+    items: [byHref("/design")],
   },
   {
     id: "plan",

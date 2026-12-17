@@ -1,0 +1,1063 @@
+"use client";
+import { useMemo, useState } from "react";
+import { ChevronDown, Link2, Plus, Trash2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  componentKinds,
+  effectiveOption,
+  optionSchema,
+  priorities,
+  selectedOption,
+  type CanvasContent,
+  type CombinationResult,
+  type DesignComponent,
+  type DesignOption,
+  type Layer,
+  type TechRef,
+} from "@/lib/domain/solution-design";
+import { kindMeta, money, newId, signedMoney, zoneColors } from "./model";
+import { Avatar, type Selection } from "./design-canvas";
+
+const layerLabel: Record<Layer, string> = {
+  both: "Current and target",
+  current: "Current state only",
+  target: "Target state only",
+};
+
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="sd-field">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+const numberOrNull = (v: string) =>
+  v.trim() === "" ? null : Math.max(0, Number(v));
+
+function NumberInput({
+  value,
+  onChange,
+  placeholder,
+  step = 1,
+  disabled,
+}: {
+  value: number | null;
+  onChange: (v: number | null) => void;
+  placeholder?: string;
+  step?: number;
+  disabled?: boolean;
+}) {
+  return (
+    <input
+      type="number"
+      inputMode="decimal"
+      min={0}
+      step={step}
+      className="sd-input tabular"
+      value={value ?? ""}
+      placeholder={placeholder}
+      disabled={disabled}
+      onChange={(e) => onChange(numberOrNull(e.target.value))}
+    />
+  );
+}
+
+export function DesignInspector({
+  doc,
+  onChange,
+  selection,
+  onSelect,
+  combinationId,
+  result,
+  techs,
+  canEdit,
+  pageTitle,
+}: {
+  doc: CanvasContent;
+  onChange: (next: CanvasContent) => void;
+  selection: Selection;
+  onSelect: (s: Selection) => void;
+  combinationId: string | null;
+  result: CombinationResult;
+  techs: TechRef[];
+  canEdit: boolean;
+  pageTitle: string;
+}) {
+  const techMap = useMemo(() => new Map(techs.map((t) => [t.id, t])), [techs]);
+  if (selection?.type === "component") {
+    const c = doc.components.find((x) => x.id === selection.id);
+    if (c)
+      return (
+        <ComponentEditor
+          key={c.id}
+          c={c}
+          doc={doc}
+          onChange={onChange}
+          onSelect={onSelect}
+          combinationId={combinationId}
+          techs={techs}
+          techMap={techMap}
+          canEdit={canEdit}
+          conflict={
+            result.conflicts.find((x) => x.componentId === c.id)?.message ??
+            null
+          }
+        />
+      );
+  }
+  if (selection?.type === "flow") {
+    const f = doc.flows.find((x) => x.id === selection.id);
+    if (f) {
+      const set = (patch: Partial<typeof f>) =>
+        onChange({
+          ...doc,
+          flows: doc.flows.map((x) => (x.id === f.id ? { ...x, ...patch } : x)),
+        });
+      const name = (id: string) =>
+        doc.components.find((c) => c.id === id)?.label ?? "?";
+      return (
+        <fieldset className="sd-insp" disabled={!canEdit}>
+          <p className="sd-eyebrow">Flow</p>
+          <h2 className="sd-title">
+            {name(f.from)} → {name(f.to)}
+          </h2>
+          <Field label="Label">
+            <input
+              className="sd-input"
+              value={f.label}
+              maxLength={80}
+              placeholder="e.g. Syslog / CEF"
+              onChange={(e) => set({ label: e.target.value })}
+            />
+          </Field>
+          <Field label="Appears in">
+            <select
+              className="sd-input"
+              value={f.layer}
+              onChange={(e) => set({ layer: e.target.value as Layer })}
+            >
+              {Object.entries(layerLabel).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <label className="sd-check">
+            <input
+              type="checkbox"
+              checked={f.secondary}
+              onChange={(e) => set({ secondary: e.target.checked })}
+            />
+            Secondary flow (dashed; not a delivery dependency)
+          </label>
+          <div className="sd-row-actions">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => set({ from: f.to, to: f.from })}
+            >
+              Reverse direction
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-critical"
+              onClick={() => {
+                onChange({
+                  ...doc,
+                  flows: doc.flows.filter((x) => x.id !== f.id),
+                });
+                onSelect(null);
+              }}
+            >
+              <Trash2 /> Delete flow
+            </Button>
+          </div>
+        </fieldset>
+      );
+    }
+  }
+  if (selection?.type === "zone") {
+    const z = doc.zones.find((x) => x.id === selection.id);
+    if (z) {
+      const set = (patch: Partial<typeof z>) =>
+        onChange({
+          ...doc,
+          zones: doc.zones.map((x) => (x.id === z.id ? { ...x, ...patch } : x)),
+        });
+      return (
+        <fieldset className="sd-insp" disabled={!canEdit}>
+          <p className="sd-eyebrow">Boundary</p>
+          <Field label="Name">
+            <input
+              className="sd-input"
+              value={z.label}
+              maxLength={120}
+              onChange={(e) => set({ label: e.target.value || "Boundary" })}
+            />
+          </Field>
+          <Field label="Colour">
+            <span className="sd-swatches">
+              {Object.entries(zoneColors).map(([k, v]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-label={k}
+                  aria-pressed={z.color === k}
+                  style={{ background: v }}
+                  onClick={() => set({ color: k })}
+                />
+              ))}
+            </span>
+          </Field>
+          <Field label="Appears in">
+            <select
+              className="sd-input"
+              value={z.layer}
+              onChange={(e) => set({ layer: e.target.value as Layer })}
+            >
+              {Object.entries(layerLabel).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <p className="sd-hint">
+            Drag the label to move the boundary with everything inside it. Drag
+            the corners to resize.
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-critical"
+            onClick={() => {
+              onChange({
+                ...doc,
+                zones: doc.zones.filter((x) => x.id !== z.id),
+                components: doc.components.map((c) =>
+                  c.zoneId === z.id ? { ...c, zoneId: null } : c,
+                ),
+              });
+              onSelect(null);
+            }}
+          >
+            <Trash2 /> Delete boundary (keeps components)
+          </Button>
+        </fieldset>
+      );
+    }
+  }
+  return (
+    <PageSummary
+      doc={doc}
+      onChange={onChange}
+      result={result}
+      canEdit={canEdit}
+      pageTitle={pageTitle}
+      combinationId={combinationId}
+    />
+  );
+}
+
+function PageSummary({
+  doc,
+  onChange,
+  result,
+  canEdit,
+  pageTitle,
+  combinationId,
+}: {
+  doc: CanvasContent;
+  onChange: (next: CanvasContent) => void;
+  result: CombinationResult;
+  canEdit: boolean;
+  pageTitle: string;
+  combinationId: string | null;
+}) {
+  const combo =
+    doc.combinations.find((c) => c.id === combinationId) ?? doc.combinations[0];
+  const [decision, setDecision] = useState("");
+  return (
+    <fieldset className="sd-insp" disabled={!canEdit}>
+      <p className="sd-eyebrow">Page</p>
+      <h2 className="sd-title">{pageTitle}</h2>
+      <textarea
+        className="sd-input sd-area"
+        rows={3}
+        value={doc.summary}
+        maxLength={4000}
+        placeholder="What is this design for? Constraints, scope, the decision it supports…"
+        onChange={(e) => onChange({ ...doc, summary: e.target.value })}
+      />
+      {combo ? (
+        <>
+          <p className="sd-eyebrow mt-5">{combo.name}</p>
+          <div className="sd-stats">
+            <div>
+              <small>Year one</small>
+              <b>{money(result.yearOne)}</b>
+            </div>
+            <div>
+              <small>3-year net</small>
+              <b>{money(result.threeYear)}</b>
+            </div>
+            <div>
+              <small>Net run-rate</small>
+              <b>{signedMoney(result.netAnnual)}</b>
+            </div>
+            <div>
+              <small>Delivery</small>
+              <b>~{result.weeks} weeks</b>
+            </div>
+            <div>
+              <small>Ops workforce</small>
+              <b>{result.opsFte.toFixed(1)} FTE</b>
+            </div>
+            <div>
+              <small>Custom integrations</small>
+              <b>{result.integrations}</b>
+            </div>
+          </div>
+          {result.unestimated.length ? (
+            <p className="sd-hint">
+              Not yet estimated:{" "}
+              {result.unestimated.map((u) => u.name).join(", ")}.
+            </p>
+          ) : null}
+        </>
+      ) : null}
+      {result.estate.length ? (
+        <>
+          <p className="sd-eyebrow mt-5">Existing technology</p>
+          <ul className="sd-list">
+            {result.estate.map((e) => (
+              <li key={e.componentId}>
+                <span
+                  className="sd-chip"
+                  data-tone={
+                    e.status === "retained"
+                      ? "positive"
+                      : e.status === "replaced"
+                        ? "caution"
+                        : "critical"
+                  }
+                >
+                  {e.status[0].toUpperCase() + e.status.slice(1)}
+                </span>
+                {e.name}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <p className="sd-eyebrow mt-5">Design decisions</p>
+      <ul className="sd-list">
+        {doc.decisions.map((d) => (
+          <li key={d.id}>
+            <select
+              className="sd-chip-select"
+              data-tone={
+                d.status === "accepted"
+                  ? "positive"
+                  : d.status === "rejected"
+                    ? "critical"
+                    : "caution"
+              }
+              value={d.status}
+              aria-label="Decision status"
+              onChange={(e) =>
+                onChange({
+                  ...doc,
+                  decisions: doc.decisions.map((x) =>
+                    x.id === d.id
+                      ? { ...x, status: e.target.value as typeof d.status }
+                      : x,
+                  ),
+                })
+              }
+            >
+              <option value="proposed">Proposed</option>
+              <option value="accepted">Accepted</option>
+              <option value="rejected">Rejected</option>
+            </select>
+            <span className="flex-1">{d.text}</span>
+            <button
+              type="button"
+              className="sd-icon-btn"
+              aria-label="Remove decision"
+              onClick={() =>
+                onChange({
+                  ...doc,
+                  decisions: doc.decisions.filter((x) => x.id !== d.id),
+                })
+              }
+            >
+              <X />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="sd-add-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!decision.trim()) return;
+          onChange({
+            ...doc,
+            decisions: [
+              ...doc.decisions,
+              {
+                id: newId(),
+                status: "proposed",
+                text: decision.trim().slice(0, 400),
+              },
+            ],
+          });
+          setDecision("");
+        }}
+      >
+        <input
+          className="sd-input"
+          value={decision}
+          placeholder="Record a decision…"
+          onChange={(e) => setDecision(e.target.value)}
+        />
+        <Button type="submit" variant="outline" size="sm">
+          Add
+        </Button>
+      </form>
+      <p className="sd-hint mt-5">
+        Select a component, flow or boundary to edit it. Drag from a
+        component&apos;s edge dot to connect it.
+      </p>
+    </fieldset>
+  );
+}
+
+function ComponentEditor({
+  c,
+  doc,
+  onChange,
+  onSelect,
+  combinationId,
+  techs,
+  techMap,
+  canEdit,
+  conflict,
+}: {
+  c: DesignComponent;
+  doc: CanvasContent;
+  onChange: (next: CanvasContent) => void;
+  onSelect: (s: Selection) => void;
+  combinationId: string | null;
+  techs: TechRef[];
+  techMap: ReadonlyMap<string, TechRef>;
+  canEdit: boolean;
+  conflict: string | null;
+}) {
+  const set = (patch: Partial<DesignComponent>) =>
+    onChange({
+      ...doc,
+      components: doc.components.map((x) =>
+        x.id === c.id ? { ...x, ...patch } : x,
+      ),
+    });
+  const setOption = (id: string, patch: Partial<DesignOption>) =>
+    set({
+      options: c.options.map((o) => (o.id === id ? { ...o, ...patch } : o)),
+    });
+  const combo =
+    doc.combinations.find((x) => x.id === combinationId) ?? doc.combinations[0];
+  const picked = selectedOption(c, combo);
+  const [open, setOpen] = useState<string | null>(null);
+  const [req, setReq] = useState("");
+  const [reqP, setReqP] = useState<(typeof priorities)[number]>("must");
+  const Icon = kindMeta[c.kind].icon;
+  const pick = (optionId: string) => {
+    if (!combo) return;
+    onChange({
+      ...doc,
+      combinations: doc.combinations.map((x) =>
+        x.id === combo.id
+          ? { ...x, picks: { ...x.picks, [c.id]: optionId } }
+          : x,
+      ),
+    });
+  };
+  const others = doc.components.filter(
+    (x) => x.id !== c.id && x.options.length,
+  );
+
+  return (
+    <fieldset className="sd-insp" disabled={!canEdit}>
+      <div className="sd-insp-head">
+        <span className="sd-node-icon sd-node-icon-lg">
+          <Icon aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <select
+            className="sd-kind"
+            value={c.kind}
+            aria-label="Component type"
+            onChange={(e) =>
+              set({ kind: e.target.value as DesignComponent["kind"] })
+            }
+          >
+            {componentKinds.map((k) => (
+              <option key={k} value={k}>
+                {kindMeta[k].label}
+              </option>
+            ))}
+          </select>
+          <input
+            className="sd-title-input"
+            value={c.label}
+            maxLength={120}
+            aria-label="Component name"
+            onChange={(e) => set({ label: e.target.value || "Component" })}
+          />
+        </div>
+      </div>
+      <Field label="Appears in">
+        <select
+          className="sd-input"
+          value={c.layer}
+          onChange={(e) => set({ layer: e.target.value as Layer })}
+        >
+          {Object.entries(layerLabel).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Purpose">
+        <textarea
+          className="sd-input sd-area"
+          rows={2}
+          maxLength={4000}
+          value={c.purpose}
+          placeholder="What this component does and why it exists"
+          onChange={(e) => set({ purpose: e.target.value })}
+        />
+      </Field>
+
+      <p className="sd-eyebrow mt-4">Requirements</p>
+      <ul className="sd-list">
+        {c.requirements.map((r) => (
+          <li key={r.id}>
+            <span className="sd-prio" data-p={r.priority}>
+              {r.priority.toUpperCase()}
+            </span>
+            <span className="flex-1">{r.text}</span>
+            <button
+              type="button"
+              className="sd-icon-btn"
+              aria-label="Remove requirement"
+              onClick={() =>
+                set({
+                  requirements: c.requirements.filter((x) => x.id !== r.id),
+                })
+              }
+            >
+              <X />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="sd-add-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!req.trim()) return;
+          set({
+            requirements: [
+              ...c.requirements,
+              { id: newId(), priority: reqP, text: req.trim().slice(0, 400) },
+            ],
+          });
+          setReq("");
+        }}
+      >
+        <select
+          className="sd-input w-[88px]"
+          value={reqP}
+          aria-label="Priority"
+          onChange={(e) => setReqP(e.target.value as typeof reqP)}
+        >
+          {priorities.map((p) => (
+            <option key={p} value={p}>
+              {p[0].toUpperCase() + p.slice(1)}
+            </option>
+          ))}
+        </select>
+        <input
+          className="sd-input"
+          value={req}
+          placeholder="Add a requirement…"
+          onChange={(e) => setReq(e.target.value)}
+        />
+      </form>
+
+      <p className="sd-eyebrow mt-4">In place today</p>
+      {c.current ? (
+        <div className="sd-today">
+          <div className="sd-grid2">
+            <Field label="Product">
+              <input
+                className="sd-input"
+                value={c.current.name}
+                onChange={(e) =>
+                  set({
+                    current: {
+                      ...c.current!,
+                      name: e.target.value || "Current",
+                    },
+                  })
+                }
+              />
+            </Field>
+            <Field label="Vendor">
+              <input
+                className="sd-input"
+                value={c.current.vendor}
+                onChange={(e) =>
+                  set({ current: { ...c.current!, vendor: e.target.value } })
+                }
+              />
+            </Field>
+            <Field label="Annual cost">
+              <NumberInput
+                value={c.current.annualCost}
+                onChange={(v) =>
+                  set({ current: { ...c.current!, annualCost: v } })
+                }
+              />
+            </Field>
+            <Field label="Ops FTE">
+              <NumberInput
+                step={0.1}
+                value={c.current.opsFte}
+                onChange={(v) => set({ current: { ...c.current!, opsFte: v } })}
+              />
+            </Field>
+          </div>
+          <button
+            type="button"
+            className="sd-link"
+            onClick={() => set({ current: null })}
+          >
+            Nothing in place today
+          </button>
+        </div>
+      ) : (
+        <TechPicker
+          techs={techs}
+          label="Add what runs here today"
+          onPick={(t, name) =>
+            set({
+              current: {
+                name: t?.title ?? name,
+                vendor: t?.vendor ?? "",
+                technologyId: t?.id ?? null,
+                annualCost: t?.annualCost ?? null,
+                opsFte: t?.opsFte ?? null,
+              },
+            })
+          }
+        />
+      )}
+
+      <p className="sd-eyebrow mt-4">
+        Solution options
+        {combo ? (
+          <span className="sd-eyebrow-note">Choice for {combo.name}</span>
+        ) : null}
+      </p>
+      {conflict ? <p className="sd-conflict">{conflict}</p> : null}
+      {c.options.map((raw) => {
+        const o = effectiveOption(raw, techMap);
+        const on = picked?.id === raw.id;
+        return (
+          <div key={raw.id} className="sd-opt" data-on={on || undefined}>
+            <div className="sd-opt-r1">
+              <button
+                type="button"
+                className="sd-radio"
+                aria-pressed={on}
+                aria-label={`Use ${o.name} in ${combo?.name ?? "this combination"}`}
+                onClick={() => pick(raw.id)}
+              />
+              <Avatar name={o.vendor || o.name} size={24} />
+              <button
+                type="button"
+                className="sd-opt-name"
+                onClick={() => setOpen(open === raw.id ? null : raw.id)}
+                aria-expanded={open === raw.id}
+              >
+                <b>{o.name}</b>
+                <small>
+                  {o.keepsCurrent ? "Keep what is in place" : o.vendor || "—"}
+                  {o.technology ? ` · ${o.technology.lifecycleLabel}` : ""}
+                </small>
+              </button>
+              {o.technology ? (
+                <a
+                  className="sd-chip"
+                  href={`/technology?search=${encodeURIComponent(o.technology.title)}`}
+                  title="Open the Technology record"
+                >
+                  <Link2 className="size-3" />
+                  Technology
+                </a>
+              ) : o.keepsCurrent ? (
+                <span className="sd-chip" data-tone="positive">
+                  Retained
+                </span>
+              ) : (
+                <span className="sd-chip" data-tone="caution">
+                  New candidate
+                </span>
+              )}
+              <ChevronDown
+                className="sd-chev"
+                data-open={open === raw.id || undefined}
+                aria-hidden="true"
+              />
+            </div>
+            {!o.keepsCurrent ? (
+              <div className="sd-opt-r2 tabular">
+                <div>
+                  Annual<b>{money(o.annualCost)}</b>
+                </div>
+                <div>
+                  One-time
+                  <b>
+                    {money(
+                      (o.oneTimeCost ?? 0) + (o.servicesCost ?? 0) || null,
+                    )}
+                  </b>
+                </div>
+                <div>
+                  Effort
+                  <b>{o.effortWeeks == null ? "—" : `${o.effortWeeks} wks`}</b>
+                </div>
+                <div>
+                  Run<b>{o.opsFte == null ? "—" : `${o.opsFte} FTE`}</b>
+                </div>
+              </div>
+            ) : null}
+            {open === raw.id ? (
+              <div className="sd-opt-edit">
+                <div className="sd-grid2">
+                  <Field label="Product">
+                    <input
+                      className="sd-input"
+                      value={raw.name}
+                      onChange={(e) =>
+                        setOption(raw.id, { name: e.target.value || "Option" })
+                      }
+                    />
+                  </Field>
+                  <Field label="Vendor">
+                    <input
+                      className="sd-input"
+                      value={raw.vendor}
+                      onChange={(e) =>
+                        setOption(raw.id, { vendor: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <Field label="Licence / one-time">
+                    <NumberInput
+                      value={raw.oneTimeCost}
+                      placeholder={
+                        o.inherited.includes("oneTimeCost")
+                          ? money(o.oneTimeCost)
+                          : ""
+                      }
+                      onChange={(v) => setOption(raw.id, { oneTimeCost: v })}
+                    />
+                  </Field>
+                  <Field label="Annual recurring">
+                    <NumberInput
+                      value={raw.annualCost}
+                      placeholder={
+                        o.inherited.includes("annualCost")
+                          ? money(o.annualCost)
+                          : ""
+                      }
+                      onChange={(v) => setOption(raw.id, { annualCost: v })}
+                    />
+                  </Field>
+                  <Field label="Services / deployment">
+                    <NumberInput
+                      value={raw.servicesCost}
+                      onChange={(v) => setOption(raw.id, { servicesCost: v })}
+                    />
+                  </Field>
+                  <Field label="Effort (weeks)">
+                    <NumberInput
+                      value={raw.effortWeeks}
+                      onChange={(v) => setOption(raw.id, { effortWeeks: v })}
+                    />
+                  </Field>
+                  <Field label="Ops FTE to run">
+                    <NumberInput
+                      step={0.1}
+                      value={raw.opsFte}
+                      placeholder={
+                        o.inherited.includes("opsFte") ? String(o.opsFte) : ""
+                      }
+                      onChange={(v) => setOption(raw.id, { opsFte: v })}
+                    />
+                  </Field>
+                  <Field label="Custom integrations">
+                    <NumberInput
+                      value={raw.integrations}
+                      onChange={(v) =>
+                        setOption(raw.id, {
+                          integrations: v == null ? null : Math.round(v),
+                        })
+                      }
+                    />
+                  </Field>
+                </div>
+                {o.inherited.length ? (
+                  <p className="sd-hint">
+                    Blank figures use the linked Technology record&apos;s
+                    estimates.
+                  </p>
+                ) : null}
+                <Field label="Technology record">
+                  <select
+                    className="sd-input"
+                    value={raw.technologyId ?? ""}
+                    onChange={(e) =>
+                      setOption(raw.id, {
+                        technologyId: e.target.value || null,
+                      })
+                    }
+                  >
+                    <option value="">Not in the inventory</option>
+                    {techs.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
+                        {t.vendor ? ` — ${t.vendor}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Only works with">
+                  <select
+                    className="sd-input"
+                    value={
+                      raw.requires
+                        ? `${raw.requires.componentId}|${raw.requires.optionId}`
+                        : ""
+                    }
+                    onChange={(e) => {
+                      const [componentId, optionId] = e.target.value.split("|");
+                      setOption(raw.id, {
+                        requires: componentId
+                          ? { componentId, optionId }
+                          : null,
+                      });
+                    }}
+                  >
+                    <option value="">No dependency</option>
+                    {others.flatMap((x) =>
+                      x.options.map((y) => (
+                        <option
+                          key={`${x.id}|${y.id}`}
+                          value={`${x.id}|${y.id}`}
+                        >
+                          {x.label}: {y.name}
+                        </option>
+                      )),
+                    )}
+                  </select>
+                </Field>
+                <label className="sd-check">
+                  <input
+                    type="checkbox"
+                    checked={raw.keepsCurrent}
+                    onChange={(e) =>
+                      setOption(raw.id, { keepsCurrent: e.target.checked })
+                    }
+                  />
+                  Keeps what is in place today (no new spend)
+                </label>
+                <Field label="Notes and evaluation">
+                  <textarea
+                    className="sd-input sd-area"
+                    rows={3}
+                    maxLength={2000}
+                    value={raw.notes}
+                    onChange={(e) =>
+                      setOption(raw.id, { notes: e.target.value })
+                    }
+                  />
+                </Field>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-critical"
+                  onClick={() =>
+                    set({ options: c.options.filter((x) => x.id !== raw.id) })
+                  }
+                >
+                  <Trash2 />
+                  Remove option
+                </Button>
+              </div>
+            ) : o.notes ? (
+              <p className="sd-opt-note">{o.notes}</p>
+            ) : null}
+          </div>
+        );
+      })}
+      <TechPicker
+        techs={techs}
+        label="Add option from Technology or a new product"
+        onPick={(t, name) => {
+          const option = optionSchema.parse({
+            id: newId(),
+            name: t?.title ?? name,
+            vendor: t?.vendor ?? "",
+            technologyId: t?.id ?? null,
+          });
+          set({ options: [...c.options, option] });
+          setOpen(option.id);
+        }}
+      />
+
+      <Field label="Design considerations">
+        <textarea
+          className="sd-input sd-area mt-1"
+          rows={3}
+          maxLength={8000}
+          value={c.considerations}
+          placeholder="Sizing, constraints, risks, open questions…"
+          onChange={(e) => set({ considerations: e.target.value })}
+        />
+      </Field>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="mt-2 text-critical"
+        onClick={() => {
+          onChange({
+            ...doc,
+            components: doc.components.filter((x) => x.id !== c.id),
+            flows: doc.flows.filter((f) => f.from !== c.id && f.to !== c.id),
+          });
+          onSelect(null);
+        }}
+      >
+        <Trash2 /> Delete component
+      </Button>
+    </fieldset>
+  );
+}
+
+function TechPicker({
+  techs,
+  label,
+  onPick,
+}: {
+  techs: TechRef[];
+  label: string;
+  onPick: (tech: TechRef | null, name: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const hits = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return techs
+      .filter((t) => !s || `${t.title} ${t.vendor}`.toLowerCase().includes(s))
+      .slice(0, 6);
+  }, [q, techs]);
+  if (!open)
+    return (
+      <button type="button" className="sd-add" onClick={() => setOpen(true)}>
+        <Plus className="size-3.5" aria-hidden="true" />
+        {label}
+      </button>
+    );
+  const done = () => {
+    setOpen(false);
+    setQ("");
+  };
+  return (
+    <div className="sd-lookup">
+      <input
+        autoFocus
+        className="sd-input"
+        value={q}
+        placeholder="Search Technology or type a new product…"
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") done();
+          if (e.key === "Enter" && q.trim()) {
+            e.preventDefault();
+            onPick(
+              hits[0] && hits[0].title.toLowerCase() === q.trim().toLowerCase()
+                ? hits[0]
+                : null,
+              q.trim(),
+            );
+            done();
+          }
+        }}
+      />
+      <ul>
+        {hits.map((t) => (
+          <li key={t.id}>
+            <button
+              type="button"
+              onClick={() => {
+                onPick(t, t.title);
+                done();
+              }}
+            >
+              <Avatar name={t.vendor || t.title} />
+              <span className="truncate">{t.title}</span>
+              <small>{t.lifecycleLabel} · in Technology</small>
+            </button>
+          </li>
+        ))}
+        {q.trim() ? (
+          <li>
+            <button
+              type="button"
+              onClick={() => {
+                onPick(null, q.trim());
+                done();
+              }}
+            >
+              <Avatar name={q} />
+              <span className="truncate">
+                Add “{q.trim()}” as a new candidate
+              </span>
+              <small>not in inventory</small>
+            </button>
+          </li>
+        ) : null}
+      </ul>
+      <button type="button" className="sd-link" onClick={done}>
+        Cancel
+      </button>
+    </div>
+  );
+}

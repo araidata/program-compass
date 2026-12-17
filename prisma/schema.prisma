@@ -1367,3 +1367,47 @@ model RenewalSavingsAllocation {
 
   @@index([planId])
 }
+
+/// Solution Design sandbox. Notebooks, sections and pages are exploratory and
+/// never read by budget, roadmap, capacity or scenario calculations.
+model DesignNotebook {
+  id          String          @id @default(uuid())
+  title       String
+  description String          @default("")
+  color       String          @default("teal")
+  position    Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  sections    DesignSection[]
+}
+
+model DesignSection {
+  id         String         @id @default(uuid())
+  notebookId String
+  notebook   DesignNotebook @relation(fields: [notebookId], references: [id], onDelete: Cascade)
+  title      String
+  color      String         @default("teal")
+  position   Int            @default(0)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  pages      DesignPage[]
+
+  @@index([notebookId, position])
+}
+
+/// One canvas (architecture graph, combinations, layers) or document (rich text) per page.
+/// Technology links inside content are read live and never written by the sandbox.
+model DesignPage {
+  id        String        @id @default(uuid())
+  sectionId String
+  section   DesignSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  title     String
+  kind      String
+  position  Int           @default(0)
+  content   Json          @default("{}")
+  revision  Int           @default(1)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([sectionId, position])
+}
