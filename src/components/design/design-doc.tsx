@@ -11,6 +11,7 @@ import { Placeholder } from "@tiptap/extensions";
 import {
   Bold,
   Code,
+  FoldHorizontal,
   Heading2,
   Heading3,
   Italic,
@@ -20,8 +21,10 @@ import {
   Minus,
   Quote,
   Strikethrough,
+  UnfoldHorizontal,
 } from "lucide-react";
 import type { DocContent } from "@/lib/domain/solution-design";
+import { useWideText } from "./preferences";
 
 const tools: {
   label: string;
@@ -128,25 +131,44 @@ export function DesignDoc({
     },
     onUpdate: ({ editor: e }) => onChange(e.getJSON() as DocContent),
   });
+  const [wide, setWide] = useWideText();
+  const widthLabel = wide ? "Narrow text" : "Wide text";
   return (
-    <div className="sd-doc">
-      {canEdit && editor ? (
-        <div className="sd-doc-toolbar" role="toolbar" aria-label="Formatting">
-          {tools.map((t) => (
-            <button
-              key={t.label}
-              type="button"
-              title={t.label}
-              aria-label={t.label}
-              aria-pressed={t.active(editor)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => t.run(editor)}
-            >
-              <t.icon aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-      ) : null}
+    <div className="sd-doc" data-wide={wide || undefined}>
+      <div className="sd-doc-toolbar" role="toolbar" aria-label="Formatting">
+        {canEdit && editor
+          ? tools.map((t) => (
+              <button
+                key={t.label}
+                type="button"
+                title={t.label}
+                aria-label={t.label}
+                aria-pressed={t.active(editor)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => t.run(editor)}
+              >
+                <t.icon aria-hidden="true" />
+              </button>
+            ))
+          : null}
+        {canEdit && editor ? (
+          <span className="sd-doc-toolbar-sep" aria-hidden="true" />
+        ) : null}
+        <button
+          type="button"
+          title={widthLabel}
+          aria-label="Wide text"
+          aria-pressed={wide}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setWide(!wide)}
+        >
+          {wide ? (
+            <FoldHorizontal aria-hidden="true" />
+          ) : (
+            <UnfoldHorizontal aria-hidden="true" />
+          )}
+        </button>
+      </div>
       <article className="sd-doc-page">
         <div className="sd-doc-meta">{meta}</div>
         {title}
