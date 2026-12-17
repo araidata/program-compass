@@ -584,7 +584,7 @@ export function CapacityWorkspace({
                         ],
                         ["Proposed FTE", p.fte],
                         [
-                          "Annual cost",
+                          "Fully Burdened Employee Cost",
                           !showCompensation
                             ? "Hidden"
                             : p.annualCost === null

@@ -329,6 +329,12 @@ test("two saved scenarios isolate timing/funding, reconcile Decimal costs and fr
     await expect(
       page.getByText(/2027: known plan costs.*exceed limit/),
     ).toBeVisible();
+    await page
+      .getByText(
+        "Workforce costs and existing operational ledger (excluded from Strategic Investment)",
+        { exact: true },
+      )
+      .click();
     await expect(
       page.getByText("New spending awaiting budget allocation", {
         exact: true,

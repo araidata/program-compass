@@ -1,4 +1,5 @@
 "use client";
+import { strategicInvestment } from "@/lib/domain/strategic-investment";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { notify } from "@/components/ui/toast";
@@ -234,14 +235,29 @@ export function ScenarioWorkspace({
       const report = historical
         ? historical.dataset?.scenarioResults?.[view.id]
         : scenarioReport(data, planning, workforce, [], view.row);
-      annual = (report?.annual ?? []).map((a) => [
-        a.year,
-        a.baseline,
-        a.baselineComplete === false ? null : a.incremental,
-        a.total,
-        a.budget,
-        a.missing.length,
-      ]);
+      if (report) {
+        const investment = strategicInvestment(report, planning);
+        annual = investment.annual.map((a) => [
+          a.year,
+          a.oneTime,
+          a.recurring,
+          a.total,
+        ]);
+        annual.push(
+          [
+            "Total three-year investment",
+            investment.oneTimeTotal,
+            investment.recurringTotal,
+            investment.threeYearTotal,
+          ],
+          [
+            "Annual recurring commitment at plan completion (year three)",
+            null,
+            investment.annualRecurringCommitment,
+            null,
+          ],
+        );
+      }
     } catch {
       // The objectives still export when costs cannot be reconciled.
     }
@@ -264,11 +280,9 @@ export function ScenarioWorkspace({
       [],
       [
         "Fiscal year",
-        "Baseline",
-        "New spending",
-        "Known total",
-        "Funding available",
-        "Costs not entered",
+        "One-time investment",
+        "Recurring investment",
+        "Strategic Investment",
       ],
       ...annual,
     ]);

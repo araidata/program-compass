@@ -55,8 +55,8 @@ export type StoryYear = {
   start: string;
   end: string;
   total: number | null;
-  people: number;
-  other: number;
+  oneTime: number;
+  recurring: number;
   additional: number | null;
   missing: number;
 };
@@ -69,6 +69,20 @@ export type StoryScenario = {
   end: string;
   years: StoryYear[];
   cost: number | null;
+  investment?: import("./strategic-investment").StrategicInvestment;
+  proposedPositions?: {
+    id: string;
+    title: string;
+    team: string;
+    startDate: string | null;
+  }[];
+  workforceYears?: {
+    year: number;
+    fte: number;
+    productive: number;
+    operational: number;
+    allocated: number;
+  }[];
   additionalFunding: number;
   initiatives: StoryInitiative[];
   completedByYear: number[];
@@ -177,7 +191,8 @@ export function reportStory(
   const financial = rep.model.report.financial;
   const schedule = rep.schedule;
   if (!financial || !schedule) return null;
-  const annual = financial.annual.filter((a) => a.end <= rep.end);
+  const investment = rep.model.investment!;
+  const annual = investment.annual.filter((a) => a.end <= rep.end);
   const end = rep.end;
   const start = annual.length ? yearBefore(annual[0].end) : end;
   const planning = data.planning;
@@ -304,24 +319,38 @@ export function reportStory(
     start,
     end,
     years: annual.map((a, i) => {
-      const sum = (personnel: boolean) =>
-        a.details
-          .filter((d) => d.personnel === personnel)
-          .reduce((s, d) => s + (num(d.total) ?? 0), 0);
       return {
         label: fiscalLabel(a.year),
         start: i ? dayAfter(annual[i - 1].end) : start,
         end: a.end,
         total: num(a.total),
-        people: sum(true),
-        other: sum(false),
-        additional: num(a.additionalFundingRequired),
+        oneTime: Number(a.oneTime),
+        recurring: Number(a.recurring),
+        additional: num(a.additionalFunding),
         missing: a.missing.length,
       };
     }),
-    cost: rep.knownTotal === null ? null : Number(rep.knownTotal),
+    cost: num(investment.threeYearTotal),
+    investment: { ...investment, annual },
+    proposedPositions: schedule.resources
+      .filter((p) => p.status === "proposed" || p.status === "conditional")
+      .map((p) => ({
+        id: p.id,
+        title: p.title,
+        team:
+          columns.find((c) => c.key === keyOfResource(p.teamId))?.name ??
+          "Unassigned team",
+        startDate: p.availableFrom,
+      })),
+    workforceYears: schedule.annual.slice(0, annual.length).map((a) => ({
+      year: a.year,
+      fte: a.fte,
+      productive: a.productive,
+      operational: a.operational,
+      allocated: a.allocated,
+    })),
     additionalFunding: annual.reduce(
-      (s, a) => s + (num(a.additionalFundingRequired) ?? 0),
+      (s, a) => s + (num(a.additionalFunding) ?? 0),
       0,
     ),
     initiatives,
@@ -430,7 +459,7 @@ export function storyNeeds(
     needs.push({
       kind: "funding",
       title: `Fund ${first.label} at ${money(first.total)}`,
-      detail: `${money(s.cost)} over ${plural(s.years.length, "year")}: people ${money(s.years.reduce((a, y) => a + y.people, 0))}, technology and other ${money(s.years.reduce((a, y) => a + y.other, 0))}.${first.missing ? ` ${plural(first.missing, "cost entry", "cost entries")} in ${first.label} still unknown.` : ""}`,
+      detail: `${money(s.cost)} over three years: one-time ${money(s.years.reduce((a, y) => a + y.oneTime, 0))}, recurring ${money(s.years.reduce((a, y) => a + y.recurring, 0))}.${first.missing ? ` ${plural(first.missing, "cost entry", "cost entries")} in ${first.label} still unknown.` : ""}`,
       amount: money(first.total),
       unit: first.label,
       when: `Before ${first.label}`,

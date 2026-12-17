@@ -237,6 +237,14 @@ export function BudgetPlanner({
     return (
       <div className="ab">
         {top}
+        <p className="text-meta text-muted-foreground">
+          Annual Budget totals include operational requests and approvals.
+          Strategic Investment in Planning &amp; Funding and Reports covers new
+          purchased expenditure only, with annual and three-year totals;
+          employee costs, internal effort, baseline operations and existing
+          renewals are excluded. Position requests remain separate workforce
+          requirements.
+        </p>
         {failure}
         <section className="card empty">
           <h2>No budgets yet</h2>
@@ -259,6 +267,14 @@ export function BudgetPlanner({
     return (
       <div className="ab">
         {top}
+        <p className="text-meta text-muted-foreground">
+          Annual Budget totals include operational requests and approvals.
+          Strategic Investment in Planning &amp; Funding and Reports covers new
+          purchased expenditure only, with annual and three-year totals;
+          employee costs, internal effort, baseline operations and existing
+          renewals are excluded. Position requests remain separate workforce
+          requirements.
+        </p>
         {failure}
         <BudgetSpending
           plan={plan}
@@ -308,6 +324,13 @@ export function BudgetPlanner({
   return (
     <div className="ab">
       {top}
+      <p className="text-meta text-muted-foreground">
+        Annual Budget totals include operational requests and approvals.
+        Strategic Investment in Planning &amp; Funding and Reports covers new
+        purchased expenditure only, with annual and three-year totals; employee
+        costs, internal effort, baseline operations and existing renewals are
+        excluded. Position requests remain separate workforce requirements.
+      </p>
       {failure}
       <section className="card hero" aria-label="Budget years">
         <div className="hl">

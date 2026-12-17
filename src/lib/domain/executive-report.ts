@@ -124,9 +124,8 @@ export function executiveReport(
     columns: string[],
     values: ReportCell[][],
   ) => sections.push({ id, title, note, columns, rows: values });
-  const knownTotal = annual.length
-    ? sumMoney(annual.map((a) => a.total))
-    : null;
+  const investment = model.investment;
+  const knownTotal = investment?.threeYearTotal ?? null;
   const targetCount = capabilities.filter(
     (c) =>
       c.target !== null &&
@@ -241,7 +240,7 @@ export function executiveReport(
             o.objective.lifecycleStatus !== "deferred",
         ).length,
       ],
-      ["Known funding requirement — full scenario", knownTotal],
+      ["Strategic Investment - total three years", knownTotal],
       [
         "Objectives with late supporting delivery / constrained or incomplete basis",
         `${objectives.filter((o) => o.target && o.date && o.date > o.target).length} / ${objectives.filter((o) => !o.date || !o.objective.desiredOutcome).length}`,
@@ -328,30 +327,34 @@ export function executiveReport(
   );
   add(
     "financial-outlook",
-    "Annual financial outlook — full scenario",
-    "Existing reconciled annual ledger; unique shared expenses counted once. Known costs exclude unknown entries. Personnel includes vacancy budgets, not evidence of occupied capacity. Proposed costs and limits are scenario assumptions, not approval. Configured escalation and partial-period costs remain in the ledger.",
+    "Strategic Investment - fiscal-year outlook",
+    "New purchased expenditure only. Excludes all employee costs, internal effort, existing renewals, baseline operations and savings. Amounts retain fiscal timing, proration and escalation. Workforce requirements and delivery remain separate.",
     [
-      "Fiscal year",
-      "Existing / additional personnel",
-      "Existing / additional non-personnel",
-      "Total known / limit / shortfall",
-      "Unknown cost entries",
+      "Fiscal year / measure",
+      "One-time investment",
+      "Recurring investment",
+      "Strategic Investment",
     ],
-    annual.map((a) => {
-      const money = (personnel: boolean, existing: boolean) =>
-        sumMoney(
-          a.details
-            .filter((d) => d.personnel === personnel && d.existing === existing)
-            .map((d) => d.total),
-        );
-      return [
+    [
+      ...(investment?.annual.slice(0, options.horizon) ?? []).map((a) => [
         a.year,
-        `Existing: ${moneyDisplay(money(true, true))}\nAdditional: ${moneyDisplay(money(true, false))}`,
-        `Existing: ${moneyDisplay(money(false, true))}\nAdditional: ${moneyDisplay(money(false, false))}`,
-        `Known: ${moneyDisplay(a.total)}\nLimit: ${a.budget === null ? "Unknown" : moneyDisplay(a.budget)}\nShortfall: ${a.budget === null ? "Unknown" : moneyDisplay(Prisma.Decimal.max(0, new Prisma.Decimal(a.total).minus(a.budget)).toFixed(2))}`,
-        a.missing.length,
-      ];
-    }),
+        a.oneTime,
+        a.recurring,
+        a.total,
+      ]),
+      [
+        "Total three-year investment",
+        investment?.oneTimeTotal ?? null,
+        investment?.recurringTotal ?? null,
+        knownTotal,
+      ],
+      [
+        "Annual recurring financial commitment at plan completion (year three)",
+        null,
+        investment?.annualRecurringCommitment ?? null,
+        null,
+      ],
+    ],
   );
   add(
     "strategic-delivery",
@@ -402,7 +405,7 @@ export function executiveReport(
   add(
     "financial-basis",
     "Financial timing and cost basis",
-    "Reconciled lines retain their acquisition, recurring, renewal and personnel provenance. Amounts are period totals, not catalogue prices. Individual compensation stays hidden by default.",
+    "Operating ledger retained for workforce and baseline analysis; this is not Strategic Investment. Reconciled lines retain acquisition, recurring, renewal and employee provenance. Individual compensation stays hidden by default.",
     [
       "Fiscal year / expense",
       "Category / basis",
@@ -413,7 +416,7 @@ export function executiveReport(
       a.details.map((d) => [
         `${a.year} · ${d.personnel && !options.showCompensation ? "Personnel (individual detail hidden)" : d.title}`,
         `${d.category}; ${financial?.lines.find((l) => l.identity === d.identity)?.frequency ?? "Fiscal-period obligation"}; ${d.basis}`,
-        d.existing ? "Existing" : "Additional scenario investment",
+        d.existing ? "Existing" : "Additional ledger expense",
         d.personnel && !options.showCompensation
           ? "Hidden"
           : `${d.total ?? "Unknown"} ${d.currency}`,
@@ -717,7 +720,7 @@ export function executiveComparison(
     base.annual.length === alt.annual.length &&
     horizon <= base.annual.length;
   const metrics = (r: ExecutiveReport): [string, string | number | null][] => [
-    ["Known funding requirement", r.knownTotal],
+    ["Strategic Investment - total three years", r.knownTotal],
     [
       "Excluded source initiatives",
       r.model.report.financial ? r.model.excludedImprovements.length : null,
@@ -741,7 +744,7 @@ export function executiveComparison(
     ],
 
     [
-      "Known personnel requirement",
+      "Fully Burdened Employee Cost (separate workforce analysis)",
       r.model.report.financial
         ? sumMoney(
             r.model.report.financial.annual
@@ -753,7 +756,7 @@ export function executiveComparison(
         : null,
     ],
     [
-      "Known non-personnel requirement",
+      "Whole non-personnel operating ledger (includes baseline)",
       r.model.report.financial
         ? sumMoney(
             r.model.report.financial.annual
@@ -765,20 +768,14 @@ export function executiveComparison(
         : null,
     ],
     [
-      "Known annual funding shortfalls (not netted across years)",
-      r.model.report.financial &&
-      r.model.report.financial.annual
-        .slice(0, horizon)
-        .every((a) => a.budget !== null)
+      "Strategic Investment awaiting budget allocation (not netted across years)",
+      r.model.investment?.annual
+        .slice(0, 3)
+        .every((a) => a.additionalFunding !== null)
         ? sumMoney(
-            r.model.report.financial.annual
-              .slice(0, horizon)
-              .map((a) =>
-                Prisma.Decimal.max(
-                  0,
-                  new Prisma.Decimal(a.total).minus(a.budget!),
-                ).toFixed(2),
-              ),
+            r.model.investment.annual
+              .slice(0, 3)
+              .map((a) => a.additionalFunding),
           )
         : null,
     ],

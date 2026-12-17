@@ -1,3 +1,7 @@
+## 2026-12-16 - Separate purchased investment; missing estimates are informational
+
+Owner direction: Strategic Investment excludes existing and proposed Fully Burdened Employee Costs, internal hours, baseline operations and renewals. Present fiscal-year one-time/recurring spending, a three-year known subtotal and the closing recurring annual commitment separately from workforce and delivery. Missing financial estimates are expected. Use standard Strategic Investment terminology and available-data totals without additional completeness labeling, warnings, disclaimers or controls. Preserve the existing estimates and expenditure associations. Release authorization depends on technical validation.
+
 ## 2026-12-15 — One initiative interface across planning views
 
 Reuse Roadmap's `InitiativePanel` and its existing workspace calculations for initiative access throughout the app. Load detail context only when requested; retain the originating page and explicit scenario/capture. Use the existing planning-change event plus server refresh to update source views. Native inline scenario overrides and selection controls remain separate from opening an initiative. No migration or live-data changes. Preserve the existing linked technology/product candidate editor within the canonical window through lazy composition, retaining its native save queue and scenario/capture rules.

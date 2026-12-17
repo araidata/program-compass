@@ -1,4 +1,6 @@
 "use client";
+import { strategicInvestment } from "@/lib/domain/strategic-investment";
+import { InvestmentSummary } from "./investment-summary";
 import { InitiativeLink } from "@/components/planning/initiative-link";
 
 import { useMemo, useState } from "react";
@@ -57,12 +59,12 @@ export function ScenarioCosts({
     }
   }, [data, planning, workforce, row, historical]);
   return (
-    <section className="pane fill" aria-label="Full cost list">
+    <section className="pane fill" aria-label="Investment and operating ledger">
       <div className="ph hd">
         <button type="button" className="crumb" onClick={onBack}>
           ‹ Staff and funding
         </button>
-        <h2 className="grow">Full cost list</h2>
+        <h2 className="grow">Investment and operating ledger</h2>
         <CompensationToggle
           visible={showCompensation}
           onChange={setShowCompensation}
@@ -86,15 +88,20 @@ export function ScenarioCosts({
                   </ScopedLink>
                 </InlineNotice>
               )}
-              {!report.complete && (
-                <InlineNotice tone="caution">
-                  Some costs are not entered, so totals show known amounts only.
-                </InlineNotice>
-              )}
-              <FinancialTable
-                report={report}
-                showCompensation={showCompensation}
+              <InvestmentSummary
+                investment={strategicInvestment(report, planning)}
+                currency={report.scenario.currency}
               />
+              <details className="pc-disclosure">
+                <summary>
+                  Workforce costs and existing operational ledger (excluded from
+                  Strategic Investment)
+                </summary>
+                <FinancialTable
+                  report={report}
+                  showCompensation={showCompensation}
+                />
+              </details>
               {report.constraints.length > 0 && (
                 <div>
                   <h3>Known constraints</h3>
@@ -200,7 +207,7 @@ function FinancialTable({
   const categories: Row[] = [
     // Committed: each funded through its own source, never compared with Annual Budget.
     {
-      label: "Personnel · Workforce",
+      label: "Fully Burdened Employee Cost - existing workforce",
       personnel: true,
       values: report.annual.map((a) =>
         subtotal(a, (d) => d.personnel && d.existing, true),
@@ -231,14 +238,14 @@ function FinancialTable({
       ),
     },
     {
-      label: "New positions · Workforce",
+      label: "Fully Burdened Employee Cost - proposed workforce",
       personnel: true,
       values: report.annual.map((a) =>
         subtotal(a, (d) => d.personnel && !d.existing),
       ),
     },
     {
-      label: "New non-personnel spending",
+      label: "New non-personnel ledger expenses",
       values: report.annual.map((a) =>
         subtotal(a, (d) => !d.personnel && !d.existing),
       ),
@@ -260,11 +267,12 @@ function FinancialTable({
       values: covered("notRequested"),
     },
     {
-      label: "Total program budget (known)",
+      label:
+        "Whole operating ledger (includes workforce; not Strategic Investment)",
       values: report.annual.map((a) => a.total),
     },
     {
-      label: "Incremental investment / reduction",
+      label: "Operating ledger change (includes workforce)",
       values: report.annual.map((a) =>
         a.baselineComplete === false ? null : a.incremental,
       ),
@@ -300,7 +308,7 @@ function FinancialTable({
       );
     categories.unshift(
       {
-        label: "Salary budget reference (not a funding limit)",
+        label: "Employee cost budget reference (not a funding limit)",
         personnel: true,
         values: reference(refs.salary),
       },
