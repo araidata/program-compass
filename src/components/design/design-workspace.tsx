@@ -10,9 +10,11 @@ import {
   Lock,
   Maximize,
   MousePointer2,
+  Pause,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
+  Play,
   Plus,
   Presentation,
   SquareDashed,
@@ -41,6 +43,7 @@ import { DesignCopilot } from "./design-copilot";
 import { DesignDoc } from "./design-doc";
 import { CompareDialog, PromoteDialog } from "./design-compare";
 import { call, kindMeta, money, newId, signedMoney } from "./model";
+import { useFlowMotion } from "./preferences";
 
 type Page = Omit<DesignPageView, "content"> & {
   content: CanvasContent | DocContent;
@@ -111,6 +114,7 @@ function Workspace({
   const [selection, setSelection] = useState<Selection>(null);
   const [preview, setPreview] = useState<CanvasContent | null>(null);
   const [fitSignal, setFitSignal] = useState(0);
+  const [flowMotion] = useFlowMotion();
   const [compareOpen, setCompareOpen] = useState(false);
   const [promoteOpen, setPromoteOpen] = useState(false);
   const [confirm, setConfirm] = useState<{
@@ -469,6 +473,7 @@ function Workspace({
   return (
     <div
       className="sd-root"
+      data-motion={flowMotion ? "on" : "off"}
       data-nav={navOpen ? "open" : "closed"}
       data-panel={panelOpen && page?.kind === "canvas" ? "open" : "closed"}
     >
@@ -1183,6 +1188,7 @@ function Tools({
   onFit: () => void;
 }) {
   const [palette, setPalette] = useState(false);
+  const [motion, setMotion] = useFlowMotion();
   const { screenToFlowPosition } = useReactFlow();
   const centre = () => {
     const el = document.querySelector(".sd-flow")?.getBoundingClientRect();
@@ -1267,6 +1273,15 @@ function Tools({
           onClick={onFit}
         >
           <Maximize />
+        </button>
+        <button
+          type="button"
+          title={motion ? "Pause flow animation" : "Animate flows"}
+          aria-label="Animate flows"
+          aria-pressed={motion}
+          onClick={() => setMotion(!motion)}
+        >
+          {motion ? <Pause /> : <Play />}
         </button>
       </div>
       {palette ? (

@@ -807,10 +807,20 @@
     stroke-dashoffset: -24;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .sd-edge {
-    animation: none !important;
-  }
+/* Flow animation follows the canvas switch, which defaults to the system setting. */
+.sd-root[data-motion="off"] .sd-edge,
+.sd-root[data-motion="off"] .sd-node[data-ghost] {
+  animation: none !important;
+}
+/* Turned on explicitly: outrank the app-wide reduce-motion rule for flows only. */
+.sd-root[data-motion="on"] .sd-edge.is-critical {
+  animation: sd-flow 1.1s linear infinite !important;
+}
+.sd-root[data-motion="on"] .sd-edge.is-ghost {
+  animation: sd-flow 1s linear infinite !important;
+}
+.sd-root[data-motion="on"] .sd-node[data-ghost] {
+  animation: sd-pulse 1.6s ease-in-out infinite !important;
 }
 .sd-edge-label {
   position: absolute;
@@ -1477,10 +1487,22 @@ a.sd-chip:hover {
   width: 16px;
   height: 16px;
 }
+.sd-doc-toolbar-sep {
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--border);
+}
 .sd-doc-page {
   max-width: 760px;
   margin: 0 auto;
   padding: 36px 40px 120px;
+  transition: max-width 0.2s ease;
+}
+.sd-doc[data-wide] .sd-doc-page {
+  max-width: none;
+  padding-inline: 56px;
 }
 .sd-doc-meta {
   display: flex;
