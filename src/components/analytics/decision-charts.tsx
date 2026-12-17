@@ -218,7 +218,6 @@ export function InvestmentChart({
                   notation: "compact",
                   maximumFractionDigits: 2,
                 }).format(Number(a.total))}
-                {a.incomplete ? "*" : ""}
               </text>
               <text
                 x={x + width / 2}
@@ -232,7 +231,7 @@ export function InvestmentChart({
           );
         })}
         <text x="55" y="228" className="chart-label">
-          {currency} · dashed marker = entered budget · * incomplete subtotal
+          {currency} · dashed marker = entered budget
         </text>
       </svg>
       <div className="chart-legend">
@@ -250,13 +249,13 @@ export function InvestmentChart({
         </p>
       )}
       <details className="chart-values">
-        <summary>Annual investment values</summary>
+        <summary>Annual Strategic Investment values</summary>
         <table>
           <thead>
             <tr>
               <th>Year</th>
-              <th>Baseline</th>
-              <th>Net investment</th>
+              <th>Baseline excluded</th>
+              <th>Strategic Investment</th>
               <th>Budget</th>
             </tr>
           </thead>
@@ -265,10 +264,7 @@ export function InvestmentChart({
               <tr key={a.year}>
                 <th>{a.year}</th>
                 <td>{formatMoney(a.baseline, currency)}</td>
-                <td>
-                  {formatMoney(a.total, currency)}
-                  {a.incomplete ? " · incomplete" : ""}
-                </td>
+                <td>{formatMoney(a.total, currency)}</td>
                 <td>
                   {a.budget === null
                     ? "Not supplied"

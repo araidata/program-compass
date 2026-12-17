@@ -1,4 +1,5 @@
 "use client";
+import { InvestmentSummary } from "@/components/planning/investment-summary";
 import { InitiativeLink } from "@/components/planning/initiative-link";
 
 import type { CSSProperties, ReactNode } from "react";
@@ -226,16 +227,23 @@ export function Cover({
           </div>
         </div>
         <div className="story-kpi">
-          <div className="l">Plan cost</div>
+          <div className="l">Strategic Investment - 3 years</div>
           <div className="v">{money(s.cost)}</div>
+          <div className="d">First three fiscal years</div>
           <div className="d">
-            {s.staffing?.proposed
-              ? `+${s.staffing.proposed} proposed positions`
-              : "No proposed positions"}
+            Employee costs and existing operations excluded
           </div>
           <Spark values={s.years.map((y) => y.total ?? 0)} color="#f4b183" />
         </div>
       </div>
+      {s.investment && (
+        <div
+          className="story-panel"
+          style={{ color: "var(--fg)", marginTop: 20 }}
+        >
+          <InvestmentSummary investment={s.investment} currency={s.currency} />
+        </div>
+      )}
     </section>
   );
 }
@@ -252,7 +260,34 @@ export function Compare({ views, f, money, setFocus }: StoryCtx) {
     v.t.overloaded[0]?.peak ??
     Math.max(0, ...v.s.teams.flatMap((x) => x.load.map((l) => l ?? 0)));
   const rows: Row[] = [
-    ["Total cost", (v) => v.s.cost, (n) => money(n), false],
+    ["Strategic Investment - 3 years", (v) => v.s.cost, (n) => money(n), false],
+    ...f.s.years.map((y): Row => [
+      `${y.label} Strategic Investment`,
+      (v) => v.s.years.find((a) => a.label === y.label)?.total ?? null,
+      (n) => money(n),
+      false,
+    ]),
+    [
+      "One-time investment - 3 years",
+      (v) => Number(v.s.investment?.oneTimeTotal ?? 0),
+      (n) => money(n),
+      false,
+    ],
+    [
+      "Recurring investment - 3 years",
+      (v) => Number(v.s.investment?.recurringTotal ?? 0),
+      (n) => money(n),
+      false,
+    ],
+    [
+      "Annual recurring commitment at year three",
+      (v) =>
+        v.s.investment?.annualRecurringCommitment == null
+          ? null
+          : Number(v.s.investment.annualRecurringCommitment),
+      (n) => money(n),
+      false,
+    ],
     ["Initiatives finished", (v) => v.t.done, (n) => `${n}`, true],
     [
       "Deficiencies closed",
@@ -1228,6 +1263,61 @@ export function Workforce({ views, f }: StoryCtx) {
         </>
       }
     >
+      <div className="story-panel">
+        <h3>Workforce Requirements - proposed positions by team</h3>
+        <table className="story-table">
+          <thead>
+            <tr>
+              <th>Team</th>
+              <th>Position</th>
+              <th>Proposed hiring date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {f.s.proposedPositions?.map((p) => (
+              <tr key={p.id}>
+                <td>{p.team}</td>
+                <td>{p.title}</td>
+                <td>{p.startDate ?? "Date unconfirmed"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!f.s.proposedPositions?.length && (
+          <p className="story-hint">
+            No proposed positions in the calculated workforce.
+          </p>
+        )}
+        <h3>Workforce capacity and effort</h3>
+        <table className="story-table">
+          <thead>
+            <tr>
+              <th>Fiscal year</th>
+              <th>Available FTE</th>
+              <th>Productive hours</th>
+              <th>Operating hours</th>
+              <th>Scheduled implementation hours</th>
+            </tr>
+          </thead>
+          <tbody>
+            {f.s.workforceYears?.map((y) => (
+              <tr key={y.year}>
+                <th>FY{y.year}</th>
+                <td>{y.fte.toLocaleString()}</td>
+                <td>{y.productive.toLocaleString()}</td>
+                <td>{y.operational.toLocaleString()}</td>
+                <td>{y.allocated.toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="story-hint">
+          Workforce requirements are separate from Strategic Investment.
+          Internal effort has no monetary value in the investment totals.
+          Utilization below reflects scheduled work; unscheduled demand remains
+          a capacity constraint.
+        </p>
+      </div>
       <div className="story-grid" style={{ gridTemplateColumns: "1fr 1.35fr" }}>
         <div className="story-panel">
           <h3>Positions</h3>
@@ -1342,8 +1432,12 @@ function TeamRow({
 /* ---------------- investment ---------------- */
 export function Invest({ views, f, money }: StoryCtx) {
   const s = f.s;
-  const people = sum(s.years.map((y) => y.people)),
-    other = sum(s.years.map((y) => y.other));
+  const people = Number(
+      s.investment?.oneTimeTotal ?? sum(s.years.map((y) => y.oneTime)),
+    ),
+    other = Number(
+      s.investment?.recurringTotal ?? sum(s.years.map((y) => y.recurring)),
+    );
   const known = people + other || 1;
   const peak = s.years.reduce(
     (a, y) => ((y.total ?? 0) > (a.total ?? 0) ? y : a),
@@ -1357,9 +1451,8 @@ export function Invest({ views, f, money }: StoryCtx) {
       title="What it costs, and when"
       lede={
         <>
-          {s.title} needs <b>{money(s.cost)}</b> across{" "}
-          {plural(s.years.length, "year")}. Spending peaks in{" "}
-          <b>{peak?.label}</b>.
+          {s.title} needs <b>{money(s.cost)}</b> across three years. Annual
+          investment peaks in <b>{peak?.label}</b>.
           {s.additionalFunding > 0 ? (
             <>
               {" "}
@@ -1374,18 +1467,20 @@ export function Invest({ views, f, money }: StoryCtx) {
     >
       <div className="story-grid" style={{ gridTemplateColumns: "1.5fr 1fr" }}>
         <div className="story-panel">
-          <h3>Annual cost by scenario</h3>
+          <h3>Annual Strategic Investment by scenario</h3>
           <p className="story-hint">
-            Solid is people; lighter is technology and other spending.
+            Solid is one-time investment; lighter is recurring investment.
           </p>
           <CostBars views={views} />
         </div>
         <div className="story-panel">
           <h3>Where {s.title}&apos;s money goes</h3>
-          <p className="story-hint">Known costs over the plan.</p>
+          <p className="story-hint">
+            Known Strategic Investment over the first three fiscal years.
+          </p>
           <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
             <Donut
-              label="People and other spending"
+              label="One-time and recurring Strategic Investment"
               parts={[
                 [people, "var(--pri)"],
                 [other, "var(--work-arch)"],
@@ -1394,8 +1489,8 @@ export function Invest({ views, f, money }: StoryCtx) {
             <div style={{ flex: 1 }}>
               {(
                 [
-                  ["People", people, "var(--pri)"],
-                  ["Technology and other", other, "var(--work-arch)"],
+                  ["One-time investment", people, "var(--pri)"],
+                  ["Recurring investment", other, "var(--work-arch)"],
                 ] as const
               ).map(([n, v, c]) => (
                 <div className="story-mrow" key={n}>
@@ -1821,10 +1916,13 @@ export function Basis({ views }: StoryCtx) {
           to the domain finishes inside the plan.
         </Ed>
         <Ed k="basis:cost" as="div">
-          <b>Cost and timing.</b> Costs come from each scenario&apos;s
-          reconciled ledger: approved, then submitted, then source estimates;
-          unknown entries are counted, not guessed. Finish dates come from the
-          scenario&apos;s capacity- and funding-constrained schedule.
+          <b>Strategic Investment and timing.</b> New purchased technology,
+          services and other expenditure exclude all employee costs, internal
+          effort, existing renewals and baseline operations. Investment comes
+          from each scenario&apos;s reconciled ledger: approved, then submitted,
+          then source estimates; unknown entries are counted, not guessed.
+          Finish dates come from the scenario&apos;s capacity- and
+          funding-constrained schedule.
         </Ed>
         <Ed k="basis:scenarios" as="div">
           <b>Scenarios.</b> {views.map((v) => v.s.title).join(", ")}. All share

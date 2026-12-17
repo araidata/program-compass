@@ -1,4 +1,5 @@
 "use client";
+import { InvestmentSummary } from "./investment-summary";
 import { useMemo, useState } from "react";
 import type { PlanObjective } from "@/lib/domain/scenario-outcome";
 import type { ScenarioAssumptions } from "@/lib/domain/scenario-assumptions";
@@ -439,7 +440,13 @@ export function StaffAndFunding({
       <section className="pane" aria-label="Funding">
         <div className="scroll">
           <div className="sec">
-            <h3>Funding</h3>
+            {result.outcome?.investment && (
+              <InvestmentSummary
+                investment={result.outcome.investment}
+                currency={view.currency}
+              />
+            )}
+            <h3>Investment funding limits</h3>
             <p className="mini">
               {!without
                 ? "Every initiative has a cost."
@@ -452,7 +459,7 @@ export function StaffAndFunding({
             <thead>
               <tr>
                 <th scope="col">Year</th>
-                <th scope="col">New spending</th>
+                <th scope="col">Annual Strategic Investment</th>
                 <th scope="col">Funding available</th>
                 <th scope="col">Left over</th>
               </tr>
@@ -491,10 +498,11 @@ export function StaffAndFunding({
           </table>
           <div className="sec last">
             <p className="mini">
-              Current staff and renewals are already paid for, so they stay out
-              of this table, and so does pay for added people.{" "}
+              All Fully Burdened Employee Costs, existing renewals and baseline
+              operations are excluded from Strategic Investment. Saved
+              funding-limit rules still govern the existing schedule.{" "}
               <button type="button" className="link" onClick={onCosts}>
-                See the full cost list
+                See investment and the operating ledger
               </button>
             </p>
           </div>

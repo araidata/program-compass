@@ -286,7 +286,7 @@ export function ValueChart({
       viewBox={`0 0 ${W} ${H}`}
       width="100%"
       role="img"
-      aria-label="Plan cost against initiatives finished"
+      aria-label="Three-year Strategic Investment against initiatives finished"
     >
       {[0, Math.round(N / 2), N].map((v) => (
         <g key={v}>
@@ -346,7 +346,7 @@ export function CostBars({ views }: { views: StoryView[] }) {
   const max =
     Math.max(
       1,
-      ...views.flatMap((v) => v.s.years.map((y) => y.people + y.other)),
+      ...views.flatMap((v) => v.s.years.map((y) => y.oneTime + y.recurring)),
     ) * 1.12;
   const ys = (n: number) => pad.t + ih - (n / max) * ih;
   const gw = iw / Math.max(1, years.length);
@@ -361,7 +361,7 @@ export function CostBars({ views }: { views: StoryView[] }) {
       viewBox={`0 0 ${W} ${H}`}
       width="100%"
       role="img"
-      aria-label="Annual cost by scenario"
+      aria-label="Annual Strategic Investment by scenario"
     >
       {[0, max / 2, max].map((v, i) => (
         <g key={i}>
@@ -385,29 +385,29 @@ export function CostBars({ views }: { views: StoryView[] }) {
               const yr = v.s.years[i];
               if (!yr) return null;
               const x = x0 + k * (bw + 4);
-              const total = yr.people + yr.other;
+              const total = yr.oneTime + yr.recurring;
               return (
                 <g key={v.s.id}>
                   <rect
                     x={x}
-                    y={ys(yr.people)}
+                    y={ys(yr.oneTime)}
                     width={bw}
-                    height={ys(0) - ys(yr.people)}
+                    height={ys(0) - ys(yr.oneTime)}
                     fill={v.color}
                     rx={2}
                   >
-                    <title>{`${v.s.title} ${yr.label} people: ${short(yr.people)}`}</title>
+                    <title>{`${v.s.title} ${yr.label} one-time: ${short(yr.oneTime)}`}</title>
                   </rect>
                   <rect
                     x={x}
                     y={ys(total)}
                     width={bw}
-                    height={ys(yr.people) - ys(total)}
+                    height={ys(yr.oneTime) - ys(total)}
                     fill={v.color}
                     opacity={0.45}
                     rx={2}
                   >
-                    <title>{`${v.s.title} ${yr.label} technology and other: ${short(yr.other)}`}</title>
+                    <title>{`${v.s.title} ${yr.label} recurring: ${short(yr.recurring)}`}</title>
                   </rect>
                   <text
                     x={x + bw / 2}

@@ -1,3 +1,8 @@
+import {
+  strategicInvestment,
+  type StrategicInvestment,
+  isStrategicInvestment,
+} from "./strategic-investment";
 import { Prisma } from "../../generated/prisma/browser";
 import { scenarioReport, type FinanceData, type FinanceRow } from "./finance";
 import {
@@ -86,6 +91,13 @@ export type ScenarioOutcome = {
   load: Record<string, TeamLoad[]>;
   /** New spending by plan year, without pay; known amounts only. */
   spending: { year: number; amount: number; complete: boolean }[];
+  investment?: StrategicInvestment;
+  proposedPositions?: {
+    id: string;
+    title: string;
+    teamId: string | null;
+    startDate: string | null;
+  }[];
   /** Work added because a chosen initiative cannot start without it. */
   pulledIn: { id: string; title: string; neededBy: string[] }[];
 };
@@ -93,10 +105,11 @@ type Report = ReturnType<typeof scenarioReport>;
 
 /** The part of a scenario's report and schedule the Planning & Funding pages show. */
 export function scenarioOutcome(
-  report: Pick<Report, "annual" | "requirements">,
+  report: Pick<Report, "annual" | "requirements"> & Partial<Report>,
   schedule: Pick<ScenarioSchedule, "improvements"> &
     Partial<Pick<ScenarioSchedule, "resources" | "start">>,
   today?: string,
+  planning?: PlanningData | null,
 ): ScenarioOutcome {
   const load: ScenarioOutcome["load"] = {};
   const years = report.annual.length;
@@ -120,7 +133,20 @@ export function scenarioOutcome(
       year.used += m.allocated + m.operational;
     });
   }
+  const investment =
+    report.lines && report.scenario && report.methods && report.members
+      ? strategicInvestment(report as Report, planning)
+      : undefined;
   return {
+    investment,
+    proposedPositions: schedule.resources
+      ?.filter((p) => p.status === "proposed" || p.status === "conditional")
+      .map((p) => ({
+        id: p.id,
+        title: p.title,
+        teamId: p.teamId,
+        startDate: p.availableFrom,
+      })),
     load,
     improvements: schedule.improvements.map((i) => {
       const waits = (i.unallocated ?? []).filter(
@@ -147,16 +173,22 @@ export function scenarioOutcome(
                   : "capacity",
       };
     }),
-    spending: report.annual.map((a) => {
-      const added = a.details.filter((d) => !d.existing && !d.personnel);
-      return {
-        year: a.year,
-        amount: added
-          .reduce((s, d) => s.plus(d.total ?? 0), new Prisma.Decimal(0))
-          .toNumber(),
-        complete: added.every((d) => d.total !== null),
-      };
-    }),
+    spending: investment
+      ? investment.annual.map((a) => ({
+          year: a.year,
+          amount: Number(a.total),
+          complete: a.complete,
+        }))
+      : report.annual.map((a) => {
+          const added = a.details.filter(isStrategicInvestment);
+          return {
+            year: a.year,
+            amount: added
+              .reduce((s, d) => s.plus(d.total ?? 0), new Prisma.Decimal(0))
+              .toNumber(),
+            complete: added.every((d) => d.total !== null),
+          };
+        }),
     pulledIn: report.requirements
       .filter((r) => r.kind === "improvement")
       .map((r) => ({ id: r.id, title: r.title, neededBy: r.requiredBy })),
@@ -175,6 +207,7 @@ export function evaluateScenario(
     report,
     scenarioSchedule(data, planning, workforce, [], row, report, today),
     today,
+    planning,
   );
 }
 

@@ -474,10 +474,10 @@ test("executive reporting reconciles ledger totals and selected periods without 
   const before = JSON.stringify(data);
   for (const horizon of [1, 2, 3, 4, 5] as const) {
     const result = executiveReport(data, { ...options, horizon });
-    assert.equal(result.knownTotal, (horizon * 0.1).toFixed(2));
+    assert.equal(result.knownTotal, "0.30");
     assert.equal(
       result.sections.find((s) => s.id === "financial-outlook")!.rows.length,
-      horizon,
+      horizon + 2,
     );
     assert.equal(
       result.sections.some((s) => s.id === "forecast"),
@@ -657,7 +657,7 @@ test("executive scope preserves Enterprise costs while restricting domain and ob
     scope: "secops",
     horizon: 5,
   });
-  assert.equal(result.knownTotal, "0.50");
+  assert.equal(result.knownTotal, "0.30");
   assert.equal(result.capabilities.length, 0);
 });
 
@@ -729,7 +729,7 @@ test("executive report limits a requested five-year view to a saved three-year c
   const result = executiveReport(data, { ...options, horizon: 5 });
   assert.equal(
     result.sections.find((s) => s.id === "financial-outlook")!.rows.length,
-    3,
+    5,
   );
   assert.equal(
     result.sections.some((s) => s.id === "forecast"),
