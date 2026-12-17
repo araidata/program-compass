@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
+import { ReactFlowProvider, useReactFlow, useViewport } from "@xyflow/react";
 import {
   ArrowUpRight,
   BarChart3,
@@ -22,6 +22,12 @@ import {
   SquarePlus,
   Trash2,
   Workflow,
+  CornerDownRight,
+  Eraser,
+  Slash,
+  Spline,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
@@ -1188,8 +1194,16 @@ function Tools({
   onFit: () => void;
 }) {
   const [palette, setPalette] = useState(false);
+  const [lines, setLines] = useState(false);
   const [motion, setMotion] = useFlowMotion();
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, zoomIn, zoomOut, zoomTo } = useReactFlow();
+  const { zoom } = useViewport();
+  const shapes = [
+    ["curved", "Curved", Spline],
+    ["elbow", "Elbow", CornerDownRight],
+    ["straight", "Straight", Slash],
+  ] as const;
+  const ShapeIcon = shapes.find(([k]) => k === doc.lineShape)?.[2] ?? Spline;
   const centre = () => {
     const el = document.querySelector(".sd-flow")?.getBoundingClientRect();
     return screenToFlowPosition({
@@ -1253,7 +1267,10 @@ function Tools({
           title="Add component"
           aria-label="Add component"
           aria-expanded={palette}
-          onClick={() => setPalette((o) => !o)}
+          onClick={() => {
+            setPalette((o) => !o);
+            setLines(false);
+          }}
         >
           <SquarePlus />
         </button>
@@ -1265,7 +1282,44 @@ function Tools({
         >
           <SquareDashed />
         </button>
+        <button
+          type="button"
+          title="Line shape and tidy lines"
+          aria-label="Lines"
+          aria-expanded={lines}
+          onClick={() => {
+            setLines((o) => !o);
+            setPalette(false);
+          }}
+        >
+          <ShapeIcon />
+        </button>
         <hr />
+        <button
+          type="button"
+          title="Zoom in"
+          aria-label="Zoom in"
+          onClick={() => void zoomIn({ duration: 150 })}
+        >
+          <ZoomIn />
+        </button>
+        <button
+          type="button"
+          className="sd-zoom"
+          title="Reset to 100%"
+          aria-label={`Zoom ${Math.round(zoom * 100)}%, reset to 100%`}
+          onClick={() => void zoomTo(1, { duration: 150 })}
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <button
+          type="button"
+          title="Zoom out"
+          aria-label="Zoom out"
+          onClick={() => void zoomOut({ duration: 150 })}
+        >
+          <ZoomOut />
+        </button>
         <button
           type="button"
           title="Fit to screen"
@@ -1284,6 +1338,54 @@ function Tools({
           {motion ? <Pause /> : <Play />}
         </button>
       </div>
+      {lines ? (
+        <div className="sd-float sd-palette" role="menu" aria-label="Lines">
+          <p>Default shape for this diagram</p>
+          {shapes.map(([k, label, Icon]) => (
+            <button
+              key={k}
+              type="button"
+              role="menuitemradio"
+              aria-checked={doc.lineShape === k}
+              onClick={() => {
+                onChange({ ...doc, lineShape: k });
+                setLines(false);
+              }}
+            >
+              <span className="sd-node-icon">
+                <Icon aria-hidden="true" />
+              </span>
+              {label}
+            </button>
+          ))}
+          <hr />
+          <button
+            type="button"
+            role="menuitem"
+            title="Clear every manual side, path and label position"
+            onClick={() => {
+              onChange({
+                ...doc,
+                flows: doc.flows.map((f) => ({
+                  ...f,
+                  shape: null,
+                  fromSide: null,
+                  toSide: null,
+                  bendX: 0,
+                  bendY: 0,
+                  labelAt: 0.5,
+                })),
+              });
+              setLines(false);
+            }}
+          >
+            <span className="sd-node-icon">
+              <Eraser aria-hidden="true" />
+            </span>
+            Tidy all lines
+          </button>
+        </div>
+      ) : null}
       {palette ? (
         <div
           className="sd-float sd-palette"
