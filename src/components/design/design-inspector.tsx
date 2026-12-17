@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown, Link2, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
+  badgeTones,
   componentKinds,
   effectiveOption,
   optionSchema,
@@ -12,6 +13,7 @@ import {
   type CombinationResult,
   type DesignComponent,
   type DesignOption,
+  type BadgeTone,
   type Layer,
   type TechRef,
 } from "@/lib/domain/solution-design";
@@ -36,6 +38,102 @@ function Field({
       <span>{label}</span>
       {children}
     </label>
+  );
+}
+
+const toneLabel: Record<BadgeTone, string> = {
+  positive: "Green",
+  caution: "Yellow",
+  critical: "Red",
+  neutral: "Grey",
+  ai: "Purple",
+};
+
+const badgePresets = (c: DesignComponent) =>
+  [
+    { key: "new", text: "New", tone: "positive" },
+    { key: "stays", text: "Stays", tone: "neutral" },
+    {
+      key: "replaces",
+      text: `Replaces ${c.current?.name ?? "current system"}`,
+      tone: "caution",
+    },
+    { key: "review", text: "Under review", tone: "neutral" },
+    { key: "eliminated", text: "Eliminated", tone: "critical" },
+  ] as const;
+
+function BadgeField({
+  c,
+  set,
+}: {
+  c: DesignComponent;
+  set: (patch: Partial<DesignComponent>) => void;
+}) {
+  const presets = badgePresets(c);
+  const b = c.badge;
+  const [editing, setEditing] = useState(false);
+  const value = !b
+    ? "auto"
+    : !b.text
+      ? "none"
+      : (presets.find((p) => p.text === b.text && p.tone === b.tone)?.key ??
+        "custom");
+  const choose = (v: string) => {
+    if (v === "auto") return set({ badge: null });
+    if (v === "none") return set({ badge: { text: "", tone: "neutral" } });
+    if (v === "custom")
+      return set({
+        badge: { text: b?.text || "Badge", tone: b?.tone ?? "neutral" },
+      });
+    const p = presets.find((x) => x.key === v);
+    if (p) set({ badge: { text: p.text, tone: p.tone } });
+  };
+  return (
+    <>
+      <Field label="Badge">
+        <select
+          className="sd-input"
+          value={value}
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value="auto">Automatic</option>
+          <option value="none">No badge</option>
+          {presets.map((p) => (
+            <option key={p.key} value={p.key}>
+              {p.text}
+            </option>
+          ))}
+          <option value="custom">Custom…</option>
+        </select>
+      </Field>
+      {b && (b.text || editing) ? (
+        <div className="sd-badge-edit">
+          <input
+            className="sd-input"
+            value={b.text}
+            maxLength={40}
+            aria-label="Badge text"
+            onFocus={() => setEditing(true)}
+            onBlur={() => setEditing(false)}
+            onChange={(e) => set({ badge: { ...b, text: e.target.value } })}
+          />
+          <select
+            className="sd-input"
+            value={b.tone}
+            aria-label="Badge colour"
+            onChange={(e) =>
+              set({ badge: { ...b, tone: e.target.value as BadgeTone } })
+            }
+          >
+            {badgeTones.map((t) => (
+              <option key={t} value={t}>
+                {toneLabel[t]}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -541,6 +639,7 @@ function ComponentEditor({
           ))}
         </select>
       </Field>
+      <BadgeField c={c} set={set} />
       <Field label="Purpose">
         <textarea
           className="sd-input sd-area"

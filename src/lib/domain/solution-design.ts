@@ -64,6 +64,15 @@ export const incumbentSchema = z
   })
   .strict();
 
+export const badgeTones = [
+  "positive",
+  "caution",
+  "critical",
+  "neutral",
+  "ai",
+] as const;
+export type BadgeTone = (typeof badgeTones)[number];
+
 export const componentSchema = z
   .object({
     id,
@@ -90,6 +99,15 @@ export const componentSchema = z
     /** What runs here today (current state). */
     current: incumbentSchema.nullable().default(null),
     options: z.array(optionSchema).max(20).default([]),
+    /** Badge chosen by hand; null works it out from the design, "" hides it. */
+    badge: z
+      .object({
+        text: z.string().trim().max(40),
+        tone: z.enum(badgeTones),
+      })
+      .strict()
+      .nullable()
+      .default(null),
   })
   .strict();
 export type DesignComponent = z.infer<typeof componentSchema>;
