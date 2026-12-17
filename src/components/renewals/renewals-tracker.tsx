@@ -125,7 +125,7 @@ export function RenewalsTracker({
   const [sort, setSort] = useState<SheetSort>({ by: "date", dir: 1 });
   const [funds, setFunds] = useState<{ assign: boolean } | null>(null);
   const [summaryOpen, setSummaryOpen] = usePreference("renewals.summary");
-  const [alertsOpen, setAlertsOpen] = usePreference("renewals.alerts");
+  const [exporting, setExporting] = useState(false);
   const [drawer, setDrawer] = useState<{ id: string; tab: DrawerTab } | null>(
     linked ? { id: linked, tab: "overview" } : null,
   );
@@ -562,6 +562,33 @@ export function RenewalsTracker({
     setQuery("");
   }
 
+  async function exportExcel() {
+    setExporting(true);
+    try {
+      const { renewalWorkbook } = await import("./renewal-export");
+      const buffer = await renewalWorkbook(data, shown);
+      const url = URL.createObjectURL(
+        new Blob([new Uint8Array(buffer)], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Maintenance-and-Renewals-FY${year}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setNotice({
+        text: "Excel export failed. Please try again.",
+        error: true,
+      });
+    } finally {
+      setExporting(false);
+    }
+  }
+
   /* ---------- derived view ---------- */
   const rows = useMemo(() => buildRows(data), [data]);
   const currency = "USD";
@@ -708,7 +735,7 @@ export function RenewalsTracker({
           className="iconbtn bell"
           aria-label={`Renewal alerts: ${attention} need attention`}
           onClick={() => {
-            setAlertsOpen(true);
+            setSummaryOpen(true);
             setFilter("alerts");
           }}
         >
@@ -754,13 +781,15 @@ export function RenewalsTracker({
         />
       )}
 
-      <BudgetHealth
-        savings={savings}
-        year={year}
-        currency={currency}
-        pulse={savings.freed}
-        onOpen={(assign) => setFunds({ assign })}
-      />
+      {summaryOpen && (
+        <BudgetHealth
+          savings={savings}
+          year={year}
+          currency={currency}
+          pulse={savings.freed}
+          onOpen={(assign) => setFunds({ assign })}
+        />
+      )}
       {funds && (
         <FundsPanel
           data={data}
@@ -779,7 +808,7 @@ export function RenewalsTracker({
         />
       )}
 
-      {(alerts.length > 0 || quiet.length > 0) && (
+      {summaryOpen && (alerts.length > 0 || quiet.length > 0) && (
         <section className="alerts" aria-label="Renewal alerts">
           <div className="ah">
             <span className="ic">
@@ -797,16 +826,8 @@ export function RenewalsTracker({
               · 3, 2 and 1 months before each renewal date
             </span>
             <span className="sp" />
-            <button
-              type="button"
-              className="ghost"
-              aria-expanded={alertsOpen}
-              onClick={() => setAlertsOpen(!alertsOpen)}
-            >
-              {alertsOpen ? "Hide" : `Show ${alerts.length}`}
-            </button>
           </div>
-          {alertsOpen && alerts.length > 0 && (
+          {alerts.length > 0 && (
             <ul className="alist">
               {alerts.map((r) => {
                 const a = r.alert!;
@@ -942,9 +963,22 @@ export function RenewalsTracker({
           type="button"
           className="ghost"
           aria-expanded={summaryOpen}
+          aria-label={
+            summaryOpen
+              ? "Hide summary, budget and alerts"
+              : "Show summary, budget and alerts"
+          }
           onClick={() => setSummaryOpen(!summaryOpen)}
         >
-          {summaryOpen ? "Hide summary" : "Show summary"}
+          {summaryOpen ? "Hide overview" : "Show overview"}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={exporting}
+          onClick={() => void exportExcel()}
+        >
+          {exporting ? "Exporting…" : "Export to Excel"}
         </button>
         {canEdit && (
           <div className="split">
