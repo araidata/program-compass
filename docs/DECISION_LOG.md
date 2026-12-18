@@ -345,3 +345,7 @@ Annual Budget lines are not linked to renewals in Production, so each renewal ge
 ## 2026-12-18 — Design diagrams annotate instead of faking components
 
 Limitations, assumptions and open validations are callout notes, not red 'gap' components; an incident path is numbered on its flows; comparable diagrams share lane headings. Keeps architecture boxes for real components only.
+
+## 2026-12-18 — The workspace rail follows the theme
+
+In light view the left rail was still ink navy, so the shell looked half dark. The light theme now gives the rail white surfaces, slate icons and labels, and the teal accent for the active and hover states, matching the white top bar. Dark view keeps the navy rail. Token-only change (`--sidebar*` in globals.css); no markup or logo change.
