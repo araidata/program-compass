@@ -892,8 +892,14 @@ function ComponentEditor({
                   </b>
                 </div>
                 <div>
-                  Effort
-                  <b>{o.effortWeeks == null ? "—" : `${o.effortWeeks} wks`}</b>
+                  Deploy
+                  <b>
+                    {o.deployHours != null
+                      ? `${o.deployHours.toLocaleString()} h`
+                      : o.effortWeeks != null
+                        ? `${o.effortWeeks} wks`
+                        : "—"}
+                  </b>
                 </div>
                 <div>
                   Run<b>{o.opsFte == null ? "—" : `${o.opsFte} FTE`}</b>
@@ -921,61 +927,13 @@ function ComponentEditor({
                       }
                     />
                   </Field>
-                  <Field label="Licence / one-time">
-                    <NumberInput
-                      value={raw.oneTimeCost}
-                      placeholder={
-                        o.inherited.includes("oneTimeCost")
-                          ? money(o.oneTimeCost)
-                          : ""
-                      }
-                      onChange={(v) => setOption(raw.id, { oneTimeCost: v })}
-                    />
-                  </Field>
-                  <Field label="Annual recurring">
-                    <NumberInput
-                      value={raw.annualCost}
-                      placeholder={
-                        o.inherited.includes("annualCost")
-                          ? money(o.annualCost)
-                          : ""
-                      }
-                      onChange={(v) => setOption(raw.id, { annualCost: v })}
-                    />
-                  </Field>
-                  <Field label="Services / deployment">
-                    <NumberInput
-                      value={raw.servicesCost}
-                      onChange={(v) => setOption(raw.id, { servicesCost: v })}
-                    />
-                  </Field>
-                  <Field label="Effort (weeks)">
-                    <NumberInput
-                      value={raw.effortWeeks}
-                      onChange={(v) => setOption(raw.id, { effortWeeks: v })}
-                    />
-                  </Field>
-                  <Field label="Ops FTE to run">
-                    <NumberInput
-                      step={0.1}
-                      value={raw.opsFte}
-                      placeholder={
-                        o.inherited.includes("opsFte") ? String(o.opsFte) : ""
-                      }
-                      onChange={(v) => setOption(raw.id, { opsFte: v })}
-                    />
-                  </Field>
-                  <Field label="Custom integrations">
-                    <NumberInput
-                      value={raw.integrations}
-                      onChange={(v) =>
-                        setOption(raw.id, {
-                          integrations: v == null ? null : Math.round(v),
-                        })
-                      }
-                    />
-                  </Field>
                 </div>
+                <OptionCosts
+                  raw={raw}
+                  o={o}
+                  rate={doc.hourlyRate}
+                  set={(patch) => setOption(raw.id, patch)}
+                />
                 {o.inherited.length ? (
                   <p className="sd-hint">
                     Blank figures use the linked Technology record&apos;s
@@ -1202,5 +1160,206 @@ function TechPicker({
         Cancel
       </button>
     </div>
+  );
+}
+
+const yearly = (h: number) =>
+  `${h < 0 ? "Saves" : "Adds"} ${Math.abs(h).toLocaleString()} h`;
+
+/** An option's figures grouped as what you buy, implement and run. */
+function OptionCosts({
+  raw,
+  o,
+  rate,
+  set,
+}: {
+  raw: DesignOption;
+  o: ReturnType<typeof effectiveOption>;
+  rate: number;
+  set: (patch: Partial<DesignOption>) => void;
+}) {
+  const perMonth = raw.hoursPerMonth ?? 0;
+  const [dir, setDir] = useState<"save" | "add">(perMonth > 0 ? "add" : "save");
+  const setHours = (v: number | null, d = dir) =>
+    set({
+      hoursPerMonth:
+        v == null ? null : d === "save" ? -Math.abs(v) : Math.abs(v),
+    });
+  const deployValue = (raw.deployHours ?? 0) * rate;
+  const run = 36 * perMonth * rate;
+  const parts: [string, number, string][] = [
+    [
+      "Licence & 3 years",
+      (o.oneTimeCost ?? 0) + 3 * (o.annualCost ?? 0),
+      "var(--sd-buy)",
+    ],
+    ["Implementation", raw.servicesCost ?? 0, "var(--sd-implement)"],
+    ["Team deploy hours", deployValue, "var(--sd-deploy)"],
+  ];
+  if (run > 0) parts.push(["Added run hours", run, "var(--critical)"]);
+  const total = parts.reduce((s, p) => s + p[1], 0);
+  return (
+    <>
+      <section className="sd-cost-grp">
+        <h5>
+          <i style={{ background: "var(--sd-buy)" }} />
+          Buy
+          <em>
+            {money(o.oneTimeCost ?? 0)} + {money(o.annualCost ?? 0)}/yr
+          </em>
+        </h5>
+        <div className="sd-grid2">
+          <Field label="Licence / one-time">
+            <NumberInput
+              value={raw.oneTimeCost}
+              placeholder={
+                o.inherited.includes("oneTimeCost") ? money(o.oneTimeCost) : ""
+              }
+              onChange={(v) => set({ oneTimeCost: v })}
+            />
+          </Field>
+          <Field label="Annual recurring">
+            <NumberInput
+              value={raw.annualCost}
+              placeholder={
+                o.inherited.includes("annualCost") ? money(o.annualCost) : ""
+              }
+              onChange={(v) => set({ annualCost: v })}
+            />
+          </Field>
+        </div>
+      </section>
+      <section className="sd-cost-grp">
+        <h5>
+          <i style={{ background: "var(--sd-implement)" }} />
+          Implement
+          <em>
+            {money((raw.servicesCost ?? 0) + deployValue)}
+            {raw.deployHours ? ` · ${raw.deployHours.toLocaleString()} h` : ""}
+          </em>
+        </h5>
+        <div className="sd-grid2">
+          <Field label="Implementation cost">
+            <NumberInput
+              value={raw.servicesCost}
+              onChange={(v) => set({ servicesCost: v })}
+            />
+          </Field>
+          <Field label="Deployment hours">
+            <NumberInput
+              value={raw.deployHours}
+              onChange={(v) => set({ deployHours: v })}
+            />
+          </Field>
+        </div>
+        <p className="sd-hint">
+          Implementation cost is partner or professional services.{" "}
+          {raw.deployHours
+            ? `Deployment hours ≈ ${money(deployValue)} of your team's time at $${rate}/h.`
+            : "Deployment hours are your own team's time."}
+        </p>
+        <div className="sd-grid2">
+          <Field label="Delivery time (weeks)">
+            <NumberInput
+              value={raw.effortWeeks}
+              onChange={(v) => set({ effortWeeks: v })}
+            />
+          </Field>
+          <Field label="Custom integrations">
+            <NumberInput
+              value={raw.integrations}
+              onChange={(v) =>
+                set({ integrations: v == null ? null : Math.round(v) })
+              }
+            />
+          </Field>
+        </div>
+      </section>
+      <section className="sd-cost-grp">
+        <h5>
+          <i style={{ background: "var(--positive)" }} />
+          Run
+          <em>{perMonth ? `${yearly(perMonth * 12)}/yr` : "No change"}</em>
+        </h5>
+        <span className="sd-field-label">
+          Ongoing hours compared with today
+        </span>
+        <div className="sd-hours-row">
+          <span
+            className="sd-seg"
+            role="group"
+            aria-label="Saves or adds hours"
+          >
+            {(["save", "add"] as const).map((d) => (
+              <button
+                key={d}
+                type="button"
+                data-dir={d}
+                aria-pressed={dir === d}
+                onClick={() => {
+                  setDir(d);
+                  if (raw.hoursPerMonth != null)
+                    setHours(Math.abs(raw.hoursPerMonth), d);
+                }}
+              >
+                {d === "save" ? "Saves" : "Adds"}
+              </button>
+            ))}
+          </span>
+          <NumberInput
+            value={
+              raw.hoursPerMonth == null ? null : Math.abs(raw.hoursPerMonth)
+            }
+            placeholder="0"
+            onChange={(v) => setHours(v)}
+          />
+          <span className="sd-unit">h / month</span>
+        </div>
+        <p className="sd-hint">
+          {perMonth
+            ? `${perMonth < 0 ? "Frees" : "Uses"} ${Math.abs(perMonth * 12).toLocaleString()} h a year ≈ ${money(Math.abs(perMonth * 12 * rate))} · ${(Math.abs(perMonth * 12) / 1800).toFixed(2)} FTE`
+            : "Same effort as today."}
+        </p>
+        <div className="sd-grid2">
+          <Field label="Ops FTE to run">
+            <NumberInput
+              step={0.1}
+              value={raw.opsFte}
+              placeholder={
+                o.inherited.includes("opsFte") ? String(o.opsFte) : ""
+              }
+              onChange={(v) => set({ opsFte: v })}
+            />
+          </Field>
+        </div>
+      </section>
+      {total > 0 ? (
+        <div className="sd-cost-bar">
+          <span>Three-year cost of this option</span>
+          <div>
+            {parts.map(([label, v, c]) => (
+              <i
+                key={label}
+                style={{ width: `${(v / total) * 100}%`, background: c }}
+              />
+            ))}
+          </div>
+          <p>
+            {parts
+              .filter((p) => p[1] > 0)
+              .map(([label, v, c]) => (
+                <span key={label} style={{ "--c": c } as React.CSSProperties}>
+                  {label} {money(v)}
+                </span>
+              ))}
+            {run < 0 ? (
+              <span style={{ "--c": "var(--positive)" } as React.CSSProperties}>
+                Hours saved −{money(-run)}
+              </span>
+            ) : null}
+          </p>
+        </div>
+      ) : null}
+    </>
   );
 }

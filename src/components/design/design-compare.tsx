@@ -170,14 +170,42 @@ export function CompareDialog({
             ))}
             {line("Year-one cost", (r) => r.yearOne, money)}
             {line("Licence & one-time", (r) => r.oneTimeCost, money)}
-            {line("Professional services", (r) => r.servicesCost, money)}
+            {line("Implementation cost", (r) => r.servicesCost, money)}
+            {line(
+              "Deployment hours",
+              (r) => r.deployHours,
+              (v, r) => (
+                <>
+                  {v.toLocaleString()} h{" "}
+                  <small className="text-subtle-foreground">
+                    ≈ {money(r.deployCost)}
+                  </small>
+                </>
+              ),
+            )}
+            {line(
+              "Ongoing hours vs today",
+              (r) => r.hoursPerMonth,
+              (v) =>
+                v === 0
+                  ? "No change"
+                  : `${v < 0 ? "Saves" : "Adds"} ${Math.abs(v).toLocaleString()} h/mo`,
+            )}
+            {line(
+              "Payback",
+              (r) => r.paybackMonths ?? Infinity,
+              (v) => (Number.isFinite(v) ? `${v} months` : "—"),
+            )}
             {line("Annual recurring", (r) => r.annualCost, money)}
             {line("Net run-rate change", (r) => r.netAnnual, signedMoney)}
             <tr>
               <th scope="row">3-year net cost</th>
               {rows.map((x) => {
                 const gross =
-                  x.r.oneTimeCost + x.r.servicesCost + 3 * x.r.annualCost;
+                  x.r.oneTimeCost +
+                  x.r.servicesCost +
+                  x.r.deployCost +
+                  3 * x.r.annualCost;
                 const best = Math.min(...rows.map((y) => y.r.threeYear));
                 return (
                   <td
@@ -193,7 +221,8 @@ export function CompareDialog({
                     >
                       <i
                         style={{
-                          flex: x.r.oneTimeCost + x.r.servicesCost,
+                          flex:
+                            x.r.oneTimeCost + x.r.servicesCost + x.r.deployCost,
                           background: "var(--caution)",
                         }}
                       />

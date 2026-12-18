@@ -228,9 +228,31 @@ const ComponentNode = memo(function ComponentNode({
             </span>
           ) : null}
         </div>
-      ) : (
-        <div className="sd-pick text-subtle-foreground">No solution yet</div>
-      )}
+      ) : c.current ? (
+        // Nothing proposed: what runs today simply carries into the target.
+        <div className="sd-pick" title="In place today; no change planned">
+          <Avatar name={c.current.vendor || c.current.name} />
+          <span className="truncate">{c.current.name}</span>
+        </div>
+      ) : null}
+      {view === "target" &&
+      pick &&
+      !pick.keepsCurrent &&
+      (pick.deployHours || pick.hoursPerMonth) ? (
+        <div className="sd-hours">
+          {pick.deployHours ? (
+            <span data-tone="deploy">
+              {pick.deployHours.toLocaleString()} h to deploy
+            </span>
+          ) : null}
+          {pick.hoursPerMonth ? (
+            <span data-tone={pick.hoursPerMonth < 0 ? "save" : "add"}>
+              {pick.hoursPerMonth < 0 ? "Saves" : "Adds"}{" "}
+              {Math.abs(pick.hoursPerMonth).toLocaleString()} h/mo
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {conflict && view === "target" ? (
         <div className="sd-warn">
           <AlertTriangle aria-hidden="true" className="size-3" />
