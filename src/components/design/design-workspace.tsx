@@ -3,15 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlowProvider, useReactFlow, useViewport } from "@xyflow/react";
 import {
   ArrowUpRight,
+  ChevronRight,
   BarChart3,
-  BookOpen,
-  ChevronDown,
   FileText,
   Lock,
   Maximize,
   MousePointer2,
   Pause,
-  PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   Play,
@@ -37,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { notify } from "@/components/ui/toast";
+import { NotebookSwitcher, pageBadge } from "./notebook-nav";
 import {
   combinationResult,
   componentKinds,
@@ -134,7 +133,9 @@ function Workspace({
     id: string;
     title: string;
   } | null>(null);
-  const [nbMenu, setNbMenu] = useState(false);
+  const [shutSections, setShutSections] = useState<Set<string>>(
+    () => new Set(),
+  );
   const revision = useRef(1);
   const pendingSave = useRef<{ id: string; content: unknown } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -495,114 +496,65 @@ function Workspace({
       data-panel={panelOpen && page?.kind === "canvas" ? "open" : "closed"}
     >
       <aside className="sd-nav" aria-label="Notebooks" inert={!navOpen}>
-        <div className="sd-nb-switch">
-          <button
-            type="button"
-            className="sd-nb-current"
-            onClick={() => setNbMenu((o) => !o)}
-            aria-expanded={nbMenu}
-          >
-            <span className="sd-nb-mark">
-              {(notebook?.title ?? "SD").slice(0, 2).toUpperCase()}
-            </span>
-            <span className="min-w-0 flex-1 text-left">
-              <b className="block truncate">
-                {notebook?.title ?? "No notebooks yet"}
-              </b>
-              <small>
-                {notebook
-                  ? `Notebook · ${notebook.sections.length} section${notebook.sections.length === 1 ? "" : "s"}`
-                  : "Create one to begin"}
-              </small>
-            </span>
-            <ChevronDown
-              className="size-4 text-subtle-foreground"
-              aria-hidden="true"
-            />
-          </button>
-          <button
-            type="button"
-            className="sd-icon-btn"
-            title="Collapse notebook ( [ )"
-            aria-label="Collapse notebook"
-            onClick={() => {
-              setNavOpen(false);
-              setTimeout(() => setFitSignal((n) => n + 1), 260);
-            }}
-          >
-            <PanelLeftClose />
-          </button>
-        </div>
-        {nbMenu ? (
-          <div className="sd-nb-menu">
-            {tree.map((n) => (
-              <button
-                key={n.id}
-                type="button"
-                data-on={n.id === notebook?.id || undefined}
-                onClick={() => {
-                  setNotebookId(n.id);
-                  setPageId(firstPage(tree, n.id));
-                  setNbMenu(false);
-                }}
-              >
-                <BookOpen aria-hidden="true" />
-                {n.title}
-              </button>
-            ))}
-            {canEdit ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNbMenu(false);
-                    const t = window.prompt("Notebook name", "New notebook");
-                    if (t?.trim())
-                      void create({ type: "notebook", title: t.trim() });
-                  }}
-                >
-                  <Plus aria-hidden="true" />
-                  New notebook
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNbMenu(false);
-                    void create({
-                      type: "notebook",
-                      title: "SOC modernization (example)",
-                      example: true,
-                    });
-                  }}
-                >
-                  <Sparkles aria-hidden="true" />
-                  New notebook from example
-                </button>
-                {notebook ? (
-                  <button
-                    type="button"
-                    className="text-critical"
-                    onClick={() => {
-                      setNbMenu(false);
-                      setConfirm({
-                        type: "notebook",
-                        id: notebook.id,
-                        title: notebook.title,
-                      });
-                    }}
-                  >
-                    <Trash2 aria-hidden="true" />
-                    Delete this notebook
-                  </button>
-                ) : null}
-              </>
-            ) : null}
-          </div>
-        ) : null}
+        <NotebookSwitcher
+          tree={tree}
+          notebook={notebook}
+          canEdit={canEdit}
+          onPick={(id) => {
+            setNotebookId(id);
+            setPageId(firstPage(tree, id));
+          }}
+          onCreate={(example) => {
+            if (example) {
+              void create({
+                type: "notebook",
+                title: "SOC modernization (example)",
+                example: true,
+              });
+              return;
+            }
+            const t = window.prompt("Notebook name", "New notebook");
+            if (t?.trim()) void create({ type: "notebook", title: t.trim() });
+          }}
+          onRename={(t) =>
+            notebook && void rename("notebook", notebook.id, { title: t })
+          }
+          onDelete={() =>
+            notebook &&
+            setConfirm({
+              type: "notebook",
+              id: notebook.id,
+              title: notebook.title,
+            })
+          }
+          onCollapse={() => {
+            setNavOpen(false);
+            setTimeout(() => setFitSignal((n) => n + 1), 260);
+          }}
+        />
         <div className="sd-tree">
           {notebook?.sections.map((s) => (
-            <section key={s.id} className="sd-sec">
+            <section
+              key={s.id}
+              className="sd-sec"
+              data-shut={shutSections.has(s.id) || undefined}
+            >
               <div className="sd-sec-head">
+                <button
+                  type="button"
+                  className="sd-sec-toggle"
+                  aria-expanded={!shutSections.has(s.id)}
+                  aria-label={`${shutSections.has(s.id) ? "Expand" : "Collapse"} ${s.title}`}
+                  onClick={() =>
+                    setShutSections((prev) => {
+                      const next = new Set(prev);
+                      if (!next.delete(s.id)) next.add(s.id);
+                      return next;
+                    })
+                  }
+                >
+                  <ChevronRight aria-hidden="true" />
+                </button>
                 <button
                   type="button"
                   className="sd-sec-dot"
@@ -626,6 +578,12 @@ function Workspace({
                   disabled={!canEdit}
                   onSave={(t) => void rename("section", s.id, { title: t })}
                 />
+                <span
+                  className="sd-sec-count"
+                  aria-label={`${s.pages.length} page${s.pages.length === 1 ? "" : "s"}`}
+                >
+                  {s.pages.length}
+                </span>
                 {canEdit ? (
                   <span className="sd-sec-actions">
                     <button
@@ -675,39 +633,57 @@ function Workspace({
                   </span>
                 ) : null}
               </div>
-              {s.pages.map((p) => (
-                <div
-                  key={p.id}
-                  className="sd-pg"
-                  data-on={p.id === pageId || undefined}
-                >
-                  <button
-                    type="button"
-                    className="sd-pg-btn"
-                    onClick={() => setPageId(p.id)}
-                    aria-current={p.id === pageId ? "page" : undefined}
+              {s.pages.map((p) => {
+                const badge = pageBadge(p.title, p.kind);
+                const Mark = badge?.mark;
+                return (
+                  <div
+                    key={p.id}
+                    className="sd-pg"
+                    data-on={p.id === pageId || undefined}
                   >
-                    {p.kind === "canvas" ? (
-                      <Workflow aria-hidden="true" />
-                    ) : (
-                      <FileText aria-hidden="true" />
-                    )}
-                    <span className="truncate">{p.title}</span>
-                  </button>
-                  {canEdit ? (
                     <button
                       type="button"
-                      className="sd-pg-del"
-                      aria-label={`Delete ${p.title}`}
-                      onClick={() =>
-                        setConfirm({ type: "page", id: p.id, title: p.title })
-                      }
+                      className="sd-pg-btn"
+                      title={p.title}
+                      onClick={() => setPageId(p.id)}
+                      aria-current={p.id === pageId ? "page" : undefined}
                     >
-                      <Trash2 />
+                      {typeof Mark === "string" ? (
+                        <span className="sd-pg-num" aria-hidden="true">
+                          {Mark}
+                        </span>
+                      ) : Mark ? (
+                        <Mark aria-hidden="true" />
+                      ) : p.kind === "canvas" ? (
+                        <Workflow aria-hidden="true" />
+                      ) : (
+                        <FileText aria-hidden="true" />
+                      )}
+                      <span className="sd-pg-text">
+                        <span className="sd-pg-title">
+                          {badge?.name ?? p.title}
+                        </span>
+                        {badge ? (
+                          <span className="sd-pg-meta">{badge.meta}</span>
+                        ) : null}
+                      </span>
                     </button>
-                  ) : null}
-                </div>
-              ))}
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        className="sd-pg-del"
+                        aria-label={`Delete ${p.title}`}
+                        onClick={() =>
+                          setConfirm({ type: "page", id: p.id, title: p.title })
+                        }
+                      >
+                        <Trash2 />
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })}
               {!s.pages.length ? (
                 <p className="sd-empty-line">No pages yet</p>
               ) : null}
