@@ -15,6 +15,7 @@ import {
   Zap,
   type LucideIcon,
   Network,
+  Users,
 } from "lucide-react";
 import type { ComponentKind } from "@/lib/domain/solution-design";
 
@@ -33,6 +34,7 @@ export const kindMeta: Record<
   intel: { label: "Intelligence", icon: Eye },
   identity: { label: "Identity", icon: Fingerprint },
   network: { label: "Network", icon: Network },
+  team: { label: "Team / service", icon: Users },
   business: { label: "Business system", icon: Briefcase },
   code: { label: "Engineering", icon: Code2 },
   other: { label: "Component", icon: Boxes },
