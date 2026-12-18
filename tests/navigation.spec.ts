@@ -11,6 +11,7 @@ const workspaces = [
   ["Domains", "/capabilities", "Domains"],
   ["Plan", "/roadmap", "Roadmap"],
   ["Resources", "/workforce", "Workforce"],
+  ["Technology", "/technology", "Technology"],
   ["Finance", "/budgets", null],
   ["Assistant", "/assistant", "Assistant"],
   ["Reports", "/reports", "Leadership reports"],

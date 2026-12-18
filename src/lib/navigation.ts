@@ -290,6 +290,13 @@ export const workspaces: readonly Workspace[] = [
     items: [byHref("/workforce"), byHref("/technology")],
   },
   {
+    // Direct rail shortcut; Technology also stays a Resources section tab.
+    id: "technology",
+    title: "Technology",
+    icon: Server,
+    items: [byHref("/technology")],
+  },
+  {
     id: "finance",
     title: "Finance",
     icon: Wallet,
@@ -319,5 +326,10 @@ export const workspaces: readonly Workspace[] = [
 
 export function findWorkspace(pathname: string): Workspace | undefined {
   const item = findNavItem(pathname);
-  return item ? workspaces.find((w) => w.items.includes(item)) : undefined;
+  if (!item) return undefined;
+  // A destination with its own rail entry selects that entry.
+  return (
+    workspaces.find((w) => w.items[0] === item) ??
+    workspaces.find((w) => w.items.includes(item))
+  );
 }

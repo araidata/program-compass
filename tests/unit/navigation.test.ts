@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findNavItem, navigation, workspaces } from "../../src/lib/navigation";
+import {
+  findNavItem,
+  findWorkspace,
+  navigation,
+  workspaces,
+} from "../../src/lib/navigation";
 
 test("every business workspace is directly reachable and nested routes select the correct destination", () => {
   for (const path of [
@@ -35,4 +40,14 @@ test("Resources exposes only Workforce and Technology", () => {
     ["/workforce", "/technology"],
   );
   assert.equal(findNavItem("/workforce/planning")?.href, "/workforce");
+});
+
+test("Technology has its own rail entry and selects it", () => {
+  assert.deepEqual(
+    workspaces.find((w) => w.id === "technology")!.items.map((i) => i.href),
+    ["/technology"],
+  );
+  assert.equal(findWorkspace("/technology")?.id, "technology");
+  assert.equal(findWorkspace("/workforce")?.id, "resources");
+  assert.equal(findWorkspace("/guide")?.id, "settings");
 });
