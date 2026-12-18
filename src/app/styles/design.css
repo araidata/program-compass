@@ -2011,3 +2011,11 @@ a.sd-chip:hover {
   background: var(--card);
   color: var(--foreground);
 }
+.sd-menu-state {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--subtle-foreground);
+}
+.sd-palette button[aria-checked="true"] .sd-menu-state {
+  color: var(--primary);
+}

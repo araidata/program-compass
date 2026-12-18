@@ -59,6 +59,7 @@ type FlowLike = {
   to: string;
   fromSide: Side | null;
   toSide: Side | null;
+  joinEnds?: boolean;
 };
 
 /**
@@ -68,6 +69,7 @@ type FlowLike = {
 export function lineEnds(
   flows: FlowLike[],
   boxes: ReadonlyMap<string, Box>,
+  spread = true,
 ): Map<string, Ends> {
   const out = new Map<string, Ends>();
   const groups = new Map<
@@ -81,6 +83,7 @@ export function lineEnds(
     const fromSide = f.fromSide ?? facingSide(a, b);
     const toSide = f.toSide ?? facingSide(b, a);
     out.set(f.id, { fromSide, toSide, fromAt: 0.5, toAt: 0.5 });
+    if (!spread || f.joinEnds) continue;
     for (const [node, side, end, other] of [
       [f.from, fromSide, "from", b],
       [f.to, toSide, "to", a],

@@ -109,3 +109,24 @@ test("older canvases load with automatic lines", () => {
   assert.equal(f.arrow, "end");
   assert.equal(f.labelAt, 0.5);
 });
+
+test("lines can join at the middle of a side", () => {
+  const boxes = new Map([
+    ["hub", box(400, 200)],
+    ["a", box(0, 0)],
+    ["b", box(0, 400)],
+  ]);
+  const flows = [
+    { id: "1", from: "a", to: "hub", fromSide: null, toSide: null },
+    { id: "2", from: "b", to: "hub", fromSide: null, toSide: null },
+  ];
+  const off = lineEnds(flows, boxes, false);
+  assert.equal(off.get("1")!.toAt, 0.5);
+  assert.equal(off.get("2")!.toAt, 0.5);
+  const joined = lineEnds(
+    [{ ...flows[0], joinEnds: true }, flows[1], { ...flows[1], id: "3" }],
+    boxes,
+  );
+  assert.equal(joined.get("1")!.toAt, 0.5);
+  assert.notEqual(joined.get("2")!.toAt, 0.5);
+});
