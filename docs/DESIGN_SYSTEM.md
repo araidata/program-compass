@@ -103,6 +103,19 @@ Use existing Inter typography and theme tokens for canvas, surfaces, borders, te
 
 Canvas navigation supports background drag, arrow-key pan, Ctrl/⌘ + scroll and +/− zoom, plus visible zoom/Fit controls. Home and Fit fit both dimensions; focused branches initially fit width to retain readable type and allow vertical scrolling. Zoom is bounded to 20–150%; Fit never enlarges above 100%. Tab reaches labelled controls and position buttons; disclosures expose expanded state, selections expose pressed state and all controls retain visible focus rings. Search Escape clears the query. State colour also has text; colour transitions run only when reduced motion is not requested. Desktop widths remain 1280 px and above.
 
+## Solution Design diagrams
+
+Architecture diagrams are built in the native Design canvas (`src/components/design/`): swim lanes as columns, zones as trust or hosting boundaries, typed components, toned and labelled lines. They are never standalone dashboards or prototypes.
+
+Readability is a release requirement for every diagram page, new or changed (owner, 2026-12-18):
+
+- Every line can be followed from end to end. It never runs under a box, note, box badge ("New", "Partial today") or zone/lane heading. Two lines never share a stretch unless they leave or enter the same box (a bus).
+- Direction is unambiguous: each arrowhead is visible, not covered by a label, badge or other box, and enters its box on a side that has room for it.
+- Each label sits on its own line, in open space, and covers no box, note, badge, heading, other label or arrowhead. Labels are short (about 30 characters); longer explanations go in a note or the doc pages.
+- Lane rows leave enough space between boxes for a line and its label (at least about 60 px where a labelled line runs between them). Space the lane out rather than squeeze a label in.
+- Motion is used sparingly, for the main path a reader should follow: numbered (step) lines carry a moving dash when the canvas play/pause switch is on, and stay solid when it is off. Number only the path a reader should follow, not every line.
+- Check before delivery: open each page in the app at 1280 px or wider, in light and dark, and look at a screenshot. The checker and optimiser used for the 2026-12-18 fix (`output/solution-design/readability/`, git-ignored) measure the rendered page and report labels on boxes, hidden arrowheads, lines under boxes or badges and overlapping lines.
+
 ## Page patterns
 
 - Workspace pages open with the page header (title, scope, description, related links as header actions), a `MetricStrip` of the decision figures, then one `Toolbar` with the view switch, filters and actions, then the content.
