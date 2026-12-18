@@ -41,6 +41,7 @@ import {
   ArrowRight,
   CornerDownRight,
   Ellipsis,
+  Merge,
   Minus,
   RotateCcw,
   Slash,
@@ -577,6 +578,13 @@ function LineToolbar({
       <span className="sd-line-seg">
         {seg(
           "on",
+          f.joinEnds ? "on" : "off",
+          "Join at centre: both ends sit at the middle of their side",
+          <Merge />,
+          { joinEnds: !f.joinEnds },
+        )}
+        {seg(
+          "on",
           f.secondary ? "on" : "off",
           "Dashed (secondary flow, not a delivery dependency)",
           <Ellipsis />,
@@ -789,7 +797,7 @@ export function DesignCanvas({
     return m;
   }, [nodes]);
   const edges = useMemo((): Edge<FlowData>[] => {
-    const ends = lineEnds(flows, boxes);
+    const ends = lineEnds(flows, boxes, shown.spreadEnds);
     return flows.flatMap((f) => {
       const e = ends.get(f.id);
       if (!e) return [];
@@ -816,6 +824,7 @@ export function DesignCanvas({
     flows,
     boxes,
     shown.lineShape,
+    shown.spreadEnds,
     selection,
     ghostIds,
     critical,

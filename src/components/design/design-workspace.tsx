@@ -22,8 +22,10 @@ import {
   SquarePlus,
   Trash2,
   Workflow,
+  AlignHorizontalSpaceAround,
   CornerDownRight,
   Eraser,
+  Merge,
   Slash,
   Spline,
   ZoomIn,
@@ -1357,6 +1359,25 @@ function Tools({
           <hr />
           <button
             type="button"
+            role="menuitemcheckbox"
+            aria-checked={doc.spreadEnds}
+            title="Lines that meet the same side of a box spread out along it; off joins them at the middle"
+            onClick={() => onChange({ ...doc, spreadEnds: !doc.spreadEnds })}
+          >
+            <span className="sd-node-icon">
+              {doc.spreadEnds ? (
+                <AlignHorizontalSpaceAround aria-hidden="true" />
+              ) : (
+                <Merge aria-hidden="true" />
+              )}
+            </span>
+            Spread line ends
+            <span className="sd-menu-state">
+              {doc.spreadEnds ? "On" : "Off"}
+            </span>
+          </button>
+          <button
+            type="button"
             role="menuitem"
             title="Clear every manual side, path and label position"
             onClick={() => {
@@ -1370,6 +1391,7 @@ function Tools({
                   bendX: 0,
                   bendY: 0,
                   labelAt: 0.5,
+                  joinEnds: false,
                 })),
               });
               setLines(false);

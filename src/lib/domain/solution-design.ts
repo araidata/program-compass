@@ -165,6 +165,8 @@ export const flowSchema = z
     /** Label position along the line, 0 at the start and 1 at the end. */
     labelAt: z.number().finite().min(0).max(1).default(0.5),
     arrow: z.enum(["end", "both", "none"]).default("end"),
+    /** Both ends sit at the middle of their side instead of joining the spread. */
+    joinEnds: z.boolean().default(false),
     tone: z.enum(flowTones).default("default"),
   })
   .strict();
@@ -190,6 +192,8 @@ export const canvasSchema = z
     combinations: z.array(combinationSchema).max(12).default([]),
     activeCombination: id.nullable().default(null),
     lineShape: z.enum(lineShapes).default("curved"),
+    /** Lines sharing a box side spread out along it; off joins them at the middle. */
+    spreadEnds: z.boolean().default(true),
     decisions: z
       .array(
         z
