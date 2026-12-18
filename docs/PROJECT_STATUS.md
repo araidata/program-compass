@@ -1,3 +1,7 @@
+## 2026-12-18 - Design notebooks loaded into Production
+
+SecOps & AI Defense notebook (with G5 / all-Azure / WatchTower update) and Enterprise AI Security & Governance notebook loaded; 19 candidate or existing-environment Technology records added without costs. Backups pre-stabilization-production-2026-12-18T05-27-12-752Z, T05-50-44-706Z and T07-04-03-525Z taken first; each load compared row by row against its backup (only intended changes). Signed-in check pending with the owner.
+
 ## 2026-12-18 - Design canvas annotations
 
 Callout notes, flow step numbers with a legend, and lane headings on Design canvases. Additive, no migration; credential-free npm run verify passed (lint, typecheck, format, schema, units, build). Local demo verified on the isolated PGlite app (4 architecture canvases, 7 doc pages).
