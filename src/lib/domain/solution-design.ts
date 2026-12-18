@@ -24,6 +24,7 @@ export const componentKinds = [
   "intel",
   "identity",
   "network",
+  "team",
   "business",
   "code",
   "other",
