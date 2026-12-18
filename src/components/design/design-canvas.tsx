@@ -17,11 +17,13 @@ import {
   Handle,
   MarkerType,
   NodeResizer,
+  Panel,
   Position,
   ReactFlow,
   useInternalNode,
   useReactFlow,
   useViewport,
+  ViewportPortal,
   type InternalNode,
   type Edge,
   type EdgeProps,
@@ -62,7 +64,10 @@ import {
   type ComponentKind,
   type DesignComponent,
   type DesignFlow,
+  type DesignLane,
+  type DesignNote,
   type DesignZone,
+  type NoteTone,
   type FlowTone,
   type LineShape,
   type Side,
@@ -85,7 +90,7 @@ import {
 } from "./design-lines";
 
 export type Selection = {
-  type: "component" | "flow" | "zone";
+  type: "component" | "flow" | "zone" | "note";
   id: string;
 } | null;
 export type View = "current" | "target";
@@ -102,6 +107,14 @@ type ComponentData = {
   editable: boolean;
 };
 type ZoneData = { z: DesignZone; color: string; editable: boolean };
+type NoteData = { n: DesignNote };
+
+export const NOTE_TONE_LABEL: Record<NoteTone, string> = {
+  info: "Note",
+  risk: "Limitation",
+  validate: "To validate",
+  decision: "Decision",
+};
 type FlowData = {
   flow: DesignFlow;
   ends: Ends;
@@ -287,6 +300,113 @@ const ZoneNode = memo(function ZoneNode({
   );
 });
 
+/** A callout pinned to the canvas: limitation, assumption or open question. */
+const NoteNode = memo(function NoteNode({
+  data,
+  selected,
+}: NodeProps<Node<NoteData, "note">>) {
+  const { n } = data;
+  return (
+    <div
+      className="sd-note"
+      data-tone={n.tone}
+      data-selected={selected || undefined}
+      style={{ width: n.width }}
+    >
+      <div className="sd-note-head">
+        {n.number != null ? (
+          <span className="sd-note-num">{n.number}</span>
+        ) : null}
+        <span className="sd-note-kind">{NOTE_TONE_LABEL[n.tone]}</span>
+      </div>
+      {n.title ? <p className="sd-note-title">{n.title}</p> : null}
+      {n.text ? <p className="sd-note-text">{n.text}</p> : null}
+    </div>
+  );
+});
+
+/** Column headings and guides drawn in canvas space, behind the boxes. */
+function Lanes({
+  lanes,
+  top,
+  bottom,
+}: {
+  lanes: DesignLane[];
+  top: number;
+  bottom: number;
+}) {
+  if (!lanes.length) return null;
+  return (
+    <ViewportPortal>
+      {lanes.map((l, i) => (
+        <div
+          key={l.id}
+          className="sd-lane"
+          aria-hidden="true"
+          style={{
+            transform: `translate(${l.x}px, ${top}px)`,
+            width: l.width,
+            height: bottom - top,
+          }}
+        >
+          <span className="sd-lane-label">
+            <b>{String(i + 1).padStart(2, "0")}</b>
+            {l.label}
+          </span>
+        </div>
+      ))}
+    </ViewportPortal>
+  );
+}
+
+const NOTE_TONES: NoteTone[] = ["risk", "validate", "decision", "info"];
+
+/** What the line colours, dashes and numbers mean on this diagram. */
+function Legend({
+  flows,
+  notes,
+}: {
+  flows: DesignFlow[];
+  notes: DesignNote[];
+}) {
+  const tones = flowTones.filter((t) => flows.some((f) => f.tone === t));
+  const dashed = flows.some((f) => f.secondary);
+  const steps = flows.some((f) => f.step != null);
+  const noteTones = NOTE_TONES.filter((t) => notes.some((n) => n.tone === t));
+  if (!tones.length && !noteTones.length) return null;
+  return (
+    <Panel position="bottom-right" className="sd-legend" aria-label="Legend">
+      <p>Legend</p>
+      <ul>
+        {tones.map((t) => (
+          <li key={t}>
+            <i className="sd-legend-line" data-line={t} />
+            {t === "default" ? "Other / workflow" : TONE_LABEL[t]}
+          </li>
+        ))}
+        {dashed ? (
+          <li>
+            <i className="sd-legend-line" data-dashed />
+            Unconfirmed or to validate
+          </li>
+        ) : null}
+        {steps ? (
+          <li>
+            <b className="sd-step">1</b>
+            Incident path, in order
+          </li>
+        ) : null}
+        {noteTones.map((t) => (
+          <li key={t}>
+            <i className="sd-legend-note" data-tone={t} />
+            {NOTE_TONE_LABEL[t]}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 function sideOf(
   a: { x: number; y: number; w: number; h: number },
   b: { x: number; y: number; w: number; h: number },
@@ -319,9 +439,9 @@ const NodeSizeContext = createContext<{
 const TONE_LABEL: Record<FlowTone, string> = {
   default: "Default",
   data: "Logs / data",
-  control: "Control",
+  control: "Response / control",
   identity: "Identity",
-  alert: "Alerts",
+  alert: "Alerts / incidents",
 };
 
 const boxOf = (n: InternalNode): Box => ({
@@ -452,9 +572,10 @@ function FlowEdge({
         interactionWidth={18}
       />
       <EdgeLabelRenderer>
-        {f.label ? (
+        {f.label || f.step != null ? (
           <span
             className="sd-edge-label nodrag nopan"
+            data-step={f.step != null || undefined}
             data-ghost={data.ghost || undefined}
             data-edit={edit || undefined}
             data-dim={data.dim || undefined}
@@ -465,6 +586,11 @@ function FlowEdge({
             }}
             onPointerDown={labelDrag}
           >
+            {f.step != null ? (
+              <b className="sd-step" data-tone={f.tone}>
+                {f.step}
+              </b>
+            ) : null}
             {f.label}
           </span>
         ) : null}
@@ -646,7 +772,7 @@ function LineToolbar({
   );
 }
 
-const nodeTypes = { component: ComponentNode, zone: ZoneNode };
+const nodeTypes = { component: ComponentNode, zone: ZoneNode, note: NoteNode };
 const edgeTypes = { flow: FlowEdge };
 
 const NODE_W = 184;
@@ -655,6 +781,10 @@ export const ZOOM_MIN = 10;
 export const ZOOM_MAX = 400;
 const FIT = {
   padding: { top: "128px", bottom: "92px", left: "72px", right: "28px" },
+} as const;
+/** Lane headings sit above the boxes, so leave room for them under the top bars. */
+const FIT_LANES = {
+  padding: { ...FIT.padding, top: "188px" },
 } as const;
 
 export function DesignCanvas({
@@ -775,7 +905,18 @@ export function DesignCanvas({
           },
         };
       });
-    return [...zones, ...comps];
+    const notes: Node[] = shown.notes
+      .filter((n) => inLayer(n.layer, view))
+      .map((n) => ({
+        id: `note:${n.id}`,
+        type: "note",
+        position: { x: n.x, y: n.y },
+        zIndex: 2,
+        draggable: canEdit && !preview,
+        selected: selection?.type === "note" && selection.id === n.id,
+        data: { n },
+      }));
+    return [...zones, ...comps, ...notes];
   }, [
     shown,
     view,
@@ -853,6 +994,22 @@ export function DesignCanvas({
     view,
     hover,
   ]);
+  // Vertical reach of the lane guides: everything drawn on this view.
+  const extent = useMemo(() => {
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const z of shown.zones)
+      if (inLayer(z.layer, view)) {
+        top = Math.min(top, z.y);
+        bottom = Math.max(bottom, z.y + z.height);
+      }
+    for (const b of boxes.values()) {
+      top = Math.min(top, b.y);
+      bottom = Math.max(bottom, b.y + b.h);
+    }
+    if (!Number.isFinite(top)) return { top: 0, bottom: 400 };
+    return { top: top - 64, bottom: bottom + 24 };
+  }, [shown.zones, boxes, view]);
   const focusIds = useMemo(() => {
     if (!hover) return null;
     const on = new Set([hover]);
@@ -885,6 +1042,12 @@ export function DesignCanvas({
       });
       const next: CanvasContent = {
         ...doc,
+        notes: doc.notes.map((n) => {
+          const m = moved.find((x) => x.id === `note:${n.id}`);
+          return m
+            ? { ...n, x: Math.round(m.position.x), y: Math.round(m.position.y) }
+            : n;
+        }),
         zones: zoneBoxes.map(({ z, x, y }) => ({
           ...z,
           x: Math.round(x),
@@ -922,6 +1085,7 @@ export function DesignCanvas({
   );
 
   const { fitView, screenToFlowPosition } = useReactFlow();
+  const fit = shown.lanes.length ? FIT_LANES : FIT;
   const lineCtx = useMemo(
     (): LineCtx => ({
       editable: canEdit && !preview,
@@ -979,8 +1143,8 @@ export function DesignCanvas({
     });
   };
   useEffect(() => {
-    if (fitSignal) void fitView({ ...FIT, duration: 300 });
-  }, [fitSignal, fitView]);
+    if (fitSignal) void fitView({ ...fit, duration: 300 });
+  }, [fitSignal, fitView, fit]);
 
   const addAt = useCallback(
     (kind: ComponentKind, x: number, y: number) => {
@@ -1061,12 +1225,17 @@ export function DesignCanvas({
             snapToGrid
             snapGrid={[4, 4]}
             fitView
-            fitViewOptions={FIT}
+            fitViewOptions={fit}
             elevateNodesOnSelect={false}
             proOptions={{ hideAttribution: true }}
             defaultEdgeOptions={{ markerEnd: { type: MarkerType.ArrowClosed } }}
             multiSelectionKeyCode={null}
             onNodeClick={(e, n) => {
+              if (n.type === "note") {
+                setMulti(new Set());
+                onSelect({ type: "note", id: n.id.slice(5) });
+                return;
+              }
               if (
                 n.type !== "zone" &&
                 canEdit &&
@@ -1167,6 +1336,17 @@ export function DesignCanvas({
             }}
           >
             <Background gap={22} size={1.2} color="var(--sd-dot)" />
+            <Lanes
+              lanes={shown.lanes}
+              top={extent.top}
+              bottom={extent.bottom}
+            />
+            {shown.legend ? (
+              <Legend
+                flows={flows}
+                notes={shown.notes.filter((n) => inLayer(n.layer, view))}
+              />
+            ) : null}
           </ReactFlow>
         </LineContext.Provider>
       </NodeSizeContext.Provider>
