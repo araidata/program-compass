@@ -640,6 +640,50 @@ function ComponentEditor({
         </select>
       </Field>
       <BadgeField c={c} set={set} />
+      <Field label="Colour">
+        <span className="sd-swatches">
+          <button
+            type="button"
+            aria-label="No colour"
+            title="No colour"
+            aria-pressed={!c.color}
+            className="sd-swatch-none"
+            onClick={() => set({ color: null })}
+          />
+          {Object.entries(zoneColors).map(([k, v]) => (
+            <button
+              key={k}
+              type="button"
+              aria-label={k}
+              title={k}
+              aria-pressed={c.color === k}
+              style={{ background: v }}
+              onClick={() => set({ color: k })}
+            />
+          ))}
+        </span>
+      </Field>
+      <Field label="Width">
+        <span className="sd-width-row">
+          <input
+            type="range"
+            min={120}
+            max={480}
+            step={4}
+            value={c.width ?? 184}
+            aria-label="Width"
+            onChange={(e) => set({ width: Number(e.target.value) })}
+          />
+          <button
+            type="button"
+            className="sd-link"
+            disabled={c.width == null}
+            onClick={() => set({ width: null })}
+          >
+            Standard
+          </button>
+        </span>
+      </Field>
       <Field label="Purpose">
         <textarea
           className="sd-input sd-area"

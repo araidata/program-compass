@@ -1936,3 +1936,63 @@ a.sd-chip:hover {
 .sd-flow .react-flow__edgelabel-renderer {
   z-index: 1001;
 }
+/* ---- component width and colour ---- */
+.sd-node[data-color] {
+  border-color: color-mix(in srgb, var(--nc) 45%, var(--border));
+  background: color-mix(in srgb, var(--nc) 5%, var(--card));
+}
+.sd-node[data-color] .sd-node-icon {
+  background: color-mix(in srgb, var(--nc) 16%, var(--card));
+  color: var(--nc);
+}
+.sd-node[data-color] .sd-eyebrow {
+  color: color-mix(in srgb, var(--nc) 70%, var(--muted-foreground));
+}
+.sd-node-width {
+  position: absolute;
+  top: 50%;
+  right: -5px;
+  z-index: 2;
+  width: 8px;
+  height: 26px;
+  translate: 0 -50%;
+  border: 2px solid var(--primary);
+  border-radius: 4px;
+  background: var(--card);
+  cursor: ew-resize;
+}
+.sd-node-width:hover {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 25%, transparent);
+}
+.sd-swatch-none {
+  border: 1px dashed var(--border);
+  background: linear-gradient(
+    135deg,
+    transparent 45%,
+    var(--subtle-foreground) 45% 55%,
+    transparent 55%
+  );
+}
+.sd-width-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sd-width-row input {
+  flex: 1;
+  accent-color: var(--primary);
+}
+.sd-arrange-colours {
+  display: inline-flex;
+  gap: 4px;
+  margin: 0 6px !important;
+}
+.sd-arrange .sd-arrange-colours button {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.sd-arrange .sd-arrange-colours button:hover {
+  outline: 2px solid var(--foreground);
+  outline-offset: 1px;
+}
