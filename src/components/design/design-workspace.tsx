@@ -949,7 +949,16 @@ function Workspace({
                 onFit={() => setFitSignal((n) => n + 1)}
               />
             ) : null}
-            <Ledger result={result} view={view} doc={shown!} />
+            <Ledger
+              result={result}
+              view={view}
+              doc={shown!}
+              onRate={
+                canEdit && !preview
+                  ? (hourlyRate) => setCanvas({ ...canvas, hourlyRate })
+                  : undefined
+              }
+            />
           </>
         ) : null}
       </section>
@@ -1492,10 +1501,12 @@ function Ledger({
   result: r,
   view,
   doc,
+  onRate,
 }: {
   result: ReturnType<typeof combinationResult>;
   view: View;
   doc: CanvasContent;
+  onRate?: (rate: number) => void;
 }) {
   if (view === "current") {
     const run = doc.components.reduce(
@@ -1540,10 +1551,51 @@ function Ledger({
           {signedMoney(r.netAnnual)}
         </b>
       </div>
-      <div title="One-time + services + 3 years recurring − 2 years displaced">
+      <div title="Buy + implement + team deploy time + 3 years running (incl. hours saved or added) − 2 years displaced">
         <small>3-year net cost</small>
         <b className="tabular">{money(r.threeYear)}</b>
       </div>
+      {r.deployHours || r.hoursPerMonth ? (
+        <>
+          <span className="sd-ledger-rule" />
+          <div title="Your team's hours to deploy the selected options">
+            <small>Deployment effort</small>
+            <b className="tabular">{r.deployHours.toLocaleString()} h</b>
+            <i className="sd-ledger-sub">
+              ≈ {money(r.deployCost)} at{" "}
+              <RateField rate={doc.hourlyRate} onRate={onRate} />
+            </i>
+          </div>
+          <div title="Ongoing hours a month compared with today">
+            <small>Ongoing hours</small>
+            <b
+              className="tabular"
+              data-tone={
+                r.hoursPerMonth > 0
+                  ? "up"
+                  : r.hoursPerMonth < 0
+                    ? "down"
+                    : undefined
+              }
+            >
+              {r.hoursPerMonth > 0 ? "+" : r.hoursPerMonth < 0 ? "−" : ""}
+              {Math.abs(r.hoursPerMonth).toLocaleString()} h/mo
+            </b>
+            <i className="sd-ledger-sub">
+              {money(Math.abs(r.hoursPerMonth * 12 * doc.hourlyRate))} a year
+            </i>
+          </div>
+          <div title="Months for saved hours and lower running costs to repay implementation, licences and deploy time">
+            <small>Payback</small>
+            <b className="tabular">
+              {r.paybackMonths == null ? "—" : `${r.paybackMonths} mo`}
+            </b>
+            <i className="sd-ledger-sub">
+              {r.paybackMonths == null ? "no savings yet" : "from savings"}
+            </i>
+          </div>
+        </>
+      ) : null}
       <span className="sd-ledger-rule" />
       <div title="Longest chain of effort along primary flows">
         <small>Delivery</small>
@@ -1629,5 +1681,46 @@ function EmptyState({
         </p>
       )}
     </div>
+  );
+}
+
+/** The diagram's blended hourly rate, editable in place when allowed. */
+function RateField({
+  rate,
+  onRate,
+}: {
+  rate: number;
+  onRate?: (rate: number) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  if (!onRate) return <>${rate}/h</>;
+  const apply = () => {
+    const v = Number((text ?? "").replace(/[^\d.]/g, ""));
+    if (text != null && Number.isFinite(v) && v > 0 && v <= 2000) onRate(v);
+    setText(null);
+  };
+  return text == null ? (
+    <button
+      type="button"
+      className="sd-rate"
+      title="Blended hourly rate for your team; click to change"
+      onClick={() => setText(String(rate))}
+    >
+      ${rate}/h
+    </button>
+  ) : (
+    <input
+      className="sd-rate"
+      aria-label="Hourly rate in dollars"
+      autoFocus
+      inputMode="decimal"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={apply}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") apply();
+        if (e.key === "Escape") setText(null);
+      }}
+    />
   );
 }

@@ -44,6 +44,22 @@ export const optionSchema = z
     annualCost: amount,
     servicesCost: amount,
     effortWeeks: z.number().finite().min(0).max(520).nullable().default(null),
+    /** Your own team's hours to deploy, separate from paid implementation. */
+    deployHours: z
+      .number()
+      .finite()
+      .min(0)
+      .max(100000)
+      .nullable()
+      .default(null),
+    /** Ongoing hours a month compared with today: negative saves, positive adds. */
+    hoursPerMonth: z
+      .number()
+      .finite()
+      .min(-10000)
+      .max(10000)
+      .nullable()
+      .default(null),
     opsFte: z.number().finite().min(0).max(500).nullable().default(null),
     integrations: z.number().int().min(0).max(500).nullable().default(null),
     notes: text(2000),
@@ -194,6 +210,8 @@ export const canvasSchema = z
     lineShape: z.enum(lineShapes).default("curved"),
     /** Lines sharing a box side spread out along it; off joins them at the middle. */
     spreadEnds: z.boolean().default(true),
+    /** Blended $/h that turns team hours into money for payback. */
+    hourlyRate: z.number().finite().min(0).max(2000).default(95),
     decisions: z
       .array(
         z
@@ -306,13 +324,20 @@ export type CombinationResult = {
   yearOne: number;
   displacedAnnual: number;
   netAnnual: number;
-  /** One-time + services + three years recurring − two years displaced. */
+  /** Buy + implement + team deploy time + three years running − two years displaced. */
   threeYear: number;
   weeks: number;
   criticalPath: string[];
   opsFte: number;
   currentOpsFte: number;
   integrations: number;
+  /** Team hours to deploy the selected options, and their value at the rate. */
+  deployHours: number;
+  deployCost: number;
+  /** Net ongoing hours a month versus today (negative saves). */
+  hoursPerMonth: number;
+  /** Months for saved hours to repay implementation, licence and deploy time. */
+  paybackMonths: number | null;
   estate: { componentId: string; name: string; status: EstateStatus }[];
   conflicts: { componentId: string; message: string }[];
   /** Selected options with no cost estimate at all (excluded from totals). */
@@ -346,6 +371,10 @@ export function combinationResult(
     opsFte: 0,
     currentOpsFte: 0,
     integrations: 0,
+    deployHours: 0,
+    deployCost: 0,
+    hoursPerMonth: 0,
+    paybackMonths: null,
     estate: [],
     conflicts: [],
     unestimated: [],
@@ -382,6 +411,8 @@ export function combinationResult(
     const o = effectiveOption(chosen, techs);
     weeks.set(c.id, n(o.effortWeeks));
     r.integrations += n(o.integrations);
+    r.deployHours += n(o.deployHours);
+    r.hoursPerMonth += n(o.hoursPerMonth);
     if (o.keepsCurrent) {
       r.opsFte += n(o.opsFte ?? c.current?.opsFte);
       if (c.current)
@@ -437,8 +468,21 @@ export function combinationResult(
   r.criticalPath = path.ids;
   r.yearOne = r.oneTimeCost + r.servicesCost + r.annualCost;
   r.netAnnual = r.annualCost - r.displacedAnnual;
+  const rate = doc.hourlyRate;
+  r.deployCost = r.deployHours * rate;
   r.threeYear =
-    r.oneTimeCost + r.servicesCost + 3 * r.annualCost - 2 * r.displacedAnnual;
+    r.oneTimeCost +
+    r.servicesCost +
+    r.deployCost +
+    3 * r.annualCost -
+    2 * r.displacedAnnual +
+    36 * r.hoursPerMonth * rate;
+  // Payback counts only saved hours and lower running costs against the upfront spend.
+  const monthlyGain =
+    -r.hoursPerMonth * rate + (r.displacedAnnual - r.annualCost) / 12;
+  const upfront = r.oneTimeCost + r.servicesCost + r.deployCost;
+  r.paybackMonths =
+    monthlyGain > 0 && upfront > 0 ? Math.ceil(upfront / monthlyGain) : null;
   r.opsFte = round1(r.opsFte);
   r.currentOpsFte = round1(r.currentOpsFte);
   return r;

@@ -160,3 +160,28 @@ test("canvas validation rejects dangling flows", () => {
     canvasSchema.parse({ ...doc, flows: [{ id: "f", from: "a", to: "b" }] }),
   );
 });
+
+test("team hours add deploy cost, ongoing hours and payback", () => {
+  const doc = exampleSocCanvas();
+  doc.hourlyRate = 100;
+  const c = doc.components.find(
+    (x) => x.options.length && x.layer !== "current",
+  )!;
+  c.options = c.options.map((o) => ({
+    ...o,
+    deployHours: 200,
+    hoursPerMonth: -50,
+  }));
+  const base = combinationResult(exampleSocCanvas(), "A", none);
+  const r = combinationResult(doc, "A", none);
+  assert.equal(r.deployHours, 200);
+  assert.equal(r.deployCost, 20_000);
+  assert.equal(r.hoursPerMonth, -50);
+  assert.equal(r.threeYear, base.threeYear + 20_000 - 36 * 50 * 100);
+  const gain = 50 * 100 + (r.displacedAnnual - r.annualCost) / 12;
+  assert.equal(
+    r.paybackMonths,
+    Math.ceil((r.oneTimeCost + r.servicesCost + 20_000) / gain),
+  );
+  assert.equal(base.paybackMonths === null || base.paybackMonths > 0, true);
+});
