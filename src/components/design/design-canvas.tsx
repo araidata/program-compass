@@ -46,6 +46,7 @@ import {
   Slash,
   Sparkles,
   Spline,
+  UnfoldHorizontal,
   X,
 } from "lucide-react";
 import {
@@ -97,6 +98,7 @@ type ComponentData = {
   conflict: string | null;
   ghost: boolean;
   critical: boolean;
+  editable: boolean;
 };
 type ZoneData = { z: DesignZone; color: string; editable: boolean };
 type FlowData = {
@@ -127,14 +129,59 @@ const ComponentNode = memo(function ComponentNode({
   const { c, view, pick, badge, conflict, ghost, critical } = data;
   const Icon = kindMeta[c.kind].icon;
   const current = view === "current" ? c.current : null;
+  const sizer = useContext(NodeSizeContext);
+  const [liveWidth, setLiveWidth] = useState<number | null>(null);
+  const width = liveWidth ?? c.width ?? NODE_W;
+  const startResize = (e: React.PointerEvent<HTMLElement>) => {
+    if (!sizer || e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const x0 = sizer.toFlow(e.clientX, e.clientY).x;
+    const w0 = width;
+    const at = (ev: PointerEvent) =>
+      Math.min(
+        800,
+        Math.max(
+          120,
+          Math.round((w0 + sizer.toFlow(ev.clientX, ev.clientY).x - x0) / 4) *
+            4,
+        ),
+      );
+    const move = (ev: PointerEvent) => setLiveWidth(at(ev));
+    const up = (ev: PointerEvent) => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      setLiveWidth(null);
+      sizer.commit(c.id, at(ev));
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  };
   return (
     <div
       className="sd-node"
+      style={
+        {
+          width,
+          "--nc": c.color ? (zoneColors[c.color] ?? undefined) : undefined,
+        } as React.CSSProperties
+      }
+      data-color={c.color || undefined}
       data-selected={selected || undefined}
       data-ghost={ghost || undefined}
       data-critical={critical || undefined}
       data-platform={c.options.length > 1 || undefined}
     >
+      {selected && data.editable && sizer ? (
+        <span
+          className="sd-node-width nodrag nopan"
+          title="Drag to change the width"
+          aria-hidden="true"
+          onPointerDown={startResize}
+        />
+      ) : null}
       {badge ? (
         <span className="sd-badge" data-tone={badge.tone}>
           {badge.text}
@@ -241,6 +288,10 @@ type LineCtx = {
   select: (id: string) => void;
 };
 const LineContext = createContext<LineCtx | null>(null);
+const NodeSizeContext = createContext<{
+  toFlow: (x: number, y: number) => Pt;
+  commit: (id: string, width: number) => void;
+} | null>(null);
 
 const TONE_LABEL: Record<FlowTone, string> = {
   default: "Default",
@@ -687,6 +738,7 @@ export function DesignCanvas({
             conflict: conflicts.get(c.id) ?? null,
             ghost: ghostIds.has(c.id),
             critical: view === "target" && critical.has(c.id),
+            editable: canEdit && !preview && !ghostIds.has(c.id),
           },
         };
       });
@@ -702,6 +754,7 @@ export function DesignCanvas({
     selection,
     canEdit,
     multi,
+    preview,
   ]);
 
   // Live node state keeps React Flow's measurements while the doc stays canonical.
@@ -855,6 +908,26 @@ export function DesignCanvas({
     }),
     [canEdit, preview, boxes, screenToFlowPosition, doc, onChange, onSelect],
   );
+  const sizer = useMemo(
+    () => ({
+      toFlow: (x: number, y: number) => screenToFlowPosition({ x, y }),
+      commit: (id: string, width: number) =>
+        onChange({
+          ...doc,
+          components: doc.components.map((c) =>
+            c.id === id ? { ...c, width } : c,
+          ),
+        }),
+    }),
+    [screenToFlowPosition, doc, onChange],
+  );
+  const styleAll = (patch: Partial<DesignComponent>) =>
+    onChange({
+      ...doc,
+      components: doc.components.map((c) =>
+        multi.has(c.id) ? { ...c, ...patch } : c,
+      ),
+    });
   const arrangeBy = (how: Arrange) => {
     const pos = arrange(
       [...multi].flatMap((id) => {
@@ -936,127 +1009,133 @@ export function DesignCanvas({
           .map((i) => `[data-id="${i}"]`)
           .join(",")}){opacity:.4}`}</style>
       ) : null}
-      <LineContext.Provider value={lineCtx}>
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          onNodesChange={onNodesChange}
-          connectionMode={ConnectionMode.Loose}
-          nodesConnectable={canEdit && !preview}
-          nodesDraggable={canEdit && !preview}
-          elementsSelectable
-          deleteKeyCode={null}
-          minZoom={0.2}
-          maxZoom={2}
-          snapToGrid
-          snapGrid={[4, 4]}
-          fitView
-          fitViewOptions={FIT}
-          elevateNodesOnSelect={false}
-          proOptions={{ hideAttribution: true }}
-          defaultEdgeOptions={{ markerEnd: { type: MarkerType.ArrowClosed } }}
-          multiSelectionKeyCode={null}
-          onNodeClick={(e, n) => {
-            if (
-              n.type !== "zone" &&
-              canEdit &&
-              (e.shiftKey || e.ctrlKey || e.metaKey)
-            ) {
-              setMulti((m) => {
-                const next = new Set(m);
-                if (!next.size && selection?.type === "component")
-                  next.add(selection.id);
-                if (next.has(n.id)) next.delete(n.id);
-                else next.add(n.id);
-                return next;
-              });
-              return;
-            }
-            setMulti(new Set());
-            onSelect(
-              n.type === "zone"
-                ? { type: "zone", id: n.id.slice(5) }
-                : { type: "component", id: n.id },
-            );
-          }}
-          onNodeMouseEnter={(_, n) => n.type === "component" && setHover(n.id)}
-          onNodeMouseLeave={() => setHover(null)}
-          onEdgeClick={(_, e) => {
-            setMulti(new Set());
-            onSelect({ type: "flow", id: e.id });
-          }}
-          onPaneClick={() => {
-            setMulti(new Set());
-            onSelect(null);
-          }}
-          onConnect={({ source, target }) => {
-            if (
-              !source ||
-              !target ||
-              source === target ||
-              source.startsWith("zone:") ||
-              target.startsWith("zone:")
-            )
-              return;
-            const id = newId();
-            onChange({
-              ...doc,
-              flows: [
-                ...doc.flows,
-                flowSchema.parse({
-                  id,
-                  from: source,
-                  to: target,
-                  layer: view === "current" ? "current" : "target",
-                }),
-              ],
-            });
-            onSelect({ type: "flow", id });
-          }}
-          onNodeDragStart={(_, n) => {
-            setHover(null);
-            if (n.type !== "zone") return;
-            const zid = n.id.slice(5);
-            dragOrigin.current = {
-              zone: n.id,
-              x: n.position.x,
-              y: n.position.y,
-              kids: new Map(
-                doc.components
-                  .filter((c) => c.zoneId === zid && inLayer(c.layer, view))
-                  .map((c) => [c.id, { x: c.x, y: c.y }]),
-              ),
-            };
-          }}
-          onNodeDrag={(_, n) => {
-            const o = dragOrigin.current;
-            if (!o || o.zone !== n.id) return;
-            const dx = n.position.x - o.x;
-            const dy = n.position.y - o.y;
-            setNodes((ns) =>
-              ns.map((x) => {
-                const k = o.kids.get(x.id);
-                return k ? { ...x, position: { x: k.x + dx, y: k.y + dy } } : x;
-              }),
-            );
-          }}
-          onNodeDragStop={(_, n, dragged) => {
-            const o = dragOrigin.current;
-            const moved = [...dragged];
-            if (o && o.zone === n.id)
-              for (const id of o.kids.keys()) {
-                const live = nodes.find((x) => x.id === id);
-                if (live) moved.push(live);
+      <NodeSizeContext.Provider value={sizer}>
+        <LineContext.Provider value={lineCtx}>
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onNodesChange={onNodesChange}
+            connectionMode={ConnectionMode.Loose}
+            nodesConnectable={canEdit && !preview}
+            nodesDraggable={canEdit && !preview}
+            elementsSelectable
+            deleteKeyCode={null}
+            minZoom={0.2}
+            maxZoom={2}
+            snapToGrid
+            snapGrid={[4, 4]}
+            fitView
+            fitViewOptions={FIT}
+            elevateNodesOnSelect={false}
+            proOptions={{ hideAttribution: true }}
+            defaultEdgeOptions={{ markerEnd: { type: MarkerType.ArrowClosed } }}
+            multiSelectionKeyCode={null}
+            onNodeClick={(e, n) => {
+              if (
+                n.type !== "zone" &&
+                canEdit &&
+                (e.shiftKey || e.ctrlKey || e.metaKey)
+              ) {
+                setMulti((m) => {
+                  const next = new Set(m);
+                  if (!next.size && selection?.type === "component")
+                    next.add(selection.id);
+                  if (next.has(n.id)) next.delete(n.id);
+                  else next.add(n.id);
+                  return next;
+                });
+                return;
               }
-            commitPositions(moved);
-            dragOrigin.current = null;
-          }}
-        >
-          <Background gap={22} size={1.2} color="var(--sd-dot)" />
-        </ReactFlow>
-      </LineContext.Provider>
+              setMulti(new Set());
+              onSelect(
+                n.type === "zone"
+                  ? { type: "zone", id: n.id.slice(5) }
+                  : { type: "component", id: n.id },
+              );
+            }}
+            onNodeMouseEnter={(_, n) =>
+              n.type === "component" && setHover(n.id)
+            }
+            onNodeMouseLeave={() => setHover(null)}
+            onEdgeClick={(_, e) => {
+              setMulti(new Set());
+              onSelect({ type: "flow", id: e.id });
+            }}
+            onPaneClick={() => {
+              setMulti(new Set());
+              onSelect(null);
+            }}
+            onConnect={({ source, target }) => {
+              if (
+                !source ||
+                !target ||
+                source === target ||
+                source.startsWith("zone:") ||
+                target.startsWith("zone:")
+              )
+                return;
+              const id = newId();
+              onChange({
+                ...doc,
+                flows: [
+                  ...doc.flows,
+                  flowSchema.parse({
+                    id,
+                    from: source,
+                    to: target,
+                    layer: view === "current" ? "current" : "target",
+                  }),
+                ],
+              });
+              onSelect({ type: "flow", id });
+            }}
+            onNodeDragStart={(_, n) => {
+              setHover(null);
+              if (n.type !== "zone") return;
+              const zid = n.id.slice(5);
+              dragOrigin.current = {
+                zone: n.id,
+                x: n.position.x,
+                y: n.position.y,
+                kids: new Map(
+                  doc.components
+                    .filter((c) => c.zoneId === zid && inLayer(c.layer, view))
+                    .map((c) => [c.id, { x: c.x, y: c.y }]),
+                ),
+              };
+            }}
+            onNodeDrag={(_, n) => {
+              const o = dragOrigin.current;
+              if (!o || o.zone !== n.id) return;
+              const dx = n.position.x - o.x;
+              const dy = n.position.y - o.y;
+              setNodes((ns) =>
+                ns.map((x) => {
+                  const k = o.kids.get(x.id);
+                  return k
+                    ? { ...x, position: { x: k.x + dx, y: k.y + dy } }
+                    : x;
+                }),
+              );
+            }}
+            onNodeDragStop={(_, n, dragged) => {
+              const o = dragOrigin.current;
+              const moved = [...dragged];
+              if (o && o.zone === n.id)
+                for (const id of o.kids.keys()) {
+                  const live = nodes.find((x) => x.id === id);
+                  if (live) moved.push(live);
+                }
+              commitPositions(moved);
+              dragOrigin.current = null;
+            }}
+          >
+            <Background gap={22} size={1.2} color="var(--sd-dot)" />
+          </ReactFlow>
+        </LineContext.Provider>
+      </NodeSizeContext.Provider>
       {multi.size > 1 ? (
         <div
           className="sd-float sd-arrange"
@@ -1084,6 +1163,36 @@ export function DesignCanvas({
               <Icon />
             </button>
           ))}
+          <button
+            type="button"
+            title="Match widths (widest)"
+            aria-label="Match widths"
+            onClick={() =>
+              styleAll({
+                width: Math.max(
+                  ...[...multi].map((id) =>
+                    Math.round(boxes.get(id)?.w ?? NODE_W),
+                  ),
+                ),
+              })
+            }
+          >
+            <UnfoldHorizontal />
+          </button>
+          <span className="sd-arrange-colours">
+            {[["", "var(--border)"], ...Object.entries(zoneColors)].map(
+              ([k, v]) => (
+                <button
+                  key={k || "none"}
+                  type="button"
+                  title={k ? `Colour: ${k}` : "No colour"}
+                  aria-label={k ? `Colour ${k}` : "No colour"}
+                  style={{ background: v }}
+                  onClick={() => styleAll({ color: k || null })}
+                />
+              ),
+            )}
+          </span>
           <button
             type="button"
             title="Clear selection"

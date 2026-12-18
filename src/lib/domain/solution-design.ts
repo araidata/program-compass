@@ -100,6 +100,10 @@ export const componentSchema = z
     /** What runs here today (current state). */
     current: incumbentSchema.nullable().default(null),
     options: z.array(optionSchema).max(20).default([]),
+    /** Box width on the canvas; null uses the standard width. */
+    width: z.number().int().min(120).max(800).nullable().default(null),
+    /** Accent colour key; null keeps the neutral style. */
+    color: z.string().max(20).nullable().default(null),
     /** Badge chosen by hand; null works it out from the design, "" hides it. */
     badge: z
       .object({
