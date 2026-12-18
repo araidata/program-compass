@@ -185,3 +185,58 @@ test("team hours add deploy cost, ongoing hours and payback", () => {
   );
   assert.equal(base.paybackMonths === null || base.paybackMonths > 0, true);
 });
+
+const pair = [
+  { id: "a", label: "A", x: 0, y: 0 },
+  { id: "b", label: "B", x: 300, y: 0 },
+];
+
+test("older canvases stay valid with empty notes, lanes and steps", () => {
+  const doc = canvasSchema.parse({
+    components: pair,
+    flows: [{ id: "f", from: "a", to: "b" }],
+  });
+  assert.deepEqual(doc.notes, []);
+  assert.deepEqual(doc.lanes, []);
+  assert.equal(doc.legend, true);
+  assert.equal(doc.flows[0].step, null);
+});
+
+test("notes, lanes and step numbers round-trip", () => {
+  const doc = canvasSchema.parse({
+    components: pair,
+    flows: [{ id: "f", from: "a", to: "b", step: 3 }],
+    notes: [
+      {
+        id: "n",
+        x: 10,
+        y: 20,
+        title: "Gap",
+        text: "Why",
+        tone: "risk",
+        number: 1,
+        layer: "current",
+      },
+    ],
+    lanes: [{ id: "l", label: "Sources", x: -20, width: 280 }],
+  });
+  assert.deepEqual(canvasSchema.parse(JSON.parse(JSON.stringify(doc))), doc);
+  assert.equal(doc.notes[0].width, 240);
+  assert.equal(doc.notes[0].tone, "risk");
+  assert.equal(doc.flows[0].step, 3);
+});
+
+test("unknown note tones and out-of-range steps are rejected", () => {
+  assert.throws(() =>
+    canvasSchema.parse({
+      components: pair,
+      notes: [{ id: "n", x: 0, y: 0, tone: "loud" }],
+    }),
+  );
+  assert.throws(() =>
+    canvasSchema.parse({
+      components: pair,
+      flows: [{ id: "f", from: "a", to: "b", step: 0 }],
+    }),
+  );
+});

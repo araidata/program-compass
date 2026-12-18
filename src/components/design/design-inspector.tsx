@@ -18,7 +18,7 @@ import {
   type TechRef,
 } from "@/lib/domain/solution-design";
 import { kindMeta, money, newId, signedMoney, zoneColors } from "./model";
-import { Avatar, type Selection } from "./design-canvas";
+import { Avatar, NOTE_TONE_LABEL, type Selection } from "./design-canvas";
 
 const layerLabel: Record<Layer, string> = {
   both: "Current and target",
@@ -236,6 +236,25 @@ export function DesignInspector({
               onChange={(e) => set({ label: e.target.value })}
             />
           </Field>
+          <Field label="Step number">
+            <input
+              className="sd-input"
+              type="number"
+              min={1}
+              max={99}
+              value={f.step ?? ""}
+              placeholder="None"
+              onChange={(e) => {
+                const v = Math.round(Number(e.target.value));
+                set({
+                  step:
+                    e.target.value === "" || !Number.isFinite(v)
+                      ? null
+                      : Math.min(99, Math.max(1, v)),
+                });
+              }}
+            />
+          </Field>
           <Field label="Appears in">
             <select
               className="sd-input"
@@ -280,6 +299,115 @@ export function DesignInspector({
               <Trash2 /> Delete flow
             </Button>
           </div>
+        </fieldset>
+      );
+    }
+  }
+  if (selection?.type === "note") {
+    const n = doc.notes.find((x) => x.id === selection.id);
+    if (n) {
+      const set = (patch: Partial<typeof n>) =>
+        onChange({
+          ...doc,
+          notes: doc.notes.map((x) => (x.id === n.id ? { ...x, ...patch } : x)),
+        });
+      return (
+        <fieldset className="sd-insp" disabled={!canEdit}>
+          <p className="sd-eyebrow">Note</p>
+          <Field label="Type">
+            <select
+              className="sd-input"
+              value={n.tone}
+              onChange={(e) => set({ tone: e.target.value as typeof n.tone })}
+            >
+              {Object.entries(NOTE_TONE_LABEL).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Number">
+            <input
+              className="sd-input"
+              type="number"
+              min={1}
+              max={99}
+              value={n.number ?? ""}
+              placeholder="None"
+              onChange={(e) => {
+                const v = Math.round(Number(e.target.value));
+                set({
+                  number:
+                    e.target.value === "" || !Number.isFinite(v)
+                      ? null
+                      : Math.min(99, Math.max(1, v)),
+                });
+              }}
+            />
+          </Field>
+          <Field label="Heading">
+            <input
+              className="sd-input"
+              value={n.title}
+              maxLength={80}
+              onChange={(e) => set({ title: e.target.value })}
+            />
+          </Field>
+          <Field label="Text">
+            <textarea
+              className="sd-input"
+              rows={5}
+              value={n.text}
+              maxLength={600}
+              onChange={(e) => set({ text: e.target.value })}
+            />
+          </Field>
+          <Field label="Width">
+            <input
+              className="sd-input"
+              type="number"
+              min={140}
+              max={600}
+              step={10}
+              value={n.width}
+              onChange={(e) =>
+                set({
+                  width: Math.min(
+                    600,
+                    Math.max(140, Math.round(Number(e.target.value) || 240)),
+                  ),
+                })
+              }
+            />
+          </Field>
+          <Field label="Appears in">
+            <select
+              className="sd-input"
+              value={n.layer}
+              onChange={(e) => set({ layer: e.target.value as Layer })}
+            >
+              {Object.entries(layerLabel).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-critical"
+            onClick={() => {
+              onChange({
+                ...doc,
+                notes: doc.notes.filter((x) => x.id !== n.id),
+              });
+              onSelect(null);
+            }}
+          >
+            <Trash2 /> Delete note
+          </Button>
         </fieldset>
       );
     }

@@ -20,7 +20,9 @@ import {
   SquareDashed,
   Sparkles,
   SquarePlus,
+  StickyNote,
   Trash2,
+  ListChecks,
   Workflow,
   AlignHorizontalSpaceAround,
   CornerDownRight,
@@ -39,6 +41,7 @@ import {
   combinationResult,
   componentKinds,
   componentSchema,
+  noteSchema,
   type CanvasContent,
   type ComponentKind,
   type DocContent,
@@ -330,6 +333,11 @@ function Workspace({
           setCanvas({
             ...canvas,
             flows: canvas.flows.filter((f) => f.id !== selection.id),
+          });
+        else if (selection.type === "note")
+          setCanvas({
+            ...canvas,
+            notes: canvas.notes.filter((n) => n.id !== selection.id),
           });
         else
           setCanvas({
@@ -1258,6 +1266,19 @@ function Tools({
     });
     onSelect({ type: "zone", id });
   };
+  const addNote = () => {
+    const p = centre();
+    const n = noteSchema.parse({
+      id: newId(),
+      x: Math.round(p.x - 120),
+      y: Math.round(p.y - 40),
+      title: "New note",
+      tone: "info",
+      layer: view === "current" ? "current" : "target",
+    });
+    onChange({ ...doc, notes: [...doc.notes, n] });
+    onSelect({ type: "note", id: n.id });
+  };
   return (
     <>
       <div
@@ -1293,6 +1314,14 @@ function Tools({
           onClick={addZone}
         >
           <SquareDashed />
+        </button>
+        <button
+          type="button"
+          title="Add note (limitation, assumption, decision)"
+          aria-label="Add note"
+          onClick={addNote}
+        >
+          <StickyNote />
         </button>
         <button
           type="button"
@@ -1343,6 +1372,15 @@ function Tools({
           onClick={() => setMotion(!motion)}
         >
           {motion ? <Pause /> : <Play />}
+        </button>
+        <button
+          type="button"
+          title={doc.legend ? "Hide legend" : "Show legend"}
+          aria-label="Legend"
+          aria-pressed={doc.legend}
+          onClick={() => onChange({ ...doc, legend: !doc.legend })}
+        >
+          <ListChecks />
         </button>
       </div>
       {lines ? (

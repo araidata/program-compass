@@ -2175,3 +2175,202 @@ input.sd-rate {
   background: var(--background);
   font: inherit;
 }
+
+/* ---- annotations: callout notes, step numbers, lanes, legend ---- */
+.sd-note {
+  --t: var(--muted-foreground);
+  --tb: var(--card);
+  position: relative;
+  border: 1px solid color-mix(in srgb, var(--t) 40%, var(--border));
+  border-left: 3px solid var(--t);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--t) 7%, var(--card));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  padding: 7px 10px 8px;
+  cursor: grab;
+}
+.sd-note[data-tone="risk"] {
+  --t: var(--critical);
+}
+.sd-note[data-tone="validate"] {
+  --t: var(--caution);
+}
+.sd-note[data-tone="decision"] {
+  --t: var(--positive);
+}
+.sd-note[data-tone="info"] {
+  --t: var(--chart-2);
+}
+.sd-note[data-selected] {
+  outline: 2px solid var(--t);
+  outline-offset: 2px;
+}
+.sd-note-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+.sd-note-num {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--t);
+  padding: 0 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--background);
+}
+.sd-note-kind {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--t);
+}
+.sd-note-title {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--foreground);
+}
+.sd-note-text {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+.sd-step {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  margin: 0 5px 0 -4px;
+  border-radius: 9px;
+  background: var(--sd-line-default);
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--background);
+  vertical-align: middle;
+}
+.sd-step[data-tone="data"] {
+  background: var(--sd-line-data);
+}
+.sd-step[data-tone="control"] {
+  background: var(--sd-line-control);
+}
+.sd-step[data-tone="identity"] {
+  background: var(--sd-line-identity);
+}
+.sd-step[data-tone="alert"] {
+  background: var(--sd-line-alert);
+}
+.sd-edge-label[data-step] {
+  padding-left: 3px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.sd-lane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-left: 1px dashed color-mix(in srgb, var(--border) 80%, transparent);
+  pointer-events: none;
+}
+.sd-lane:last-child {
+  border-right: 1px dashed color-mix(in srgb, var(--border) 80%, transparent);
+}
+.sd-lane-label {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 0 12px;
+  border-bottom: 2px solid
+    color-mix(in srgb, var(--foreground) 14%, transparent);
+  padding: 6px 0 7px;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.sd-lane-label b {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+}
+.sd-legend {
+  margin: 0 14px 14px 0 !important;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+  padding: 8px 12px 9px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.sd-legend p {
+  margin: 0 0 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sd-legend ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sd-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sd-legend .sd-step {
+  margin: 0 4px 0 3px;
+}
+.sd-legend-line {
+  width: 26px;
+  height: 0;
+  border-top: 2px solid var(--sd-line-default);
+}
+.sd-legend-line[data-line="data"] {
+  border-color: var(--sd-line-data);
+}
+.sd-legend-line[data-line="control"] {
+  border-color: var(--sd-line-control);
+}
+.sd-legend-line[data-line="identity"] {
+  border-color: var(--sd-line-identity);
+}
+.sd-legend-line[data-line="alert"] {
+  border-color: var(--sd-line-alert);
+}
+.sd-legend-line[data-dashed] {
+  border-top-style: dashed;
+}
+.sd-legend-note {
+  --t: var(--chart-2);
+  width: 26px;
+  height: 10px;
+  border-left: 3px solid var(--t);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--t) 18%, var(--card));
+}
+.sd-legend-note[data-tone="risk"] {
+  --t: var(--critical);
+}
+.sd-legend-note[data-tone="validate"] {
+  --t: var(--caution);
+}
+.sd-legend-note[data-tone="decision"] {
+  --t: var(--positive);
+}

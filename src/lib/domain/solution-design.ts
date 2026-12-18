@@ -184,9 +184,41 @@ export const flowSchema = z
     /** Both ends sit at the middle of their side instead of joining the spread. */
     joinEnds: z.boolean().default(false),
     tone: z.enum(flowTones).default("default"),
+    /** Step number in the story the diagram tells; null leaves it unnumbered. */
+    step: z.number().int().min(1).max(99).nullable().default(null),
   })
   .strict();
 export type DesignFlow = z.infer<typeof flowSchema>;
+
+export const noteTones = ["info", "risk", "validate", "decision"] as const;
+export type NoteTone = (typeof noteTones)[number];
+
+/** A callout pinned to the canvas: a limitation, assumption or open question. */
+export const noteSchema = z
+  .object({
+    id,
+    x: coord,
+    y: coord,
+    width: z.number().int().min(140).max(600).default(240),
+    title: text(80),
+    text: text(600),
+    tone: z.enum(noteTones).default("info"),
+    number: z.number().int().min(1).max(99).nullable().default(null),
+    layer: z.enum(layers).default("both"),
+  })
+  .strict();
+export type DesignNote = z.infer<typeof noteSchema>;
+
+/** A column heading across the top of the canvas, shared by comparable diagrams. */
+export const laneSchema = z
+  .object({
+    id,
+    label: z.string().trim().min(1).max(60),
+    x: coord,
+    width: z.number().finite().min(60).max(5000),
+  })
+  .strict();
+export type DesignLane = z.infer<typeof laneSchema>;
 
 export const combinationSchema = z
   .object({
@@ -205,6 +237,10 @@ export const canvasSchema = z
     components: z.array(componentSchema).max(250).default([]),
     zones: z.array(zoneSchema).max(60).default([]),
     flows: z.array(flowSchema).max(600).default([]),
+    notes: z.array(noteSchema).max(80).default([]),
+    lanes: z.array(laneSchema).max(16).default([]),
+    /** Shows the line legend in the canvas corner. */
+    legend: z.boolean().default(true),
     combinations: z.array(combinationSchema).max(12).default([]),
     activeCombination: id.nullable().default(null),
     lineShape: z.enum(lineShapes).default("curved"),
@@ -703,6 +739,12 @@ export function describeCanvas(
   return {
     summary: doc.summary,
     zones: doc.zones.map((z) => ({ id: z.id, label: z.label })),
+    notes: doc.notes.map((n) => ({
+      tone: n.tone,
+      layer: n.layer,
+      title: n.title,
+      text: n.text,
+    })),
     components: doc.components.map((c) => ({
       id: c.id,
       label: c.label,

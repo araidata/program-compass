@@ -341,3 +341,7 @@ Aaron approved demo prototypes/maintenance-renewals.html ("Build it"). Every ren
 ## 2026-12-14 — Renewal budgets free money into Annual Budget spending
 
 Annual Budget lines are not linked to renewals in Production, so each renewal gets its own Budgeted amount. Budget minus invoiced is the renewal's balance; it counts toward money available to spend only once the renewal is renewed, and over-budget renewals reduce it. Savings move into Annual Budget Spending as added category funding, and each assignment records the renewals it came from (oldest first) so the source is never lost. Returning an assignment or deleting the budget year makes the money available again.
+
+## 2026-12-18 — Design diagrams annotate instead of faking components
+
+Limitations, assumptions and open validations are callout notes, not red 'gap' components; an incident path is numbered on its flows; comparable diagrams share lane headings. Keeps architecture boxes for real components only.

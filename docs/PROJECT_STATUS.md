@@ -1,3 +1,7 @@
+## 2026-12-18 - Design canvas annotations
+
+Callout notes, flow step numbers with a legend, and lane headings on Design canvases. Additive, no migration; credential-free npm run verify passed (lint, typecheck, format, schema, units, build). Local demo verified on the isolated PGlite app (4 architecture canvases, 7 doc pages).
+
 ## 2026-12-17 - Solution Design (local, not deployed)
 
 Branch claude/solution-design (worktree). New Design workspace for sandbox architecture notebooks with product-option combinations, costing, compare, AI copilot and Promote to Technology candidates. npm run verify exits 0 (lint, typecheck, format, schema, units incl. 6 new solution-design tests, build). Browser-verified against isolated PGlite; live copilot answer not exercised locally. Awaiting owner review and go before commit.
