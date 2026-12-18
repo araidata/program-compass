@@ -620,6 +620,9 @@ const nodeTypes = { component: ComponentNode, zone: ZoneNode };
 const edgeTypes = { flow: FlowEdge };
 
 const NODE_W = 184;
+/** Zoom limits in percent, shared with the typed zoom field. */
+export const ZOOM_MIN = 10;
+export const ZOOM_MAX = 400;
 const FIT = {
   padding: { top: "128px", bottom: "92px", left: "72px", right: "28px" },
 } as const;
@@ -1022,8 +1025,8 @@ export function DesignCanvas({
             nodesDraggable={canEdit && !preview}
             elementsSelectable
             deleteKeyCode={null}
-            minZoom={0.2}
-            maxZoom={2}
+            minZoom={ZOOM_MIN / 100}
+            maxZoom={ZOOM_MAX / 100}
             snapToGrid
             snapGrid={[4, 4]}
             fitView

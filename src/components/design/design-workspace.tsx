@@ -50,6 +50,7 @@ import { DesignDoc } from "./design-doc";
 import { CompareDialog, PromoteDialog } from "./design-compare";
 import { call, kindMeta, money, newId, signedMoney } from "./model";
 import { useFlowMotion } from "./preferences";
+import { ZOOM_MAX, ZOOM_MIN } from "./design-canvas";
 
 type Page = Omit<DesignPageView, "content"> & {
   content: CanvasContent | DocContent;
@@ -1303,15 +1304,10 @@ function Tools({
         >
           <ZoomIn />
         </button>
-        <button
-          type="button"
-          className="sd-zoom"
-          title="Reset to 100%"
-          aria-label={`Zoom ${Math.round(zoom * 100)}%, reset to 100%`}
-          onClick={() => void zoomTo(1, { duration: 150 })}
-        >
-          {Math.round(zoom * 100)}%
-        </button>
+        <ZoomField
+          zoom={zoom}
+          onZoom={(z) => void zoomTo(z, { duration: 150 })}
+        />
         <button
           type="button"
           title="Zoom out"
@@ -1418,6 +1414,55 @@ function Tools({
         </div>
       ) : null}
     </>
+  );
+}
+
+/** Type an exact zoom: Enter applies, Escape cancels, arrows step by 10%. */
+function ZoomField({
+  zoom,
+  onZoom,
+}: {
+  zoom: number;
+  onZoom: (zoom: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const pct = Math.round(zoom * 100);
+  const apply = (raw: string) => {
+    const n = Number.parseFloat(raw.replace("%", ""));
+    setDraft(null);
+    if (Number.isFinite(n))
+      onZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, n)) / 100);
+  };
+  return (
+    <input
+      className="sd-zoom"
+      inputMode="numeric"
+      aria-label="Zoom percentage"
+      title={`Type a zoom from ${ZOOM_MIN}% to ${ZOOM_MAX}% and press Enter`}
+      value={draft ?? `${pct}%`}
+      onFocus={(e) => {
+        setDraft(String(pct));
+        requestAnimationFrame(() => e.target.select());
+      }}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={(e) => apply(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        else if (e.key === "Escape") {
+          setDraft(null);
+          requestAnimationFrame(() => e.currentTarget?.blur());
+        } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const base = Number.parseFloat(draft ?? String(pct)) || pct;
+          const next = Math.min(
+            ZOOM_MAX,
+            Math.max(ZOOM_MIN, base + (e.key === "ArrowUp" ? 10 : -10)),
+          );
+          setDraft(String(next));
+          onZoom(next / 100);
+        }
+      }}
+    />
   );
 }
 
