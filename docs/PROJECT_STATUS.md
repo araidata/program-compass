@@ -1,3 +1,7 @@
+## 2026-12-18 - Diagram readability fix in Production
+
+21 Design canvas pages re-routed in place (lines, label positions, small box nudges; no content changes), one transaction with a ChangeEvent per page. Backup pre-stabilization-production-2026-12-18T18-27-03-662Z first. DOM-measured: labels on boxes 284→0, label overlaps 18→0, hidden arrowheads 76→7, lines under boxes 167→13. Read-back matched; light/dark screenshots at 1440 px on the synced local copy. Signed-in Production check pending with the owner.
+
 ## 2026-12-18 - Quantum, IoT/OT, SCADA and CJIS notebooks loaded into Production
 
 Four Design notebooks (36 pages) and 29 candidate Technology records without costs loaded in one transaction. Backup pre-stabilization-production-2026-12-18T15-16-36-131Z taken first; dry run passed; row-by-row comparison showed only additions. Signed-in check pending with the owner.

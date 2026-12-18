@@ -556,6 +556,8 @@ function FlowEdge({
     f.secondary && "is-secondary",
     data.ghost && "is-ghost",
     data.critical && "is-critical",
+    // Numbered lines are the story path: they carry the moving dash.
+    f.step != null && !f.secondary && !data.ghost && "is-path",
     selected && "is-selected",
     data.dim && "is-dim",
   ]
@@ -1193,8 +1195,8 @@ export function DesignCanvas({
               viewBox="0 0 10 10"
               refX="9"
               refY="5"
-              markerWidth="7"
-              markerHeight="7"
+              markerWidth="8"
+              markerHeight="8"
               orient="auto-start-reverse"
             >
               <path d="M0 1L9 5 0 9z" fill={`var(--sd-line-${t})`} />
