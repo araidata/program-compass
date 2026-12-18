@@ -1,3 +1,7 @@
+## 2026-12-18 - AWS CJIS & HIPAA notebook updated to GovCloud + Commercial and AI training
+
+One Design notebook updated in place in one transaction: 11 pages changed, 5 added (16 total), GovCloud record set operational, 2 Technology records added without costs. Backup pre-stabilization-production-2026-12-18T22-56-04-528Z taken first; dry run passed; row-by-row comparison showed only those changes. Signed-in check pending with the owner.
+
 ## 2026-12-18 - AWS CJIS & HIPAA notebook loaded into Production
 
 One Design notebook (11 pages) and 16 candidate Technology records without costs loaded in one transaction. Backup pre-stabilization-production-2026-12-18T22-24-20-298Z taken first; dry run passed; row-by-row comparison showed only additions. Signed-in check pending with the owner.
