@@ -1,3 +1,7 @@
+## 2026-12-19 - Security-domain notebooks revised (v2) and notebook icons fixed
+
+Six notebooks updated in place (60 pages updated, 30 added): ATT&CK attack-path and control-validation canvases, threat model, validation plan and architect's analysis docs; AttackIQ, Varonis Interceptor and Illumio central to the proposals. 9 candidate records, 3 functions, 1 function link added. Backup pre-stabilization-production-2026-12-19T03-07-25-668Z first; dry run and comparison clean. PR #58 (distinct notebook icons) merged as 2c19b19 and deployed. Signed-in check pending with the owner.
+
 ## 2026-12-19 - Six security-domain notebooks loaded into Production
 
 Exposure Management, Patch Management, Identity & Privileged Access, Zero Trust & Network, Email & Collaboration and SaaS Security notebooks (60 pages) loaded in one transaction with 39 candidate Technology records (no costs), 12 new Technology Functions and function links on 11 existing records. Backup pre-stabilization-production-2026-12-19T02-02-44-450Z taken first; dry run passed; comparison showed only those additions. Signed-in check pending with the owner.
