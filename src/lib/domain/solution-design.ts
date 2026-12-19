@@ -417,6 +417,7 @@ export function combinationResult(
   };
   const weeks = new Map<string, number>();
   const picks = new Map<string, string>();
+  const licensed = new Map<string, { oneTime: number; annual: number }>();
   for (const c of doc.components) {
     if (inLayer(c.layer, "current") && c.current)
       r.currentOpsFte += n(c.current.opsFte);
@@ -462,9 +463,21 @@ export function combinationResult(
     r.opsFte += n(o.opsFte);
     // A product already in use costs nothing new.
     if (!o.technology?.inUse) {
-      r.oneTimeCost += n(o.oneTimeCost);
       r.servicesCost += n(o.servicesCost);
-      r.annualCost += n(o.annualCost);
+      // A product picked in several components is licensed once, at its highest price.
+      const held = o.technology ? licensed.get(o.technology.id) : undefined;
+      const oneTime = n(o.oneTimeCost);
+      const annual = n(o.annualCost);
+      if (held) {
+        r.oneTimeCost += Math.max(0, oneTime - held.oneTime);
+        r.annualCost += Math.max(0, annual - held.annual);
+        held.oneTime = Math.max(held.oneTime, oneTime);
+        held.annual = Math.max(held.annual, annual);
+      } else {
+        r.oneTimeCost += oneTime;
+        r.annualCost += annual;
+        if (o.technology) licensed.set(o.technology.id, { oneTime, annual });
+      }
       if (
         o.oneTimeCost == null &&
         o.annualCost == null &&

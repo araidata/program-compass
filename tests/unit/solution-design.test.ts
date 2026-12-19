@@ -98,6 +98,49 @@ test("blank estimates inherit from the linked Technology record; in-use products
   assert.equal(used.annualCost, base - 180_000);
 });
 
+test("a product picked in several components is licensed once per combination", () => {
+  const tech: TechRef = {
+    id: "t1",
+    title: "Prisma AIRS",
+    vendor: "Palo Alto Networks",
+    lifecycle: "candidate",
+    lifecycleLabel: "Candidate",
+    oneTimeCost: 30_000,
+    annualCost: 150_000,
+    opsFte: null,
+    inUse: false,
+  };
+  const techs = new Map([["t1", tech]]);
+  const doc = exampleSocCanvas();
+  const base = combinationResult(doc, "A", none);
+  const picks = doc.combinations.find((c) => c.id === "A")!.picks;
+  const chosen = ["pipe", "siem", "lake"].map((id) =>
+    doc.components
+      .find((c) => c.id === id)!
+      .options.find((o) => o.id === picks[id])!,
+  );
+  const before = chosen.map((o) => effectiveOption(o, none));
+  const sum = (k: "annualCost" | "oneTimeCost") =>
+    before.reduce((s, o) => s + (o[k] ?? 0), 0);
+  for (const o of chosen)
+    Object.assign(o, {
+      technologyId: "t1",
+      annualCost: null,
+      oneTimeCost: null,
+      keepsCurrent: false,
+    });
+  const r = combinationResult(doc, "A", techs);
+  assert.equal(r.annualCost, base.annualCost - sum("annualCost") + 150_000);
+  assert.equal(r.oneTimeCost, base.oneTimeCost - sum("oneTimeCost") + 30_000);
+  assert.equal(r.servicesCost, base.servicesCost);
+  // Copies with different prices of their own count the highest once.
+  chosen[1].annualCost = 200_000;
+  assert.equal(
+    combinationResult(doc, "A", techs).annualCost,
+    base.annualCost - sum("annualCost") + 200_000,
+  );
+});
+
 test("copilot proposals apply as a validated whole and skip unknown references", () => {
   const doc = exampleSocCanvas();
   let i = 0;
