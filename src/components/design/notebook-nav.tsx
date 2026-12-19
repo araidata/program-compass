@@ -1,17 +1,23 @@
 "use client";
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppWindow,
   Atom,
   BookOpen,
   Bot,
   Check,
   ChevronsUpDown,
+  Cloud,
   Cpu,
+  Crosshair,
   Ellipsis,
   Factory,
+  Fingerprint,
   LayoutTemplate,
   LockKeyhole,
+  Mail,
   MapPin,
+  Network,
   PanelLeftClose,
   Pencil,
   Plus,
@@ -19,6 +25,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import type { DesignTree } from "@/lib/server/solution-design";
@@ -27,10 +34,17 @@ type Notebook = DesignTree[number];
 
 /** A topic icon for a notebook, inferred from its title so no stored field is needed. */
 const TOPICS: [RegExp, LucideIcon][] = [
+  [/\baws\b|azure|cloud security/i, Cloud],
   [/quantum|cryptograph/i, Atom],
   [/scada|industrial|ics\b/i, Factory],
   [/\biot\b|\bot\b|operational tech/i, Cpu],
-  [/cjis|segmentation|zero trust/i, LockKeyhole],
+  [/exposure|attack surface|vulnerabilit/i, Crosshair],
+  [/\bpatch/i, Wrench],
+  [/identity|privileged|\biam\b/i, Fingerprint],
+  [/zero trust|network security/i, Network],
+  [/e-?mail|collaboration|phish/i, Mail],
+  [/\bsaas\b/i, AppWindow],
+  [/cjis|segmentation/i, LockKeyhole],
   [/security operations|ai defen[cs]e/i, ShieldCheck],
   [/\bai\b|machine learning|llm/i, Bot],
   [/\bsoc\b|siem|detection/i, Radar],

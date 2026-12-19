@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MapPin, Radar, Atom, BookOpen } from "lucide-react";
+import { MapPin, Radar, Atom, BookOpen, AppWindow, Bot, Cloud, Cpu, Crosshair, Factory, Fingerprint, LockKeyhole, Mail, Network, ShieldCheck, Wrench } from "lucide-react";
 import {
   notebookIcon,
   pageBadge,
@@ -33,4 +33,24 @@ test("notebook icons follow the topic in the title", () => {
     Atom,
   );
   assert.equal(notebookIcon("Untitled"), BookOpen);
+});
+
+test("every Production notebook topic gets its own icon", () => {
+  const cases: [string, unknown][] = [
+    ["Next-Generation Security Operations & AI Defense", ShieldCheck],
+    ["Enterprise AI Security & Governance", Bot],
+    ["Quantum Readiness & Post-Quantum Cryptography Migration", Atom],
+    ["IoT & OT Security Architecture", Cpu],
+    ["SCADA & Industrial Control System Security", Factory],
+    ["CJIS Segmentation Architecture", LockKeyhole],
+    ["AWS Cloud Security & Compliance for CJIS and HIPAA Data", Cloud],
+    ["Exposure Management, Prioritization & Remediation", Crosshair],
+    ["Patch Management & Remediation", Wrench],
+    ["Identity & Privileged Access Security", Fingerprint],
+    ["Zero Trust & Network Security", Network],
+    ["Email & Collaboration Security", Mail],
+    ["SaaS Security", AppWindow],
+  ];
+  for (const [title, icon] of cases) assert.equal(notebookIcon(title), icon, title);
+  assert.equal(new Set(cases.map(([t]) => notebookIcon(t))).size, cases.length);
 });
