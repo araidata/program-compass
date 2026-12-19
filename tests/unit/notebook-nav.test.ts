@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MapPin, Radar, Atom, BookOpen, AppWindow, Bot, Cloud, Cpu, Crosshair, Factory, Fingerprint, LockKeyhole, Mail, Network, ShieldCheck, Wrench } from "lucide-react";
+import { AppWindow, Atom, BookOpen, Bot, Cloud, Cpu, Crosshair, Factory, Fingerprint, LockKeyhole, Mail, MapPin, Network, Radar, ShieldCheck, Smartphone, TabletSmartphone, Wrench } from "lucide-react";
 import {
   notebookIcon,
   pageBadge,
@@ -50,6 +50,8 @@ test("every Production notebook topic gets its own icon", () => {
     ["Zero Trust & Network Security", Network],
     ["Email & Collaboration Security", Mail],
     ["SaaS Security", AppWindow],
+    ["Mobile Device Management: Organization iPhones & CJIS", Smartphone],
+    ["Secure BYOD: Personal Phones, Tablets & Laptops", TabletSmartphone],
   ];
   for (const [title, icon] of cases) assert.equal(notebookIcon(title), icon, title);
   assert.equal(new Set(cases.map(([t]) => notebookIcon(t))).size, cases.length);

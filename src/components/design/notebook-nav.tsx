@@ -24,6 +24,8 @@ import {
   Radar,
   Search,
   ShieldCheck,
+  Smartphone,
+  TabletSmartphone,
   Trash2,
   Wrench,
   type LucideIcon,
@@ -34,6 +36,8 @@ type Notebook = DesignTree[number];
 
 /** A topic icon for a notebook, inferred from its title so no stored field is needed. */
 const TOPICS: [RegExp, LucideIcon][] = [
+  [/\bbyod\b|personally owned/i, TabletSmartphone],
+  [/mobile device|iphone/i, Smartphone],
   [/\baws\b|azure|cloud security/i, Cloud],
   [/quantum|cryptograph/i, Atom],
   [/scada|industrial|ics\b/i, Factory],
