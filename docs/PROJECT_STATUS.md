@@ -1,3 +1,7 @@
+## 2026-12-19 - Mobile MDM (Organization iPhones & CJIS) and Secure BYOD notebooks
+
+Two Design notebooks (15 pages each) loaded into Production with 10 candidate records, 3 functions and 1 function link; Jamf Pro proposed for supervised iPhones, BYOD kept non-invasive with CJI blocked three ways. Backup pre-stabilization-production-2026-12-19T03-53-13-463Z first; dry run and comparison clean. PR #59 (phone / BYOD notebook icons) merged as ac795ac and deployed. Signed-in check pending with the owner.
+
 ## 2026-12-19 - Security-domain notebooks revised (v2) and notebook icons fixed
 
 Six notebooks updated in place (60 pages updated, 30 added): ATT&CK attack-path and control-validation canvases, threat model, validation plan and architect's analysis docs; AttackIQ, Varonis Interceptor and Illumio central to the proposals. 9 candidate records, 3 functions, 1 function link added. Backup pre-stabilization-production-2026-12-19T03-07-25-668Z first; dry run and comparison clean. PR #58 (distinct notebook icons) merged as 2c19b19 and deployed. Signed-in check pending with the owner.
