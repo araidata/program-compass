@@ -188,7 +188,7 @@ export function PositionsView({
             {showCompensation && (
               <>
                 <Th>Job grade</Th>
-                <Th align="right">Annual cost</Th>
+                <Th align="right">Fully Burdened Employee Cost</Th>
               </>
             )}
             {canEdit && (

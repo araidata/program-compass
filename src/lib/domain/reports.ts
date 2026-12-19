@@ -1,3 +1,4 @@
+import { strategicInvestment } from "./strategic-investment";
 import { capturedCapacityResult } from "./captured-capacity";
 import { readScenarioAssumptions } from "./scenario-assumptions";
 import { humanize } from "../presentation/labels";
@@ -29,7 +30,10 @@ import {
 import { capacityReport, constraintStatus, type Constraint } from "./capacity";
 import { scenarioReport } from "./finance";
 export type ReportCell =
-  string | number | null | { label: string; href: string };
+  | string
+  | number
+  | null
+  | { label: string; href: string; initiativeId?: string; scenarioId?: string };
 export type ReportSection = {
   id: string;
   title: string;
@@ -537,7 +541,13 @@ export function buildReport(
       "positions",
       "Proposed positions",
       "Team delivery and sustaining requirements are reported by Capacity Plan. Shared shortfalls are not additive across proposals.",
-      ["Position", "Justification", "FTE", "Annual cost", "Target year"],
+      [
+        "Position",
+        "Justification",
+        "FTE",
+        "Fully Burdened Employee Cost",
+        "Target year",
+      ],
       data.workforce.positions
         .filter(
           (p) =>
@@ -576,10 +586,42 @@ export function buildReport(
           ));
   }
   if (financial && selected) {
+    const investment = strategicInvestment(financial, planning);
+    add(
+      "strategic-investment",
+      "Strategic Investment",
+      "New purchased expenditure excludes all employee costs, internal effort, existing renewals and baseline operations. Totals use saved fiscal dates and monthly proration. Workforce requirements and Strategic Delivery remain separate.",
+      [
+        "Fiscal year / measure",
+        "One-time investment",
+        "Recurring investment",
+        "Annual / three-year investment",
+      ],
+      [
+        ...investment.annual.map((a) => [
+          a.year,
+          a.oneTime,
+          a.recurring,
+          a.total,
+        ]),
+        [
+          "Total three-year investment",
+          investment.oneTimeTotal,
+          investment.recurringTotal,
+          investment.threeYearTotal,
+        ],
+        [
+          "Annual recurring financial commitment at plan completion (year three)",
+          null,
+          investment.annualRecurringCommitment,
+          null,
+        ],
+      ],
+    );
     add(
       "finances",
-      "Funding and strategic plan — full scenario costs",
-      "Financial totals cover the full selected scenario ledger. Personnel follows its saved planning boundary. Shared costs remain unprorated. Exact Decimal arithmetic, monthly proration, line-year cent rounding; incomplete subtotals are identified. Cost scope and evidence: " +
+      "Operating ledger - workforce and baseline included",
+      "These operating totals are not Strategic Investment. They cover the full selected scenario ledger. Personnel follows its saved planning boundary. Shared costs remain unprorated. Exact Decimal arithmetic, monthly proration, line-year cent rounding; incomplete subtotals are identified. Cost scope and evidence: " +
         financial.scenario.source,
       [
         "Year / detail",
@@ -606,7 +648,7 @@ export function buildReport(
     if (options.pack === "management")
       add(
         "cost-lines",
-        "Financial cost identity reconciliation — full scenario",
+        "Operating ledger identity reconciliation",
         "Each identity appears once per year. Shared positions/tools must not also be claimed inside another initiative's lump-sum estimate.",
         [
           "Year",
@@ -695,7 +737,12 @@ export function buildReport(
             (f.reasons.length ? "; " + f.reasons.join("; ") : "")
           : "Unavailable";
         return [
-          link(imp.title, "/roadmap?search=" + encodeURIComponent(imp.title)),
+          {
+            label: imp.title,
+            href: "/roadmap?search=" + encodeURIComponent(imp.title),
+            initiativeId: r.id,
+            scenarioId: options.scenarioId ?? undefined,
+          },
           [
             planning.options.teams?.find((t) => t.id === r.values.teamId)
               ?.label,

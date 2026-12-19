@@ -16,6 +16,7 @@ enum Role {
 
 model User {
   renewalComments  RenewalComment[]
+  renewalAlertAcks RenewalAlertAck[]
   id               String                @id @default(uuid())
   name             String
   email            String                @unique
@@ -42,8 +43,19 @@ model Session {
   userAgent String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ssoSubject String?
+  ssoSid String?
+  ssoAccessToken String?
+  ssoIdToken String?
 
   @@index([userId])
+  @@index([expiresAt])
+  @@index([ssoSid])
+}
+
+model SsoLogoutReceipt {
+  id String @id
+  expiresAt DateTime
   @@index([expiresAt])
 }
 
@@ -675,6 +687,8 @@ model Technology {
   startDate                DateTime?               @db.Date
   renewalDate              DateTime?               @db.Date
   annualLicenseCost        Decimal?                @db.Decimal(16, 2)
+  // Whether annualLicenseCost is an estimate or an actual (contracted/invoiced) cost.
+  costBasis                String                  @default("estimate")
   annualOperatingCost      Decimal?                @db.Decimal(16, 2)
   implementationCost       Decimal?                @db.Decimal(16, 2)
   // Candidate products [{name, oneTimeCost, annualCost, notes}]; only the selected one is costed.
@@ -987,6 +1001,7 @@ model RenewalObligation {
   currency     String         @default("USD")
   createdAt    DateTime       @default(now())
   cycles       RenewalCycle[]
+  retiredOn    DateTime?      @db.Date
 }
 
 model RenewalCycle {
@@ -1017,17 +1032,28 @@ model RenewalCycle {
   estimatedCost               Decimal?                @db.Decimal(16, 2)
   quotedCost                  Decimal?                @db.Decimal(16, 2)
   confirmedCost               Decimal?                @db.Decimal(16, 2)
+  // Amount budgeted for this year's renewal; balance = budgeted − invoiced (confirmedCost).
+  budgetedCost                Decimal?                @db.Decimal(16, 2)
   confirmedOn                 DateTime?               @db.Date
   quoteReference              String                  @default("")
   quoteValidUntil             DateTime?               @db.Date
   renewalStatus               String                  @default("NOT_STARTED")
+  completedOn                 DateTime?               @db.Date
+  contractTermYears           Int                     @default(1)
+  contractRenewalDate          DateTime?               @db.Date
   coOpAgreement               String                  @default("")
   coOpContractNumber          String                  @default("")
   coOpAgreementExpirationDate DateTime?               @db.Date
   notes                       String                  @default("")
+  // Annual renewal progress, shown as Yes/No columns on the spreadsheet.
+  quoteRequested              Boolean                 @default(false)
+  quoteReceived               Boolean                 @default(false)
+  reviewFinalized             Boolean                 @default(false)
+  reqRequested                Boolean                 @default(false)
   createdAt                   DateTime                @default(now())
   updatedAt                   DateTime                @updatedAt
   comments                    RenewalComment[]
+  alertAcks                   RenewalAlertAck[]
 
   @@unique([obligationId, periodStart])
   @@index([renewalDate])
@@ -1041,6 +1067,23 @@ model RenewalComment {
   actorId   String?
   actor     User?        @relation(fields: [actorId], references: [id], onDelete: Restrict)
   createdAt DateTime     @default(now())
+  editedAt  DateTime?
+}
+
+// One dismissal or snooze per renewal alert (months before the renewal date; 0 = overdue).
+// Kept apart from the cycle so acknowledging an alert never changes the renewal's revision.
+model RenewalAlertAck {
+  id        String       @id @default(uuid())
+  cycleId   String
+  cycle     RenewalCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  milestone Int
+  action    String
+  until     DateTime?    @db.Date
+  actorId   String?
+  actor     User?        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  createdAt DateTime     @default(now())
+
+  @@unique([cycleId, milestone])
 }
 
 // Informational scope lines share the obligation total; they never emit extra expense.
@@ -1074,6 +1117,9 @@ model AnnualBudgetPlan {
   releases AnnualBudgetRelease[]
   positions AnnualBudgetPosition[]
   reclasses AnnualBudgetReclass[]
+  savingsAllocations RenewalSavingsAllocation[]
+  spends AnnualBudgetSpend[]
+  transfers AnnualBudgetTransfer[]
 }
 
 model AnnualBudgetAccount {
@@ -1125,7 +1171,45 @@ model AnnualBudgetLine {
   sortOrder Int @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  spends AnnualBudgetSpend[]
   @@unique([planId, expenditureId, component])
+}
+
+/// Money spent or committed against a fiscal year's budget. Funding is held by the category (worksheet), not the line.
+model AnnualBudgetSpend {
+  id String @id @default(uuid())
+  planId String
+  plan AnnualBudgetPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  worksheet String
+  /// Optional planned item it was bought against; removing the item keeps the spend as unplanned.
+  lineId String?
+  line AnnualBudgetLine? @relation(fields: [lineId], references: [id], onDelete: SetNull)
+  spentOn DateTime @db.Date
+  description String
+  vendor String @default("")
+  reference String @default("")
+  amount Decimal @db.Decimal(18,2)
+  /// Spent (paid) or Committed (ordered, not yet paid); both reduce what is available.
+  status String @default("Spent")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([planId])
+  @@index([lineId])
+}
+
+/// Funding moved between two categories of one fiscal year; the year's total never changes.
+model AnnualBudgetTransfer {
+  id String @id @default(uuid())
+  planId String
+  plan AnnualBudgetPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  fromWorksheet String
+  toWorksheet String
+  amount Decimal @db.Decimal(18,2)
+  movedOn DateTime @db.Date
+  reason String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([planId])
 }
 
 model AnnualBudgetPosition {
@@ -1267,4 +1351,65 @@ model AssistantReference {
   sourceName String?
   mediaType  String?
   createdAt  DateTime @default(now())
+}
+
+// Renewal savings (budgeted − invoiced on renewed renewals) assigned to an Annual Budget
+// spending category. sources lists each renewal cycle and the amount drawn from it.
+model RenewalSavingsAllocation {
+  id          String           @id @default(uuid())
+  planId      String
+  plan        AnnualBudgetPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  toWorksheet String
+  amount      Decimal          @db.Decimal(18, 2)
+  movedOn     DateTime         @db.Date
+  reason      String
+  sources     Json
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([planId])
+}
+
+/// Solution Design sandbox. Notebooks, sections and pages are exploratory and
+/// never read by budget, roadmap, capacity or scenario calculations.
+model DesignNotebook {
+  id          String          @id @default(uuid())
+  title       String
+  description String          @default("")
+  color       String          @default("teal")
+  position    Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  sections    DesignSection[]
+}
+
+model DesignSection {
+  id         String         @id @default(uuid())
+  notebookId String
+  notebook   DesignNotebook @relation(fields: [notebookId], references: [id], onDelete: Cascade)
+  title      String
+  color      String         @default("teal")
+  position   Int            @default(0)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  pages      DesignPage[]
+
+  @@index([notebookId, position])
+}
+
+/// One canvas (architecture graph, combinations, layers) or document (rich text) per page.
+/// Technology links inside content are read live and never written by the sandbox.
+model DesignPage {
+  id        String        @id @default(uuid())
+  sectionId String
+  section   DesignSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  title     String
+  kind      String
+  position  Int           @default(0)
+  content   Json          @default("{}")
+  revision  Int           @default(1)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([sectionId, position])
 }

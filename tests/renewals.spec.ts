@@ -1,11 +1,46 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { database } from "../scripts/database";
 import { authenticationDisabled } from "../src/lib/auth-mode";
 import { loginPage, signIn } from "./helpers";
-import { renewalAmount, type RenewalsData } from "../src/lib/domain/renewals";
+import type { RenewalCycle, RenewalsData } from "../src/lib/domain/renewals";
+import {
+  newRenewal,
+  renewalValues,
+  shiftMonths,
+} from "../src/lib/domain/renewal-tracker";
 
-test("renewals are added, edited in place, tracked, rolled forward and preserved", async ({
+const obligation = {
+  technologyId: null,
+  coverage: "additional",
+  currency: "USD",
+} as const;
+const today = () => new Date().toISOString().slice(0, 10);
+const fyOf = (date: string) =>
+  Number(date.slice(0, 4)) + (Number(date.slice(5, 7)) >= 10 ? 1 : 0);
+
+async function load(request: APIRequestContext) {
+  const r = await request.get("/api/renewals");
+  expect(r.status()).toBe(200);
+  return (await r.json()).data as RenewalsData;
+}
+function entry(vendor: string, product: string, date: string) {
+  return {
+    vendor,
+    product,
+    date,
+    status: "NOT_STARTED" as const,
+    current: null,
+    amount: null,
+    reseller: "Carahsoft",
+    coOp: "NASPO ValuePoint",
+    contract: "AR-1",
+    expires: null,
+    comments: "",
+  };
+}
+
+test("the annual renewal spreadsheet edits in place, renews into next year once, alerts and records history", async ({
   page,
   request,
   browser,
@@ -18,337 +53,386 @@ test("renewals are added, edited in place, tracked, rolled forward and preserved
   const db = database(),
     run = randomUUID().slice(0, 8),
     vendor = `Vendor ${run}`,
-    year = new Date().getUTCFullYear() + 3;
-  let captureId = "";
-  async function load() {
-    const r = await request.get("/api/renewals");
-    expect(r.status()).toBe(200);
-    return (await r.json()).data as RenewalsData;
-  }
+    product = `Platform ${run}`,
+    year = fyOf(today()) + 4;
   const mine = async () =>
-    (await load()).cycles
+    (await load(request)).cycles
       .filter((c) => c.vendor === vendor)
-      .sort((a, b) => a.renewalDate.localeCompare(b.renewalDate));
-  const one = async () => (await mine())[0];
-  const row = page.locator(".row", {
-    has: page.locator(`[aria-label="Product for ${vendor}"]`),
+      .sort((a, b) => a.periodStart.localeCompare(b.periodStart));
+  const post = async (data: unknown, status = 201) => {
+    const r = await request.post("/api/renewals", { data });
+    expect(r.status(), await r.text()).toBe(status);
+    return r;
+  };
+  const body = (c: RenewalCycle, patch = {}, extra = {}) => ({
+    id: c.id,
+    revision: c.revision,
+    obligationId: c.obligationId,
+    priorCycleId: c.priorCycleId,
+    obligation,
+    values: { ...renewalValues(c), ...patch },
+    ...extra,
   });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   try {
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto("/renewals");
-    await expect(
-      page.getByRole("heading", {
-        name: "Maintenance & Renewals",
-        exact: true,
-      }),
-    ).toBeVisible();
-    const form = page.getByRole("form", { name: "Add a renewal" });
-    await expect(form).toHaveCount(0);
-    // Spreadsheet is the default view; the tracked rows below use Track.
-    await expect(
-      page.getByRole("button", { name: "Spreadsheet", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: "Track", exact: true }).click();
-    // This general lifecycle test adds dates across years; assignment tests select a year.
-    await page
-      .getByRole("group", { name: "Year", exact: true })
-      .getByRole("button", { name: "All", exact: true })
-      .click();
-
-    // Add: the form only opens when asked for and fills the purchasing details.
-    await page
-      .getByRole("button", { name: "Add renewal", exact: true })
-      .click();
-    const add = async (product: string, date: string) => {
-      await form.getByLabel("Vendor").fill(vendor);
-      await form.getByLabel("Product").fill(product);
-      await form.getByLabel("Renewal date").fill(date);
-      await form.getByLabel("Current annual cost").fill("$1,200.50");
-    };
-    await add("First product", `${year}-11-12`);
-    await form.getByLabel("Reseller").fill("Synthetic reseller");
-    await form.getByLabel("Co-op agreement").fill(`CO-${run}`);
-    await form.getByLabel("Co-op contract no.").fill("C-77");
-    await form.getByLabel("Comments").fill("First comment");
-    await form.getByLabel("Comments").press("Enter");
-    await expect(row).toHaveCount(1);
-    await expect(form.getByLabel("Vendor")).toHaveValue("");
-    await expect(form.getByLabel("Vendor")).toBeFocused();
-    await add("Second product", `${year}-12-01`);
-    await expect(form.getByLabel("Reseller")).toHaveValue("Synthetic reseller");
-    await expect(form.getByLabel("Co-op contract no.")).toHaveValue("C-77");
-    await form.getByLabel("Current annual cost").press("Enter");
-    await expect(row).toHaveCount(2);
-    await form.getByRole("button", { name: "Paste from Excel" }).click();
-    await form
-      .getByLabel("Paste rows from Excel")
-      .fill(
-        `Vendor\tProduct\tRenewal Date\n${vendor}\tPasted product\t12/15/${year}\t\tPlanning\t$300\t$350`,
-      );
-    await form.getByRole("button", { name: "Add 1", exact: true }).click();
-    await expect(row).toHaveCount(3);
-    await expect(form).toHaveCount(0);
-    await page
-      .getByRole("group", { name: "Year", exact: true })
-      .getByRole("button", { name: `FY${year + 1}`, exact: true })
-      .click();
-    expect((await mine())[2]).toMatchObject({
-      renewalStatus: "PLANNING",
-      estimatedCost: "350.00",
-    });
-
-    // Edit in place: leaving a field saves it; quick edits all persist.
-    const first = row.first();
-    await first.getByLabel("Renewal amount for").fill("1500");
-    await first.getByLabel("Renewal amount for").press("Tab");
-    await expect(first.getByLabel("Current annual cost for")).toBeFocused();
-    await first.getByLabel("Current annual cost for").fill("1400.25");
-    await first.getByLabel("Comments for").fill("Changed comment");
-    await first.getByLabel("Comments for").press("Tab");
-    await first
-      .getByRole("combobox", { name: /^Renewal status/ })
-      .selectOption("NEGOTIATING");
-    await expect(first).toContainText("Up 7.1%");
-    await expect
-      .poll(async () => {
-        const c = await one();
-        return [c.estimatedCost, c.currentAnnualCost, c.notes, c.renewalStatus];
-      })
-      .toEqual(["1500.00", "1400.25", "Changed comment", "NEGOTIATING"]);
-    await first.getByLabel("Comments for").fill("Abandoned");
-    await first.getByLabel("Comments for").press("Escape");
-    await expect(first.getByLabel("Comments for")).toHaveValue(
-      "Changed comment",
-    );
-    await first.getByLabel("Renewal amount for").fill("about 5");
-    await first.getByLabel("Renewal amount for").press("Tab");
-    await expect(first.getByLabel("Renewal amount for")).toHaveValue("$1,500");
-
-    // Co-op panel, and its warning.
-    await first.getByRole("button", { name: /^Reseller and co-op/ }).click();
-    const panel = page.getByRole("dialog", { name: "Reseller and co-op" });
-    await panel.getByLabel("Co-op agreement exp. date").fill(`${year}-06-30`);
-    await page.getByRole("heading", { name: "Maintenance & Renewals" }).click();
-    await expect(panel).toHaveCount(0);
-    await expect(first).toContainText("Co-op expires before renewal");
-    await expect
-      .poll(async () => (await one()).coOpAgreementExpirationDate)
-      .toBe(`${year}-06-30`);
-
-    // A refused save says so and shows what is really stored.
-    await page.route("**/api/renewals", (route) =>
-      route.request().method() === "POST"
-        ? route.fulfill({
-            status: 409,
-            json: { error: { message: "Record changed" } },
-          })
-        : route.continue(),
-    );
-    await first.getByLabel("Comments for").fill("Never stored");
-    await first.getByLabel("Comments for").blur();
-    await expect(page.locator(".rn [role=alert]")).toContainText(
-      "Not saved: Record changed",
-    );
-    await expect(first.getByLabel("Comments for")).toHaveValue(
-      "Changed comment",
-    );
-    await page.unroute("**/api/renewals");
-
-    // Remove and undo.
-    await row.nth(2).hover();
-    await row
-      .nth(2)
-      .getByRole("button", { name: /^Remove/ })
-      .click();
-    await expect(row).toHaveCount(2);
-    await page.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect(row).toHaveCount(3);
-
-    // Filters and the spreadsheet share the same records.
-    await page.getByLabel("Search renewals").fill("Pasted product");
-    await expect(row).toHaveCount(1);
-    await page.getByLabel("Search renewals").fill(run);
-    await page.getByRole("button", { name: /^Dec: / }).click();
-    await expect(row).toHaveCount(2);
-    await page.getByRole("button", { name: "Dec ×" }).click();
-    await page
-      .getByRole("button", { name: "Spreadsheet", exact: true })
-      .click();
-    await expect(page.getByRole("columnheader")).toHaveText([
-      "Vendor",
-      "Product",
-      "Renewal date",
-      "Days remaining",
-      "Renewal status",
-      "Current annual cost",
-      "Renewal amount",
-      "Reseller",
-      "Co-op agreement",
-      "Co-op contract no.",
-      "Co-op exp. date",
-      "Comments",
-      "Remove",
-    ]);
-    const cell = page.getByLabel(`Product for ${vendor}`).first();
-    await cell.fill("Renamed product");
-    await cell.press("Enter");
-    await expect(page.getByLabel(`Product for ${vendor}`).nth(1)).toBeFocused();
-    await expect
-      .poll(async () => (await one()).productOrService)
-      .toBe("Renamed product");
-    await page.getByRole("button", { name: "Track", exact: true }).click();
-
-    // Finish one and start the next year from it. November falls in the next fiscal year.
-    await first
-      .getByRole("combobox", { name: /^Renewal status/ })
-      .selectOption("COMPLETE");
-    const done = row.filter({
-      has: page.getByText(`Start FY${year + 2} renewal`),
-    });
-    await done
-      .getByRole("button", { name: `Start FY${year + 2} renewal` })
-      .click();
-    await page.getByRole("button", { name: `See FY${year + 2}` }).click();
-    await expect(row).toHaveCount(1);
-    await expect(row.getByLabel("Renewal date for")).toHaveValue(
-      `${year + 1}-11-12`,
-    );
-    const cycles = await mine();
-    expect(cycles[3]).toMatchObject({
-      priorCycleId: cycles[0].id,
-      currentAnnualCost: "1500.00",
-      estimatedCost: null,
-      renewalStatus: "NOT_STARTED",
-      coOpContractNumber: "C-77",
-      notes: "",
-    });
-    // The finished year is now history.
-    await page
-      .getByRole("button", { name: `FY${year + 1}`, exact: true })
-      .click();
-    await page.getByLabel("Search renewals").fill("Renamed product");
-    await expect(row.getByLabel("Renewal amount for")).toBeDisabled();
-
-    // Server rules that protect financial identity.
-    const prior = cycles[0],
-      data = await load(),
-      obligation = data.obligations.find((o) => o.id === prior.obligationId)!;
-    const {
-      id,
-      revision,
-      createdAt: _createdAt,
-      obligationId,
-      priorCycleId,
-      ...values
-    } = prior;
-    void _createdAt;
-    const body = {
-      id,
-      revision,
-      obligationId,
-      priorCycleId,
-      obligation: {
-        technologyId: obligation.technologyId,
-        coverage: obligation.coverage,
-        currency: obligation.currency,
+    // Last year's renewed record and this year's open one, linked as one expense.
+    await post({
+      id: null,
+      obligationId: null,
+      priorCycleId: null,
+      obligation,
+      values: {
+        ...newRenewal(
+          entry(vendor, product, `${year - 1}-01-15`),
+          10,
+          year - 1,
+        ),
+        confirmedCost: "1000.00",
+        confirmedOn: today(),
+        renewalStatus: "RENEWED",
       },
-      values,
-    };
-    expect((await request.post("/api/renewals", { data: body })).status()).toBe(
+    });
+    const [prior] = await mine();
+    await post({
+      id: null,
+      obligationId: prior.obligationId,
+      priorCycleId: prior.id,
+      obligation,
+      values: {
+        ...newRenewal(entry(vendor, product, `${year}-01-15`), 10, year),
+        estimatedCost: "1000.00",
+      },
+    });
+    // A manual duplicate in the same fiscal year is refused.
+    await post(
+      {
+        id: null,
+        obligationId: null,
+        priorCycleId: null,
+        obligation,
+        values: newRenewal(entry(vendor, product, `${year}-02-01`), 10, year),
+      },
       409,
     );
-    expect(
-      (
-        await request.post("/api/renewals", {
-          data: { ...body, id: cycles[1].id, revision: "stale" },
-        })
-      ).status(),
-    ).toBe(409);
-    expect(
-      (
-        await request.delete("/api/renewals", { data: { id, revision } })
-      ).status(),
-    ).toBe(409);
-    const latest = (await mine())[1];
-    expect(
-      (
-        await request.patch("/api/renewals", {
-          data: { cycleId: latest.id, body: "Kept comment" },
-        })
-      ).status(),
-    ).toBe(201);
-    expect(
-      (
-        await request.delete("/api/renewals", {
-          data: { id: latest.id, revision: latest.revision },
-        })
-      ).status(),
-    ).toBe(409);
-    expect(data.resolved![prior.id]).toEqual(renewalAmount(prior, data.asOf));
+    const current = (await mine())[1];
 
-    // A capture opens read-only.
-    const capture = await request.post("/api/cycles", {
-      data: { name: `Renewal capture ${run}`, notes: "Synthetic" },
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`/renewals?renewal=${current.id}`);
+    await page.waitForLoadState("networkidle");
+    const drawer = page.getByRole("complementary", {
+      name: `${vendor} renewal details`,
     });
-    expect(capture.status(), await capture.text()).toBe(201);
-    captureId = (await capture.json()).data.id;
-    await page.goto(`/renewals?renewal=${prior.id}&cycle=${captureId}`);
-    await page.getByRole("button", { name: "Track", exact: true }).click();
-    await expect(row.first()).toBeVisible();
-    await expect(page.getByRole("button", { name: /Add renewal/ })).toHaveCount(
-      0,
-    );
-    await expect(row.first().getByLabel("Comments for")).toBeDisabled();
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
 
-    // Layout holds at the minimum width in both themes, anywhere in the world.
-    const far = await browser.newContext({
-      timezoneId: "Pacific/Kiritimati",
+    // Real fiscal years in the headings; retired contract fields are gone.
+    const head = page.locator(".rn-sheet thead");
+    await expect(head).toContainText(`FY${year - 1}Invoiced`);
+    await expect(head).toContainText(`FY${year}Invoiced`);
+    await expect(head).toContainText("QuoteRequested");
+    await expect(head).toContainText("QuoteReceived");
+    for (const gone of [
+      /Agreement terms/i,
+      /Contract/i,
+      /Completed/i,
+      /Auto send/i,
+    ])
+      await expect(page.locator(".rn")).not.toContainText(gone);
+
+    // Columns resize by dragging a header edge, persist per browser, and reset on double-click.
+    const productHead = page.getByRole("columnheader", { name: "Product" });
+    const grip = page.getByRole("separator", { name: "Resize product column" });
+    const before = (await productHead.boundingBox())!.width;
+    const box = (await grip.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 80, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => Math.round((await productHead.boundingBox())!.width))
+      .toBeGreaterThan(before + 40);
+    await page.goto(`/renewals?renewal=${current.id}`);
+    await page.waitForLoadState("networkidle");
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect
+      .poll(async () => Math.round((await productHead.boundingBox())!.width))
+      .toBeGreaterThan(before + 40);
+    await grip.dblclick();
+    await expect
+      .poll(async () => Math.round((await productHead.boundingBox())!.width))
+      .toBeLessThan(before + 5);
+    await grip.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(async () => Math.round((await productHead.boundingBox())!.width))
+      .toBeGreaterThan(before + 5);
+    await page.keyboard.press("Home");
+
+    // Vendor sorts A–Z then Z–A; Renewal date restores month groups.
+    const vendorHead = page.getByRole("columnheader", { name: /^Vendor/ });
+    await vendorHead.getByRole("button").click();
+    await expect(vendorHead).toHaveAttribute("aria-sort", "ascending");
+    await expect(page.locator("tr.group")).toHaveCount(0);
+    await expect(page.getByLabel("Sort renewals")).toHaveValue("az");
+    const names = async () =>
+      page
+        .locator("tr.row .vendor input.cell")
+        .evaluateAll((els) =>
+          els.map((e) => (e as HTMLInputElement).value.toLowerCase()),
+        );
+    const asc = await names();
+    expect(asc.length).toBeGreaterThan(0);
+    expect(asc).toEqual([...asc].sort());
+    await vendorHead.getByRole("button").click();
+    await expect(vendorHead).toHaveAttribute("aria-sort", "descending");
+    expect(await names()).toEqual([...asc].sort().reverse());
+    await page
+      .getByRole("columnheader", { name: /^Renewal ?Date/ })
+      .getByRole("button")
+      .click();
+    await expect(page.locator("tr.group").first()).toBeVisible();
+    // The toolbar Sort dropdown does the same, including back to the schedule.
+    await page.getByLabel("Sort renewals").selectOption("za");
+    await expect(vendorHead).toHaveAttribute("aria-sort", "descending");
+    await expect(page.locator("tr.group")).toHaveCount(0);
+    await page.getByLabel("Sort renewals").selectOption("date");
+    await expect(vendorHead).not.toHaveAttribute("aria-sort", /./);
+    await expect(page.locator("tr.group").first()).toBeVisible();
+
+    const row = page.locator("tr.row", {
+      has: page.getByLabel(`Product for ${vendor}`),
+    });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByLabel(`Service start for ${vendor}`)).toHaveValue(
+      `2/1/${String(year - 1).slice(2)}`,
+    );
+    // Previous year comes from last year's record, not re-entry.
+    await expect(
+      row.getByTitle(`From the FY${year - 1} renewal record`),
+    ).toHaveText("$1,000");
+
+    // Edit in place: invoiced amount, Yes/No progress, renewal date.
+    await row.getByLabel(`FY${year} invoiced for ${vendor}`).fill("1,100");
+    await row.getByLabel(`FY${year} invoiced for ${vendor}`).press("Tab");
+    await expect
+      .poll(async () => (await mine())[1].confirmedCost)
+      .toBe("1100.00");
+    await expect(row.locator(".dl")).toHaveText("+10.0%");
+    await row.getByLabel(`Quote received for ${vendor}`).selectOption("Y");
+    await expect.poll(async () => (await mine())[1].quoteReceived).toBe(true);
+    await row
+      .getByLabel(`Renewal date for ${vendor}`)
+      .fill(`1/20/${String(year).slice(2)}`);
+    await row.getByLabel(`Renewal date for ${vendor}`).press("Enter");
+    await expect
+      .poll(async () => (await mine())[1].renewalDate)
+      .toBe(`${year}-01-20`);
+
+    // Comments accumulate with author and time.
+    await row.getByLabel(`Comments for ${vendor}: 0`).click();
+    await page.getByLabel("New comment").fill("Quote in, 10% uplift.");
+    await page.getByLabel("New comment").press("Enter");
+    await expect(row.locator(".cm .txt")).toHaveText("Quote in, 10% uplift.");
+
+    // Detail panel: procurement references, comments and change history.
+    await row.getByRole("button", { name: `Open ${vendor} details` }).click();
+    await drawer.getByLabel("Reseller").fill("SHI");
+    await drawer.getByLabel("Reseller").press("Enter");
+    await expect.poll(async () => (await mine())[1].reseller).toBe("SHI");
+    await drawer.getByRole("tab", { name: /Comments/ }).click();
+    await expect(drawer).toContainText("Quote in, 10% uplift.");
+    // Comments can be corrected; the edit is marked and kept in history.
+    await drawer
+      .getByRole("button", { name: /^Edit comment from/ })
+      .first()
+      .click();
+    await drawer.getByLabel("Edit comment").fill("Quote in, 12% uplift.");
+    await drawer.getByLabel("Edit comment").press("Enter");
+    await expect(drawer).toContainText("Quote in, 12% uplift.");
+    await expect(drawer).toContainText("edited");
+    await expect(drawer).not.toContainText("Quote in, 10% uplift.");
+    await drawer.getByRole("tab", { name: /Change history/ }).click();
+    await expect(drawer).toContainText("Quote received: No → Yes");
+    await expect(drawer).toContainText("Reseller: Carahsoft → SHI");
+    await expect(drawer).toContainText("Comment edited");
+    // An entry can be removed from the history shown (the audit record is kept).
+    const resellerEvent = drawer.locator(".ev", {
+      hasText: "Reseller: Carahsoft → SHI",
+    });
+    await resellerEvent.hover();
+    await resellerEvent
+      .getByRole("button", { name: "Remove this entry from history" })
+      .click();
+    await resellerEvent.getByRole("button", { name: "Remove" }).click();
+    await expect(drawer).not.toContainText("Reseller: Carahsoft → SHI");
+    await expect(drawer).toContainText("Comment edited");
+    const kept = await db.changeEvent.count({
+      where: { action: "renewal.historyRemoved" },
+    });
+    expect(kept).toBeGreaterThan(0);
+
+    // Move to another fiscal year, and back; dates and selection stay put.
+    await drawer.getByRole("tab", { name: "Overview" }).click();
+    await drawer
+      .getByLabel("Move to fiscal year")
+      .selectOption(String(year + 2));
+    await expect
+      .poll(async () => (await mine())[1].periodLabel)
+      .toBe(`FY${year + 2}`);
+    await expect(page.getByText(`moved to FY${year + 2}`)).toBeVisible();
+    expect((await mine())[1].renewalDate).toBe(`${year}-01-20`);
+    await drawer.getByLabel("Move to fiscal year").selectOption(String(year));
+    await expect
+      .poll(async () => (await mine())[1].periodLabel)
+      .toBe(`FY${year}`);
+    await page.keyboard.press("Escape");
+
+    // Mark renewed and create next year: carried forward, progress reset.
+    await row.getByRole("button", { name: `Mark ${vendor} renewed` }).click();
+    await page
+      .getByRole("button", { name: `Renew & create FY${year + 1}` })
+      .click();
+    await expect.poll(async () => (await mine()).length).toBe(3);
+    const [, renewed, next] = await mine();
+    expect(renewed).toMatchObject({
+      renewalStatus: "RENEWED",
+      confirmedCost: "1100.00",
+      periodLabel: `FY${year}`,
+    });
+    expect(next).toMatchObject({
+      priorCycleId: renewed.id,
+      periodLabel: `FY${year + 1}`,
+      renewalDate: `${year + 1}-01-20`,
+      confirmedCost: null,
+      estimatedCost: "1100.00",
+      reseller: "SHI",
+      quoteRequested: false,
+      quoteReceived: false,
+      reviewFinalized: false,
+      reqRequested: false,
+      renewalStatus: "NOT_STARTED",
+    });
+    // Asking again never creates a second next year.
+    await post(body(renewed, {}, { createNext: true }), 409);
+    await row.getByRole("button", { name: `Reopen ${vendor}` }).click();
+    await expect
+      .poll(async () => (await mine())[1].renewalStatus)
+      .toBe("NOT_STARTED");
+    await row.getByRole("button", { name: `Mark ${vendor} renewed` }).click();
+    await expect(page.getByRole("dialog")).toContainText(
+      `An FY${year + 1} renewal for this product already exists`,
+    );
+    await page
+      .getByRole("button", { name: "Mark renewed", exact: true })
+      .last()
+      .click();
+    await expect
+      .poll(async () => (await mine())[1].renewalStatus)
+      .toBe("RENEWED");
+    expect(await mine()).toHaveLength(3);
+
+    // Earlier, renewed records stay editable.
+    await page.goto(`/renewals?renewal=${prior.id}`);
+    await page.waitForLoadState("networkidle");
+    await expect(drawer).toContainText(`${product} · FY${year - 1}`);
+    await drawer.getByLabel(`FY${year - 1} invoiced`).fill("990");
+    await drawer.getByLabel(`FY${year - 1} invoiced`).press("Enter");
+    await expect
+      .poll(async () => (await mine())[0].confirmedCost)
+      .toBe("990.00");
+    await page.keyboard.press("Escape");
+
+    // Adding inline warns about a duplicate before saving.
+    await page.getByRole("button", { name: "Next fiscal year" }).click();
+    await page.getByRole("button", { name: "+ Add renewal" }).click();
+    await page.getByLabel("New renewal vendor").fill(vendor);
+    await page.getByLabel("New renewal product").fill(product);
+    await expect(page.locator(".dup")).toContainText(
+      `Already tracked in FY${year}`,
+    );
+    await expect(
+      page.getByRole("button", { name: "Save", exact: true }),
+    ).toBeDisabled();
+    await page.getByLabel("New renewal product").fill(`${product} add-on`);
+    await page
+      .getByLabel("New renewal renewal date")
+      .fill(`3/1/${String(year).slice(2)}`);
+    await page.getByLabel("New renewal invoiced amount").fill("250");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect
+      .poll(
+        async () =>
+          (await mine()).find((c) => c.productOrService === `${product} add-on`)
+            ?.confirmedCost,
+      )
+      .toBe("250.00");
+
+    // Alerts: a renewal two months out raises one alert; dismissing it is undoable.
+    const soon = shiftMonths(today(), 2);
+    await post({
+      id: null,
+      obligationId: null,
+      priorCycleId: null,
+      obligation,
+      values: newRenewal(entry(vendor, `Alerted ${run}`, soon), 10, fyOf(soon)),
+    });
+    await page.goto("/renewals");
+    await page.waitForLoadState("networkidle");
+    if (fyOf(soon) !== fyOf(today()))
+      await page.getByRole("button", { name: "Next fiscal year" }).click();
+    const card = page.locator(".alist li", { hasText: `Alerted ${run}` });
+    await expect(card).toContainText("2 months");
+    await expect(card).toContainText("Quote request");
+    await card.hover();
+    await card.getByRole("button", { name: `Dismiss ${vendor} alert` }).click();
+    await expect(card).toHaveCount(0);
+    expect(
+      (await load(request)).alerts?.some(
+        (a) => a.action === "dismissed" && a.milestone === 2,
+      ),
+    ).toBe(true);
+    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    await expect(card).toHaveCount(1);
+
+    // Minimum width in both themes, without page overflow.
+    const ctx = await browser.newContext({
       viewport: { width: 1280, height: 900 },
       baseURL: testInfo.project.use.baseURL,
     });
     try {
-      const remote = await far.newPage();
-      if (!authenticationDisabled) await loginPage(remote);
-      remote.on("pageerror", (e) => errors.push(e.message));
-      remote.on("console", (m) => {
-        if (m.type() === "error") errors.push(m.text());
-      });
+      const view = await ctx.newPage();
+      if (!authenticationDisabled) await loginPage(view);
+      view.on("pageerror", (e) => errors.push(e.message));
       for (const theme of ["light", "dark"]) {
-        await far.addCookies([
+        await ctx.addCookies([
           {
             name: "pc-theme",
             value: theme,
             url: testInfo.project.use.baseURL!,
           },
         ]);
-        await remote.goto(`/renewals?renewal=${prior.id}`);
-        await remote.waitForLoadState("networkidle");
-        for (const view of ["Spreadsheet", "Track"]) {
-          await remote.getByRole("button", { name: view, exact: true }).click();
-          expect(
-            await remote.evaluate(
-              () => document.documentElement.scrollWidth <= innerWidth,
-            ),
-          ).toBe(true);
-        }
-        await remote.evaluate(() => scrollTo(0, 0));
-        await remote.screenshot({
+        await view.goto(`/renewals?renewal=${renewed.id}`);
+        await view.waitForLoadState("networkidle");
+        expect(
+          await view.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        await view.screenshot({
           path: testInfo.outputPath(`renewals-${theme}.png`),
         });
       }
     } finally {
-      await far.close();
+      await ctx.close();
     }
     expect(errors).toEqual([]);
   } finally {
-    if (captureId) {
-      await db.capabilitySnapshot.deleteMany({ where: { cycleId: captureId } });
-      await db.planningCycle.delete({ where: { id: captureId } });
-    }
     const cycles = await db.renewalCycle.findMany({ where: { vendor } });
     const ids = cycles.map((c) => c.id);
+    await db.renewalAlertAck.deleteMany({ where: { cycleId: { in: ids } } });
     await db.renewalComment.deleteMany({ where: { cycleId: { in: ids } } });
     await db.renewalCycle.updateMany({
       where: { id: { in: ids } },

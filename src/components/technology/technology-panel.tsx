@@ -240,18 +240,40 @@ export function TechnologyPanel({
               <div className="tech-two">
                 <label className="tech-field">
                   <span>Annual cost ({d.currency})</span>
-                  <input
-                    className="inp"
-                    type="number"
-                    aria-label={`Annual cost in ${d.currency}`}
-                    min={0}
-                    step="0.01"
-                    readOnly={ro}
-                    value={d.annualCost ?? ""}
-                    onChange={(e) =>
-                      set({ annualCost: numberOrNull(e.target.value) })
-                    }
-                  />
+                  <span className="tech-cost">
+                    <input
+                      className="inp"
+                      type="number"
+                      aria-label={`Annual cost in ${d.currency}`}
+                      min={0}
+                      step="0.01"
+                      readOnly={ro}
+                      value={d.annualCost ?? ""}
+                      style={
+                        d.costBasis === "estimate"
+                          ? { fontStyle: "italic" }
+                          : undefined
+                      }
+                      onChange={(e) =>
+                        set({ annualCost: numberOrNull(e.target.value) })
+                      }
+                    />
+                    <select
+                      className="inp"
+                      aria-label="Cost basis"
+                      disabled={ro}
+                      value={d.costBasis}
+                      onChange={(e) =>
+                        set({
+                          costBasis:
+                            e.target.value === "actual" ? "actual" : "estimate",
+                        })
+                      }
+                    >
+                      <option value="estimate">Estimate</option>
+                      <option value="actual">Actual</option>
+                    </select>
+                  </span>
                   {d.annualOperatingCost != null && (
                     <small>
                       Plus {d.annualOperatingCost.toLocaleString("en-US")}{" "}

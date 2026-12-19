@@ -1011,9 +1011,14 @@ export function RoadmapTimeline({
                               className="size-[7px] shrink-0 rounded-full"
                               style={{ background: pillarColor(item.pillar) }}
                             />
-                            <span className="truncate" title={item.title}>
+                            <button
+                              type="button"
+                              onClick={() => onOpen(item.row)}
+                              className="truncate text-left hover:text-primary hover:underline"
+                              title={item.title}
+                            >
                               {item.title}
-                            </span>
+                            </button>
                           </span>
                           <span className="truncate pl-[13px] text-[11.5px] leading-tight text-subtle-foreground tabular">
                             {item.teams[0] ?? "No team assigned"}

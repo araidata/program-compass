@@ -361,6 +361,17 @@
   border-radius: 6px;
   font-size: 13px;
 }
+.tech-pop.tall {
+  max-height: none;
+}
+.tech-pop h4 {
+  margin: 6px 6px 2px;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mfg);
+}
 .tech-pop label:hover {
   background: var(--hover);
 }
@@ -470,6 +481,10 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+/* initiative links are buttons, which centre wrapped text by default */
+.tech-table .ini button {
+  text-align: left;
 }
 .tech-meter {
   display: grid;
@@ -1114,4 +1129,18 @@
   color: var(--mfg);
   width: 82px;
   text-align: right;
+}
+.tech-field > span.tech-cost {
+  display: flex;
+  gap: 6px;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.tech-cost .inp:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.tech-field .tech-cost select.inp {
+  width: auto;
+  flex: none;
 }

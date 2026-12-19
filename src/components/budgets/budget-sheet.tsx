@@ -1,11 +1,12 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { useState } from "react";
 import {
   accountOf,
   blankLine,
   lineCents,
   parseCell,
-  priorLines,
   readCell,
   sectionColumns,
   writeCell,
@@ -158,7 +159,6 @@ type SheetCell = {
 export function SectionSheet({
   section,
   plan,
-  prior,
   accounts,
   lines,
   previous,
@@ -168,7 +168,6 @@ export function SectionSheet({
 }: {
   section: Section;
   plan: BudgetPlan;
-  prior?: BudgetPlan;
   accounts: BudgetAccount[];
   lines: BudgetLine[];
   previous: BudgetLine[];
@@ -183,7 +182,6 @@ export function SectionSheet({
     .filter((l) => l.worksheet === section)
     .sort((a, b) => a.sortOrder - b.sortOrder);
   const before = previous.filter((l) => l.worksheet === section);
-  const matched = priorLines(rows, before);
   const order = Math.max(0, ...lines.map((l) => l.sortOrder + 1));
   const standard = accounts.filter((a) => a.worksheet === section && a.active);
   const used = accounts.filter(
@@ -201,7 +199,8 @@ export function SectionSheet({
       width: i === 0 ? 190 : (c.width ?? 476 / (specs.length - 1)),
       flex: i === 0 ? 3 : 4 / (specs.length - 1),
     })),
-    ...amounts(plan, prior),
+    // Category tabs show this year's amount only; the Overview compares years.
+    ...amounts(plan).slice(0, 1),
     { key: "notes", label: "Notes", width: 120, shared: true, flex: 3 },
     { label: "", width: 36 },
   ];
@@ -307,8 +306,7 @@ export function SectionSheet({
     canEdit && !rows.some((l) => l.id === blank)
       ? [...rows, fresh(blank, order)]
       : rows;
-  const now = sumCents(rows),
-    was = sumCents(before);
+  const now = sumCents(rows);
   return (
     <>
       <div className="sh">
@@ -323,12 +321,30 @@ export function SectionSheet({
         <tbody>
           {shown.map((line) => {
             const isNew = line.id === blank && !rows.includes(line);
-            const old = matched.get(line.id),
-              change = lineCents(line) - (old ? lineCents(old) : 0);
             return (
               <tr key={line.id} className={isNew ? "new" : undefined}>
                 {specs.map((c) => (
-                  <td key={c.key}>{cell(line, c)}</td>
+                  <td key={c.key}>
+                    {cell(line, c)}
+                    {c === specs[0] &&
+                      !isNew &&
+                      [
+                        ...new Set([
+                          ...(line.initiativeId ? [line.initiativeId] : []),
+                          ...line.improvementIds,
+                        ]),
+                      ].map((id, n) => (
+                        <InitiativeLink
+                          key={id}
+                          id={id}
+                          className="block px-2 text-left text-meta text-link hover:underline"
+                        >
+                          {line.initiativeId === id
+                            ? "Initiative details"
+                            : `Supporting initiative ${n + 1}`}
+                        </InitiativeLink>
+                      ))}
+                  </td>
                 ))}
                 {priced ? (
                   <td className="now">{cell(line, amount)}</td>
@@ -341,16 +357,6 @@ export function SectionSheet({
                         : $(lineCents(line))}
                   </td>
                 )}
-                <td className="r n old">
-                  {isNew ? "" : !prior ? "–" : old ? $(lineCents(old)) : "New"}
-                </td>
-                <td className={`r n ${prior && !isNew ? tone(change) : ""}`}>
-                  {isNew
-                    ? ""
-                    : !prior || !change
-                      ? "–"
-                      : signed(change, plan.currency)}
-                </td>
                 <td>{cell(line, notes)}</td>
                 <td>
                   {!isNew && canEdit && (
@@ -372,10 +378,6 @@ export function SectionSheet({
           <tr>
             <td colSpan={specs.length}>Total</td>
             <td className="n">{$(now)}</td>
-            <td className="n">{prior ? $(was) : "–"}</td>
-            <td className={`n ${prior ? tone(now - was) : ""}`}>
-              {prior ? signed(now - was, plan.currency) : "–"}
-            </td>
             <td colSpan={2} />
           </tr>
         </tfoot>

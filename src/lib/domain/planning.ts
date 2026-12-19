@@ -266,6 +266,7 @@ export const planningSchemas = {
       // Optional so older writers (spreadsheets, assistant) leave them unchanged.
       lifecycle: z.enum(lifecycleKeys).optional(),
       adoptionScope: z.string().trim().max(300).optional(),
+      costBasis: z.enum(["estimate", "actual"]).optional(),
       adoptionUpdatedAt: date.optional(),
       functionIds: ids.optional(),
       initiativeIds: ids.optional(),

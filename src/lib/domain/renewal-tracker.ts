@@ -9,11 +9,12 @@ import type { z } from "zod";
 export type RenewalStatus = (typeof renewalRegisterStatuses)[number];
 export type RenewalValues = z.infer<typeof cycleInput>;
 
-/** What the person types; every fiscal and service date is derived from it. */
+/** Entry fields with derived fiscal dates and an optional default service window. */
 export type RenewalEntry = {
   vendor: string;
   product: string;
   date: string;
+  serviceStart?: string;
   status: RenewalStatus;
   current: string | null;
   amount: string | null;
@@ -79,7 +80,7 @@ export function shiftYears(date: string, years: number) {
 }
 
 /** Twelve billing months ending with the renewal month, so consecutive years never overlap. */
-const serviceWindow = (renewalDate: string) => {
+export const renewalServiceWindow = (renewalDate: string) => {
   const [y, m] = parts(renewalDate);
   return { serviceStart: iso(y - 1, m + 1, 1), serviceEnd: renewalDate };
 };
@@ -91,11 +92,6 @@ const fiscalPeriod = (startYear: number, startMonth: number) => {
     periodLabel: `FY${periodEnd.slice(0, 4)}`,
   };
 };
-const shiftPeriod = (c: Pick<RenewalCycle, "periodStart">, years: number) => {
-  const [y, m] = parts(c.periodStart);
-  return fiscalPeriod(y + years, m);
-};
-
 /** The amount entered for this renewal, ignoring a decision not to renew; null means "same as current". */
 export function enteredAmount(c: RenewalCycle, asOf: string) {
   const a = renewalAmount({ ...c, renewalStatus: "NOT_STARTED" }, asOf);
@@ -114,6 +110,8 @@ export function amountPatch(
       confirmedCost: null,
       confirmedOn: null,
     };
+  if (isRenewalComplete(c.renewalStatus))
+    return { confirmedCost: amount, confirmedOn: c.confirmedOn ?? asOf };
   const { basis } = renewalAmount({ ...c, renewalStatus: "NOT_STARTED" }, asOf);
   return basis === "confirmed"
     ? { confirmedCost: amount }
@@ -129,7 +127,15 @@ export function datePatch(
 ): Partial<RenewalValues> {
   return {
     renewalDate,
-    ...(c.serviceEnd === c.renewalDate ? serviceWindow(renewalDate) : {}),
+    ...(c.serviceEnd === c.renewalDate
+      ? {
+          serviceEnd: renewalDate,
+          serviceStart:
+            c.serviceStart === renewalServiceWindow(c.renewalDate).serviceStart
+              ? renewalServiceWindow(renewalDate).serviceStart
+              : c.serviceStart,
+        }
+      : {}),
   };
 }
 
@@ -139,6 +145,7 @@ export function newRenewal(
   assignedYear?: number,
 ): RenewalValues {
   const [y, m] = parts(e.date);
+  const service = renewalServiceWindow(e.date);
   return {
     vendor: e.vendor,
     productOrService: e.product,
@@ -153,7 +160,8 @@ export function newRenewal(
         : assignedYear - (fiscalStartMonth === 1 ? 0 : 1),
       fiscalStartMonth,
     ),
-    ...serviceWindow(e.date),
+    ...service,
+    serviceStart: e.serviceStart ?? service.serviceStart,
     renewalDate: e.date,
     noticeDate: null,
     currentAnnualCost: e.current,
@@ -176,6 +184,13 @@ export const assignedRenewalYear = (c: Pick<RenewalCycle, "periodEnd">) =>
   `FY${c.periodEnd.slice(0, 4)}`;
 
 /** Send the existing entry to the fiscal period containing its renewal date. */
+/** The saved fiscal period for a year labelled by its ending year (FY2028). */
+export function fiscalYearPatch(year: number, fiscalStartMonth: number) {
+  return fiscalPeriod(
+    fiscalStartMonth === 1 ? year : year - 1,
+    fiscalStartMonth,
+  );
+}
 export function renewalPeriodPatch(
   renewalDate: string,
   fiscalStartMonth: number,
@@ -195,36 +210,54 @@ export function renewalValues(c: RenewalCycle): RenewalValues {
   return values;
 }
 
-/** Next year's renewal: everything carries over, this year's amount becomes the current cost. */
+/**
+ * Next fiscal year's independent annual record: identity, dates (+1 year) and procurement
+ * references carry over; progress, amounts and notes start fresh. Last year's amount is
+ * only a projection until the new year is invoiced.
+ */
 export function nextRenewal(c: RenewalCycle, asOf: string): RenewalValues {
   const renewalDate = shiftYears(c.renewalDate, 1);
+  // Month-aligned years keep their month window; exact-day contracts (12/23–12/22) move
+  // forward a year day for day.
   const service =
-    c.serviceEnd === c.renewalDate
-      ? serviceWindow(renewalDate)
+    c.serviceEnd === c.renewalDate && c.serviceStart.endsWith("-01")
+      ? renewalServiceWindow(renewalDate)
       : {
           serviceStart: shiftYears(c.serviceStart, 1),
           serviceEnd: shiftYears(c.serviceEnd, 1),
         };
   // Coverage is monthly, so the next year starts after the last month already covered.
-  if (service.serviceStart.slice(0, 7) <= c.serviceEnd.slice(0, 7)) {
-    const [y, m] = parts(c.serviceEnd);
-    service.serviceStart = iso(y, m + 1, 1);
-  }
+  // Next year starts after this one ends, never on an overlapping day.
+  if (service.serviceStart <= c.serviceEnd)
+    service.serviceStart = new Date(Date.parse(c.serviceEnd) + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
   return {
     ...renewalValues(c),
     ...service,
-    ...shiftPeriod(c, 1),
+    // Always the fiscal year after this one, even when the renewal date sits near the
+    // year boundary (a November date on an FY2027 record must not skip to FY2029).
+    ...fiscalPeriod(
+      Number(c.periodStart.slice(0, 4)) + 1,
+      Number(c.periodStart.slice(5, 7)),
+    ),
     renewalDate,
     noticeDate: c.noticeDate ? shiftYears(c.noticeDate, 1) : null,
     currentAnnualCost: renewalAmount(c, asOf).amount,
-    estimatedCost: null,
+    estimatedCost: renewalAmount(c, asOf).amount,
+    // Retired contract-term fields are never carried into a new year.
+    completedOn: null,
+    contractRenewalDate: null,
     quotedCost: null,
     confirmedCost: null,
+    // Each year is budgeted on its own.
+    budgetedCost: null,
     confirmedOn: null,
     quoteReference: "",
     quoteValidUntil: null,
     renewalStatus: "NOT_STARTED",
     notes: "",
+    ...noProgress,
   };
 }
 
@@ -237,6 +270,11 @@ export function readMoney(text: string): string | null | undefined {
     : undefined;
 }
 
+/** Spreadsheet date: 2026-12-20 → "12/20/26". */
+export const shortDate = (date: string) =>
+  `${+date.slice(5, 7)}/${+date.slice(8, 10)}/${date.slice(2, 4)}`;
+/** "12/20/26", "12/20/2026" or "2026-12-20" → ISO date; anything else → null. */
+export const readDate = (text: string) => pastedDate(text.trim());
 const pastedDate = (text: string) => {
   const us = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(text),
     std = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
@@ -272,10 +310,87 @@ export function parsePastedRenewals(text: string): RenewalEntry[] {
           amount: readMoney(c[6] ?? "") ?? null,
           reseller: c[7] ?? "",
           coOp: c[8] ?? "",
-          contract: c[9] ?? "",
-          expires: pastedDate(c[10] ?? ""),
-          comments: c[11] ?? "",
+          contract: c.length >= 12 ? (c[9] ?? "") : "",
+          expires: pastedDate(c[c.length >= 12 ? 10 : 9] ?? ""),
+          comments: c[c.length >= 12 ? 11 : 10] ?? "",
         },
       ];
     });
+}
+
+export const isRenewalComplete = (status: string) =>
+  ["COMPLETE", "RENEWED"].includes(status);
+export const stopsRenewals = (status: string) =>
+  ["RETIRED", "DECOMMISSION", "NON_RENEWAL_PLANNED", "REPLACE"].includes(
+    status,
+  );
+export const progressFlags = [
+  "quoteRequested",
+  "quoteReceived",
+  "reviewFinalized",
+  "reqRequested",
+] as const;
+export type ProgressFlag = (typeof progressFlags)[number];
+const noProgress = Object.fromEntries(
+  progressFlags.map((k) => [k, false]),
+) as Record<ProgressFlag, false>;
+export const progressLabels: Record<ProgressFlag, string> = {
+  quoteRequested: "Quote requested",
+  quoteReceived: "Quote received",
+  reviewFinalized: "Finalized review",
+  reqRequested: "Req requested",
+};
+
+/** Calendar date `months` before (negative) or after a date; month ends are clamped. */
+export function shiftMonths(date: string, months: number) {
+  const [y, m, d] = parts(date);
+  const last = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
+  return iso(y, m + months, Math.min(d, last));
+}
+
+export type RenewalAlert = {
+  /** Months before the renewal date; 0 means the renewal date has passed. */
+  milestone: 0 | 1 | 2 | 3;
+  since: string;
+  /** Steps expected by this point that are not yet Yes. */
+  missing: ProgressFlag[];
+  acknowledged: "dismissed" | "snoozed" | null;
+};
+const expected: Record<RenewalAlert["milestone"], ProgressFlag[]> = {
+  3: ["quoteRequested"],
+  2: ["quoteRequested", "quoteReceived"],
+  1: [...progressFlags],
+  0: [...progressFlags],
+};
+/**
+ * The latest alert an open renewal has reached: 3, 2 and 1 calendar months before
+ * its renewal date, then overdue. Renewed or retiring renewals have none.
+ */
+export function renewalAlert(
+  c: Pick<RenewalCycle, "renewalDate" | "renewalStatus" | ProgressFlag>,
+  asOf: string,
+  acks: { milestone: number; action: string; until: string | null }[] = [],
+): RenewalAlert | null {
+  if (isRenewalComplete(c.renewalStatus) || stopsRenewals(c.renewalStatus))
+    return null;
+  const milestone =
+    asOf > c.renewalDate
+      ? 0
+      : ([1, 2, 3] as const).find(
+          (m) => asOf >= shiftMonths(c.renewalDate, -m),
+        );
+  if (milestone === undefined) return null;
+  const ack = acks.find((a) => a.milestone === milestone);
+  return {
+    milestone,
+    since:
+      milestone === 0 ? c.renewalDate : shiftMonths(c.renewalDate, -milestone),
+    missing: expected[milestone].filter((k) => !c[k]),
+    acknowledged:
+      ack?.action === "dismissed"
+        ? "dismissed"
+        : ack?.action === "snoozed" && ack.until && ack.until > asOf
+          ? "snoozed"
+          : null,
+  };
 }

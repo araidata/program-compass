@@ -25,6 +25,7 @@ export type Tech = {
   adoptionScope: string;
   adoptionUpdatedAt: string | null;
   annualCost: number | null;
+  costBasis: "estimate" | "actual";
   annualOperatingCost: number | null;
   currency: string;
   managementHours: number | null;
@@ -59,6 +60,7 @@ export function toTech(row: PlanningRow): Tech {
     adoptionScope: String(v.adoptionScope ?? ""),
     adoptionUpdatedAt: (v.adoptionUpdatedAt as string | null) ?? null,
     annualCost: num(v.annualLicenseCost),
+    costBasis: v.costBasis === "actual" ? "actual" : "estimate",
     annualOperatingCost: num(v.annualOperatingCost),
     currency: String(v.currency ?? "USD") || "USD",
     managementHours: num(v.maintenanceHoursPerMonth),
@@ -82,6 +84,7 @@ export function blankTech(partial: Partial<Tech> = {}): Tech {
     adoptionScope: "",
     adoptionUpdatedAt: null,
     annualCost: null,
+    costBasis: "estimate",
     annualOperatingCost: null,
     currency: "USD",
     managementHours: null,
@@ -138,6 +141,7 @@ export function techValues(t: Tech): Record<string, FieldValue> {
         ? new Date().toISOString().slice(0, 10)
         : t.adoptionUpdatedAt,
     annualLicenseCost: t.annualCost,
+    costBasis: t.costBasis,
     annualOperatingCost: t.annualOperatingCost,
     currency: t.currency,
     maintenanceHoursPerMonth: t.managementHours,

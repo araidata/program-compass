@@ -25,7 +25,12 @@ export function LogoutButton() {
   }
   return (
     <div>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={logout}>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={busy}
+        onClick={() => logout()}
+      >
         Sign out
       </Button>
       {error && (

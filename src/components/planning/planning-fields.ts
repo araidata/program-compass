@@ -297,10 +297,10 @@ export function planningFields(
     roadmapDate("startDate", "start"),
     roadmapDate("endDate", "completion"),
     {
-      ...money("oneTimeCost", "Other one-time cost"),
-      help: "Costs not recorded on linked technology or positions, so nothing is counted twice. Blank if unknown.",
+      ...money("oneTimeCost", "Other one-time purchased expenditure"),
+      help: "Purchased contractors, consultants, managed services or other strategic expenditure not recorded on linked technology. Exclude employee costs, internal hours and baseline operations. Blank if unknown.",
     },
-    money("recurringCost", "Other annual cost"),
+    money("recurringCost", "Other annual purchased expenditure"),
     { key: "currency", label: "Currency", required: true },
     multi("issueIds", "Deficiencies addressed", "issue"),
     multi("technologyIds", "Technology needed", "technology"),

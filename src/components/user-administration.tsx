@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { roles, type Role } from "@/lib/permissions";
+import { authenticationDisabled } from "@/lib/auth-mode";
 
 type User = {
   id: string;
@@ -96,49 +97,61 @@ export function UserAdministration() {
       <h2 id="users-heading" className="text-section">
         Users and roles
       </h2>
-      <form
-        onSubmit={(event) => save(event)}
-        className="grid max-w-3xl gap-3 sm:grid-cols-2"
-      >
-        <label>
-          Name
-          <input className="form-input" name="name" maxLength={100} required />
-        </label>
-        <label>
-          Email
-          <input
-            className="form-input"
-            type="email"
-            name="email"
-            maxLength={254}
-            required
-          />
-        </label>
-        <label>
-          Initial password
-          <input
-            className="form-input"
-            type="password"
-            name="password"
-            minLength={15}
-            maxLength={128}
-            autoComplete="new-password"
-            required
-          />
-          <span className="text-meta text-muted-foreground">
-            15–128 characters. Share securely outside the application.
-          </span>
-        </label>
-        <label>
-          Role
-          <select className="form-input" name="role" defaultValue="viewer">
-            <RoleOptions />
-          </select>
-        </label>
-        <Button disabled={busy} type="submit" className="justify-self-start">
-          Create account
-        </Button>
-      </form>
+      {authenticationDisabled ? (
+        <form
+          onSubmit={(event) => save(event)}
+          className="grid max-w-3xl gap-3 sm:grid-cols-2"
+        >
+          <label>
+            Name
+            <input
+              className="form-input"
+              name="name"
+              maxLength={100}
+              required
+            />
+          </label>
+          <label>
+            Email
+            <input
+              className="form-input"
+              type="email"
+              name="email"
+              maxLength={254}
+              required
+            />
+          </label>
+          <label>
+            Initial password
+            <input
+              className="form-input"
+              type="password"
+              name="password"
+              minLength={15}
+              maxLength={128}
+              autoComplete="new-password"
+              required
+            />
+            <span className="text-meta text-muted-foreground">
+              15–128 characters. Share securely outside the application.
+            </span>
+          </label>
+          <label>
+            Role
+            <select className="form-input" name="role" defaultValue="viewer">
+              <RoleOptions />
+            </select>
+          </label>
+          <Button disabled={busy} type="submit" className="justify-self-start">
+            Create account
+          </Button>
+        </form>
+      ) : (
+        <p>
+          Application access and identity mappings are managed centrally. Manage
+          Program Compass roles and account activation below.
+        </p>
+      )}
       <p role="status" aria-live="polite">
         {status}
       </p>

@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { Fragment, useState } from "react";
 import { ArrowRight, Minus, Plus, RotateCcw } from "lucide-react";
 import Link from "next/link";
@@ -586,12 +588,13 @@ export function CapacityPlan({
             <ul className="divide-y divide-hairline">
               {visibleWork.map((w) => (
                 <li key={w.id} className="px-4 py-1.5">
-                  <span
-                    className="block truncate text-dense text-foreground"
+                  <InitiativeLink
+                    id={w.id}
+                    className="block w-full truncate text-left text-dense text-foreground hover:underline"
                     title={w.title}
                   >
                     {w.title}
-                  </span>
+                  </InitiativeLink>
                   <span className="flex justify-between gap-2 text-meta text-muted-foreground">
                     <span className="truncate">
                       {w.reason}

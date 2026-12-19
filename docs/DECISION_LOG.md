@@ -1,3 +1,23 @@
+## 2026-12-17 - Solution Design is a sandbox with one explicit exit
+
+Owner direction: experimental designs and their costs stay independent of budget, roadmap and capacity unless explicitly incorporated. Decision: each page is one JSON document (validated with Zod, optimistic revision) rather than normalized tables, because designs are exploratory and edited as a whole; Technology records are read live and never written except by Promote, which creates candidate Technology records (no initiative, scenario or budget line) for the products a person ticks. Only the selected option per component is costed; options linked to in-use Technology add no new spend; replaced/eliminated incumbents are credited from year two. Libraries: @xyflow/react for the canvas and Tiptap 3 for pages, instead of building either from scratch. AI copilot proposals are previewed and applied only on approval.
+
+## 2026-12-16 - Separate purchased investment; missing estimates are informational
+
+Owner direction: Strategic Investment excludes existing and proposed Fully Burdened Employee Costs, internal hours, baseline operations and renewals. Present fiscal-year one-time/recurring spending, a three-year known subtotal and the closing recurring annual commitment separately from workforce and delivery. Missing financial estimates are expected. Use standard Strategic Investment terminology and available-data totals without additional completeness labeling, warnings, disclaimers or controls. Preserve the existing estimates and expenditure associations. Release authorization depends on technical validation.
+
+## 2026-12-15 — One initiative interface across planning views
+
+Reuse Roadmap's `InitiativePanel` and its existing workspace calculations for initiative access throughout the app. Load detail context only when requested; retain the originating page and explicit scenario/capture. Use the existing planning-change event plus server refresh to update source views. Native inline scenario overrides and selection controls remain separate from opening an initiative. No migration or live-data changes. Preserve the existing linked technology/product candidate editor within the canonical window through lazy composition, retaining its native save queue and scenario/capture rules.
+
+2026-12-15 — Annual Budget Spending, owner-approved from demo ("Build it"). Objective: keep spending within the approved annual budget. Planning decision: what funding is still available by category and overall, and where to move it. Budget entry, its section tabs and calculations stay unchanged (how the organization builds the budget); Spending is a separate view of the same year. Funding belongs to the category: line items are planned expenditures, not limits. Spent and Committed both reduce what is available; overspending a category is recorded and shown rather than blocked. Fund moves shift only uncommitted funding between categories of one year, require a reason, keep approved amounts unchanged and never change the year's total. No invoices, accruals or approval workflow. Annual Budget only; Maintenance & Renewals and planning are untouched.
+
+2026-12-14 — Owner explicitly selected removal of the standalone Amount Adjustment entry from live maintenance/financial planning. Delete its one cycle and orphaned obligation, preserve audit/captures and all other records, and verify a full backup and remaining-record fingerprints. Service start uses the existing cycle field and shared annual default; summary minimization is viewer state.
+
+2026-12-14 — Maintenance history and annual commitments. Objective: preserve maintenance expenditure history and reliable future obligations. Planning decision: renew, replace or retire each maintenance agreement while comparing annual cost changes. Reuse native RenewalObligation/RenewalCycle rather than add a second agreement model. Completion atomically records the current actual and creates or links the next annual payment. Aaron subsequently required editing/deleting renewals in every live status: completed history is retained by default, but corrections and deliberate deletions are allowed with audit snapshots and existing row Undo; independent later-year values remain untouched. A three-year contract remains an annual commitment/payment; contract renewal date and term are independent snapshots. Retired agreements retain observations and stop recurring. Future financial continuation is estimated, never confirmed or additive to covered Technology costs. Aaron excluded historical recovery and subsequently authorized the additive Production migration and deployment, preserving all existing data and current SSO.
+
+2026-12-12 — Owner-approved Compass integration preserves Rock authentication and Program identities/data; independent permissions/sessions, explicit default-deny application grants and immutable mappings. Local and coordinated logout are separate. Production migration/deployment/SSO activation require approval. No additional production infrastructure. See SSO_RELEASE.md.
+
 2026-12-11 — At Aaron’s request, keep Maintenance & Renewals in the selected fiscal year while adding or editing. Use the existing saved period as the assignment; mark dates belonging to another year amber and require an explicit Send to FY action to move the existing entry. This supports reviewing the recurring baseline before deciding its year; financial service coverage remains dated independently.
 
 2026-12-10 — Offer waiting for one unit's teams as an optional Roadmap start rule, at Aaron's request. The 2026-12-08 decision not to impose common start dates remains the default; this view-only choice answers when that unit can actually begin work. No saved setting or new engine.
@@ -313,3 +333,19 @@ Aaron approved demo outputs/effort-links-mockup ("Use By deadline, then build it
 ## 2026-12-12 — Reports opens on a leadership presentation
 
 Aaron approved demo prototypes/reports-redesign.html ("Ok build this"). /reports opens a presentation that compares up to three funding scenarios, follows the scenario marked recommended, and lets the user choose an audience preset and sections. The existing report packs stay available as "Detailed tables". No projected maturity: maturity remains manual (decision of 2026-12-07); the report shows assessed vs target and whether each gap's linked work finishes. Edited wording lasts for the browser session only until Aaron decides whether it should be saved for everyone.
+
+## 2026-12-14 — Renewals are an annual sheet, not contract management
+
+Aaron approved demo prototypes/maintenance-renewals.html ("Build it"). Every renewal is paid yearly regardless of contract length; contract term, contract renewal date, completion date and auto-send are removed from the interface (columns kept, unused, so data and finance markers survive). Marking renewed keeps the record in its fiscal year and asks whether to create next year; nothing is created automatically. Progress is four Yes/No steps with no enforced order. Alerts are in-app only, at 3, 2 and 1 calendar months before the renewal date plus overdue; only the latest milestone shows, and dismiss/snooze is shared and audited.
+
+## 2026-12-14 — Renewal budgets free money into Annual Budget spending
+
+Annual Budget lines are not linked to renewals in Production, so each renewal gets its own Budgeted amount. Budget minus invoiced is the renewal's balance; it counts toward money available to spend only once the renewal is renewed, and over-budget renewals reduce it. Savings move into Annual Budget Spending as added category funding, and each assignment records the renewals it came from (oldest first) so the source is never lost. Returning an assignment or deleting the budget year makes the money available again.
+
+## 2026-12-18 — Design diagrams annotate instead of faking components
+
+Limitations, assumptions and open validations are callout notes, not red 'gap' components; an incident path is numbered on its flows; comparable diagrams share lane headings. Keeps architecture boxes for real components only.
+
+## 2026-12-18 — The workspace rail follows the theme
+
+In light view the left rail was still ink navy, so the shell looked half dark. The light theme now gives the rail white surfaces, slate icons and labels, and the teal accent for the active and hover states, matching the white top bar. Dark view keeps the navy rail. Token-only change (`--sidebar*` in globals.css); no markup or logo change.

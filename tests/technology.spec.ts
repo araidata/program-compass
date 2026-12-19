@@ -160,6 +160,9 @@ test("domain planning uses the shared product candidate editor and persists sele
       })
       .click();
     await panel
+      .locator("summary", { hasText: "Technology and product candidates" })
+      .click();
+    await panel
       .getByLabel("Vendor / product name", { exact: true })
       .fill("Shared candidate");
     await panel
@@ -192,6 +195,9 @@ test("domain planning uses the shared product candidate editor and persists sele
         name: `Details for Synthetic shared initiative ${suffix}`,
         exact: true,
       })
+      .click();
+    await panel
+      .locator("summary", { hasText: "Technology and product candidates" })
       .click();
     await expect(
       panel.getByLabel("Shared candidate annual cost", { exact: true }),

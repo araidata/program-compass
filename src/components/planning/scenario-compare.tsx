@@ -1,4 +1,5 @@
 "use client";
+import { formatMoney } from "@/lib/domain/report-presentation";
 import type { ReactNode } from "react";
 import type { PlanObjective } from "@/lib/domain/scenario-outcome";
 import type { WorkforceData } from "@/lib/domain/workforce";
@@ -11,7 +12,7 @@ import {
   statusOf,
   statusShort,
   tally,
-  titleText,
+  teamNames,
   whole,
   workHours,
   type ScenarioView,
@@ -105,6 +106,52 @@ export function ScenarioCompare({
               </tr>
             </thead>
             <tbody>
+              {line("Strategic Investment - total three years", (v) =>
+                formatMoney(
+                  outcomes.get(v.id).outcome?.investment?.threeYearTotal ??
+                    null,
+                  v.currency,
+                ),
+              )}
+              {[...new Set(views.flatMap((v) => v.years))].map((year) => (
+                <tr className="tot" key={year}>
+                  <th scope="row">FY{year} Strategic Investment</th>
+                  {views.map((v) => (
+                    <td key={v.id}>
+                      {formatMoney(
+                        outcomes
+                          .get(v.id)
+                          .outcome?.investment?.annual.find(
+                            (a) => a.year === year,
+                          )?.total ?? null,
+                        v.currency,
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              {line("One-time investment - three years", (v) =>
+                formatMoney(
+                  outcomes.get(v.id).outcome?.investment?.oneTimeTotal ?? null,
+                  v.currency,
+                ),
+              )}
+              {line("Recurring investment - three years", (v) =>
+                formatMoney(
+                  outcomes.get(v.id).outcome?.investment?.recurringTotal ??
+                    null,
+                  v.currency,
+                ),
+              )}
+              {line(
+                "Annual recurring commitment at plan completion (year three)",
+                (v) =>
+                  formatMoney(
+                    outcomes.get(v.id).outcome?.investment
+                      ?.annualRecurringCommitment ?? null,
+                    v.currency,
+                  ),
+              )}
               {line("Objectives on time", (v) =>
                 outcomes.get(v.id).outcome ? (
                   <>
@@ -128,19 +175,19 @@ export function ScenarioCompare({
                 (v) => count(v).waiting + count(v)["no-fit"],
               )}
               {line("Work", (v) => `${whole(workHours(v, objectives))} hours`)}
-              {line("People added", (v) =>
-                v.assumptions.addedPeople?.length
-                  ? v.assumptions.addedPeople.map((p) => (
-                      <div key={p.id}>
-                        +{p.count}{" "}
-                        {titleText(
-                          workforce.positions.find((x) => x.id === p.positionId)
-                            ?.title ?? "Title no longer in Workforce",
-                        )}
-                      </div>
-                    ))
-                  : "None",
-              )}
+              {line("Proposed positions - workforce requirements", (v) => {
+                const hires = outcomes.get(v.id).outcome?.proposedPositions;
+                return hires
+                  ? hires.length
+                    ? hires.map((p) => (
+                        <div key={p.id}>
+                          {teamNames(workforce).name(p.teamId ?? "")} -{" "}
+                          {p.title} - from {p.startDate ?? "date unconfirmed"}
+                        </div>
+                      ))
+                    : "None"
+                  : "Not available";
+              })}
               {line("Staff counted", (v) =>
                 v.boundary.kind === "enterprise"
                   ? "All departments"

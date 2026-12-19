@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { downloadCsv } from "@/lib/domain/csv";
@@ -64,7 +66,7 @@ export function TechnologyWorkspace({
   const [findings, setFindings] = useState(initialFindings);
   const [view, setView] = useState<View>("portfolio");
   const [group, setGroup] = useState<Group>("function");
-  const [status, setStatus] = useState<TechnologyLifecycle | null>(null);
+  const [lifecycles, setLifecycles] = useState<TechnologyLifecycle[]>([]);
   const [query, setQuery] = useState(initialSearch);
   const [filters, setFilters] = useState<Record<FilterKey, string[]>>({
     function: [],
@@ -103,8 +105,8 @@ export function TechnologyWorkspace({
           t.capabilityIds.some((c) => filters.domain.includes(c))),
     );
   }, [techs, query, filters]);
-  const visible = status
-    ? filtered.filter((t) => t.lifecycle === status)
+  const visible = lifecycles.length
+    ? filtered.filter((t) => lifecycles.includes(t.lifecycle))
     : filtered;
 
   const refresh = async () => {
@@ -178,7 +180,12 @@ export function TechnologyWorkspace({
       ...f,
       [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v],
     }));
-  const anyFilter = Object.values(filters).some((a) => a.length);
+  const toggleLifecycle = (k: TechnologyLifecycle) =>
+    setLifecycles((ls) =>
+      ls.includes(k) ? ls.filter((x) => x !== k) : [...ls, k],
+    );
+  const anyFilter =
+    lifecycles.length > 0 || Object.values(filters).some((a) => a.length);
   const exportRows = () =>
     downloadCsv("technology.csv", [
       [
@@ -295,8 +302,8 @@ export function TechnologyWorkspace({
         <button
           type="button"
           className="all"
-          aria-pressed={!status}
-          onClick={() => setStatus(null)}
+          aria-pressed={!lifecycles.length}
+          onClick={() => setLifecycles([])}
         >
           <strong>{filtered.length}</strong>
           <span>All technology</span>
@@ -320,8 +327,14 @@ export function TechnologyWorkspace({
                     style={cv(l.key)}
                     title={l.description}
                     aria-label={`${l.label}: ${n(l.key)}. ${l.description}`}
-                    aria-pressed={status === l.key}
-                    onClick={() => setStatus(status === l.key ? null : l.key)}
+                    aria-pressed={lifecycles.includes(l.key)}
+                    onClick={() =>
+                      setLifecycles(
+                        lifecycles.length === 1 && lifecycles[0] === l.key
+                          ? []
+                          : [l.key],
+                      )
+                    }
                   >
                     <strong>{n(l.key)}</strong>
                     <span>
@@ -395,13 +408,45 @@ export function TechnologyWorkspace({
             </PopoverContent>
           </Popover>
         ))}
+        <Popover>
+          <PopoverTrigger className={`fchip${lifecycles.length ? " on" : ""}`}>
+            Lifecycle
+            {lifecycles.length
+              ? `: ${lifecycles.length === 1 ? (technologyLifecycles.find((l) => l.key === lifecycles[0])?.label ?? "1") : `${lifecycles.length} selected`}`
+              : " ▾"}
+          </PopoverTrigger>
+          <PopoverContent className="technology-ui tech-pop tall">
+            {["Explore", "Commit", "Run", "Exit"].map((p) => (
+              <div key={p} role="group" aria-label={p}>
+                <h4>{p}</h4>
+                {technologyLifecycles
+                  .filter((l) => l.phase === p)
+                  .map((l) => (
+                    <label key={l.key}>
+                      <input
+                        type="checkbox"
+                        checked={lifecycles.includes(l.key)}
+                        onChange={() => toggleLifecycle(l.key)}
+                      />
+                      <span className="dot" style={cv(l.key)} />
+                      <span>{l.label}</span>
+                      <span>
+                        {techs.filter((t) => t.lifecycle === l.key).length}
+                      </span>
+                    </label>
+                  ))}
+              </div>
+            ))}
+          </PopoverContent>
+        </Popover>
         {anyFilter && (
           <button
             type="button"
             className="btn sm ghost"
-            onClick={() =>
-              setFilters({ function: [], vendor: [], team: [], domain: [] })
-            }
+            onClick={() => {
+              setFilters({ function: [], vendor: [], team: [], domain: [] });
+              setLifecycles([]);
+            }}
           >
             Clear filters
           </button>
@@ -761,13 +806,16 @@ function PortfolioTable({
                             .map((i) => names.ini.get(i))
                             .join("\n")}
                         >
-                          {names.ini.get(t.initiativeIds[0])}
+                          {t.initiativeIds.map((id, n, all) => (
+                            <span key={id}>
+                              <InitiativeLink id={id}>
+                                {names.ini.get(id) ?? "Initiative"}
+                                {n < all.length - 1 && ","}
+                              </InitiativeLink>
+                              {n < all.length - 1 && " "}
+                            </span>
+                          ))}
                         </div>
-                        {t.initiativeIds.length > 1 && (
-                          <div className="vendor">
-                            + {t.initiativeIds.length - 1} more
-                          </div>
-                        )}
                       </>
                     ) : (
                       <span className="faint">None linked</span>

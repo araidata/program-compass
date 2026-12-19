@@ -1,3 +1,4 @@
+import { strategicInvestment } from "./strategic-investment";
 import { initiativeInScope, initiativeLaborInScope } from "./context";
 import { planningAccountability } from "./planning";
 import { humanize } from "../presentation/labels";
@@ -41,11 +42,11 @@ export function investmentYears(
   finance: ReturnType<typeof buildReport>["financial"],
 ): InvestmentYear[] {
   return (
-    finance?.annual.map((a) => {
+    (finance ? strategicInvestment(finance).annual : []).map((a) => {
       const categories = new Map<string, InstanceType<typeof Prisma.Decimal>>();
       for (const line of a.details) {
         const name =
-          finance.lines.find((l) => l.identity === line.identity)?.category ??
+          finance!.lines.find((l) => l.identity === line.identity)?.category ??
           "other";
         categories.set(
           name,
@@ -54,11 +55,11 @@ export function investmentYears(
       }
       return {
         year: a.year,
-        baseline: a.baseline,
-        incremental: a.incremental,
+        baseline: "0.00",
+        incremental: a.total,
         total: a.total,
-        budget: a.budget,
-        incomplete: !finance.lines.length || a.missing.length > 0,
+        budget: null,
+        incomplete: !a.complete,
         categories: [...categories].map(([name, amount]) => ({
           name,
           amount: amount.toFixed(2),
@@ -80,7 +81,10 @@ export function buildPresentation(
     (c) => !options.scope || c.pillarKeys.includes(options.scope),
   );
   const finance = report.financial;
-  const hasCosts = !!finance?.lines.length;
+  const investment = finance
+    ? strategicInvestment(finance, data.planning)
+    : null;
+  const hasCosts = !!finance;
   const annual = investmentYears(finance);
   const priorities = (finance?.planningRows ?? data.planning?.rows ?? [])
     .filter(
@@ -168,15 +172,10 @@ export function buildPresentation(
     projected: number | null;
     count: number;
   }[] = [];
-  const total =
-    hasCosts && annual.length
-      ? annual
-          .slice(0, 3)
-          .reduce((sum, a) => sum.plus(a.total), new Prisma.Decimal(0))
-          .toFixed(2)
-      : null;
+  const total = investment?.threeYearTotal ?? null;
   const capabilitySummary = summarize(capabilities, new Date(data.capturedAt));
   return {
+    scenarioId: options.scenarioId,
     report,
     maturityLabel: "Domain assessment",
     excludedImprovements: finance
@@ -198,6 +197,7 @@ export function buildPresentation(
           }))
       : [],
     annual,
+    investment,
     priorities,
     trajectory,
     threeYearGaps: capabilities
@@ -225,7 +225,7 @@ export function buildPresentation(
     cohortCount: capabilities.filter(
       (c) => c.applicable && c.currentLevel != null,
     ).length,
-    complete: hasCosts && annual.slice(0, 3).every((a) => !a.incomplete),
+    complete: investment?.complete ?? false,
     constraints: finance?.constraints ?? [],
     missingModules: Object.entries(report.completeModules)
       .filter(([, present]) => !present)

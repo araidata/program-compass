@@ -32,15 +32,15 @@
     "bytes": 451209
   },
   "managementReport": {
-    "sha256": "8e59557f53d6ec003848cbd1116cc3be8d732485808807f211fa6b3927fc2b4f",
-    "bytes": 1577229
+    "sha256": "dc795b1076a1490f5aa778941b38fe92dd75fc51563c49c348e3fa6c0e113ce2",
+    "bytes": 1577981
   },
   "executivePresentation": {
-    "sha256": "d0dce4ceaa54cf1c124011513e1e35d068e376d5a9664d4fba436edcd93cc413",
-    "bytes": 1379427
+    "sha256": "07d9b3eae5cdd53e7a44007d482b39bc0e9062833adaedacdba8e6c368d7fdba",
+    "bytes": 2267818
   },
   "executiveReport": {
-    "sha256": "f86d8805cf8134083894c0c7687ce3de04d21d8f135b33da844fbd850e2b3efc",
-    "bytes": 2490708
+    "sha256": "2e068f2f2b5f798ce950f38e2a428418d497a437da5e5c85830cd87481917e11",
+    "bytes": 3376013
   }
 }

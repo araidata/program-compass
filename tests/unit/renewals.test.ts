@@ -7,6 +7,7 @@ import {
   renewalRegisterMetrics,
   formatRenewalQuantity,
   validateRenewalCoverage,
+  coverageMonths,
   coOpExpirationState,
   type RenewalsData,
 } from "../../src/lib/domain/renewals";
@@ -149,6 +150,92 @@ test("renewals replace licensing in its service months, retain operating and fal
   assert.equal(partial.annual[0].year, 2028); // FY2028 = July 2027 – June 2028
   assert.ok(r.lines.find((l) => l.renewalBasis)?.source.includes("quote"));
 });
+test("exact-day service years pay for twelve whole months and never overlap", () => {
+  const m = (serviceStart: string, serviceEnd: string) =>
+    coverageMonths({ serviceStart, serviceEnd });
+  assert.deepEqual(m("2026-12-23", "2027-12-22"), {
+    first: "2026-12",
+    last: "2027-11",
+  });
+  assert.deepEqual(m("2026-12-01", "2027-11-12"), {
+    first: "2026-12",
+    last: "2027-11",
+  });
+  assert.deepEqual(m("2027-01-01", "2027-12-31"), {
+    first: "2027-01",
+    last: "2027-12",
+  });
+  assert.deepEqual(m("2026-01-31", "2026-02-28"), {
+    first: "2026-01",
+    last: "2026-01",
+  });
+  // Back-to-back contracts (12/23–12/22 then 12/23) are consecutive, not overlapping.
+  assert.doesNotThrow(() =>
+    validateRenewalCoverage(
+      data([
+        {
+          ...cycle,
+          id: "a",
+          serviceStart: "2025-12-23",
+          serviceEnd: "2026-12-22",
+        },
+        {
+          ...cycle,
+          id: "b",
+          priorCycleId: "a",
+          periodStart: "2026-07-01",
+          periodEnd: "2027-06-30",
+          periodLabel: "FY2027",
+          serviceStart: "2026-12-23",
+          serviceEnd: "2027-12-22",
+        },
+      ]),
+    ),
+  );
+  // A mid-month year counts the same twelve months as a month-aligned one.
+  const exact = report(
+    data([{ ...cycle, serviceStart: "2027-07-15", serviceEnd: "2028-07-14" }]),
+  );
+  const aligned = report(
+    data([{ ...cycle, serviceStart: "2027-07-01", serviceEnd: "2028-06-30" }]),
+  );
+  assert.equal(exact.annual[0].total, aligned.annual[0].total);
+});
+test("back-to-back years save by date and pay a shared month once", () => {
+  // Varonis: 5/1/25–4/21/26, then 4/22/26–4/21/27. Both would count April 2026.
+  const prior = {
+    ...cycle,
+    id: "a",
+    serviceStart: "2027-05-01",
+    serviceEnd: "2028-04-21",
+  };
+  const next = {
+    ...cycle,
+    id: "b",
+    priorCycleId: "a",
+    periodStart: "2028-07-01",
+    periodEnd: "2029-06-30",
+    periodLabel: "FY2029",
+    serviceStart: "2028-04-22",
+    serviceEnd: "2029-04-21",
+  };
+  assert.doesNotThrow(() => validateRenewalCoverage(data([prior, next])));
+  // A real date overlap is still refused.
+  assert.throws(
+    () =>
+      validateRenewalCoverage(
+        data([prior, { ...next, serviceStart: "2028-04-21" }]),
+      ),
+    /Prior cycle|Overlapping/,
+  );
+  // April 2028 is paid by the next year only: FY2028 (Jul 2027–Jun 2028) gets
+  // May 2027–Mar 2028 from the first year and Apr–Jun 2028 from the second.
+  const both = report(data([prior, next]));
+  const alone = report(
+    data([{ ...cycle, serviceStart: "2027-07-01", serviceEnd: "2028-06-30" }]),
+  );
+  assert.equal(both.annual[0].total, alone.annual[0].total);
+});
 test("overlapping whole/split coverage and historical cycle forks are rejected", () => {
   const d = data([
     { ...cycle, id: "a" },
@@ -167,6 +254,34 @@ test("overlapping whole/split coverage and historical cycle forks are rejected",
         data([cycle, { ...cycle, id: "b", priorCycleId: cycle.id }]),
       ),
     /Prior cycle|Overlapping/,
+  );
+});
+test("a save checks only its own record, so unrelated older overlaps never block it", () => {
+  const d = data([
+    { ...cycle, id: "a" },
+    { ...cycle, id: "b" }, // an older overlapping pair on the same obligation
+    { ...cycle, id: "x", obligationId: "o9" },
+  ]);
+  d.obligations.push({
+    id: "o9",
+    technologyId: null,
+    coverage: "additional",
+    currency: "USD",
+  });
+  assert.throws(() => validateRenewalCoverage(d), /Overlapping/);
+  assert.doesNotThrow(() => validateRenewalCoverage(d, new Set(["x"])));
+  // The saved record itself is still checked against every other record.
+  assert.throws(
+    () => validateRenewalCoverage(d, new Set(["a"])),
+    /Overlapping/,
+  );
+  const clash = data([
+    { ...cycle, id: "a" },
+    { ...cycle, id: "z" },
+  ]);
+  assert.throws(
+    () => validateRenewalCoverage(clash, new Set(["z"])),
+    /Overlapping/,
   );
 });
 test("distinct licensing, maintenance and standalone service obligations remain independently counted", () => {
@@ -427,4 +542,33 @@ test("Renewal Products quantities omit trailing zeros without rounding entered p
     [null, "—"],
   ] as const)
     assert.equal(formatRenewalQuantity(input), expected);
+});
+
+test("annual commitments project once, including a three-year contract, without projecting actual payments", () => {
+  const d = data([
+    {
+      ...cycle,
+      contractTermYears: 3,
+      contractRenewalDate: "2030-07-01",
+      confirmedCost: "1500.00",
+      confirmedOn: "2027-07-01",
+    },
+  ]);
+  const r = report(d);
+  assert.deepEqual(
+    r.annual.map((a) => a.total),
+    Array(5).fill("2100.00"),
+  );
+  const future = renewalPeriodSummary(d, "2028-07-01", methods, "USD");
+  assert.equal(future.forecast.amount, "1500.00");
+  assert.equal(future.estimate.amount, "1500.00");
+  assert.equal(future.confirmed.amount, "0.00");
+  assert.equal(future.confirmed.unknown, 1);
+  d.obligations[0].retiredOn = "2028-07-01";
+  const retired = report(d);
+  assert.equal(retired.annual[0].total, "2100.00");
+  assert.deepEqual(
+    retired.annual.slice(1).map((a) => a.total),
+    Array(4).fill("600.00"),
+  );
 });

@@ -44,6 +44,11 @@ export function ContextWorkspace({
   asOf: string;
 }) {
   const [data, setData] = useState(initial);
+  const [previousInitial, setPreviousInitial] = useState(initial);
+  if (initial !== previousInitial) {
+    setPreviousInitial(initial);
+    setData(initial);
+  }
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const [status, setStatus] = useState("");
   const [links, setLinks] = useState<ObjectiveLinkChanges | null>(null);

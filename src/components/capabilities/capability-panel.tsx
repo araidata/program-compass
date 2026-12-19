@@ -1,4 +1,5 @@
 "use client";
+import { openInitiative } from "@/components/planning/initiative-link";
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -327,8 +328,7 @@ function PanelBody({
           ? "Saved"
           : "";
   const openImprovement = (id: string) => {
-    setExpanded(id);
-    setTab("improvements");
+    openInitiative({ id, cycleId: historical?.cycleId });
   };
 
   const secondary = (
@@ -580,7 +580,10 @@ function PanelBody({
             planning={planning}
             canEdit={canEdit}
             expanded={expanded}
-            setExpanded={setExpanded}
+            setExpanded={(id) => {
+              if (id) openImprovement(id);
+              else setExpanded(null);
+            }}
             fiscalStartMonth={methodValues.fiscalStartMonth}
           />
         </div>

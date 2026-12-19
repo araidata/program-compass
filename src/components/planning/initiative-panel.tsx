@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -12,6 +13,12 @@ import { ImprovementFocus, type InitiativeSection } from "./improvement-focus";
 import { InitiativeEditor } from "./initiative-editor";
 import type { RecordDraft } from "./record-editor";
 import type { RoadmapItem } from "./roadmap-model";
+
+const InitiativeTechnology = dynamic(() =>
+  import("./initiative-technology").then(
+    (module) => module.InitiativeTechnology,
+  ),
+);
 
 /** One slide-out for reading and editing an initiative. */
 export function InitiativePanel({
@@ -45,6 +52,7 @@ export function InitiativePanel({
 }) {
   const [trail, setTrail] = useState<string[]>([]);
   const [leaving, setLeaving] = useState<"close" | "cancel" | null>(null);
+  const [technologyOpen, setTechnologyOpen] = useState(false);
   const editor = useRef({ dirty: false, busy: false });
   const go = (to: "close" | "cancel") => {
     setLeaving(null);
@@ -53,6 +61,7 @@ export function InitiativePanel({
     if (to === "cancel" && row) onCancelEdit();
     else {
       setTrail([]);
+      setTechnologyOpen(false);
       onClose();
     }
   };
@@ -140,6 +149,26 @@ export function InitiativePanel({
                   onOpen(next);
                 }}
               />
+              {Array.isArray(row.values.technologyIds) &&
+                row.values.technologyIds.length > 0 && (
+                  <details
+                    className="pc-disclosure my-4"
+                    open={technologyOpen}
+                    onToggle={(event) =>
+                      setTechnologyOpen(event.currentTarget.open)
+                    }
+                  >
+                    <summary className="px-3 py-2 text-dense font-medium">
+                      Technology and product candidates
+                    </summary>
+                    {technologyOpen && (
+                      <InitiativeTechnology
+                        initiative={row}
+                        canEdit={canEdit}
+                      />
+                    )}
+                  </details>
+                )}
             </div>
           </>
         ) : null}

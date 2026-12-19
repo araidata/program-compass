@@ -8,7 +8,7 @@ Quiet, analytical enterprise software. Hierarchy comes from typography, spacing 
 
 ## Themes
 
-- **Meridian light** (cool grey canvas #e8ecf2, white surfaces, teal accent #0a7c8c) is the default. **Meridian dark** (navy #060a12 / #0b1220, cyan accent #22c7d9, after FinSec Ops) is tuned separately, not inverted. Both keep the ink-navy rail (#070c15 / #050911).
+- **Meridian light** (cool grey canvas #e8ecf2, white surfaces, teal accent #0a7c8c) is the default. **Meridian dark** (navy #060a12 / #0b1220, cyan accent #22c7d9, after FinSec Ops) is tuned separately, not inverted. The workspace rail follows the theme: white with a hairline border, slate icons and a teal active state in light; ink navy (#050911) in dark.
 - Preference: Light · Dark · System, from the top-bar theme menu. Stored in the `pc-theme` cookie (one year). This is a viewer preference, not business data.
 - The server renders `data-theme` and `data-theme-preference` on `<html>`, so there is no flash. An inline boot script (`src/lib/theme.ts`) resolves System from `prefers-color-scheme`.
 - Tailwind dark variant: `&:where([data-theme="dark"], [data-theme="dark"] *)`.

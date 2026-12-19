@@ -8,6 +8,7 @@
 @import "./styles/renewals.css";
 @import "./styles/budget.css";
 @import "./styles/scenarios.css";
+@import "./styles/design.css";
 
 /*
  * Program Compass design system — "Meridian" (ink navy rail, teal/cyan accent).
@@ -160,13 +161,14 @@
   --hover: #f1f4f8;
   --selected: #e1f1f3;
 
-  --sidebar: #070c15;
-  --sidebar-foreground: #8c9ab0;
-  --sidebar-primary: #22c7d9;
-  --sidebar-primary-foreground: #031014;
-  --sidebar-accent: #0f1b2c;
-  --sidebar-accent-foreground: #e7eef8;
-  --sidebar-border: #141e2e;
+  /* Light rail: matches the white top bar; dark values live under [data-theme="dark"]. */
+  --sidebar: #ffffff;
+  --sidebar-foreground: #4a5a70;
+  --sidebar-primary: #0a7c8c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e1f1f3;
+  --sidebar-accent-foreground: #065a66;
+  --sidebar-border: #d3dae4;
   --sidebar-ring: var(--ring);
 
   --positive: #0b7f5b;

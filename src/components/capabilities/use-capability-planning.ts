@@ -75,9 +75,11 @@ export function useCapabilityPlanning() {
         void refresh().catch(() => undefined);
     };
     window.addEventListener("focus", onFocus);
+    window.addEventListener("program-compass:planning-changed", onFocus);
     return () => {
       active = false;
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("program-compass:planning-changed", onFocus);
     };
   }, [historical, store, refresh]);
   const enqueue = useCallback(

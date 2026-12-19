@@ -172,11 +172,32 @@ test("deficiency-to-responsibility-to-initiative/technology links persist, rejec
       }),
     ).toBeVisible();
     await panel.getByRole("tab", { name: /^Initiatives/ }).click();
-    await expect(
-      panel.getByRole("textbox", {
-        name: `Name of Synthetic initiative ${run}`,
+    await panel
+      .getByRole("button", {
+        name: `Synthetic initiative ${run}`,
         exact: true,
-      }),
+      })
+      .click();
+    const initiativeDetail = page.getByRole("dialog", {
+      name: `Synthetic initiative ${run}`,
+      exact: true,
+    });
+    await expect(initiativeDetail).toBeVisible();
+    await initiativeDetail
+      .getByRole("button", { name: "Edit initiative", exact: true })
+      .click();
+    const initiativeEditor = page.getByRole("dialog", {
+      name: "Edit initiative",
+      exact: true,
+    });
+    await expect(
+      initiativeEditor.getByRole("textbox", { name: "Title", exact: true }),
+    ).toHaveValue(`Synthetic initiative ${run}`);
+    await initiativeEditor
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await expect(
+      panel.getByRole("tab", { name: /^Initiatives/ }),
     ).toBeVisible();
     await page.goto(`/roadmap?mode=timeline&search=${run}`);
     await expect(

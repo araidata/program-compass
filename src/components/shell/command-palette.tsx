@@ -1,4 +1,5 @@
 "use client";
+import { openInitiative } from "@/components/planning/initiative-link";
 import { Dialog } from "@base-ui/react/dialog";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CornerDownLeft, Search } from "lucide-react";
@@ -136,7 +137,14 @@ export function CommandPalette() {
     if (!entry) return;
     setOpen(false);
     setQuery("");
-    router.push(entry.href);
+    if (entry.key.startsWith("Initiative:")) {
+      requestAnimationFrame(() =>
+        openInitiative({
+          id: entry.key.slice("Initiative:".length),
+          cycleId: cycle ?? undefined,
+        }),
+      );
+    } else router.push(entry.href);
   };
 
   let lastGroup = "";

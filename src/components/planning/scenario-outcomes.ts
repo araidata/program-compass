@@ -213,7 +213,9 @@ export function useOutcomes(
         const schedule = dataset?.scenarioSchedules?.[key];
         return {
           outcome:
-            report && schedule ? scenarioOutcome(report, schedule) : null,
+            report && schedule
+              ? scenarioOutcome(report, schedule, undefined, dataset?.planning)
+              : null,
           error: "",
           updating: false,
         };

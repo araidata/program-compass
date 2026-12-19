@@ -66,7 +66,7 @@ export function PositionCompensation({
             ["General Group Insurance ($9,800 × FTE)", lines.insurance],
             ["Retirement (13%)", lines.retirement],
             ["FICA (7.65%)", lines.fica],
-            ["Fully Burdened Annual Cost", lines.annualCost],
+            ["Fully Burdened Employee Cost", lines.annualCost],
           ].map(([label, value]) => (
             <div key={label} className="flex justify-between gap-3">
               <dt>{label}</dt>

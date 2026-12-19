@@ -1,3 +1,4 @@
+import type { SavingsAllocation } from "./renewal-savings";
 import { type FinancialDepartment } from "./financial-department";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/browser";
@@ -61,14 +62,23 @@ export const cycleInput = z
     estimatedCost: money,
     quotedCost: money,
     confirmedCost: money,
+    // This year's budget for the renewal; optional so older captures stay readable.
+    budgetedCost: money.optional(),
     quoteReference: text,
     quoteValidUntil: z.iso.date().nullable(),
     confirmedOn: z.iso.date().nullable(),
     renewalStatus: z.enum(renewalRegisterStatuses),
+    completedOn: z.iso.date().nullable().optional(),
+    contractTermYears: z.number().int().min(1).max(20).optional(),
+    contractRenewalDate: z.iso.date().nullable().optional(),
     coOpAgreement: text,
     coOpContractNumber: text,
     coOpAgreementExpirationDate: z.iso.date().nullable(),
     notes: text,
+    quoteRequested: z.boolean().optional(),
+    quoteReceived: z.boolean().optional(),
+    reviewFinalized: z.boolean().optional(),
+    reqRequested: z.boolean().optional(),
   })
   .strict()
   .refine(
@@ -100,11 +110,17 @@ export const renewalWrite = z
     revision: z.string().max(100).optional(),
     obligationId: reference,
     priorCycleId: reference,
+    restoreEventId: reference.optional(),
+    // Marking a renewal renewed may also start next fiscal year's annual record.
+    createNext: z.boolean().optional(),
     obligation: obligationInput,
     values: cycleInput,
   })
   .strict();
-export type Obligation = z.infer<typeof obligationInput> & { id: string };
+export type Obligation = z.infer<typeof obligationInput> & {
+  id: string;
+  retiredOn?: string | null;
+};
 export type RenewalCycle = z.infer<typeof cycleInput> & {
   id: string;
   obligationId: string;
@@ -117,6 +133,7 @@ export type RenewalComment = {
   cycleId: string;
   body: string;
   createdAt: string;
+  editedAt?: string | null;
   author: string;
 };
 export type RenewalHistory = {
@@ -127,7 +144,16 @@ export type RenewalHistory = {
   details: unknown;
   author: string;
 };
+export type RenewalAlertAck = {
+  cycleId: string;
+  milestone: number;
+  action: "dismissed" | "snoozed";
+  until: string | null;
+  author: string;
+  createdAt: string;
+};
 export type RenewalsData = {
+  alerts?: RenewalAlertAck[];
   financialDepartment?: FinancialDepartment;
   products?: RenewalProduct[];
   obligations: Obligation[];
@@ -135,6 +161,10 @@ export type RenewalsData = {
   comments: RenewalComment[];
   history: RenewalHistory[];
   resolved?: Record<string, { amount: string | null; basis: string }>;
+  /** Renewal savings assigned to Annual Budget spending, with each plan's fiscal year. */
+  savings?: (SavingsAllocation & { fiscalYear: number })[];
+  /** Fiscal years that have an Annual Budget to assign savings to. */
+  budgetYears?: number[];
   policy: "renewals-v1-monthly";
   asOf: string;
 };
@@ -153,7 +183,10 @@ export function renewalAmount(c: RenewalCycle, asOf: string) {
     return { amount: "0.00", basis: "non-renewal" };
   if (
     c.quotedCost !== null &&
-    (!c.quoteValidUntil || c.quoteValidUntil >= asOf)
+    // A renewed year keeps the quote it was renewed at, even after the quote lapses.
+    (!c.quoteValidUntil ||
+      c.quoteValidUntil >= asOf ||
+      ["RENEWED", "COMPLETE"].includes(c.renewalStatus))
   )
     return { amount: c.quotedCost, basis: "quote" };
   if (c.estimatedCost !== null)
@@ -208,24 +241,90 @@ export function coOpExpirationState(input: {
   return "CURRENT";
 }
 /** Monthly coverage matches the existing financial proration policy. Never choose a last row. */
+/**
+ * The whole months a service period pays for ("YYYY-MM"). A year runs from its start
+ * month through its end month, or the month before when the end day is earlier than the
+ * start day: 12/23/26–12/22/27 covers Dec 2026–Nov 2027, 12/1/26–11/12/27 Dec–Nov, and
+ * 1/1–12/31 Jan–Dec. Back-to-back exact-day contracts therefore never share a month.
+ */
+export function coverageMonths(c: {
+  serviceStart: string;
+  serviceEnd: string;
+}) {
+  const first = c.serviceStart.slice(0, 7);
+  let y = Number(c.serviceEnd.slice(0, 4)),
+    m = Number(c.serviceEnd.slice(5, 7));
+  if (c.serviceEnd.slice(8) < c.serviceStart.slice(8)) {
+    m -= 1;
+    if (m === 0) [y, m] = [y - 1, 12];
+  }
+  const last = `${y}-${String(m).padStart(2, "0")}`;
+  return { first, last: last < first ? first : last };
+}
+/**
+ * The last day of a service period's last paid month, for monthly finance. When the
+ * next year of the same agreement starts in a month this one would also count, this one
+ * stops the month before, so no month is paid twice.
+ */
+export function coverageEndDate(
+  c: { serviceStart: string; serviceEnd: string },
+  next?: { serviceStart: string; serviceEnd: string },
+) {
+  let { last } = coverageMonths(c);
+  if (next) {
+    const nextFirst = coverageMonths(next).first;
+    if (nextFirst <= last) {
+      const y = Number(nextFirst.slice(0, 4)),
+        m = Number(nextFirst.slice(5, 7));
+      const before =
+        m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+      last =
+        before < c.serviceStart.slice(0, 7)
+          ? c.serviceStart.slice(0, 7)
+          : before;
+    }
+  }
+  return new Date(
+    Date.UTC(Number(last.slice(0, 4)), Number(last.slice(5, 7)), 0),
+  )
+    .toISOString()
+    .slice(0, 10);
+}
+/** The first day of the month after a service period's coverage. */
+export function afterCoverage(c: { serviceStart: string; serviceEnd: string }) {
+  const { last } = coverageMonths(c);
+  return new Date(
+    Date.UTC(Number(last.slice(0, 4)), Number(last.slice(5, 7)), 1),
+  )
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
+ * Rejects invalid observations and overlapping coverage. With `only`, checks just those
+ * cycles (and every pair involving them), so a save is never blocked by unrelated records.
+ */
 export function validateRenewalCoverage(
   data: Pick<RenewalsData, "obligations" | "cycles">,
+  only?: ReadonlySet<string>,
 ) {
   for (const c of data.cycles) {
-    cycleInput.parse(
-      Object.fromEntries(
-        Object.entries(c).filter(
-          ([k]) =>
-            ![
-              "id",
-              "obligationId",
-              "priorCycleId",
-              "revision",
-              "createdAt",
-            ].includes(k),
+    const checked = !only || only.has(c.id);
+    if (checked)
+      cycleInput.parse(
+        Object.fromEntries(
+          Object.entries(c).filter(
+            ([k]) =>
+              ![
+                "id",
+                "obligationId",
+                "priorCycleId",
+                "revision",
+                "createdAt",
+              ].includes(k),
+          ),
         ),
-      ),
-    );
+      );
     const o = data.obligations.find((o) => o.id === c.obligationId);
     if (!o) throw new Error("Renewal obligation missing");
     obligationInput.parse({
@@ -233,22 +332,29 @@ export function validateRenewalCoverage(
       coverage: o.coverage,
       currency: o.currency,
     });
-    if (c.priorCycleId) {
+    if (checked && c.priorCycleId) {
       const prior = data.cycles.find((p) => p.id === c.priorCycleId);
       if (
         !prior ||
         prior.obligationId !== c.obligationId ||
-        prior.serviceEnd.slice(0, 7) >= c.serviceStart.slice(0, 7)
+        prior.serviceEnd >= c.serviceStart
       )
         throw new Error(
           "Prior cycle must precede this cycle on the same obligation",
         );
     }
     for (const other of data.cycles) {
+      // Each pair once; with `only`, just the pairs that involve a checked cycle.
+      const pair = only
+        ? only.has(c.id)
+          ? other.id !== c.id && !(only.has(other.id) && other.id > c.id)
+          : only.has(other.id)
+        : other.id < c.id;
       if (
-        other.id >= c.id ||
-        other.serviceEnd.slice(0, 7) < c.serviceStart.slice(0, 7) ||
-        c.serviceEnd.slice(0, 7) < other.serviceStart.slice(0, 7)
+        !pair ||
+        // Only real date overlaps block a save; finance counts a shared month once.
+        other.serviceEnd < c.serviceStart ||
+        c.serviceEnd < other.serviceStart
       )
         continue;
       const peer = data.obligations.find((o) => o.id === other.obligationId)!;

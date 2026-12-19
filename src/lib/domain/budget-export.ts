@@ -1,6 +1,12 @@
 import ExcelJS from "exceljs";
 import { Prisma } from "../../generated/prisma/browser";
 import { worksheets, type BudgetLine, type BudgetsData } from "./budgets";
+import {
+  lineFunding,
+  spendingTotals,
+  toCents,
+  type SpendingData,
+} from "./budget-spending";
 export const budgetColumns: Record<string, string[]> = {
   "Software and SaaS": [
     "Item",
@@ -108,11 +114,98 @@ export function budgetWorksheetValues(
   };
   return [...values[line.worksheet], request, line.notes];
 }
+function spendingSheets(
+  data: BudgetsData,
+  planId: string,
+  spending?: SpendingData,
+): [string, string[], (string | number)[][]][] {
+  if (!spending) return [];
+  const dollars = (cents: number) => cents / 100;
+  const { categories, total } = spendingTotals(planId, data.lines, spending);
+  const lineName = (id: string | null) =>
+    data.lines.find((l) => l.id === id)?.title ?? "Unplanned";
+  const row = (name: string, v: typeof total) => [
+    name,
+    ...[v.budget, v.moved, v.funding, v.spent, v.committed, v.available].map(
+      dollars,
+    ),
+  ];
+  return [
+    [
+      "Spending Summary",
+      [
+        "Category",
+        "Budget",
+        "Moved",
+        "Funding",
+        "Spent",
+        "Committed",
+        "Available",
+      ],
+      [
+        ...worksheets
+          .slice(1)
+          .map((w) => row(w, categories[w as keyof typeof categories])),
+        row("Total", total),
+      ],
+    ],
+    [
+      "Expenditures",
+      [
+        "Date",
+        "Category",
+        "Description",
+        "Vendor",
+        "Planned Item",
+        "Planned Amount",
+        "Reference",
+        "Status",
+        "Amount",
+      ],
+      spending.spends
+        .filter((s) => s.planId === planId)
+        .sort((a, b) => a.spentOn.localeCompare(b.spentOn))
+        .map((s) => {
+          const line = data.lines.find((l) => l.id === s.lineId);
+          return [
+            s.spentOn,
+            s.worksheet,
+            s.description,
+            s.vendor,
+            lineName(s.lineId),
+            line ? dollars(lineFunding(line)) : "",
+            s.reference,
+            s.status,
+            dollars(toCents(s.amount)),
+          ];
+        }),
+    ],
+    [
+      "Fund Moves",
+      ["Date", "From", "To", "Reason", "Amount"],
+      spending.transfers
+        .filter((t) => t.planId === planId)
+        .sort((a, b) => a.movedOn.localeCompare(b.movedOn))
+        .map((t) => [
+          t.movedOn,
+          t.fromWorksheet,
+          t.toWorksheet,
+          t.reason,
+          dollars(toCents(t.amount)),
+        ]),
+    ],
+  ];
+}
 const sum = (lines: BudgetLine[]) =>
   lines
     .reduce((a, l) => a.plus(l.requested ?? 0), new Prisma.Decimal(0))
     .toNumber();
-export async function budgetWorkbook(data: BudgetsData, planId: string) {
+/** Live exports add spending; snapshots leave it out because spending is not frozen with them. */
+export async function budgetWorkbook(
+  data: BudgetsData,
+  planId: string,
+  spending?: SpendingData,
+) {
   const plan = data.plans.find((p) => p.id === planId);
   if (!plan) throw new Error("Budget not found");
   const book = new ExcelJS.Workbook();
@@ -281,6 +374,7 @@ export async function budgetWorkbook(data: BudgetsData, planId: string) {
           r.requestedGrade,
         ]),
     ],
+    ...spendingSheets(data, planId, spending),
   ] as [string, string[], (string | number)[][]][]) {
     const sheet = book.addWorksheet(name, {
       views: [{ state: "frozen", ySplit: 1 }],
@@ -290,6 +384,18 @@ export async function budgetWorkbook(data: BudgetsData, planId: string) {
     sheet.columns.forEach((column, i) => {
       column.width = headers[i] === "Description" ? 60 : i === 0 ? 14 : 28;
       column.alignment = { vertical: "top", wrapText: true };
+      if (
+        [
+          "Budget",
+          "Moved",
+          "Funding",
+          "Spent",
+          "Committed",
+          "Available",
+          "Amount",
+        ].includes(headers[i])
+      )
+        column.numFmt = "#,##0.00;[Red](#,##0.00)";
     });
   }
   return book.xlsx.writeBuffer();

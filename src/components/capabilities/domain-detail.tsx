@@ -1,4 +1,5 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
 
 import Link from "next/link";
 import { ArrowUpRight, ChevronUp } from "lucide-react";
@@ -51,22 +52,23 @@ function Missing({ children }: { children: React.ReactNode }) {
 
 function LinkCard({
   href,
+  initiativeId,
   badge,
   title,
   meta,
   status,
 }: {
   href: string;
+  initiativeId?: string;
   badge: string;
   title: string;
   meta: React.ReactNode;
   status?: string;
 }) {
-  return (
-    <Link
-      href={href}
-      className="group/link mb-1.5 flex items-start gap-2.5 rounded-lg border bg-card px-3 py-2 transition-colors hover:border-primary hover:bg-hover"
-    >
+  const className =
+    "group/link mb-1.5 flex items-start gap-2.5 rounded-lg border bg-card px-3 py-2 transition-colors hover:border-primary hover:bg-hover";
+  const content = (
+    <>
       <span
         aria-hidden="true"
         className="mt-px grid size-5 shrink-0 place-items-center rounded-[5px] bg-muted text-[10px] font-bold text-muted-foreground"
@@ -88,6 +90,15 @@ function LinkCard({
         aria-hidden="true"
         className="size-3.5 shrink-0 text-subtle-foreground group-hover/link:text-link"
       />
+    </>
+  );
+  return initiativeId ? (
+    <InitiativeLink id={initiativeId} className={className}>
+      {content}
+    </InitiativeLink>
+  ) : (
+    <Link href={href} className={className}>
+      {content}
     </Link>
   );
 }
@@ -281,7 +292,8 @@ export function DomainDetail({
                 initiatives.map((r) => (
                   <LinkCard
                     key={r.id}
-                    href={`/roadmap?search=${encodeURIComponent(String(r.values.title))}`}
+                    href="/roadmap"
+                    initiativeId={r.id}
                     badge="IN"
                     title={String(r.values.title)}
                     status={STATUS[String(r.values.status)]}

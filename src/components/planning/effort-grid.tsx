@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Popover,
@@ -110,6 +112,33 @@ export function EffortGrid({
     dir: 1,
   });
   const grid = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let active = true;
+    const reload = () => {
+      void queue.current
+        .then(async () => {
+          const response = await fetch("/api/planning", { cache: "no-store" });
+          if (!response.ok)
+            throw new Error("Unable to refresh initiative hours.");
+          const next = (await response.json()).data as PlanningData;
+          if (active) {
+            dataRef.current = next;
+            setData(next);
+          }
+        })
+        .catch(() => {
+          if (active)
+            setStatus({
+              text: "Unable to refresh initiative hours. Retry by reopening the page.",
+            });
+        });
+    };
+    window.addEventListener("program-compass:planning-changed", reload);
+    return () => {
+      active = false;
+      window.removeEventListener("program-compass:planning-changed", reload);
+    };
+  }, []);
   const { options } = data;
   const teams = useMemo(
     () => workColumns(options, data.rows),
@@ -498,6 +527,7 @@ export function EffortGrid({
                   <InitiativeRow
                     key={x.row.id}
                     item={x}
+                    scenarioId={scenario}
                     alt={n % 2 === 1}
                     teams={teams}
                     options={options}
@@ -769,6 +799,7 @@ export function targetsFor(
 
 const InitiativeRow = memo(function InitiativeRow({
   item,
+  scenarioId,
   alt,
   teams,
   options,
@@ -780,6 +811,7 @@ const InitiativeRow = memo(function InitiativeRow({
   save,
 }: {
   item: Estimate;
+  scenarioId: string;
   alt: boolean;
   teams: Teams;
   options: PlanningData["options"];
@@ -794,7 +826,13 @@ const InitiativeRow = memo(function InitiativeRow({
   return (
     <tr className={`i${alt ? " alt" : ""}`}>
       <td>
-        <span className="tt">{item.title}</span>
+        <InitiativeLink
+          id={id}
+          scenarioId={scenarioId}
+          className="tt text-left hover:underline"
+        >
+          {item.title}
+        </InitiativeLink>
       </td>
       {teams.columns.map((c) => {
         const targets = canEdit

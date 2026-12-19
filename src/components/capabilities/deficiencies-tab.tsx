@@ -1,4 +1,6 @@
 "use client";
+import { InitiativeLink } from "@/components/planning/initiative-link";
+
 import { deficiencyCoverage } from "@/lib/domain/context";
 import { Fragment, useState } from "react";
 import {
@@ -326,6 +328,14 @@ export function DeficienciesTab({
                                 : "border-dashed border-primary/50 text-link",
                             )}
                           >
+                            {on && (
+                              <InitiativeLink
+                                id={r.id}
+                                className="truncate py-0.5 pl-2 hover:underline"
+                              >
+                                {name}
+                              </InitiativeLink>
+                            )}
                             <button
                               type="button"
                               disabled={!editable}
@@ -342,7 +352,9 @@ export function DeficienciesTab({
                               className="inline-flex min-w-0 items-center gap-1 rounded-full py-0.5 pr-1.5 pl-2 hover:bg-primary/10 disabled:cursor-default"
                             >
                               {on && <Check className="size-3 text-primary" />}
-                              <span className="truncate">{name}</span>
+                              <span className="truncate">
+                                {on ? "Unlink" : name}
+                              </span>
                             </button>
                             {on && (
                               <button

@@ -250,7 +250,12 @@ export function WorkforceWorkspace({
         "Triggering condition",
         "FTE",
         ...(showCompensation
-          ? ["Job grade", "Annual salary (1.0 FTE)", "Annual cost", "Currency"]
+          ? [
+              "Job grade",
+              "Annual salary (1.0 FTE)",
+              "Fully Burdened Employee Cost",
+              "Currency",
+            ]
           : []),
         "Justification",
       ],

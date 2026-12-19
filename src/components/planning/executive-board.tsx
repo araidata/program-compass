@@ -1,4 +1,6 @@
 "use client";
+import { InvestmentSummary } from "./investment-summary";
+import { InitiativeLink } from "@/components/planning/initiative-link";
 
 import type { ReactNode } from "react";
 import type { ReportPresentation } from "@/lib/domain/report-presentation";
@@ -211,17 +213,13 @@ export function ExecutiveBoard({
             detail="Mean of recorded domain targets · scale 0–6"
           />
           <DecisionMetric
-            label="Three-year investment"
+            label="Strategic Investment - 3 years"
             value={
               model.total === null
                 ? "Not available"
                 : formatMoney(model.total, model.currency)
             }
-            detail={
-              model.complete
-                ? "Full scenario ledger · boundary personnel costs"
-                : "Known subtotal only when sourced; inputs incomplete"
-            }
+            detail="New purchased expenditure; excludes employee costs"
           />
           <DecisionMetric
             label="Delivery conditions"
@@ -235,7 +233,7 @@ export function ExecutiveBoard({
         </div>
         <div className="board-note">
           {model.report.financial
-            ? `${model.priorities.length} selected initiatives support this scenario. ${model.complete ? "Entered three-year cost inputs are complete." : "Funding conclusions remain provisional until missing cost inputs are resolved."}`
+            ? `${model.priorities.length} selected initiatives support this scenario. `
             : "No funding scenario is selected. Create or choose a scenario to turn assessed gaps into an investment decision."}
         </div>
         <h3 className="text-lg font-semibold">Priority decisions</h3>
@@ -259,9 +257,12 @@ export function ExecutiveBoard({
               {model.priorities.slice(0, 5).map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <ScopedLink href={p.href}>
+                    <InitiativeLink
+                      id={p.id}
+                      scenarioId={model.scenarioId ?? ""}
+                    >
                       {excerpt(p.title, 95)}
-                    </ScopedLink>
+                    </InitiativeLink>
                   </td>
                   <td>{excerpt(p.owner, 50)}</td>
                   <td>
@@ -376,7 +377,11 @@ export function ExecutiveBoard({
           <tbody>
             {model.priorities.slice(0, 5).map((p) => (
               <tr key={p.id}>
-                <td>{p.title}</td>
+                <td>
+                  <InitiativeLink id={p.id} scenarioId={model.scenarioId ?? ""}>
+                    {p.title}
+                  </InitiativeLink>
+                </td>
                 <td>
                   {p.timingBasis}: {readableDate(p.start)} /{" "}
                   {readableDate(p.end)}
@@ -409,16 +414,22 @@ export function ExecutiveBoard({
               <InvestmentChart years={model.annual} currency={model.currency} />
             ) : (
               <ChartEmpty>
-                No sourced cost lines available. Enter position, technology or
+                No sourced cost lines available. Enter purchased technology or
                 initiative estimates.
               </ChartEmpty>
             )}
           </div>
           <div>
+            {model.investment && (
+              <InvestmentSummary
+                investment={model.investment}
+                currency={model.currency}
+              />
+            )}
             <h3 className="text-lg font-semibold">Funding outlook</h3>
             <p className="chart-note">
-              Enterprise costs · {model.currency} · first three years detailed;
-              final two directional.
+              Strategic Investment · {model.currency} · first three years
+              detailed; final two directional.
             </p>
             <table className="board-table">
               <thead>
@@ -437,10 +448,7 @@ export function ExecutiveBoard({
                 {model.annual.map((a, i) => (
                   <tr key={a.year}>
                     <th>{a.year}</th>
-                    <td>
-                      {formatMoney(a.total, model.currency)}
-                      {a.incomplete ? " *" : ""}
-                    </td>
+                    <td>{formatMoney(a.total, model.currency)}</td>
                     <td>
                       {a.budget === null
                         ? "Not supplied"
@@ -467,11 +475,9 @@ export function ExecutiveBoard({
           </div>
         </div>
         <p className="board-note">
-          {model.complete
-            ? "Three-year source cost inputs are complete."
-            : "* Known subtotals are incomplete when required costs or dates are missing."}{" "}
-          Shared cost identities are counted once. Savings reduce net
-          investment; no currency conversion or unsupported ROI is inferred.
+          Shared cost identities are counted once. Employee costs and baseline
+          operations are excluded; no currency conversion or unsupported ROI is
+          inferred.
         </p>
       </BoardPage>
       <BoardPage

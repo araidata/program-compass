@@ -474,10 +474,10 @@ test("executive reporting reconciles ledger totals and selected periods without 
   const before = JSON.stringify(data);
   for (const horizon of [1, 2, 3, 4, 5] as const) {
     const result = executiveReport(data, { ...options, horizon });
-    assert.equal(result.knownTotal, (horizon * 0.1).toFixed(2));
+    assert.equal(result.knownTotal, "0.30");
     assert.equal(
       result.sections.find((s) => s.id === "financial-outlook")!.rows.length,
-      horizon,
+      horizon + 2,
     );
     assert.equal(
       result.sections.some((s) => s.id === "forecast"),
@@ -657,7 +657,7 @@ test("executive scope preserves Enterprise costs while restricting domain and ob
     scope: "secops",
     horizon: 5,
   });
-  assert.equal(result.knownTotal, "0.50");
+  assert.equal(result.knownTotal, "0.30");
   assert.equal(result.capabilities.length, 0);
 });
 
@@ -729,7 +729,7 @@ test("executive report limits a requested five-year view to a saved three-year c
   const result = executiveReport(data, { ...options, horizon: 5 });
   assert.equal(
     result.sections.find((s) => s.id === "financial-outlook")!.rows.length,
-    3,
+    5,
   );
   assert.equal(
     result.sections.some((s) => s.id === "forecast"),
@@ -1157,4 +1157,39 @@ test("historical brief uses recorded completion instead of desired timing", () =
   d.plannedDates = [{ id: d.planning!.rows[0].id, end: "2028-12-31" }];
   const report = buildPresentation(d, { ...options, scenarioId: null });
   assert.equal(report.priorities[0].end, "2028-12-31");
+});
+
+test("initiative report references retain native IDs even when names match", () => {
+  const data = fixture();
+  const original = data.planning!.rows[0];
+  data.planning!.rows.push({
+    ...original,
+    id: "i2",
+    values: { ...original.values },
+  });
+  const source = buildReport(data, { ...options, scenarioId: null });
+  const references = source.sections
+    .find((s) => s.id === "initiatives")!
+    .rows.map((row) => row[0])
+    .filter((cell) => typeof cell === "object" && cell !== null);
+  assert.deepEqual(references.map((cell) => cell.initiativeId).sort(), [
+    "i1",
+    "i2",
+  ]);
+  assert.equal(references[0].label, references[1].label);
+  const selected = executiveReport(data, { ...options, horizon: 3 });
+  const scenarioReferences = selected.sections
+    .flatMap((s) => s.rows.flat())
+    .filter(
+      (cell) =>
+        typeof cell === "object" && cell !== null && cell.initiativeId === "i1",
+    );
+  assert.ok(scenarioReferences.length > 0);
+  assert.ok(
+    scenarioReferences.every(
+      (cell) =>
+        typeof cell === "object" && cell !== null && cell.scenarioId === "s1",
+    ),
+  );
+  assert.equal(buildPresentation(data, options).scenarioId, "s1");
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import Link, { useLinkStatus } from "next/link";
+import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { Suspense } from "react";
@@ -14,7 +15,9 @@ import {
 import { withScope, withCycle, type Pillar } from "@/lib/pillars";
 import { cn } from "@/lib/utils";
 import { Kbd } from "@/components/ui/kbd";
+import { buttonVariants } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { InitiativeDetailHost } from "@/components/planning/initiative-detail-host";
 import { ToastRegion } from "@/components/ui/toast";
 import { ScopedLink } from "@/components/scoped-link";
 import { ScopeSwitcher } from "@/components/scope-switcher";
@@ -35,17 +38,24 @@ import {
 
 function CompassMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" className={className}>
-      <defs>
-        <linearGradient id="pc-mark" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#22c7d9" />
-          <stop offset="1" stopColor="#0e7e9b" />
-        </linearGradient>
-      </defs>
-      <rect width="20" height="20" rx="5.5" fill="url(#pc-mark)" />
-      <path d="M10 3.6 12.6 10 10 16.4 7.4 10Z" fill="#fff" opacity="0.5" />
-      <path d="M10 3.6 12.6 10H7.4Z" fill="#fff" />
-    </svg>
+    <span className={cn("inline-block", className)}>
+      <Image
+        src="/branding/program-compass-light-v1.png"
+        alt=""
+        width={34}
+        height={34}
+        className="size-full object-contain dark:hidden"
+        priority
+      />
+      <Image
+        src="/branding/program-compass-dark-v1.png"
+        alt=""
+        width={34}
+        height={34}
+        className="hidden size-full object-contain dark:block"
+        priority
+      />
+    </span>
   );
 }
 
@@ -229,10 +239,12 @@ function SearchTrigger() {
 export function AppShell({
   children,
   canWrite = false,
+  canAccessRock = false,
   scopeOptions,
 }: {
   children: React.ReactNode;
   canWrite?: boolean;
+  canAccessRock?: boolean;
   scopeOptions: readonly Pillar[];
 }) {
   const { cycle, navigation, failed } = useCycleNavigation();
@@ -286,6 +298,17 @@ export function AppShell({
                       <TopbarCycle canWrite={canWrite} />
                     </Suspense>
                     <span aria-hidden="true" className="h-5 w-px bg-border" />
+                    {canAccessRock && (
+                      <a
+                        href="https://www.vrocks.org/workspace?rock=1"
+                        className={buttonVariants({
+                          variant: "ghost",
+                          size: "sm",
+                        })}
+                      >
+                        Rock Compass
+                      </a>
+                    )}
                     <ThemeMenu />
                     {!authenticationDisabled && <LogoutButton />}
                   </div>
@@ -306,6 +329,9 @@ export function AppShell({
                   className="px-8 pt-5 pb-12 outline-none"
                 >
                   {children}
+                  <InitiativeDetailHost
+                    key={`${pathname}:${cycle ?? "current"}`}
+                  />
                 </main>
               </div>
             </div>
