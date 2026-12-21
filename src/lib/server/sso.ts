@@ -4,6 +4,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { symmetricEncrypt, symmetricDecrypt } from "better-auth/crypto";
 import { db } from "./db";
 import { authConfig } from "./config";
+import { grantedApplications } from "@/lib/sign-in-reason";
 
 export const ssoRequest = new AsyncLocalStorage<{ binding?: SsoBinding }>();
 type SsoBinding = {
@@ -72,7 +73,13 @@ export async function centralAccess(token: string, subject: string) {
     result.client_id === clientId &&
     typeof result.exp === "number" &&
     result.exp > Date.now() / 1000;
-  return { active, rockAccess: active && result.rock_access === true };
+  const rockAccess = active && result.rock_access === true;
+  return {
+    active,
+    applications: active
+      ? grantedApplications(rockAccess, result.compass_applications)
+      : [],
+  };
 }
 
 export async function introspect(token: string, subject: string) {

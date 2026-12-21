@@ -15,7 +15,6 @@ import {
 import { withScope, withCycle, type Pillar } from "@/lib/pillars";
 import { cn } from "@/lib/utils";
 import { Kbd } from "@/components/ui/kbd";
-import { buttonVariants } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { InitiativeDetailHost } from "@/components/planning/initiative-detail-host";
 import { ToastRegion } from "@/components/ui/toast";
@@ -28,6 +27,7 @@ import {
   useCycleNavigation,
 } from "@/components/use-scope";
 import { authenticationDisabled } from "@/lib/auth-mode";
+import { AppSwitcher } from "@/components/compass/app-switcher";
 import { LogoutButton } from "@/components/auth-controls";
 import { ThemeMenu } from "@/components/shell/theme-menu";
 import { HistoricalBar, TopbarCycle } from "@/components/shell/topbar-cycle";
@@ -239,12 +239,12 @@ function SearchTrigger() {
 export function AppShell({
   children,
   canWrite = false,
-  canAccessRock = false,
+  applications = [],
   scopeOptions,
 }: {
   children: React.ReactNode;
   canWrite?: boolean;
-  canAccessRock?: boolean;
+  applications?: readonly string[];
   scopeOptions: readonly Pillar[];
 }) {
   const { cycle, navigation, failed } = useCycleNavigation();
@@ -298,17 +298,10 @@ export function AppShell({
                       <TopbarCycle canWrite={canWrite} />
                     </Suspense>
                     <span aria-hidden="true" className="h-5 w-px bg-border" />
-                    {canAccessRock && (
-                      <a
-                        href="https://www.vrocks.org/workspace?rock=1"
-                        className={buttonVariants({
-                          variant: "ghost",
-                          size: "sm",
-                        })}
-                      >
-                        Rock Compass
-                      </a>
-                    )}
+                    <AppSwitcher
+                      current="program"
+                      applications={applications}
+                    />
                     <ThemeMenu />
                     {!authenticationDisabled && <LogoutButton />}
                   </div>

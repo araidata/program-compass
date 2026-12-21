@@ -21,7 +21,7 @@ export const currentUser = cache(async function currentUser(
       email: "",
       role: "admin" as const,
       active: true,
-      rockAccess: false,
+      applications: [] as string[],
     };
   const session = await auth().api.getSession({
     headers: requestHeaders,
@@ -67,7 +67,7 @@ export const currentUser = cache(async function currentUser(
       active: true,
     },
   });
-  return user?.active ? { ...user, rockAccess: access.rockAccess } : null;
+  return user?.active ? { ...user, applications: access.applications } : null;
 });
 
 export async function requireUser(

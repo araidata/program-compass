@@ -8,6 +8,23 @@ const nextConfig: NextConfig = {
       "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
     ],
   },
+  // The Compass switcher arrives as /?from=switcher. Without any session, go
+  // straight to sign-in so its hand-off screen continues instead of restarting.
+  // Presentation only: every protected page still authorizes its own session.
+  async redirects() {
+    return [
+      {
+        source: "/",
+        has: [{ type: "query", key: "from", value: "switcher" }],
+        missing: [
+          { type: "cookie", key: "__Secure-better-auth.session_token" },
+          { type: "cookie", key: "better-auth.session_token" },
+        ],
+        destination: "/login?reason=expired",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [
       {
@@ -23,6 +40,8 @@ const nextConfig: NextConfig = {
   turbopack: {
     rules: {
       "*.css": {
+        // CSS Modules need Turbopack's own scoping; this rule would drop it.
+        condition: { not: { path: /\.module\.css$/ } },
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },

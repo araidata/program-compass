@@ -1,0 +1,120 @@
+.switcher {
+  --surface-1: var(--card);
+  --surface-2: var(--hover);
+  --text-1: var(--foreground);
+  --text-2: var(--muted-foreground);
+  --edge: var(--border);
+  position: relative;
+  flex: none;
+}
+.trigger {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.trigger:hover,
+.trigger[aria-expanded="true"] {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+.trigger svg:first-child {
+  color: color-mix(in oklab, var(--c) 70%, var(--text-1));
+}
+.switcher :focus-visible {
+  outline: 2px solid
+    color-mix(in oklab, var(--c, currentColor) 70%, var(--text-1));
+  outline-offset: 2px;
+}
+.panel {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 330px;
+  padding: 8px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: var(--surface-1);
+  box-shadow: 0 24px 60px -12px rgb(3 8 16 / 45%);
+  color: var(--text-1);
+  transform-origin: 85% 0;
+  animation: open 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.panel[hidden] {
+  display: none;
+}
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+.panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.panel li a {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 10px;
+  border-radius: 11px;
+  color: inherit;
+  text-decoration: none;
+}
+.panel li a:hover,
+.panel li a:focus-visible {
+  background: color-mix(in oklab, var(--c) 13%, transparent);
+}
+.glyph {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  border: 1px solid color-mix(in oklab, var(--c) 40%, transparent);
+  border-radius: 11px;
+  background: color-mix(in oklab, var(--c) 14%, var(--surface-1));
+  color: color-mix(in oklab, var(--c) 70%, var(--text-1));
+}
+.panel b,
+.panel small {
+  display: block;
+}
+.panel b {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.panel small {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.all {
+  display: block;
+  margin-top: 6px;
+  padding: 10px 10px 6px;
+  border-top: 1px solid var(--edge);
+  color: var(--text-2);
+  font-size: 13px;
+  text-decoration: none;
+}
+.all:hover {
+  color: var(--text-1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: none;
+  }
+}
