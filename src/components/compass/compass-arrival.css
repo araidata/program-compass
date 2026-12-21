@@ -1,0 +1,17 @@
+/* One-time reveal after sign-in, set by compass-arrival.ts. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-arrive] {
+    background: #060b12;
+  }
+  html[data-arrive] body {
+    animation: compass-arrive 0.75s cubic-bezier(0.7, 0, 0.2, 1);
+  }
+}
+@keyframes compass-arrive {
+  from {
+    clip-path: circle(0 at 72% 50vh);
+  }
+  to {
+    clip-path: circle(150vmax at 72% 50vh);
+  }
+}

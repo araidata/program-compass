@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { cookies } from "next/headers";
 import { THEME_COOKIE, parseTheme, themeBootScript } from "@/lib/theme";
+import { arrivalScript } from "@/components/compass/compass-arrival";
 import "./globals.css";
+import "@/components/compass/compass-arrival.css";
 
 const inter = localFont({
   src: "../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
@@ -51,7 +53,9 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+        <script
+          dangerouslySetInnerHTML={{ __html: themeBootScript + arrivalScript }}
+        />
       </head>
       <body>{children}</body>
     </html>

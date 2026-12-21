@@ -1,3 +1,7 @@
+## 2026-12-21 - Sign-in continues automatically and is named Compass Authentication
+
+Owner direction: replace the "Continue with Rock Compass" page with shared, modern Compass Authentication. Decision: only a missing or expired session starts SSO without a click; signing out must never sign straight back in. The presentation files are copied into each repository rather than published as a package, because the three applications deploy independently. Known application ids and addresses stay fixed in each client; introspection reports only which ids are granted.
+
 ## 2026-12-17 - Solution Design is a sandbox with one explicit exit
 
 Owner direction: experimental designs and their costs stay independent of budget, roadmap and capacity unless explicitly incorporated. Decision: each page is one JSON document (validated with Zod, optimistic revision) rather than normalized tables, because designs are exploratory and edited as a whole; Technology records are read live and never written except by Promote, which creates candidate Technology records (no initiative, scenario or budget line) for the products a person ticks. Only the selected option per component is costed; options linked to in-use Technology add no new spend; replaced/eliminated incumbents are credited from year two. Libraries: @xyflow/react for the canvas and Tiptap 3 for pages, instead of building either from scratch. AI copilot proposals are previewed and applied only on approval.

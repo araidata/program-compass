@@ -162,6 +162,152 @@ async function rockLogin(jar, email = "owner@example.invalid") {
   assert.equal(response.status, 200, JSON.stringify(result));
   assert.ok(!result.url.includes("error="), JSON.stringify(result));
 }
+// Compass Authentication screens, driven through the real protocol.
+async function signInExperience(browser, page, errors, expect) {
+  const shot = async (target, name) => {
+    // Unstyled markup passes role checks, so assert the layout itself.
+    assert.equal(
+      await target
+        .locator("main")
+        .evaluate((main) => getComputedStyle(main).display),
+      "grid",
+      `${name} is styled`,
+    );
+    await target.screenshot({ path: `outputs/sso/compass-${name}.png` });
+  };
+  const clear = () => pcDb.query('DELETE FROM "RateLimit"');
+  await clear();
+  // Signing out stays signed out, even though the central session is alive.
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "You’re signed out" }),
+  ).toBeVisible();
+  await delay(1500);
+  assert.equal(new URL(page.url()).pathname, "/login");
+  await shot(page, "signed-out");
+  // The switcher opens the application without another click.
+  await page.goto(rcOrigin + "/applications");
+  const card = page.getByRole("link", { name: /^Open Program Compass/ });
+  await expect(card).toBeVisible();
+  await shot(page, "switcher");
+  await card.click();
+  await expect(page).toHaveURL(pcOrigin + "/capabilities", { timeout: 30000 });
+  await page.goBack();
+  await expect(card).toBeVisible();
+  // A held request shows the hand-off exactly as a slow network would.
+  await page.context().clearCookies({ name: /better-auth/ });
+  await page.route(pcOrigin + "/api/auth/sign-in/social", async (route) => {
+    await delay(1500);
+    await route.continue();
+  });
+  await card.click();
+  await expect(page.getByText("Opening your session")).toBeVisible();
+  await page.waitForURL(/pc\.vrocks\.org\/login/);
+  await expect(page.locator('[data-state="done"]')).toHaveCount(2);
+  await delay(900);
+  await shot(page, "hand-off");
+  await expect(page).toHaveURL(pcOrigin + "/capabilities", { timeout: 30000 });
+  await page.unroute(pcOrigin + "/api/auth/sign-in/social");
+  // An unreachable service is reported and retried, not looped.
+  await page.context().clearCookies({ name: /better-auth/ });
+  await page.route(pcOrigin + "/api/auth/sign-in/social", (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
+  await page.goto(pcOrigin + "/");
+  await expect(
+    page.getByRole("heading", { name: "Sign-in isn’t responding" }),
+  ).toBeVisible();
+  await expect(page.getByText(/Trying again in/)).toBeVisible();
+  await shot(page, "unavailable");
+  await page.unroute(pcOrigin + "/api/auth/sign-in/social");
+  // A cookie that never sticks must stop after two automatic attempts.
+  await page.evaluate(() =>
+    sessionStorage.setItem("compass:attempts", `${Date.now()},${Date.now()}`),
+  );
+  await page.goto(pcOrigin + "/login?reason=expired");
+  await expect(
+    page.getByRole("heading", { name: "Sign-in didn’t finish" }),
+  ).toBeVisible();
+
+  const visitor = async (name) => {
+    await clear();
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      ignoreHTTPSErrors: true,
+    });
+    const tab = await context.newPage();
+    tab.on("pageerror", (e) => errors.push(e.message));
+    await tab.goto(pcOrigin + "/");
+    await expect(tab.getByRole("heading", { name: "Sign in" })).toBeVisible({
+      timeout: 30000,
+    });
+    assert.equal(new URL(tab.url()).origin, rcOrigin);
+    await expect(tab.getByText("Program Compass").first()).toBeVisible();
+    await tab.getByLabel("Username").fill(`${name}@example.invalid`);
+    return tab;
+  };
+  const owner = await visitor("owner");
+  await owner.getByLabel("Password", { exact: true }).fill("wrong");
+  await owner.getByRole("button", { name: "Continue" }).click();
+  await expect(owner.getByText("Invalid username or password.")).toBeVisible();
+  await shot(owner, "password");
+  await owner.getByLabel("Password", { exact: true }).fill(password);
+  await owner.getByRole("button", { name: "Continue" }).click();
+  await expect(owner).toHaveURL(pcOrigin + "/capabilities", {
+    timeout: 30000,
+  });
+  await owner.context().close();
+
+  // Two-step code: the real page and phase, with a synthetic challenge.
+  const coded = await visitor("owner");
+  await coded.route(rcOrigin + "/api/auth/callback/credentials*", (route) =>
+    route.fulfill({
+      json: {
+        url: `${rcOrigin}/api/auth/error?error=${encodeURIComponent(
+          route.request().postData().includes("challengeToken")
+            ? "CredentialsSignin"
+            : "TwoFactorRequired:synthetic",
+        )}`,
+      },
+      status: 401,
+    }),
+  );
+  await coded.route(rcOrigin + "/api/auth/two-factor/challenge*", (route) =>
+    route.fulfill({ json: { mode: "verify", expiresAt: "" } }),
+  );
+  await coded.getByLabel("Password", { exact: true }).fill(password);
+  await coded.getByRole("button", { name: "Continue" }).click();
+  const code = coded.getByLabel("Six-digit verification code");
+  await code.pressSequentially("4829");
+  await delay(900);
+  await shot(coded, "code");
+  await code.pressSequentially("17");
+  await expect(
+    coded.getByText("Invalid or expired verification code."),
+  ).toBeVisible();
+  await expect(code).toHaveValue("");
+  await coded.context().close();
+
+  // A signed-in person without a grant is told so, and is not looped.
+  const denied = await visitor("employee");
+  await denied.getByLabel("Password", { exact: true }).fill(password);
+  await denied.getByRole("button", { name: "Continue" }).click();
+  await expect(
+    denied.getByRole("heading", { name: "You don’t have access yet" }),
+  ).toBeVisible({ timeout: 30000 });
+  await delay(900);
+  await shot(denied, "denied");
+  // The club's own login is unchanged, whatever its parameters claim.
+  await denied.context().clearCookies();
+  for (const query of ["", "?app=program", "?callbackUrl=/workspace&app=ai"]) {
+    await denied.goto(rcOrigin + "/login" + query);
+    await expect(
+      denied.getByRole("heading", { name: "Member Specimen Log Access" }),
+    ).toBeVisible();
+  }
+  await denied.context().close();
+  console.log("PASS: Compass Authentication screens and transitions");
+}
 let lastCallback;
 async function programLogin(jar) {
   // Each scenario is independent; keep the production rate limits intact.
@@ -335,14 +481,14 @@ try {
   ]);
   assert.ok(
     (await (await request(owner, rcOrigin + "/settings")).text()).includes(
-      'href="https://pc.vrocks.org"',
+      "https://pc.vrocks.org",
     ),
   );
   const rockOnly = jars();
   await rockLogin(rockOnly, "employee@example.invalid");
   assert.ok(
     !(await (await request(rockOnly, rcOrigin + "/settings")).text()).includes(
-      'href="https://pc.vrocks.org"',
+      "https://pc.vrocks.org",
     ),
     "Rock-only employee cannot see the Program link",
   );
@@ -382,7 +528,7 @@ try {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(pcOrigin + "/login");
       await page
-        .getByRole("button", { name: "Continue with Rock Compass" })
+        .getByRole("button", { name: "Continue with Compass Authentication" })
         .click();
       await expect(page).toHaveURL(pcOrigin + "/capabilities", {
         timeout: 30000,
@@ -448,19 +594,27 @@ try {
       await page.setViewportSize({ width: 1280, height: 1000 });
       for (const item of navigation) {
         await page.goto(pcOrigin + item.href);
-        const rockLink = page
+        const switcher = page
           .locator("header")
-          .getByRole("link", { name: "Rock Compass", exact: true });
-        await expect(rockLink).toHaveAttribute(
-          "href",
-          "https://www.vrocks.org/workspace?rock=1",
-        );
+          .getByRole("button", { name: "Switch application" });
+        await switcher.click();
+        if (item === navigation[0]) {
+          await delay(400);
+          await page.screenshot({ path: "outputs/sso/compass-menu.png" });
+        }
+        await expect(
+          page
+            .locator("header")
+            .getByRole("link", { name: "Rock Compass", exact: true }),
+        ).toHaveAttribute("href", "https://www.vrocks.org/workspace?rock=1");
         await expect(
           page
             .locator("aside")
             .getByRole("link", { name: "Rock Compass", exact: true }),
         ).toHaveCount(0);
-        const rockBounds = await rockLink.boundingBox();
+        await page.keyboard.press("Escape");
+        await expect(switcher).toBeFocused();
+        const rockBounds = await switcher.boundingBox();
         const themeBounds = await page
           .getByRole("button", { name: "Theme", exact: true })
           .boundingBox();
@@ -469,7 +623,6 @@ try {
             themeBounds &&
             rockBounds.x + rockBounds.width <= themeBounds.x,
         );
-        await rockLink.focus();
         await page.keyboard.press("Tab");
         await expect(
           page.getByRole("button", { name: "Theme", exact: true }),
@@ -482,18 +635,28 @@ try {
           item.href,
         );
       }
+      await page.getByRole("button", { name: "Switch application" }).click();
       await page
         .getByRole("link", { name: "Rock Compass", exact: true })
         .click();
       await expect(page).toHaveURL(
         new RegExp(`^${rcOrigin.replaceAll(".", "\\.")}/`),
       );
-      await expect(
-        page.getByRole("link", { name: "Program Compass", exact: true }),
-      ).toBeVisible();
-      await page
-        .getByRole("link", { name: "Program Compass", exact: true })
-        .click();
+      const programItem = page.getByRole("menuitem", {
+        name: "Program Compass",
+        exact: true,
+      });
+      // The first click can land before Rock's top bar hydrates.
+      await expect(async () => {
+        await page.getByRole("button", { name: "Switch application" }).click();
+        await expect(programItem).toBeVisible({ timeout: 1000 });
+      })
+        .toPass({ timeout: 20000 })
+        .catch(async (error) => {
+          await page.screenshot({ path: "outputs/sso/failure.png" });
+          throw error;
+        });
+      await programItem.click();
       await expect(page).toHaveURL(
         new RegExp(`^${pcOrigin.replaceAll(".", "\\.")}/`),
       );
@@ -508,6 +671,7 @@ try {
         path: "outputs/sso/sso-settings-1280.png",
         fullPage: true,
       });
+      await signInExperience(browser, page, errors, expect);
       assert.deepEqual(errors, []);
       console.log(
         `PASS: browser OIDC login and ${navigation.length} authenticated desktop routes at 1440/1280px`,
