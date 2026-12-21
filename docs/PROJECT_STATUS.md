@@ -1,3 +1,7 @@
+## 2026-12-21 - CJIS Segmentation Architecture revised (v2)
+
+Owner asked to extend CJIS segmentation beyond law enforcement (courts and legal, investigators, medical examiner with CJI + PHI, IT reporting, jail and inmate networks) inside one shared Active Directory, keeping HR, finance and executives outside CJIS restrictions, and to cover onboarding, access decisions, provisioning and maintenance. Notebook rebuilt from `output/solution-design/secdomains/cjisseg.mjs`: 6 canvases (reference, ATT&CK path from an HR laptop through the shared AD, persona access paths, CJIS access lifecycle, validation loop, rollout) and 11 docs. The 9 v1 pages were kept, moved to section "Archive: v1 (law enforcement only)" with " (v1)" titles. Data only; no new Technology records. Backup pre-stabilization-production-2026-12-19T04-57-20-378Z first; dry run clean; all 6 canvases measured 0 readability issues in light and dark.
+
 ## 2026-12-19 - Mobile MDM (Organization iPhones & CJIS) and Secure BYOD notebooks
 
 Two Design notebooks (15 pages each) loaded into Production with 10 candidate records, 3 functions and 1 function link; Jamf Pro proposed for supervised iPhones, BYOD kept non-invasive with CJI blocked three ways. Backup pre-stabilization-production-2026-12-19T03-53-13-463Z first; dry run and comparison clean. PR #59 (phone / BYOD notebook icons) merged as ac795ac and deployed. Signed-in check pending with the owner.
