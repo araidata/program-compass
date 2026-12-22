@@ -18,6 +18,8 @@
 .sd-root {
   display: grid;
   grid-template-columns: var(--sd-nav) minmax(0, 1fr) var(--sd-panel);
+  /* Pin the row: an auto row grows with a long page list and clips the stage. */
+  grid-template-rows: minmax(0, 1fr);
   height: calc(100dvh - 52px);
   margin: -1.25rem -2rem -3rem;
   overflow: hidden;

@@ -1,3 +1,7 @@
+## 2026-12-22 - Design page scrolling (local, not released)
+
+The Design workspace grid had no row size, so a long page list stretched the row past the window and clipped the bottom of the page. Reproduced in the browser against an isolated in-memory database with 23 pages at 1440x800: the document area ended 151 px below the window and the last line was cut off at full scroll. After pinning the row, the document and the page list both scroll to their ends at 1440x800, the document also at 1280x720, and the diagram page controls stay inside the window.
+
 ## 2026-12-21 - Design diagram export (local, not released)
 
 Export menu on Design canvases: PDF through the browser print window, PNG download and copy to clipboard. Checked in headless Chromium against an isolated in-memory database, in light and dark mode, on the example design and a synthetic six-lane, 48-box diagram, starting from a zoomed canvas with a box selected: every PDF is one page at the expected size with selectable text and no raster images; PNG and clipboard images were produced; the sheet and page title are cleaned up afterwards; no console errors. The native print dialog, Edge, Firefox and Safari, and the real Production notebooks were not exercised.
