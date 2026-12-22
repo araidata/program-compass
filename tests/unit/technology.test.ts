@@ -7,6 +7,7 @@ import {
 } from "../../src/lib/domain/technology";
 import { newPlanningValues } from "../../src/lib/domain/planning-defaults";
 import { defaultMethodValues } from "../../src/lib/domain/methods";
+import { groupIds } from "../../src/components/technology/model";
 const values = () => ({
   ...newPlanningValues("technology", defaultMethodValues, "2026-12-05"),
   title: "Endpoint protection",
@@ -299,4 +300,9 @@ test("technology records accept the new optional fields and reject unknown lifec
       .success,
     false,
   );
+});
+
+test("a product is grouped only under the filtered functions", () => {
+  assert.deepEqual(groupIds(["path", "firewall"], ["path"]), ["path"]);
+  assert.deepEqual(groupIds(["path", "firewall"], []), ["path", "firewall"]);
 });
