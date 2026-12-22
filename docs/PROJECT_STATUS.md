@@ -1,3 +1,7 @@
+## 2026-12-22 - Print a Design notebook as a book (local, not released)
+
+Checked in headless Chromium against an isolated in-memory database holding the exported CJIS Segmentation and AWS notebooks: 23 to 49 page books on Tabloid and Letter, light and dark, one version and all versions. PDF page counts match the sheets, all document text survives pagination, off-screen diagrams have the same boxes and line paths as the live canvas, and closing the dialog stops preparation. A synthetic page with very long paragraphs, nested numbered lists, code, an unbroken 9,000-character word and checklists paginates without overflow. A print-only defect that cut zones taller than the paper was found by comparing PDF pixels with the screen and fixed (`contain` on the sheet drawing). Single-diagram PDF and PNG export rechecked.
+
 ## 2026-12-21 - Design diagram export (local, not released)
 
 Export menu on Design canvases: PDF through the browser print window, PNG download and copy to clipboard. Checked in headless Chromium against an isolated in-memory database, in light and dark mode, on the example design and a synthetic six-lane, 48-box diagram, starting from a zoomed canvas with a box selected: every PDF is one page at the expected size with selectable text and no raster images; PNG and clipboard images were produced; the sheet and page title are cleaned up afterwards; no console errors. The native print dialog, Edge, Firefox and Safari, and the real Production notebooks were not exercised.

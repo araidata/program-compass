@@ -19,10 +19,13 @@ export const markings = [
 export type Marking = (typeof markings)[number];
 
 export type SheetInfo = { title: string; subtitle: string; marking: Marking };
-type Size = { w: number; h: number };
+export type Size = { w: number; h: number };
 
-const PX = 96;
-const PAPER_IN: Record<Exclude<Paper, "fit">, readonly [number, number]> = {
+export const PX = 96;
+export const PAPER_IN: Record<
+  Exclude<Paper, "fit">,
+  readonly [number, number]
+> = {
   tabloid: [11, 17],
   letter: [8.5, 11],
 };
@@ -54,7 +57,7 @@ export function exportFileName(title: string, subtitle: string) {
   return clean || "Diagram";
 }
 
-const el = (tag: string, className = "", text = "") => {
+export const el = (tag: string, className = "", text = "") => {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text) node.textContent = text;
@@ -74,13 +77,53 @@ const CHROME = [
   ".react-flow__edge-interaction",
 ].join(",");
 
-function buildSheet(info: SheetInfo, paper: Paper) {
-  const live = document.querySelector<HTMLElement>(
+/** The off-screen holder that printing shows in place of the app. */
+export function sheetHost() {
+  document.querySelector(".sd-sheet-host")?.remove();
+  const host = el("div", "sd-sheet-host");
+  host.setAttribute("aria-hidden", "true");
+  document.body.append(host);
+  return host;
+}
+
+/** An empty light page in the app's typeface. */
+export function blankSheet() {
+  const sheet = el("div", "sd-sheet");
+  sheet.dataset.theme = "light";
+  sheet.style.fontFamily = getComputedStyle(document.body).fontFamily;
+  return sheet;
+}
+
+/** Fixed page size, with text sized to suit the paper. */
+export function sizeSheet(
+  sheet: HTMLElement,
+  size: Size,
+  paper: Exclude<Paper, "fit">,
+) {
+  sheet.style.fontSize = paper === "letter" ? "11px" : "14px";
+  sheet.style.width = `${size.w}px`;
+  sheet.style.height = `${size.h}px`;
+}
+
+export const printedOn = () =>
+  new Date().toLocaleDateString(undefined, { dateStyle: "long" });
+
+/**
+ * Adds one diagram page to `host`. By default it copies the canvas on screen
+ * and turns the paper to suit it; a book passes its own canvas and page size.
+ */
+export function buildSheet(
+  host: HTMLElement,
+  info: SheetInfo,
+  paper: Paper,
+  source: ParentNode = document,
+  fixed?: Size,
+) {
+  const live = source.querySelector<HTMLElement>(
     ".sd-flow .react-flow__viewport",
   );
   if (!live?.querySelector(".react-flow__node"))
     throw new Error("There is nothing on this diagram to export yet.");
-  document.querySelector(".sd-sheet-host")?.remove();
 
   const viewport = live.cloneNode(true) as HTMLElement;
   viewport.style.transform = "none";
@@ -96,14 +139,8 @@ function buildSheet(info: SheetInfo, paper: Paper) {
     }
   }
 
-  const host = el("div", "sd-sheet-host");
-  host.setAttribute("aria-hidden", "true");
-  const sheet = el("div", "sd-sheet");
-  sheet.dataset.theme = "light";
-  const type = getComputedStyle(document.body);
-  sheet.style.fontFamily = type.fontFamily;
-
-  const defs = document.querySelector("marker[id^=sd-arrow-]")?.closest("svg");
+  const sheet = blankSheet();
+  const defs = source.querySelector("marker[id^=sd-arrow-]")?.closest("svg");
   if (defs) {
     const copy = defs.cloneNode(true) as SVGElement;
     copy
@@ -121,23 +158,16 @@ function buildSheet(info: SheetInfo, paper: Paper) {
   drawing.append(flow);
   body.append(drawing);
   const foot = el("footer");
-  const legend = document.querySelector(".sd-flow .sd-legend ul");
+  const legend = source.querySelector(".sd-flow .sd-legend ul");
   if (legend) {
     const key = el("div", "sd-legend");
     key.append(legend.cloneNode(true));
     foot.append(key);
   }
   if (info.marking) foot.append(el("strong", "", info.marking));
-  foot.append(
-    el(
-      "span",
-      "",
-      new Date().toLocaleDateString(undefined, { dateStyle: "long" }),
-    ),
-  );
+  foot.append(el("span", "", printedOn()));
   sheet.append(head, body, foot);
   host.append(sheet);
-  document.body.append(host);
 
   // Measure what is really drawn: boxes, zones, notes, lanes, lines and labels.
   const origin = viewport.getBoundingClientRect();
@@ -175,10 +205,8 @@ function buildSheet(info: SheetInfo, paper: Paper) {
     place(scale);
     size = { w: sheet.offsetWidth, h: sheet.offsetHeight };
   } else {
-    size = paperSize(content, paper);
-    sheet.style.fontSize = paper === "letter" ? "11px" : "14px";
-    sheet.style.width = `${size.w}px`;
-    sheet.style.height = `${size.h}px`;
+    size = fixed ?? paperSize(content, paper);
+    sizeSheet(sheet, size, paper);
     place(0.01);
     place(
       Math.min(
@@ -188,25 +216,26 @@ function buildSheet(info: SheetInfo, paper: Paper) {
       ),
     );
   }
-  return { host, sheet, size };
+  return { sheet, size };
 }
 
-/** Opens the browser's print window, where "Save as PDF" is a destination. */
-export async function printDiagram(info: SheetInfo, paper: Paper) {
-  await document.fonts.ready;
-  const { host, size } = buildSheet(info, paper);
-  // Print rounds sizes to whole points; a hair of slack avoids a second page.
-  const slack = paper === "fit" ? 2 : 0;
-  const page = el(
-    "style",
-    "",
-    `@page { size: ${(size.w + slack) / PX}in ${(size.h + slack) / PX}in; margin: 0 }`,
+/** Prints everything in `host`; "Save as PDF" is a destination there. */
+export async function printSheets(
+  host: HTMLElement,
+  size: Size,
+  fileName: string,
+) {
+  host.append(
+    el(
+      "style",
+      "",
+      `@page { size: ${size.w / PX}in ${size.h / PX}in; margin: 0 }`,
+    ),
   );
-  host.append(page);
   const root = document.documentElement;
   const title = document.title;
   root.dataset.sheetPrint = "";
-  document.title = exportFileName(info.title, info.subtitle);
+  document.title = fileName;
   try {
     await new Promise<void>((done) => {
       window.addEventListener("afterprint", () => done(), { once: true });
@@ -215,6 +244,22 @@ export async function printDiagram(info: SheetInfo, paper: Paper) {
   } finally {
     delete root.dataset.sheetPrint;
     document.title = title;
+  }
+}
+
+export async function printDiagram(info: SheetInfo, paper: Paper) {
+  await document.fonts.ready;
+  const host = sheetHost();
+  try {
+    const { size } = buildSheet(host, info, paper);
+    // Print rounds sizes to whole points; a hair of slack avoids a second page.
+    const slack = paper === "fit" ? 2 : 0;
+    await printSheets(
+      host,
+      { w: size.w + slack, h: size.h + slack },
+      exportFileName(info.title, info.subtitle),
+    );
+  } finally {
     host.remove();
   }
 }
@@ -260,8 +305,9 @@ async function pageStyles() {
 
 export async function diagramImage(info: SheetInfo): Promise<Blob> {
   await document.fonts.ready;
-  const { host, sheet, size } = buildSheet(info, "fit");
+  const host = sheetHost();
   try {
+    const { sheet, size } = buildSheet(host, info, "fit");
     const scale = imageScale(size);
     const width = Math.round(size.w * scale);
     const height = Math.round(size.h * scale);
