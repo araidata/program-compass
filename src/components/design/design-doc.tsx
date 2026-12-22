@@ -5,8 +5,6 @@ import {
   type Editor,
   type JSONContent,
 } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import {
   Bold,
@@ -24,6 +22,7 @@ import {
   UnfoldHorizontal,
 } from "lucide-react";
 import type { DocContent } from "@/lib/domain/solution-design";
+import { docExtensions } from "./doc-extensions";
 import { useWideText } from "./preferences";
 
 const tools: {
@@ -117,9 +116,7 @@ export function DesignDoc({
     immediatelyRender: false,
     editable: canEdit,
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
+      ...docExtensions,
       Placeholder.configure({
         placeholder:
           "Write requirements, research, notes… Use # for headings, - for lists, [ ] for a checklist.",

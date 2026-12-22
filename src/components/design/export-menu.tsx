@@ -1,6 +1,12 @@
 "use client";
 import { useState } from "react";
-import { ClipboardCopy, Download, FileText, ImageDown } from "lucide-react";
+import {
+  BookOpen,
+  ClipboardCopy,
+  Download,
+  FileText,
+  ImageDown,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Menu,
@@ -30,9 +36,11 @@ import { useExportOptions } from "./preferences";
 export function ExportMenu({
   title,
   subtitle,
+  onBook,
 }: {
   title: string;
   subtitle: string;
+  onBook: () => void;
 }) {
   const { paper, setPaper, marking, setMarking } = useExportOptions();
   const [busy, setBusy] = useState(false);
@@ -85,6 +93,10 @@ export function ExportMenu({
         >
           <ClipboardCopy aria-hidden="true" />
           Copy image
+        </MenuItem>
+        <MenuItem onClick={onBook}>
+          <BookOpen aria-hidden="true" />
+          Print notebook as a book…
         </MenuItem>
         <MenuSeparator />
         <MenuGroup>

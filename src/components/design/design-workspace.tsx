@@ -52,6 +52,8 @@ import { DesignInspector } from "./design-inspector";
 import { DesignCopilot } from "./design-copilot";
 import { DesignDoc } from "./design-doc";
 import { ExportMenu } from "./export-menu";
+import { BookDialog } from "./book-dialog";
+import { openingView } from "./book-versions";
 import { CompareDialog, PromoteDialog } from "./design-compare";
 import { call, kindMeta, money, newId, signedMoney } from "./model";
 import { useFlowMotion } from "./preferences";
@@ -129,6 +131,7 @@ function Workspace({
   const [flowMotion] = useFlowMotion();
   const [compareOpen, setCompareOpen] = useState(false);
   const [promoteOpen, setPromoteOpen] = useState(false);
+  const [bookOpen, setBookOpen] = useState(false);
   const [confirm, setConfirm] = useState<{
     type: "notebook" | "section" | "page";
     id: string;
@@ -195,7 +198,7 @@ function Workspace({
         setSelection(null);
         setPreview(null);
         setSave("saved");
-        setView(p.section && /current/i.test(p.title) ? "current" : "target");
+        setView(openingView(p.title));
         const url = new URL(window.location.href);
         url.searchParams.set("page", p.id);
         window.history.replaceState(null, "", url);
@@ -425,6 +428,8 @@ function Workspace({
   };
 
   const notebook = tree.find((n) => n.id === notebookId) ?? tree[0] ?? null;
+  // The book reads saved pages, so the last edit has to land first.
+  const openBook = () => void flush().then(() => setBookOpen(true));
 
   const setCombo = (id: string) =>
     canvas && setCanvas({ ...canvas, activeCombination: id }, false);
@@ -528,6 +533,7 @@ function Workspace({
               title: notebook.title,
             })
           }
+          onPrint={openBook}
           onCollapse={() => {
             setNavOpen(false);
             setTimeout(() => setFitSignal((n) => n + 1), 260);
@@ -858,6 +864,7 @@ function Workspace({
                 </Button>
               ) : null}
               <ExportMenu
+                onBook={openBook}
                 title={page.title}
                 subtitle={[
                   notebook?.title,
@@ -1046,6 +1053,14 @@ function Workspace({
             onPromote={promote}
           />
         </>
+      ) : null}
+      {notebook ? (
+        <BookDialog
+          open={bookOpen}
+          onOpenChange={setBookOpen}
+          notebook={notebook}
+          techs={techMap}
+        />
       ) : null}
       <ConfirmDialog
         open={!!confirm}
