@@ -21,6 +21,7 @@ import {
   PanelLeftClose,
   Pencil,
   Plus,
+  Printer,
   Radar,
   Search,
   ShieldCheck,
@@ -83,6 +84,7 @@ export function NotebookSwitcher({
   onCreate,
   onRename,
   onDelete,
+  onPrint,
   onCollapse,
 }: {
   tree: DesignTree;
@@ -92,6 +94,7 @@ export function NotebookSwitcher({
   onCreate: (example: boolean) => void;
   onRename: (title: string) => void;
   onDelete: () => void;
+  onPrint: () => void;
   onCollapse: () => void;
 }) {
   const [open, setOpen] = useState<"list" | "options" | null>(null);
@@ -153,7 +156,7 @@ export function NotebookSwitcher({
         </b>
         <ChevronsUpDown className="sd-nb-chev" aria-hidden="true" />
       </button>
-      {notebook && canEdit ? (
+      {notebook ? (
         <button
           type="button"
           className="sd-icon-btn"
@@ -280,26 +283,43 @@ export function NotebookSwitcher({
             role="menuitem"
             onClick={() => {
               setOpen(null);
-              const t = window.prompt("Notebook name", notebook.title);
-              if (t?.trim() && t.trim() !== notebook.title) onRename(t.trim());
+              onPrint();
             }}
           >
-            <Pencil aria-hidden="true" />
-            Rename
+            <Printer aria-hidden="true" />
+            Print as a book…
           </button>
-          <hr />
-          <button
-            type="button"
-            role="menuitem"
-            className="text-critical"
-            onClick={() => {
-              setOpen(null);
-              onDelete();
-            }}
-          >
-            <Trash2 aria-hidden="true" />
-            Delete notebook
-          </button>
+          {canEdit ? (
+            <>
+              <hr />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(null);
+                  const t = window.prompt("Notebook name", notebook.title);
+                  if (t?.trim() && t.trim() !== notebook.title)
+                    onRename(t.trim());
+                }}
+              >
+                <Pencil aria-hidden="true" />
+                Rename
+              </button>
+              <hr />
+              <button
+                type="button"
+                role="menuitem"
+                className="text-critical"
+                onClick={() => {
+                  setOpen(null);
+                  onDelete();
+                }}
+              >
+                <Trash2 aria-hidden="true" />
+                Delete notebook
+              </button>
+            </>
+          ) : null}
         </div>
       ) : null}
     </div>

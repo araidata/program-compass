@@ -14,7 +14,8 @@ import {
 } from "@/lib/domain/solution-design";
 import { money, signedMoney } from "./model";
 
-function Shell({
+/** The Design dialog frame: title, description, close button. */
+export function Shell({
   open,
   onOpenChange,
   title,
