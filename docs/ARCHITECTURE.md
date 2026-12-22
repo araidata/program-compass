@@ -377,3 +377,7 @@ Maintenance & Renewals export (2026-12-16): `components/renewals/renewal-export.
 ## Design canvas annotations (2026-12-18)
 
 `canvasSchema` gains `notes[]` (id, x, y, width, title, text, tone info|risk|validate|decision, number, layer), `lanes[]` (id, label, x, width) and `legend` (default true); `flowSchema` gains `step` (1–99 or null). Notes render as a React Flow `note` node (`note:<id>`, selection type `note`); lanes render through `ViewportPortal` behind the boxes; the legend is a `Panel` built from the tones, dashes, steps and note types present. All defaults are empty, so existing canvases are unchanged.
+
+## Design diagram export (2026-12-21)
+
+`design-export.ts` clones the live React Flow viewport onto one off-screen `.sd-sheet` (title, diagram, legend, marking, date), strips editing aids and selection, and measures what is drawn, so zoom and pan never crop it. PDF: `html[data-sheet-print]` hides everything but the sheet, an injected `@page` rule sets the size, and `window.print()` keeps lines and text as vectors. PNG: the same sheet plus the page's stylesheets and embedded font are serialized into an SVG `foreignObject` and drawn to a canvas (3x, capped at 12,000 px a side and 80 MP). The sheet carries `data-theme="light"`, so exports are light in dark mode. Everything runs in the browser; nothing is uploaded. New canvas editing aids must be added to the `CHROME` list.

@@ -1,5 +1,6 @@
 "use client";
 import { useSyncExternalStore } from "react";
+import { markings, papers, type Marking, type Paper } from "./design-export";
 
 // Display preferences for Solution Design, remembered on this device only.
 const listeners = new Set<() => void>();
@@ -51,4 +52,26 @@ export function useFlowMotion() {
     on,
     (next: boolean) => write(MOTION_KEY, next ? "on" : "off"),
   ] as const;
+}
+
+const PAPER_KEY = "pc.design.export-paper";
+const MARKING_KEY = "pc.design.export-marking";
+/** Last page size and footer marking used to export a diagram. */
+export function useExportOptions() {
+  const paper = useSyncExternalStore(
+    subscribe,
+    () => localStorage.getItem(PAPER_KEY),
+    () => null,
+  );
+  const marking = useSyncExternalStore(
+    subscribe,
+    () => localStorage.getItem(MARKING_KEY),
+    () => null,
+  );
+  return {
+    paper: papers.find((p) => p === paper) ?? "tabloid",
+    setPaper: (next: Paper) => write(PAPER_KEY, next),
+    marking: markings.find((m) => m === marking) ?? "",
+    setMarking: (next: Marking) => write(MARKING_KEY, next),
+  };
 }

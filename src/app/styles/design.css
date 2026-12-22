@@ -2,6 +2,9 @@
 .sd-root {
   --sd-nav: 248px;
   --sd-panel: 352px;
+}
+.sd-root,
+.sd-sheet {
   --sd-canvas: color-mix(in srgb, var(--background) 55%, var(--card));
   --sd-dot: color-mix(in srgb, var(--border) 85%, transparent);
   --sd-ai: var(--pillar-secops);
@@ -11,6 +14,8 @@
   --sd-line-identity: var(--pillar-secops);
   --sd-line-alert: var(--critical);
   --sd-ai-subtle: color-mix(in srgb, var(--pillar-secops) 12%, var(--card));
+}
+.sd-root {
   display: grid;
   grid-template-columns: var(--sd-nav) minmax(0, 1fr) var(--sd-panel);
   height: calc(100dvh - 52px);
@@ -2573,4 +2578,132 @@ input.sd-rate {
 }
 .sd-legend-note[data-tone="decision"] {
   --t: var(--positive);
+}
+
+/* ---- export sheet: one clean page built from the canvas (design-export.ts) ---- */
+.sd-sheet-host {
+  position: fixed;
+  top: 0;
+  left: -200000px;
+  pointer-events: none;
+}
+.sd-sheet[data-theme] {
+  --background: #ffffff;
+  --sd-canvas: #ffffff;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  overflow: hidden;
+  background: #ffffff;
+  padding: 1.7em 2em 1.4em;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--foreground);
+}
+.sd-sheet *,
+.sd-sheet *::before,
+.sd-sheet *::after {
+  transition: none !important;
+  animation: none !important;
+}
+.sd-sheet > header {
+  flex: none;
+  margin-bottom: 1em;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.7em;
+}
+.sd-sheet > header h1 {
+  margin: 0;
+  font-size: 1.45em;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+.sd-sheet > header p {
+  margin: 0.15em 0 0;
+  font-size: 0.9em;
+  color: var(--muted-foreground);
+}
+.sd-sheet-body {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  place-items: center;
+}
+.sd-sheet-drawing {
+  position: relative;
+}
+.sd-sheet .react-flow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  transform-origin: 0 0;
+}
+.sd-sheet .react-flow__edgelabel-renderer {
+  z-index: 1001;
+}
+/* Blurred shadows would turn a vector PDF into pictures. */
+.sd-sheet .sd-node,
+.sd-sheet .sd-note {
+  box-shadow: none;
+}
+/* Dashes show movement on screen; on paper they only mean "to validate". */
+.sd-sheet .sd-edge.is-critical:not(.is-secondary) {
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+.sd-sheet > footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2em;
+  margin-top: 1em;
+  border-top: 1px solid var(--border);
+  padding-top: 0.7em;
+  font-size: 0.8em;
+  color: var(--muted-foreground);
+}
+.sd-sheet > footer strong {
+  color: var(--critical);
+}
+.sd-sheet > footer > strong,
+.sd-sheet > footer > span {
+  flex: none;
+}
+.sd-sheet > footer > :first-child {
+  margin-right: auto !important;
+}
+.sd-sheet .sd-legend {
+  margin: 0 !important;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  font-size: inherit;
+}
+.sd-sheet .sd-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3em 1.6em;
+}
+@media print {
+  html[data-sheet-print],
+  html[data-sheet-print] body {
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  html[data-sheet-print] body > :not(.sd-sheet-host) {
+    display: none !important;
+  }
+  html[data-sheet-print] .sd-sheet-host {
+    position: static;
+  }
+  html[data-sheet-print] .sd-sheet {
+    break-inside: avoid;
+  }
 }

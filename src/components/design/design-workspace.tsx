@@ -51,6 +51,7 @@ import { DesignCanvas, type Selection, type View } from "./design-canvas";
 import { DesignInspector } from "./design-inspector";
 import { DesignCopilot } from "./design-copilot";
 import { DesignDoc } from "./design-doc";
+import { ExportMenu } from "./export-menu";
 import { CompareDialog, PromoteDialog } from "./design-compare";
 import { call, kindMeta, money, newId, signedMoney } from "./model";
 import { useFlowMotion } from "./preferences";
@@ -856,6 +857,18 @@ function Workspace({
                   Promote
                 </Button>
               ) : null}
+              <ExportMenu
+                title={page.title}
+                subtitle={[
+                  notebook?.title,
+                  view === "current" ? "Current state" : "Target state",
+                  view === "target" && canvas.combinations.length > 1
+                    ? activeCombo?.name
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              />
               <Button
                 variant="ghost"
                 size="icon-sm"
