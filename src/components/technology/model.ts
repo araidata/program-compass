@@ -69,6 +69,10 @@ export function toTech(row: PlanningRow): Tech {
   };
 }
 
+/** Groups a product is listed under: only the filtered ones when a filter is on. */
+export const groupIds = (ids: string[], selected: string[]) =>
+  selected.length ? ids.filter((id) => selected.includes(id)) : ids;
+
 export function blankTech(partial: Partial<Tech> = {}): Tech {
   return {
     row: null,

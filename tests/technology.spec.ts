@@ -16,6 +16,7 @@ test("technology portfolio records lifecycle, functions, team, adoption and opti
   const title = `Synthetic portfolio product ${suffix}`;
   let teamId = "";
   let functionId = "";
+  let otherFunctionId = "";
   let id = "";
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -29,6 +30,11 @@ test("technology portfolio records lifecycle, functions, team, adoption and opti
     functionId = (
       await db.technologyFunction.create({
         data: { name: `Synthetic function ${suffix}` },
+      })
+    ).id;
+    otherFunctionId = (
+      await db.technologyFunction.create({
+        data: { name: `Other function ${suffix}` },
       })
     ).id;
     await page.setViewportSize({ width: 1280, height: 960 });
@@ -99,6 +105,28 @@ test("technology portfolio records lifecycle, functions, team, adoption and opti
       animations: "disabled",
     });
 
+    // A function filter leaves only that function's group.
+    await db.technology.update({
+      where: { id },
+      data: { functions: { connect: { id: otherFunctionId } } },
+    });
+    await page.reload();
+    await page
+      .getByRole("searchbox", { name: "Search technology" })
+      .fill(suffix);
+    const bands = page.locator(".tech-table tr.band");
+    await expect(bands).toHaveCount(2);
+    await page.getByRole("button", { name: /^Function ▾/ }).click();
+    await page
+      .getByRole("checkbox", {
+        name: new RegExp(`Synthetic function ${suffix}`),
+      })
+      .check();
+    await expect(bands).toHaveCount(1);
+    await expect(bands).toContainText(`Synthetic function ${suffix}`);
+    await expect(row).toHaveCount(1);
+    await page.keyboard.press("Escape");
+
     // Filter by lifecycle and check the other views render it.
     await page.getByRole("button", { name: /^Operational: / }).click();
     await expect(row).toBeVisible();
@@ -118,6 +146,8 @@ test("technology portfolio records lifecycle, functions, team, adoption and opti
     }
     if (functionId)
       await db.technologyFunction.delete({ where: { id: functionId } });
+    if (otherFunctionId)
+      await db.technologyFunction.delete({ where: { id: otherFunctionId } });
     if (teamId)
       await db.organizationalFunction.delete({ where: { id: teamId } });
     await db.$disconnect();

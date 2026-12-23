@@ -6,7 +6,11 @@ import {
   technologyPriceSubtotal,
 } from "../../src/lib/domain/technology";
 import { normalizeWebsite, websiteDomain } from "../../src/lib/domain/website";
-import { techValues, toTech } from "../../src/components/technology/model";
+import {
+  groupIds,
+  techValues,
+  toTech,
+} from "../../src/components/technology/model";
 import { newPlanningValues } from "../../src/lib/domain/planning-defaults";
 import { defaultMethodValues } from "../../src/lib/domain/methods";
 const values = () => ({
@@ -354,4 +358,9 @@ test("a product website survives a save and older records load without one", () 
     }).success,
     false,
   );
+});
+
+test("a product is grouped only under the filtered functions", () => {
+  assert.deepEqual(groupIds(["path", "firewall"], ["path"]), ["path"]);
+  assert.deepEqual(groupIds(["path", "firewall"], []), ["path", "firewall"]);
 });

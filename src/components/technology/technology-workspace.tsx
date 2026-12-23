@@ -21,6 +21,7 @@ import type { FindingView } from "@/lib/server/technology";
 import {
   blankTech,
   deleteTech,
+  groupIds,
   lookups as buildLookups,
   saveTech,
   send,
@@ -483,6 +484,7 @@ export function TechnologyWorkspace({
         <PortfolioTable
           rows={visible}
           group={group}
+          filters={filters}
           sort={sort}
           setSort={setSort}
           selected={panel?.mode === "tech" ? panel.tech.id : null}
@@ -606,6 +608,7 @@ export function TechnologyWorkspace({
 function PortfolioTable({
   rows,
   group,
+  filters,
   sort,
   setSort,
   selected,
@@ -615,6 +618,7 @@ function PortfolioTable({
 }: {
   rows: Tech[];
   group: Group;
+  filters: Record<FilterKey, string[]>;
   sort: { key: string; dir: 1 | -1 };
   setSort: (s: { key: string; dir: 1 | -1 }) => void;
   selected: string | null;
@@ -654,7 +658,9 @@ function PortfolioTable({
     if (group === "none") add("", t);
     else if (group === "function")
       (t.functionIds.length
-        ? t.functionIds.map((f) => names.fn.get(f) ?? "Unknown")
+        ? groupIds(t.functionIds, filters.function).map(
+            (f) => names.fn.get(f) ?? "Unknown",
+          )
         : ["No function"]
       ).forEach((k) => add(k, t));
     else if (group === "lifecycle") add(t.lifecycle, t);
@@ -663,7 +669,9 @@ function PortfolioTable({
       add(names.team.get(t.teamId ?? "") ?? "No responsible team", t);
     else
       (t.capabilityIds.length
-        ? t.capabilityIds.map((c) => names.cap.get(c) ?? "Unknown")
+        ? groupIds(t.capabilityIds, filters.domain).map(
+            (c) => names.cap.get(c) ?? "Unknown",
+          )
         : ["No domain"]
       ).forEach((k) => add(k, t));
   }
