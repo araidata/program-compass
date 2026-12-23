@@ -1,3 +1,7 @@
+## Product websites (2026-12-22)
+
+`Technology.websiteUrl` is blank or a clean http(s) link; `normalizeWebsite` in `domain/website.ts` is the one rule for the form and the API. Compass never contacts the linked site.
+
 ## Solution Design (2026-12-17)
 
 Combination costs (2026-12-18): `combinationResult` licenses each linked Technology product once per combination. When several components pick options linked to the same record, licence/one-time and annual recurring count once at the highest copy; implementation (partner services), deploy hours, ongoing hours and ops FTE stay per component, and unlinked options are priced per component.

@@ -29,6 +29,7 @@ export type Tech = {
   annualOperatingCost: number | null;
   currency: string;
   managementHours: number | null;
+  websiteUrl: string;
 };
 export type Lookups = {
   functions: Option[];
@@ -64,6 +65,7 @@ export function toTech(row: PlanningRow): Tech {
     annualOperatingCost: num(v.annualOperatingCost),
     currency: String(v.currency ?? "USD") || "USD",
     managementHours: num(v.maintenanceHoursPerMonth),
+    websiteUrl: String(v.websiteUrl ?? ""),
   };
 }
 
@@ -88,6 +90,7 @@ export function blankTech(partial: Partial<Tech> = {}): Tech {
     annualOperatingCost: null,
     currency: "USD",
     managementHours: null,
+    websiteUrl: "",
     ...partial,
   };
 }
@@ -145,6 +148,7 @@ export function techValues(t: Tech): Record<string, FieldValue> {
     annualOperatingCost: t.annualOperatingCost,
     currency: t.currency,
     maintenanceHoursPerMonth: t.managementHours,
+    websiteUrl: t.websiteUrl,
   };
 }
 

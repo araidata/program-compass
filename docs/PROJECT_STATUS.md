@@ -1,3 +1,7 @@
+## 2026-12-22 - Product websites on Technology (local, not released)
+
+Checked in headless Chromium against an isolated in-memory database at 1280 and 1440 px, light and dark: new-tab link, add, change, clear, refused links, save and reload, and no requests to outside sites. Loading 186 links was rehearsed on an in-memory copy of the 188 products: only `websiteUrl` changed and a second run changed nothing.
+
 ## 2026-12-22 - Print a Design notebook as a book (local, not released)
 
 Checked in headless Chromium against an isolated in-memory database holding the exported CJIS Segmentation and AWS notebooks: 23 to 49 page books on Tabloid and Letter, light and dark, one version and all versions. PDF page counts match the sheets, all document text survives pagination, off-screen diagrams have the same boxes and line paths as the live canvas, and closing the dialog stops preparation. A synthetic page with very long paragraphs, nested numbered lists, code, an unbroken 9,000-character word and checklists paginates without overflow. A print-only defect that cut zones taller than the paper was found by comparing PDF pixels with the screen and fixed (`contain` on the sheet drawing). Single-diagram PDF and PNG export rechecked.

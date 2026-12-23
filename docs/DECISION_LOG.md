@@ -1,3 +1,7 @@
+## 2026-12-22 - Product websites are plain links
+
+Owner direction: keep it simple, a link that opens in a new tab. Saved pictures of each site, taken automatically, were built and then removed at the owner's request before release.
+
 ## 2026-12-21 - Sign-in continues automatically and is named Compass Authentication
 
 Owner direction: replace the "Continue with Rock Compass" page with shared, modern Compass Authentication. Decision: only a missing or expired session starts SSO without a click; signing out must never sign straight back in. The presentation files are copied into each repository rather than published as a package, because the three applications deploy independently. Known application ids and addresses stay fixed in each client; introspection reports only which ids are granted.

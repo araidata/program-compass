@@ -689,6 +689,8 @@ model Technology {
   annualLicenseCost        Decimal?                @db.Decimal(16, 2)
   // Whether annualLicenseCost is an estimate or an actual (contracted/invoiced) cost.
   costBasis                String                  @default("estimate")
+  // The product's own page on its official site; blank means none recorded.
+  websiteUrl               String                  @default("")
   annualOperatingCost      Decimal?                @db.Decimal(16, 2)
   implementationCost       Decimal?                @db.Decimal(16, 2)
   // Candidate products [{name, oneTimeCost, annualCost, notes}]; only the selected one is costed.

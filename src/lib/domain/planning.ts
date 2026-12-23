@@ -9,6 +9,7 @@ import {
 } from "./improvements";
 import { z } from "zod";
 import { lifecycleKeys } from "./technology";
+import { normalizeWebsite } from "./website";
 export type FieldValue =
   | string
   | number
@@ -267,6 +268,13 @@ export const planningSchemas = {
       lifecycle: z.enum(lifecycleKeys).optional(),
       adoptionScope: z.string().trim().max(300).optional(),
       costBasis: z.enum(["estimate", "actual"]).optional(),
+      websiteUrl: z
+        .string()
+        .trim()
+        .max(500)
+        .refine((v) => normalizeWebsite(v) !== null, "Enter a web address")
+        .transform((v) => normalizeWebsite(v) ?? "")
+        .optional(),
       adoptionUpdatedAt: date.optional(),
       functionIds: ids.optional(),
       initiativeIds: ids.optional(),
