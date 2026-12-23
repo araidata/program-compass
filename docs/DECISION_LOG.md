@@ -1,3 +1,7 @@
+## 2026-12-22 - Product website previews are saved pictures
+
+Owner direction: make each product's website immediate to open, with an in-page preview if it stays fast. Decision: a link plus a saved picture, not a live embed. Seven of eight vendor sites checked refuse framing, and an embed would load vendor trackers. Owner direction (same day): new links must get a picture automatically. The server visits only a link already saved on a product, once unless retried, at most two at a time, through a loopback proxy that connects to public addresses on ports 80 and 443 only. Pictures are stored in the existing database, so no new service or stored-file account is needed.
+
 ## 2026-12-21 - Sign-in continues automatically and is named Compass Authentication
 
 Owner direction: replace the "Continue with Rock Compass" page with shared, modern Compass Authentication. Decision: only a missing or expired session starts SSO without a click; signing out must never sign straight back in. The presentation files are copied into each repository rather than published as a package, because the three applications deploy independently. Known application ids and addresses stay fixed in each client; introspection reports only which ids are granted.

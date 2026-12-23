@@ -5,6 +5,12 @@ import {
   technologyAnnualPrice,
   technologyPriceSubtotal,
 } from "../../src/lib/domain/technology";
+import {
+  normalizeWebsite,
+  websiteDomain,
+  websiteKey,
+} from "../../src/lib/domain/website";
+import { techValues, toTech } from "../../src/components/technology/model";
 import { newPlanningValues } from "../../src/lib/domain/planning-defaults";
 import { defaultMethodValues } from "../../src/lib/domain/methods";
 const values = () => ({
@@ -297,6 +303,60 @@ test("technology records accept the new optional fields and reject unknown lifec
   assert.equal(
     planningSchemas.technology.safeParse({ ...base, lifecycle: "identified" })
       .success,
+    false,
+  );
+});
+test("product websites are tidied, and anything but a web address is refused", () => {
+  assert.equal(normalizeWebsite("  illumio.com "), "https://illumio.com/");
+  assert.equal(
+    normalizeWebsite("http://example.com/a?b=1"),
+    "http://example.com/a?b=1",
+  );
+  assert.equal(
+    normalizeWebsite("example.com:8443/x"),
+    "https://example.com:8443/x",
+  );
+  assert.equal(normalizeWebsite(""), "");
+  for (const bad of [
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "ftp://example.com",
+    "not a link",
+    "localhost",
+    "https://user:pw@example.com",
+    "https://",
+  ])
+    assert.equal(normalizeWebsite(bad), null, bad);
+  assert.equal(
+    websiteDomain("https://www.illumio.com/products"),
+    "illumio.com",
+  );
+  assert.equal(websiteDomain("javascript:alert(1)"), "");
+  assert.notEqual(websiteKey("https://a.com/"), websiteKey("https://a.com/b"));
+});
+test("a product website survives a save and older records load without one", () => {
+  const row = (extra: Record<string, unknown>) =>
+    ({
+      id: "t1",
+      kind: "technology",
+      revision: "r1",
+      values: { ...values(), ...extra },
+    }) as unknown as Parameters<typeof toTech>[0];
+  assert.equal(toTech(row({})).websiteUrl, "");
+  const tech = { ...toTech(row({})), websiteUrl: "illumio.com" };
+  assert.equal(
+    planningSchemas.technology.parse(techValues(tech)).websiteUrl,
+    "https://illumio.com/",
+  );
+  assert.equal(
+    planningSchemas.technology.parse(values()).websiteUrl,
+    undefined,
+  );
+  assert.equal(
+    planningSchemas.technology.safeParse({
+      ...values(),
+      websiteUrl: "javascript:alert(1)",
+    }).success,
     false,
   );
 });

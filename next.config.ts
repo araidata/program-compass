@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   serverExternalPackages: ["pdf-parse", "exceljs"],
   outputFileTracingIncludes: {
+    "/api/technology/previews": [
+      "./node_modules/@sparticuz/chromium/bin/**",
+      "./node_modules/playwright-core/**/*.{js,json}",
+    ],
     "/api/data-exchange/**": ["./data/references/*.json"],
     "/api/assistant/knowledge": [
       "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",

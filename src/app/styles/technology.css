@@ -1144,3 +1144,214 @@
   width: auto;
   flex: none;
 }
+/* product website */
+.tech-visit {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  max-width: 300px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.tech-visit > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tech-visit:hover {
+  background: var(--primary-hover);
+}
+.tech-visit svg {
+  flex: none;
+  transition: transform 0.18s ease-out;
+}
+.tech-visit:hover svg {
+  transform: translate(2px, -2px);
+}
+.tech-visit:focus-visible,
+.tech-shot:focus-visible,
+.tech-site .foot button:focus-visible,
+.tech-site-add:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.tech-site {
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+}
+.tech-shot {
+  --shot: 196px;
+  display: block;
+  position: relative;
+  height: var(--shot);
+  overflow: hidden;
+  border-radius: 11px 11px 0 0;
+  background: var(--hover);
+}
+.tech-shot img {
+  display: block;
+  width: 100%;
+  min-height: var(--shot);
+  object-fit: cover;
+  object-position: top;
+  transition: transform 0.5s ease-out;
+}
+/* Glide from the top of the captured page to its end. */
+.tech-shot:hover img,
+.tech-shot:focus-visible img {
+  transform: translateY(calc(var(--shot) - 100%));
+  transition: transform 6s cubic-bezier(0.35, 0, 0.3, 1) 0.2s;
+}
+.tech-shot .plain {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--fg);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.tech-shot .plain svg {
+  color: var(--pri);
+}
+.tech-shot .open {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #0a1322;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.tech-shot:hover .open,
+.tech-shot:focus-visible .open {
+  opacity: 1;
+}
+.tech-site .foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 7px 7px 12px;
+  border-top: 1px solid var(--bd);
+}
+.tech-site .where {
+  flex: 1;
+  min-width: 0;
+}
+.tech-site .where b {
+  display: block;
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tech-site .where small,
+.tech-site-edit small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--mfg);
+}
+.tech-site .foot button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  color: var(--mfg);
+}
+.tech-site .foot button:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.tech-site-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 64px;
+  border: 1px dashed var(--inp);
+  border-radius: 12px;
+  color: var(--mfg);
+  font-weight: 600;
+}
+.tech-site-add:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.tech-site-edit {
+  margin-top: 8px;
+}
+.tech-site-edit .inp {
+  width: 100%;
+  margin-bottom: 4px;
+}
+.tech-site-edit small[role="alert"] {
+  color: var(--low);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tech-shot:hover img,
+  .tech-shot:focus-visible img,
+  .tech-visit:hover svg {
+    transform: none;
+  }
+}
+.tech-shot .plain {
+  position: relative;
+}
+.tech-shot .scan {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  overflow: hidden;
+}
+.tech-shot .scan::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--pri);
+  animation: tech-scan 1.4s ease-in-out infinite;
+}
+@keyframes tech-scan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+.tech-site .note {
+  margin: 0;
+  padding: 0 12px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mfg);
+}
+.tech-site .note button {
+  color: var(--pri);
+  font-weight: 600;
+  text-decoration: underline;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tech-shot .scan::after {
+    width: 100%;
+    animation: none;
+  }
+}
