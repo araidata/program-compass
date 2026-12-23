@@ -5,11 +5,7 @@ import {
   technologyAnnualPrice,
   technologyPriceSubtotal,
 } from "../../src/lib/domain/technology";
-import {
-  normalizeWebsite,
-  websiteDomain,
-  websiteKey,
-} from "../../src/lib/domain/website";
+import { normalizeWebsite, websiteDomain } from "../../src/lib/domain/website";
 import { techValues, toTech } from "../../src/components/technology/model";
 import { newPlanningValues } from "../../src/lib/domain/planning-defaults";
 import { defaultMethodValues } from "../../src/lib/domain/methods";
@@ -332,7 +328,6 @@ test("product websites are tidied, and anything but a web address is refused", (
     "illumio.com",
   );
   assert.equal(websiteDomain("javascript:alert(1)"), "");
-  assert.notEqual(websiteKey("https://a.com/"), websiteKey("https://a.com/b"));
 });
 test("a product website survives a save and older records load without one", () => {
   const row = (extra: Record<string, unknown>) =>

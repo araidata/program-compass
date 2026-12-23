@@ -22,14 +22,3 @@ export function websiteDomain(url: string) {
   const clean = normalizeWebsite(url);
   return clean ? new URL(clean).hostname.replace(/^www\./, "") : "";
 }
-
-/** Stable file key for a link's saved picture (FNV-1a, two 32-bit halves). */
-export function websiteKey(url: string) {
-  const half = (seed: number) => {
-    let h = seed;
-    for (let i = 0; i < url.length; i++)
-      h = Math.imul(h ^ url.charCodeAt(i), 0x01000193) >>> 0;
-    return h.toString(16).padStart(8, "0");
-  };
-  return half(0x811c9dc5) + half(0x9e3779b9);
-}

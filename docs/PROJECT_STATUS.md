@@ -1,6 +1,6 @@
 ## 2026-12-22 - Product websites on Technology (local, not released)
 
-Checked in headless Chromium against an isolated in-memory database at 1280 and 1440 px, light and dark: new-tab link, hover and keyboard glide, reduced motion, copy, add, edit, clear, Escape, refused links, save and reload. The product list loads no pictures; opening a product loads one (47 KB on average, 77 KB at most) and nothing from outside sites. Loading 186 links was rehearsed on an in-memory copy of the 188 products: only `websiteUrl` changed and a second run changed nothing. Automatic pictures checked locally with the real browser: saving took 0.4 s and the picture followed about 6 s later; a name resolving to 127.0.0.1 was refused. The hosted Linux browser is not yet exercised. 171 links have pictures; 15 sites refuse automated visits and show the domain card.
+Checked in headless Chromium against an isolated in-memory database at 1280 and 1440 px, light and dark: new-tab link, add, change, clear, refused links, save and reload, and no requests to outside sites. Loading 186 links was rehearsed on an in-memory copy of the 188 products: only `websiteUrl` changed and a second run changed nothing.
 
 ## 2026-12-22 - Print a Design notebook as a book (local, not released)
 

@@ -1,6 +1,6 @@
-## 2026-12-22 - Product website previews are saved pictures
+## 2026-12-22 - Product websites are plain links
 
-Owner direction: make each product's website immediate to open, with an in-page preview if it stays fast. Decision: a link plus a saved picture, not a live embed. Seven of eight vendor sites checked refuse framing, and an embed would load vendor trackers. Owner direction (same day): new links must get a picture automatically. The server visits only a link already saved on a product, once unless retried, at most two at a time, through a loopback proxy that connects to public addresses on ports 80 and 443 only. Pictures are stored in the existing database, so no new service or stored-file account is needed.
+Owner direction: keep it simple, a link that opens in a new tab. Saved pictures of each site, taken automatically, were built and then removed at the owner's request before release.
 
 ## 2026-12-21 - Sign-in continues automatically and is named Compass Authentication
 

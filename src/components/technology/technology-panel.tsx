@@ -6,7 +6,8 @@ import {
 } from "@/lib/domain/technology";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import type { FindingView } from "@/lib/server/technology";
-import { VisitLink, WebsiteCard } from "./website-card";
+import { normalizeWebsite } from "@/lib/domain/website";
+import { VisitLink, WebsiteField } from "./website-field";
 import { safeHref, type Lookups, type Option, type Tech } from "./model";
 
 export function Pill({ lifecycle }: { lifecycle: string }) {
@@ -105,7 +106,7 @@ export function TechnologyPanel({
   const [d, setD] = useState(tech);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [badLink, setBadLink] = useState(false);
+  const badLink = normalizeWebsite(d.websiteUrl) === null;
   const set = (p: Partial<Tech>) => setD((x) => ({ ...x, ...p }));
   const ro = !canEdit;
   const phases = [...new Set(technologyLifecycles.map((l) => l.phase))];
@@ -369,13 +370,10 @@ export function TechnologyPanel({
             )}
           </div>
           <div>
-            <WebsiteCard
-              name={d.name}
+            <WebsiteField
               url={d.websiteUrl}
-              saved={tech.row ? { id: tech.id, url: tech.websiteUrl } : null}
               readOnly={ro}
               onChange={(websiteUrl) => set({ websiteUrl })}
-              onInvalid={setBadLink}
             />
             <div className="tech-sec">
               <h3>Lifecycle</h3>

@@ -30,7 +30,6 @@ import {
   type Tech,
   safeHref,
 } from "./model";
-import { startPicture } from "./site-picture";
 import { Pill, TechnologyPanel } from "./technology-panel";
 import { AdoptionCell, AdoptionView } from "./adoption-view";
 import { dataChecks, ResearchPanel, ReviewPanel } from "./ai-panels";
@@ -124,8 +123,7 @@ export function TechnologyWorkspace({
   };
   const onSave = async (t: Tech) => {
     try {
-      const { id } = await saveTech(t);
-      startPicture(id, t.websiteUrl);
+      await saveTech(t);
       await refresh();
       setPanel(null);
       notify({

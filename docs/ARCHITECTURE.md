@@ -1,6 +1,6 @@
 ## Product websites (2026-12-22)
 
-`Technology.websiteUrl` is blank or a clean http(s) link; `normalizeWebsite` in `domain/website.ts` is the one rule for the form and the API. Pictures are static files in `public/technology-previews`, named by `websiteKey(url)`, with capture dates in `components/technology/website-previews.json`. Lookup is by link, so changing a link drops its old picture. Links without a shipped picture use `TechnologyPreview` (base64 WebP, keyed the same way) through `/api/technology/previews`: GET state, POST capture for a saved product, PUT upload (re-encoded). `server/public-proxy.ts` is the capture browser's only route out; keep it that way. Hosted captures run `@sparticuz/chromium` with a minimal environment; keep `playwright-core` near its version. `scripts/capture-technology-previews.mts <links.txt>` still ships pictures in bulk.
+`Technology.websiteUrl` is blank or a clean http(s) link; `normalizeWebsite` in `domain/website.ts` is the one rule for the form and the API. Compass never contacts the linked site.
 
 ## Solution Design (2026-12-17)
 

@@ -721,16 +721,6 @@ model TechnologyFunction {
   technologies Technology[]
 }
 
-/// Saved picture of a product website, keyed by link (domain/website.ts websiteKey).
-model TechnologyPreview {
-  urlKey      String   @id
-  url         String
-  status      String // working | ready | unavailable
-  source      String   @default("captured") // captured | uploaded
-  image       String   @default("") // base64 WebP
-  attemptedAt DateTime @default(now())
-}
-
 /// Saved research result (product, alternative, emerging technology or functionality).
 model TechnologyFinding {
   id           String      @id @default(uuid())
