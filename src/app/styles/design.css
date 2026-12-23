@@ -993,8 +993,8 @@
 .sd-edge {
   fill: none;
   stroke: var(--sd-line-default) !important;
-  stroke-width: 1.6;
-  opacity: 0.6;
+  stroke-width: 1.8;
+  opacity: 0.85;
   transition: opacity 0.15s;
 }
 .sd-edge:not(.tone-default) {
@@ -1053,6 +1053,16 @@
 /* Turned on explicitly: outrank the app-wide reduce-motion rule for flows only. */
 .sd-root[data-motion="on"] .sd-edge.is-critical {
   animation: sd-flow 1.1s linear infinite !important;
+}
+/* The numbered story path flows only while motion is on; still, it stays solid. */
+.sd-root[data-motion="on"] .sd-edge.is-path {
+  stroke-dasharray: 9 4;
+  animation: sd-flow-path 1.4s linear infinite !important;
+}
+@keyframes sd-flow-path {
+  to {
+    stroke-dashoffset: -26;
+  }
 }
 .sd-root[data-motion="on"] .sd-edge.is-ghost {
   animation: sd-flow 1s linear infinite !important;
